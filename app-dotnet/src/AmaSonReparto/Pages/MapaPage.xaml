@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Pestaña "Mapa": aquí irá el mapa con los puntos de entrega. De momento, vacía. -->
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="AmaSonReparto.Pages.MapaPage"
+             Title="Mapa">
+
+    <VerticalStackLayout Padding="24">
+        <Label Text="Aquí aparecerá el mapa con tus entregas."
+               FontSize="16"
+               TextColor="{StaticResource TextoSuave}" />
+    </VerticalStackLayout>
+</ContentPage>

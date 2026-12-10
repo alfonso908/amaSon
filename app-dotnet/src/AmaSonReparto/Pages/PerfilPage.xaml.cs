@@ -1,8 +1,8 @@
 namespace AmaSonReparto.Pages;
 
-public partial class InicioPage : ContentPage
+public partial class PerfilPage : ContentPage
 {
-    public InicioPage()
+    public PerfilPage()
     {
         InitializeComponent();
     }

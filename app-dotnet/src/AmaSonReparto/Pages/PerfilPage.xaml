@@ -1,25 +1,15 @@
 <?xml version="1.0" encoding="utf-8" ?>
-<!-- Pantalla provisional tras el login. Aquí irán después la lista y el mapa de entregas. -->
+<!-- Pestaña "Perfil": saludo al repartidor y botón para cerrar sesión. -->
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-             x:Class="AmaSonReparto.Pages.InicioPage"
-             Title="Mis entregas">
+             x:Class="AmaSonReparto.Pages.PerfilPage"
+             Title="Perfil">
 
     <VerticalStackLayout Padding="24" Spacing="16">
 
         <Label x:Name="SaludoLabel"
                FontSize="32" FontFamily="BricolageBold"
                TextColor="{StaticResource Marca}" />
-
-        <Border BackgroundColor="{StaticResource Base}"
-                Stroke="{StaticResource Borde}"
-                StrokeThickness="1"
-                StrokeShape="RoundRectangle 24"
-                Padding="20">
-            <Label Text="Aquí aparecerán tus pedidos del día."
-                   FontSize="16"
-                   TextColor="{StaticResource TextoSuave}" />
-        </Border>
 
         <!-- Botón verde de marca con texto blanco, como "Mi cuenta" del diseño -->
         <Button Text="Cerrar sesión"

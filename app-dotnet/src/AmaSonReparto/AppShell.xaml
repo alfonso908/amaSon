@@ -10,6 +10,14 @@
 
     <!-- Route es el "nombre" que usamos en Shell.Current.GoToAsync("//login") -->
     <ShellContent Route="login" ContentTemplate="{DataTemplate pages:LoginPage}" />
-    <ShellContent Route="inicio" ContentTemplate="{DataTemplate pages:InicioPage}" />
+
+    <!-- Barra de navegación inferior del repartidor (se ve tras iniciar sesión).
+         Cada ShellContent es una pestaña; el icono sale de Resources/Images (los .svg se usan como .png). -->
+    <TabBar Route="principal">
+        <ShellContent Title="Pedidos"  Icon="tab_pedidos.png"  Route="pedidos" ContentTemplate="{DataTemplate pages:PedidosPage}" />
+        <ShellContent Title="Mapa"     Icon="tab_mapa.png"     Route="mapa"    ContentTemplate="{DataTemplate pages:MapaPage}" />
+        <ShellContent Title="Escanear" Icon="tab_escanear.png" Route="escanear" ContentTemplate="{DataTemplate pages:EscanerPage}" />
+        <ShellContent Title="Perfil"   Icon="tab_perfil.png"   Route="perfil"  ContentTemplate="{DataTemplate pages:PerfilPage}" />
+    </TabBar>
 
 </Shell>

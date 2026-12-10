@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Pestaña "Escanear": aquí irá el lector de QR para confirmar entregas. De momento, vacía. -->
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="AmaSonReparto.Pages.EscanerPage"
+             Title="Escanear">
+
+    <VerticalStackLayout Padding="24">
+        <Label Text="Aquí podrás escanear el QR de los paquetes."
+               FontSize="16"
+               TextColor="{StaticResource TextoSuave}" />
+    </VerticalStackLayout>
+</ContentPage>

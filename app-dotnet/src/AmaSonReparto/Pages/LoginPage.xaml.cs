@@ -57,9 +57,9 @@ public partial class LoginPage : ContentPage
             await SecureStorage.SetAsync("token", datos!.Token);
             Preferences.Set("nombre", datos.Nombre);
 
-            // 6. Ir a la pantalla de inicio ("//" = sustituye la pantalla, no se puede volver atrás)
+            // 6. Ir a la pestaña de pedidos ("//" = sustituye la pantalla, no se puede volver atrás)
             PasswordEntry.Text = "";
-            await Shell.Current.GoToAsync("//inicio");
+            await Shell.Current.GoToAsync("//pedidos");
         }
         catch (HttpRequestException)
         {
