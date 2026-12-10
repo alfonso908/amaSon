@@ -5,7 +5,9 @@ using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Clave secreta para firmar los tokens. Se guarda con user-secrets (ver README, sección 4).
+// Clave secreta para firmar los tokens.
+// - Desarrollo: viene una de prueba en appsettings.Development.json (así funciona nada más clonar).
+// - Producción: hay que darle una clave propia y secreta (user-secrets o variable de entorno Jwt__Key).
 var jwtKey = builder.Configuration["Jwt:Key"]
     ?? throw new Exception("Falta la clave 'Jwt:Key'. Configúrala con user-secrets (README, sección 4).");
 

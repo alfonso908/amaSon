@@ -166,9 +166,11 @@ Para ver qué tienes guardado:
 dotnet user-secrets list --project src/AmaSonApi
 ```
 
-### Clave para el login (JWT) — obligatoria
+### Clave para el login (JWT) — opcional en desarrollo
 
-La API firma los tokens de login con una clave secreta. **Sin ella, la API no arranca.** Cada uno genera la suya con estos dos comandos:
+La API firma los tokens de login con una clave secreta. Para que funcione nada más clonar, `appsettings.Development.json` ya trae una **clave de prueba, solo para desarrollo**. No tienes que hacer nada para usar el usuario de prueba.
+
+Si quieres tu propia clave (y es **obligatorio** en el servidor real), genérala con estos dos comandos. La de user-secrets tiene prioridad sobre la de prueba:
 
 ```powershell
 $clave = [Convert]::ToBase64String((1..48 | ForEach-Object { Get-Random -Maximum 256 }))
@@ -259,17 +261,17 @@ dotnet tool install --global dotnet-ef --version 9.0.23
 
 ## 7. Problemas frecuentes
 
-| Error                                    | Solución                                                                                                 |
-| ---------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `NETSDK1147 ... maui-android`          | Falta el workload: ve al paso 2.2                                                                         |
-| `XA0031` / error de versión de Java   | `JAVA_HOME` apunta a un JDK que no vale (24, 27…). Ve al paso 2.4 y usa el 17 o el 21                  |
-| `XA5300` / no encuentra el Android SDK | Falta `ANDROID_HOME` o el SDK no tiene API 36. Ve a los pasos 2.3 y 2.4                                 |
-| `NU1605` (detected package downgrade)  | `Microsoft.Maui.Controls` y `Microsoft.Maui.Controls.Maps` tienen versiones distintas. Ponlas iguales |
-| Errores de EF Core al compilar la API    | Alguien ha subido EF Core a 10.x. Pomelo 9 solo funciona con EF Core 9                                    |
-| La app no conecta con la API             | En el emulador usa `10.0.2.2`, no `localhost`. En un móvil real, revisa la IP y el firewall          |
-| El SDK usado no es el 10                 | `global.json` exige .NET 10: instálalo (paso 2.1)                                                      |
-| `NETSDK1147 ... maui-tizen` (u otro workload raro) | Los workloads de .NET 10 se instalaron a medias (pasa si los instaló Visual Studio). Repite el paso 2.2 como administrador |
-| `Solo se permite un uso de cada dirección de socket` al arrancar la API | Ya hay otra API abierta en el puerto 5164. Ciérrala: `Stop-Process -Name AmaSonApi` |
+| Error                                                                      | Solución                                                                                                                   |
+| -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `NETSDK1147 ... maui-android`                                            | Falta el workload: ve al paso 2.2                                                                                           |
+| `XA0031` / error de versión de Java                                     | `JAVA_HOME` apunta a un JDK que no vale (24, 27…). Ve al paso 2.4 y usa el 17 o el 21                                    |
+| `XA5300` / no encuentra el Android SDK                                   | Falta `ANDROID_HOME` o el SDK no tiene API 36. Ve a los pasos 2.3 y 2.4                                                   |
+| `NU1605` (detected package downgrade)                                    | `Microsoft.Maui.Controls` y `Microsoft.Maui.Controls.Maps` tienen versiones distintas. Ponlas iguales                   |
+| Errores de EF Core al compilar la API                                      | Alguien ha subido EF Core a 10.x. Pomelo 9 solo funciona con EF Core 9                                                      |
+| La app no conecta con la API                                               | En el emulador usa `10.0.2.2`, no `localhost`. En un móvil real, revisa la IP y el firewall                            |
+| El SDK usado no es el 10                                                   | `global.json` exige .NET 10: instálalo (paso 2.1)                                                                        |
+| `NETSDK1147 ... maui-tizen` (u otro workload raro)                       | Los workloads de .NET 10 se instalaron a medias (pasa si los instaló Visual Studio). Repite el paso 2.2 como administrador |
+| `Solo se permite un uso de cada dirección de socket` al arrancar la API | Ya hay otra API abierta en el puerto 5164. Ciérrala: `Stop-Process -Name AmaSonApi`                                      |
 
 ---
 
