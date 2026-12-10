@@ -1,72 +1,68 @@
 <?xml version="1.0" encoding="utf-8" ?>
-<!-- Pantalla de inicio de sesión. Fondo verde bosque con una tarjeta blanca, como en el diseño. -->
+<!-- Pantalla de inicio de sesión. Fondo suave con una tarjeta blanca. -->
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              x:Class="AmaSonReparto.Pages.LoginPage"
              Shell.NavBarIsVisible="False"
-             BackgroundColor="{StaticResource Bosque}">
+             BackgroundColor="{StaticResource FondoSuave}">
 
     <ScrollView>
         <VerticalStackLayout Padding="24,64,24,24" Spacing="40">
 
-            <!-- Logo: círculo lima con la "S" + texto amaSón -->
+            <!-- Logo: cuadrado redondeado verde con la "S" lima + texto amaSón -->
             <HorizontalStackLayout Spacing="10">
                 <Border WidthRequest="44" HeightRequest="44"
                         StrokeThickness="0"
-                        StrokeShape="RoundRectangle 22"
-                        BackgroundColor="{StaticResource Lima}">
-                    <Label Text="S" FontSize="26" FontFamily="BricolageBold"
-                           TextColor="{StaticResource Bosque}"
+                        StrokeShape="RoundRectangle 10"
+                        BackgroundColor="{StaticResource Marca}">
+                    <Label Text="S" FontSize="28" FontFamily="BricolageBold"
+                           TextColor="{StaticResource Boton}"
                            HorizontalOptions="Center" VerticalOptions="Center" />
                 </Border>
-                <Label FontSize="30" FontFamily="BricolageBold" VerticalOptions="Center">
-                    <Label.FormattedText>
-                        <FormattedString>
-                            <Span Text="ama" TextColor="White" />
-                            <Span Text="S" TextColor="{StaticResource Lima}" />
-                            <Span Text="ón" TextColor="White" />
-                        </FormattedString>
-                    </Label.FormattedText>
-                </Label>
+                <Label Text="amaSón"
+                       FontSize="30" FontFamily="BricolageBold"
+                       TextColor="{StaticResource Marca}"
+                       VerticalOptions="Center" />
             </HorizontalStackLayout>
 
-            <!-- Tarjeta blanca con el formulario -->
-            <Border BackgroundColor="White"
-                    StrokeThickness="0"
+            <!-- Tarjeta blanca con borde fino y el formulario -->
+            <Border BackgroundColor="{StaticResource Base}"
+                    Stroke="{StaticResource Borde}"
+                    StrokeThickness="1"
                     StrokeShape="RoundRectangle 28"
                     Padding="24,32">
                 <VerticalStackLayout Spacing="16">
 
                     <Label Text="Hola, repartidor"
                            FontSize="32" FontFamily="BricolageBold"
-                           TextColor="{StaticResource Bosque}" />
+                           TextColor="{StaticResource Marca}" />
                     <Label Text="Inicia sesión para ver tus entregas de hoy."
                            FontSize="16"
-                           TextColor="{StaticResource Bosque}"
+                           TextColor="{StaticResource TextoSuave}"
                            Margin="0,0,0,8" />
 
-                    <!-- Campo email (caja redondeada con el color de fondo) -->
-                    <Border BackgroundColor="{StaticResource Fondo}"
+                    <!-- Campo email (caja redondeada con el fondo suave) -->
+                    <Border BackgroundColor="{StaticResource FondoSuave}"
                             StrokeThickness="0"
                             StrokeShape="RoundRectangle 26"
                             Padding="20,4">
                         <Entry x:Name="EmailEntry"
                                Placeholder="Email"
                                Keyboard="Email"
-                               TextColor="{StaticResource Bosque}"
-                               PlaceholderColor="{StaticResource Apoyo}" />
+                               TextColor="{StaticResource Marca}"
+                               PlaceholderColor="{StaticResource TextoSuave}" />
                     </Border>
 
                     <!-- Campo contraseña -->
-                    <Border BackgroundColor="{StaticResource Fondo}"
+                    <Border BackgroundColor="{StaticResource FondoSuave}"
                             StrokeThickness="0"
                             StrokeShape="RoundRectangle 26"
                             Padding="20,4">
                         <Entry x:Name="PasswordEntry"
                                Placeholder="Contraseña"
                                IsPassword="True"
-                               TextColor="{StaticResource Bosque}"
-                               PlaceholderColor="{StaticResource Apoyo}" />
+                               TextColor="{StaticResource Marca}"
+                               PlaceholderColor="{StaticResource TextoSuave}" />
                     </Border>
 
                     <!-- Mensaje de error: oculto hasta que algo falle -->
@@ -76,15 +72,15 @@
                             StrokeThickness="0"
                             StrokeShape="RoundRectangle 16"
                             Padding="16,12">
-                        <Label x:Name="ErrorLabel" TextColor="{StaticResource Bosque}" />
+                        <Label x:Name="ErrorLabel" TextColor="{StaticResource Marca}" />
                     </Border>
 
-                    <!-- Botón lima, como "Ver en el mapa" del diseño -->
+                    <!-- Botón lima con texto verde, como "Ver en el mapa" del diseño -->
                     <Button x:Name="EntrarButton"
                             Text="Entrar"
                             Clicked="OnEntrarClicked"
-                            BackgroundColor="{StaticResource Lima}"
-                            TextColor="{StaticResource Bosque}"
+                            BackgroundColor="{StaticResource Boton}"
+                            TextColor="{StaticResource Marca}"
                             FontFamily="BricolageBold"
                             FontSize="18"
                             CornerRadius="28"
@@ -94,7 +90,7 @@
                     <!-- Ruedecita de "cargando" mientras esperamos a la API -->
                     <ActivityIndicator x:Name="Cargando"
                                        IsRunning="False"
-                                       Color="{StaticResource Apoyo}" />
+                                       Color="{StaticResource Marca}" />
                 </VerticalStackLayout>
             </Border>
 

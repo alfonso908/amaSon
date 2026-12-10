@@ -29,6 +29,10 @@ public static class MauiProgram
 #if ANDROID
 			handler.PlatformView.BackgroundTintList =
 				Android.Content.Res.ColorStateList.ValueOf(Android.Graphics.Color.Transparent);
+#elif WINDOWS
+			// En Windows (solo para probar en el PC) quitamos el borde del cuadro de texto.
+			handler.PlatformView.BorderThickness = new Microsoft.UI.Xaml.Thickness(0);
+			handler.PlatformView.Background = null;
 #endif
 		});
 

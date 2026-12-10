@@ -408,15 +408,15 @@
 
     <Style TargetType="Page" ApplyToDerivedTypes="True">
         <Setter Property="Padding" Value="0"/>
-        <!-- amaSón: todas las pantallas con el fondo claro de la paleta -->
-        <Setter Property="BackgroundColor" Value="{StaticResource Fondo}" />
+        <!-- amaSón: todas las pantallas con el fondo suave de la paleta -->
+        <Setter Property="BackgroundColor" Value="{StaticResource FondoSuave}" />
     </Style>
 
     <Style TargetType="Shell" ApplyToDerivedTypes="True">
-        <!-- amaSón: barra superior verde bosque con texto blanco -->
-        <Setter Property="Shell.BackgroundColor" Value="{StaticResource Bosque}" />
-        <Setter Property="Shell.ForegroundColor" Value="{StaticResource White}" />
-        <Setter Property="Shell.TitleColor" Value="{StaticResource White}" />
+        <!-- amaSón: barra superior blanca con texto verde de marca -->
+        <Setter Property="Shell.BackgroundColor" Value="{StaticResource Base}" />
+        <Setter Property="Shell.ForegroundColor" Value="{StaticResource Marca}" />
+        <Setter Property="Shell.TitleColor" Value="{StaticResource Marca}" />
         <Setter Property="Shell.DisabledColor" Value="{AppThemeBinding Light={StaticResource Gray200}, Dark={StaticResource Gray950}}" />
         <Setter Property="Shell.UnselectedColor" Value="{AppThemeBinding Light={StaticResource Gray200}, Dark={StaticResource Gray200}}" />
         <Setter Property="Shell.NavBarHasShadow" Value="False" />

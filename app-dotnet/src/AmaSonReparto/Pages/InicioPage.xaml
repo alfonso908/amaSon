@@ -9,21 +9,24 @@
 
         <Label x:Name="SaludoLabel"
                FontSize="32" FontFamily="BricolageBold"
-               TextColor="{StaticResource Bosque}" />
+               TextColor="{StaticResource Marca}" />
 
-        <Border BackgroundColor="White"
-                StrokeThickness="0"
+        <Border BackgroundColor="{StaticResource Base}"
+                Stroke="{StaticResource Borde}"
+                StrokeThickness="1"
                 StrokeShape="RoundRectangle 24"
                 Padding="20">
             <Label Text="Aquí aparecerán tus pedidos del día."
                    FontSize="16"
-                   TextColor="{StaticResource Bosque}" />
+                   TextColor="{StaticResource TextoSuave}" />
         </Border>
 
+        <!-- Botón verde de marca con texto blanco, como "Mi cuenta" del diseño -->
         <Button Text="Cerrar sesión"
                 Clicked="OnCerrarSesionClicked"
-                BackgroundColor="{StaticResource Bosque}"
-                TextColor="White"
+                BackgroundColor="{StaticResource Marca}"
+                TextColor="{StaticResource Base}"
+                FontFamily="BricolageBold"
                 CornerRadius="28"
                 HeightRequest="56" />
     </VerticalStackLayout>
