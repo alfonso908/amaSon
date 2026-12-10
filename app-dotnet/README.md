@@ -1,0 +1,292 @@
+# amaSon · App de repartidores (.NET)
+
+Esta parte del proyecto amaSon tiene dos piezas, todo en **C#**:
+
+- **`AmaSonApi`**: API REST con ASP.NET Core. Se conecta a la base de datos **MySQL** del proyecto.
+- **`AmaSonReparto`**: app móvil nativa para **Android** hecha con .NET MAUI (C# + XAML). La usan los repartidores y habla con la API; nunca se conecta directamente a MySQL.
+
+```
+app-dotnet/
+├── AmaSon.slnx            ← solución (ábrela con VS Code + C# Dev Kit)
+├── global.json            ← fija el SDK de .NET 10 para todo el grupo
+├── .gitignore
+└── src/
+    ├── AmaSon.Shared/     ← DTOs comunes a la API y la app (net10.0)
+    ├── AmaSonApi/         ← ASP.NET Core Web API + EF Core + MySQL (net10.0)
+    └── AmaSonReparto/     ← App .NET MAUI solo Android (net10.0-android)
+```
+
+> **¿Por qué hace falta Java si todo es C#?** Las herramientas de Google que empaquetan y firman el `.apk` están hechas en Java. .NET las usa por debajo al compilar para Android, por eso necesita un JDK instalado. Tú no escribes ni una línea de Java.
+
+---
+
+## 1. Requisitos
+
+| Herramienta                            | Versión                                                    | Para qué                                      |
+| -------------------------------------- | ----------------------------------------------------------- | ---------------------------------------------- |
+| Windows 10/11                          | —                                                          | Las instrucciones están pensadas para Windows |
+| Git                                    | cualquiera                                                  | Clonar el repositorio                          |
+| .NET SDK                               | **10.0.100 o superior** (10.0.x)                      | Compilar la API y la app                       |
+| Workload `maui-android`              | la de .NET 10                                               | Compilar apps MAUI para Android                |
+| JDK                                    | **17 o 21** (no 24 ni 27)                             | Lo usa .NET por debajo para compilar Android   |
+| Android SDK                            | **API 36** (Android 16), build-tools y platform-tools | Compilar e instalar la app                     |
+| Emulador Android o móvil Android 7.0+ | —                                                          | Probar la app                                  |
+| Visual Studio Code                     | —                                                          | Editor                                         |
+| Acceso a MySQL                         | —                                                          | La BD del proyecto (os la pasa el equipo)      |
+
+Extensiones de VS Code recomendadas: **C# Dev Kit** y **.NET MAUI** (las dos de Microsoft).
+
+---
+
+## 2. Instalación paso a paso (solo la primera vez)
+
+Ejecuta los comandos en **PowerShell**. Los que dicen *(admin)* necesitan PowerShell abierto como administrador.
+
+### 2.1 Instalar el SDK de .NET 10 y el JDK 21
+
+Sáltate lo que ya tengas instalado. Puedes comprobarlo con `dotnet --list-sdks`.
+
+```powershell
+winget install Microsoft.DotNet.SDK.10
+```
+
+```powershell
+winget install Microsoft.OpenJDK.21
+```
+
+### 2.2 Instalar el workload de MAUI para Android *(admin)*
+
+```powershell
+dotnet workload update
+```
+
+```powershell
+dotnet workload install maui-android maui-windows
+```
+
+(`maui-windows` sirve para probar la app en el propio PC, sin emulador. Mira la sección 5.3.)
+
+Si tienes Visual Studio 2022 instalado y este comando da error, instálalo desde el **Visual Studio Installer**: *Modificar* → marcar **"Desarrollo de interfaz de usuario de aplicaciones multiplataforma de .NET"*.
+
+Para comprobar que ha funcionado, ejecuta lo siguiente. Debe aparecer `maui-android` en la lista.
+
+```powershell
+dotnet workload list
+```
+
+### 2.3 Instalar el Android SDK
+
+**Opción A (la más sencilla): con Android Studio (No es la mejor opción).**
+
+1. Instala [Android Studio](https://developer.android.com/studio).
+2. Ve a *More Actions → SDK Manager* e instala:
+   - **SDK Platforms**: Android 16 (API 36).
+   - **SDK Tools**: Android SDK Build-Tools, Android SDK Platform-Tools, Android Emulator.
+3. Ve a *More Actions → Virtual Device Manager* y crea un emulador (por ejemplo, un Pixel con API 36 e imagen **Google Play**, que trae Google Maps).
+
+El SDK se instala en `%LOCALAPPDATA%\Android\Sdk`.
+
+**Opción B: sin Android Studio.** Ejecuta este comando **después de clonar el repositorio** (paso 3). Descarga el SDK necesario y acepta sus licencias:
+
+```powershell
+dotnet build src/AmaSonReparto -t:InstallAndroidDependencies -f net10.0-android -p:AndroidSdkDirectory="$env:LOCALAPPDATA\Android\Sdk" -p:JavaSdkDirectory="$env:JAVA_HOME" -p:AcceptAndroidSDKLicenses=True
+```
+
+(Antes tienes que haber configurado `JAVA_HOME`, que se explica en el paso 2.4.)
+
+### 2.4 Variables de entorno
+
+Le indican a .NET qué JDK y qué Android SDK usar. Sin ellas, si tienes varias versiones de Java, puede coger una que no vale.
+
+Busca la ruta de tu JDK 17 o 21. Suele estar en `C:\Program Files\Microsoft\jdk-21...` o en `C:\Program Files\Java\jdk-21`:
+
+```powershell
+Get-ChildItem "C:\Program Files\Microsoft", "C:\Program Files\Java" -Filter "jdk-*" -ErrorAction SilentlyContinue | Select-Object FullName
+```
+
+Después configura las dos variables, poniendo tu ruta:
+
+```powershell
+[Environment]::SetEnvironmentVariable("JAVA_HOME", "C:\Program Files\Java\jdk-21", "User")
+```
+
+```powershell
+[Environment]::SetEnvironmentVariable("ANDROID_HOME", "$env:LOCALAPPDATA\Android\Sdk", "User")
+```
+
+**Cierra y vuelve a abrir VS Code y todas las terminales** para que lean las variables nuevas.
+
+---
+
+## 3. Descargar el proyecto y compilarlo
+
+```powershell
+git clone <URL-del-repositorio> amaSon
+```
+
+```powershell
+cd amaSon
+```
+
+```powershell
+git checkout rama-dotnet
+```
+
+```powershell
+cd app-dotnet
+```
+
+```powershell
+dotnet restore
+```
+
+Compila las dos partes. Las dos deben terminar con **"Compilación correcta"**:
+
+```powershell
+dotnet build src/AmaSonApi
+```
+
+```powershell
+dotnet build src/AmaSonReparto -f net10.0-android
+```
+
+---
+
+## 4. Configurar la base de datos (cada uno en su equipo)
+
+La cadena de conexión **no se sube a Git** porque lleva la contraseña de MySQL. Cada uno la guarda en su equipo con **user-secrets**:
+
+```powershell
+dotnet user-secrets set "ConnectionStrings:AmaSonDb" "Server=HOST;Port=3306;Database=USERS_TEMP;User=USUARIO;Password=CLAVE;" --project src/AmaSonApi
+```
+
+Para ver qué tienes guardado:
+
+```powershell
+dotnet user-secrets list --project src/AmaSonApi
+```
+
+### Clave para el login (JWT) — obligatoria
+
+La API firma los tokens de login con una clave secreta. **Sin ella, la API no arranca.** Cada uno genera la suya con estos dos comandos:
+
+```powershell
+$clave = [Convert]::ToBase64String((1..48 | ForEach-Object { Get-Random -Maximum 256 }))
+```
+
+```powershell
+dotnet user-secrets set "Jwt:Key" $clave --project src/AmaSonApi
+```
+
+### Usuario de prueba
+
+Mientras no tengamos la base de datos, la API usa repartidores de prueba en memoria (`Repositories/RepartidorRepositoryFake.cs`):
+
+| Email                    | Contraseña |
+| ------------------------ | ----------- |
+| `repartidor@amason.es` | `1234`    |
+
+Para probar el login sin la app, arranca la API y abre `src/AmaSonApi/AmaSonApi.http` en VS Code ("Send Request").
+
+---
+
+## 5. Ejecutar
+
+### 5.1 La API
+
+```powershell
+dotnet run --project src/AmaSonApi --launch-profile http
+```
+
+La API queda escuchando en `http://localhost:5164`.
+
+### 5.2 La app en el emulador o en el móvil
+
+1. Arranca el emulador desde Android Studio, o conecta el móvil por USB con la **depuración USB** activada.
+2. Comprueba que aparece el dispositivo:
+   ```powershell
+   & "$env:ANDROID_HOME\platform-tools\adb.exe" devices
+   ```
+3. Compila, instala y abre la app:
+   ```powershell
+   dotnet build src/AmaSonReparto -t:Run -f net10.0-android
+   ```
+
+**Cómo llega la app a la API:**
+
+La dirección se cambia en `src/AmaSonReparto/Constantes.cs`:
+
+- Desde el **emulador**, el PC se ve como `10.0.2.2`, así que la URL es `http://10.0.2.2:5164`. La app la elige sola en Android.
+- En **Windows** (sección 5.3) la app usa `http://localhost:5164`, también de forma automática.
+- Desde un **móvil real**, usa la IP del PC en la Wi-Fi (por ejemplo, `http://192.168.1.50:5164`). El móvil y el PC tienen que estar en la misma red, y el Firewall de Windows tiene que permitir el puerto.
+
+### 5.3 Probar la app en el PC (Windows), sin emulador
+
+Es la forma más rápida de probar mientras desarrollas. Con el interruptor `-p:EnWindows=true` se compila la app como programa de Windows. **Es solo para probar: la app que se entrega es la de Android.**
+
+Con la API arrancada (5.1), en otra terminal:
+
+```powershell
+dotnet run --project src/AmaSonReparto -p:EnWindows=true
+```
+
+Se abrirá una ventana con la app. Las funciones de móvil (GPS real, cámara para el QR, mapas) se tienen que probar en Android.
+
+---
+
+## 6. Versiones fijadas (no cambiarlas sin avisar al grupo)
+
+| Paquete                                                        | Versión | Motivo                                                                                 |
+| -------------------------------------------------------------- | -------- | -------------------------------------------------------------------------------------- |
+| `Pomelo.EntityFrameworkCore.MySql`                           | 9.0.0    | Es la última estable. Solo funciona con **EF Core 9**                           |
+| `Microsoft.EntityFrameworkCore.Design`                       | 9.0.23   | Tiene que coincidir con EF Core 9 por Pomelo. **No subir a 10**                  |
+| `dotnet-ef` (herramienta)                                    | 9.0.23   | Igual que el anterior                                                                  |
+| `MySqlConnector`                                             | 2.6.2    | Fijada para evitar una vulnerabilidad de la 2.4.0                                      |
+| `Microsoft.Bcl.Cryptography`                                 | 10.0.16  | Fijada para evitar una vulnerabilidad de la 10.0.2                                     |
+| `Microsoft.AspNetCore.Authentication.JwtBearer`              | 10.0.16  | Login con JWT                                                                          |
+| `BCrypt.Net-Next`                                            | 4.2.0    | Hash de contraseñas                                                                   |
+| `Microsoft.Maui.Controls` y `Microsoft.Maui.Controls.Maps` | 10.0.130 | **Las dos con la misma versión** (si no, error NU1605). La 11.x es para .NET 11 |
+| `ZXing.Net.Maui.Controls`                                    | 0.10.4   | Lector de códigos QR                                                                  |
+| `CommunityToolkit.Mvvm`                                      | 8.4.2    | MVVM (`ObservableObject`, `RelayCommand`)                                          |
+
+Herramienta EF opcional. Sirve para generar los modelos a partir de la BD existente con `dotnet ef dbcontext scaffold`:
+
+```powershell
+dotnet tool install --global dotnet-ef --version 9.0.23
+```
+
+---
+
+## 7. Problemas frecuentes
+
+| Error                                    | Solución                                                                                                 |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `NETSDK1147 ... maui-android`          | Falta el workload: ve al paso 2.2                                                                         |
+| `XA0031` / error de versión de Java   | `JAVA_HOME` apunta a un JDK que no vale (24, 27…). Ve al paso 2.4 y usa el 17 o el 21                  |
+| `XA5300` / no encuentra el Android SDK | Falta `ANDROID_HOME` o el SDK no tiene API 36. Ve a los pasos 2.3 y 2.4                                 |
+| `NU1605` (detected package downgrade)  | `Microsoft.Maui.Controls` y `Microsoft.Maui.Controls.Maps` tienen versiones distintas. Ponlas iguales |
+| Errores de EF Core al compilar la API    | Alguien ha subido EF Core a 10.x. Pomelo 9 solo funciona con EF Core 9                                    |
+| La app no conecta con la API             | En el emulador usa `10.0.2.2`, no `localhost`. En un móvil real, revisa la IP y el firewall          |
+| El SDK usado no es el 10                 | `global.json` exige .NET 10: instálalo (paso 2.1)                                                      |
+| `NETSDK1147 ... maui-tizen` (u otro workload raro) | Los workloads de .NET 10 se instalaron a medias (pasa si los instaló Visual Studio). Repite el paso 2.2 como administrador |
+| `Solo se permite un uso de cada dirección de socket` al arrancar la API | Ya hay otra API abierta en el puerto 5164. Ciérrala: `Stop-Process -Name AmaSonApi` |
+
+---
+
+## 8. Normas de Git para esta carpeta
+
+- Trabajamos en la rama **`rama-dotnet`**.
+- **Nunca** subas contraseñas ni cadenas de conexión. Van en user-secrets (paso 4).
+- `bin/`, `obj/` y `*.user` ya están en el `.gitignore`.
+
+---
+
+## 9. Estado del proyecto
+
+- [X] Solución y proyectos creados (API, app Android y librería compartida)
+- [X] Paquetes NuGet instalados y con versiones fijadas
+- [X] Login de repartidores (JWT) con usuarios de prueba en memoria
+- [ ] Login contra la tabla real de MySQL
+- [ ] Bloquear las demás pantallas de la app si no hay sesión iniciada
+- [ ] Endpoints de pedidos, ubicación GPS y confirmación por QR
+- [ ] App: login, lista y mapa de entregas, envío de GPS y escáner QR
