@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Pantalla provisional tras el login. Aquí irán después la lista y el mapa de entregas. -->
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="AmaSonReparto.Pages.InicioPage"
+             Title="Mis entregas">
+
+    <VerticalStackLayout Padding="24" Spacing="16">
+
+        <Label x:Name="SaludoLabel"
+               FontSize="32" FontFamily="BricolageBold"
+               TextColor="{StaticResource Bosque}" />
+
+        <Border BackgroundColor="White"
+                StrokeThickness="0"
+                StrokeShape="RoundRectangle 24"
+                Padding="20">
+            <Label Text="Aquí aparecerán tus pedidos del día."
+                   FontSize="16"
+                   TextColor="{StaticResource Bosque}" />
+        </Border>
+
+        <Button Text="Cerrar sesión"
+                Clicked="OnCerrarSesionClicked"
+                BackgroundColor="{StaticResource Bosque}"
+                TextColor="White"
+                CornerRadius="28"
+                HeightRequest="56" />
+    </VerticalStackLayout>
+</ContentPage>

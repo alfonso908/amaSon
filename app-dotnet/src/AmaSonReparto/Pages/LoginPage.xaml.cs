@@ -1,0 +1,87 @@
+using System.Net;
+using System.Net.Http.Json;
+using AmaSon.Shared.Dtos;
+
+namespace AmaSonReparto.Pages;
+
+public partial class LoginPage : ContentPage
+{
+    // Un único HttpClient para toda la pantalla, apuntando a nuestra API.
+    private static readonly HttpClient _http = new() { BaseAddress = new Uri(Constantes.UrlApi) };
+
+    public LoginPage()
+    {
+        InitializeComponent();
+    }
+
+    // Se ejecuta al pulsar el botón "Entrar" (Clicked="OnEntrarClicked" en el XAML).
+    private async void OnEntrarClicked(object? sender, EventArgs e)
+    {
+        ErrorBorder.IsVisible = false;
+
+        // 1. Comprobar que ha escrito algo
+        if (string.IsNullOrWhiteSpace(EmailEntry.Text) || string.IsNullOrWhiteSpace(PasswordEntry.Text))
+        {
+            MostrarError("Escribe tu email y tu contraseña.");
+            return;
+        }
+
+        // 2. Bloquear el botón y enseñar la ruedecita mientras esperamos
+        EntrarButton.IsEnabled = false;
+        Cargando.IsRunning = true;
+
+        try
+        {
+            // 3. Enviar el email y la contraseña a la API: POST api/auth/login
+            var peticion = new LoginRequest
+            {
+                Email = EmailEntry.Text.Trim(),
+                Password = PasswordEntry.Text
+            };
+            var respuesta = await _http.PostAsJsonAsync("api/auth/login", peticion);
+
+            // 4. Si la API dice 401, los datos están mal
+            if (respuesta.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                MostrarError("Email o contraseña incorrectos.");
+                return;
+            }
+            if (!respuesta.IsSuccessStatusCode)
+            {
+                MostrarError("El servidor ha dado un error. Inténtalo de nuevo.");
+                return;
+            }
+
+            // 5. Login correcto: leer la respuesta y guardar el token en el almacén seguro del móvil
+            var datos = await respuesta.Content.ReadFromJsonAsync<LoginResponse>();
+            await SecureStorage.SetAsync("token", datos!.Token);
+            Preferences.Set("nombre", datos.Nombre);
+
+            // 6. Ir a la pantalla de inicio ("//" = sustituye la pantalla, no se puede volver atrás)
+            PasswordEntry.Text = "";
+            await Shell.Current.GoToAsync("//inicio");
+        }
+        catch (HttpRequestException)
+        {
+            // Sin conexión, API apagada, URL mal puesta...
+            MostrarError("No se puede conectar con el servidor. ¿Está la API arrancada?");
+        }
+        catch (Exception ex)
+        {
+            // Cualquier otro fallo: enseñamos el mensaje real para poder arreglarlo.
+            MostrarError($"Error inesperado: {ex.Message}");
+        }
+        finally
+        {
+            // 7. Pase lo que pase, volver a dejar el botón usable
+            EntrarButton.IsEnabled = true;
+            Cargando.IsRunning = false;
+        }
+    }
+
+    private void MostrarError(string mensaje)
+    {
+        ErrorLabel.Text = mensaje;
+        ErrorBorder.IsVisible = true;
+    }
+}

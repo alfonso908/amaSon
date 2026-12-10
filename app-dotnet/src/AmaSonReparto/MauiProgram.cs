@@ -1,0 +1,37 @@
+﻿using Microsoft.Extensions.Logging;
+
+namespace AmaSonReparto;
+
+public static class MauiProgram
+{
+	public static MauiApp CreateMauiApp()
+	{
+		var builder = MauiApp.CreateBuilder();
+		builder
+			.UseMauiApp<App>()
+			.ConfigureFonts(fonts =>
+			{
+				// Fuente del diseño amaSón (Bricolage Grotesque, licencia OFL en Licencias/).
+				// El segundo texto es el nombre que usamos en XAML: FontFamily="BricolageBold"
+				fonts.AddFont("BricolageGrotesque-Regular.ttf", "BricolageRegular");
+				fonts.AddFont("BricolageGrotesque-SemiBold.ttf", "BricolageSemiBold");
+				fonts.AddFont("BricolageGrotesque-Bold.ttf", "BricolageBold");
+			});
+
+#if DEBUG
+		builder.Logging.AddDebug();
+#endif
+
+		// Android dibuja una línea debajo de cada Entry; la quitamos para que
+		// los campos se vean como cajas redondeadas, como en el diseño.
+		Microsoft.Maui.Handlers.EntryHandler.Mapper.AppendToMapping("SinLinea", (handler, view) =>
+		{
+#if ANDROID
+			handler.PlatformView.BackgroundTintList =
+				Android.Content.Res.ColorStateList.ValueOf(Android.Graphics.Color.Transparent);
+#endif
+		});
+
+		return builder.Build();
+	}
+}
