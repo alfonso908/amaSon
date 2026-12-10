@@ -1,0 +1,22 @@
+# Pruebas rápidas de la API desde VS Code: pulsa "Send Request" encima de cada petición.
+# Antes arranca la API:  dotnet run --project src/AmaSonApi --launch-profile http
+
+@api = http://localhost:5164
+
+### Login correcto (usuario de prueba) → 200 con el token
+POST {{api}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "repartidor@amason.es",
+  "password": "1234"
+}
+
+### Login con contraseña incorrecta → 401
+POST {{api}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "repartidor@amason.es",
+  "password": "mal"
+}

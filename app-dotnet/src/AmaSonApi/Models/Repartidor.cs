@@ -1,0 +1,13 @@
+namespace AmaSonApi.Models;
+
+// Representa una fila de la tabla "repartidores".
+// Cuando tengamos la BD real, los nombres deberán coincidir con sus columnas.
+public class Repartidor
+{
+    public int Id { get; set; }
+    public string Nombre { get; set; } = "";
+    public string Email { get; set; } = "";
+
+    // Nunca se guarda la contraseña tal cual: solo su hash BCrypt.
+    public string PasswordHash { get; set; } = "";
+}

@@ -1,0 +1,52 @@
+using System.Text;
+using AmaSonApi.Repositories;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
+
+var builder = WebApplication.CreateBuilder(args);
+
+// Clave secreta para firmar los tokens. Se guarda con user-secrets (ver README, sección 4).
+var jwtKey = builder.Configuration["Jwt:Key"]
+    ?? throw new Exception("Falta la clave 'Jwt:Key'. Configúrala con user-secrets (README, sección 4).");
+
+// ---------- Servicios ----------
+
+builder.Services.AddControllers();
+
+// De momento usamos repartidores de prueba en memoria.
+// Cuando tengamos MySQL, solo habrá que cambiar esta línea.
+builder.Services.AddSingleton<IRepartidorRepository, RepartidorRepositoryFake>();
+
+// Para proteger endpoints con [Authorize]: la API comprobará que el token
+// que envía la app está firmado con nuestra clave y no ha caducado.
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(opciones =>
+    {
+        opciones.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = false,
+            ValidateAudience = false,
+            ValidateLifetime = true,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey))
+        };
+    });
+
+builder.Services.AddOpenApi();
+
+// ---------- Aplicación ----------
+
+var app = builder.Build();
+
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi(); // documentación en /openapi/v1.json
+}
+
+// Sin redirección a HTTPS mientras desarrollamos: el emulador llama por http://10.0.2.2:5164
+
+app.UseAuthentication(); // ¿quién eres? (lee el token)
+app.UseAuthorization();  // ¿puedes entrar aquí?
+
+app.MapControllers();
+
+app.Run();
