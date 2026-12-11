@@ -12,9 +12,11 @@ public static class DependenciasInfraestructura
 {
     public static IServiceCollection AddInfraestructura(this IServiceCollection servicios, IConfiguration config)
     {
-        var conexion = config.GetConnectionString("Amason")
-            ?? throw new InvalidOperationException("Falta ConnectionStrings:Amason (user-secrets o variable de entorno).");
-        servicios.AddDbContext<AmasonContext>(o => o.UseMySql(conexion, ServerVersion.Parse("8.4.0-mysql")));
+        // Se lee al crear el contexto, cuando la configuración ya está completa
+        servicios.AddDbContext<AmasonContext>((sp, o) => o.UseMySql(
+            sp.GetRequiredService<IConfiguration>().GetConnectionString("Amason")
+                ?? throw new InvalidOperationException("Falta ConnectionStrings:Amason (user-secrets o variable de entorno)."),
+            ServerVersion.Parse("8.4.0-mysql")));
 
         // Las claves de cifrado se guardan fuera del repositorio
         var carpetaClaves = config["DataProtection:Carpeta"];

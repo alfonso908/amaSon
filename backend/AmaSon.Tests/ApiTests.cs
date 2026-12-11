@@ -1,0 +1,137 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using AmaSon.Aplicacion.Autenticacion;
+using AmaSon.Infraestructura.Datos;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace AmaSon.Tests;
+
+/// <summary>Pruebas contra la base de datos de Docker con los datos de prueba. Necesitan AMASON_TEST_BD.</summary>
+public sealed class FactBdAttribute : FactAttribute
+{
+    public FactBdAttribute()
+    {
+        if (string.IsNullOrEmpty(ApiAmason.Conexion))
+            Skip = "Define AMASON_TEST_BD con la cadena de conexión de la base de datos de pruebas (ver README).";
+    }
+}
+
+public sealed class ApiAmason : WebApplicationFactory<Program>
+{
+    public static string? Conexion => Environment.GetEnvironmentVariable("AMASON_TEST_BD");
+    public const string PasswordPrueba = "Amason2026!";
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment("Testing");
+        builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:Amason"] = Conexion,
+            ["Jwt:Clave"] = "clave-solo-para-las-pruebas-automaticas-0123456789"
+        }));
+    }
+
+    public async Task<HttpClient> ClienteDeAsync(string usuario)
+    {
+        var cliente = CreateClient();
+        var respuesta = await cliente.PostAsJsonAsync("/api/auth/login", new PeticionLogin(usuario, PasswordPrueba));
+        respuesta.EnsureSuccessStatusCode();
+        var sesion = await respuesta.Content.ReadFromJsonAsync<RespuestaSesion>();
+        cliente.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", sesion!.TokenAcceso);
+        return cliente;
+    }
+
+    public AmasonContext Bd() => Services.CreateScope().ServiceProvider.GetRequiredService<AmasonContext>();
+}
+
+public class ApiTests(ApiAmason api) : IClassFixture<ApiAmason>
+{
+    [FactBd]
+    public async Task Se_entra_con_email_o_con_nombre_de_usuario()
+    {
+        var cliente = api.CreateClient();
+
+        var porEmail = await cliente.PostAsJsonAsync("/api/auth/login", new PeticionLogin("carlos.amason@gmail.com", ApiAmason.PasswordPrueba));
+        var repartidor = await cliente.PostAsJsonAsync("/api/auth/login", new PeticionLogin("pedro.reparto", ApiAmason.PasswordPrueba));
+
+        Assert.Equal(HttpStatusCode.OK, porEmail.StatusCode);
+        var sesion = await repartidor.Content.ReadFromJsonAsync<RespuestaSesion>();
+        Assert.Equal("repartidor", sesion!.Perfil.Rol);
+        Assert.Contains(sesion.Perfil.Permisos, p => p.Codigo == "reparto");
+    }
+
+    [FactBd]
+    public async Task Un_login_incorrecto_da_401_y_queda_en_la_caja_negra()
+    {
+        var antes = await api.Bd().RegistroActividad.MaxAsync(r => r.IdRegistro);
+
+        var respuesta = await api.CreateClient().PostAsJsonAsync("/api/auth/login", new PeticionLogin("carlos", "incorrecta"));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, respuesta.StatusCode);
+        var problema = await respuesta.Content.ReadFromJsonAsync<ProblemDetails>();
+        Assert.Equal("Usuario o contraseña incorrectos.", problema!.Title);
+        var registro = await api.Bd().RegistroActividad.Where(r => r.IdRegistro > antes).SingleAsync();
+        Assert.Equal(("iniciar_sesion", "error"), (registro.Accion, registro.Resultado));
+        Assert.DoesNotContain("incorrecta", registro.Detalle);   // nunca se guarda la contraseña
+    }
+
+    [FactBd]
+    public async Task Un_empleado_sin_permisos_no_ve_la_caja_negra_y_el_administrador_si()
+    {
+        var sergio = await api.ClienteDeAsync("sergio");
+        var laura = await api.ClienteDeAsync("laura");
+
+        var perfilSergio = await sergio.GetFromJsonAsync<PerfilUsuario>("/api/auth/yo");
+        Assert.True(perfilSergio!.EsEmpleado);
+        Assert.Empty(perfilSergio.Permisos);
+        Assert.Equal(HttpStatusCode.Forbidden, (await sergio.GetAsync("/api/caja-negra")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await laura.GetAsync("/api/caja-negra?tamano=5")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await api.CreateClient().GetAsync("/api/caja-negra")).StatusCode);
+    }
+
+    [FactBd]
+    public async Task Un_refresh_da_una_sesion_nueva()
+    {
+        var login = await api.CreateClient().PostAsJsonAsync("/api/auth/login", new PeticionLogin("elena", ApiAmason.PasswordPrueba));
+        var sesion = await login.Content.ReadFromJsonAsync<RespuestaSesion>();
+
+        var refresh = await api.CreateClient().PostAsJsonAsync("/api/auth/refresh", new PeticionRefresh(sesion!.TokenRefresh));
+        var falso = await api.CreateClient().PostAsJsonAsync("/api/auth/refresh", new PeticionRefresh(sesion.TokenAcceso));
+
+        Assert.Equal(HttpStatusCode.OK, refresh.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, falso.StatusCode);
+    }
+
+    [FactBd]
+    public async Task La_caja_negra_no_se_puede_modificar()
+    {
+        using var bd = api.Bd();
+
+        var ex = await Assert.ThrowsAnyAsync<Exception>(() =>
+            bd.Database.ExecuteSqlRawAsync("UPDATE registro_actividad SET detalle = 'cambiado' WHERE id_registro = 1"));
+
+        Assert.Equal((409, "El registro de actividad no se puede modificar"), TraductorErroresBd.Traducir(ex));
+    }
+
+    [FactBd]
+    public async Task El_error_de_un_trigger_llega_como_409_con_su_mensaje()
+    {
+        using var bd = api.Bd();
+        bd.ContactoExterno.Add(new AmaSon.Dominio.Entidades.ContactoExterno
+        {
+            Email = "Carlos.Amason+ventas@gmail.com",   // es un empleado: el trigger lo rechaza
+            Origen = "manual",
+            Estado = "pendiente"
+        });
+
+        var ex = await Assert.ThrowsAnyAsync<Exception>(() => bd.SaveChangesAsync());
+
+        Assert.Equal((409, "Ese correo es de un empleado, no de un contacto externo"), TraductorErroresBd.Traducir(ex));
+    }
+}
