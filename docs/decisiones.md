@@ -27,3 +27,8 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **Permisos.** Se comprueban en cada petición contra `usuario_permiso`; un usuario desactivado pierde todos sus permisos al momento, aunque su token no haya caducado.
 - **Errores.** Todas las respuestas de error tienen el mismo formato (`ProblemDetails`, con el mensaje para el usuario en `title`).
 - **Rol "empresa colaboradora".** Es un usuario con rol `empresa` cuyo `cliente` está enlazado desde `empresa.id_cliente`.
+- **Seguimiento.** Sin sesión solo se ve la ciudad. El cliente del pedido o el que hizo el envío ve la ubicación exacta (la furgoneta si va en reparto) y el código de recogida. La empresa colaboradora ve sus envíos con ubicación exacta, pero sin el código, que es solo del destinatario. Los trabajadores con el permiso `paquetes` ven la ubicación sin el código.
+- **Contable sin el permiso `paquetes`.** La plantilla de contabilidad no lo incluye en los datos de prueba: contabilidad no necesita saber dónde está un paquete.
+- **Sesión en Angular.** Los tokens se guardan en `localStorage` y el de acceso se renueva solo al caducar. Si más adelante se quiere más protección frente a XSS, el de refresco puede pasar a una cookie `httpOnly`.
+- **Fuente y mapas.** Red Hat Display se sirve desde la propia aplicación (`@fontsource`), sin pedirla a Google. Los mapas usan las teselas públicas de OpenStreetMap.
+- **Contacto.** La página muestra los datos de `configuracion` (`email_contacto`, `telefono_contacto`, `direccion_empresa`), sin formulario: el correo se hace en la fase del webmail.

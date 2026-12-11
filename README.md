@@ -13,7 +13,7 @@ Aplicación de amaSón: paquetería y tienda web propia.
 
 - Docker Desktop
 - SDK de .NET 10
-- (Fase 2) Node.js 22 o superior
+- Node.js 22 o superior y Google Chrome (para las pruebas de Angular)
 
 ## 1. Base de datos
 
@@ -58,6 +58,18 @@ dotnet run --project backend/AmaSon.Api --launch-profile http
 ```
 
 La API queda en `http://localhost:5065`.
+
+## 3b. Arrancar la web (Angular)
+
+Con la API arrancada, en otra terminal:
+
+```powershell
+cd frontend
+npm install
+npx ng serve
+```
+
+La web queda en `http://localhost:4200` y pasa las llamadas a `/api` a la API (ver `frontend/proxy.conf.json`). Las pruebas de Angular se ejecutan con `npx ng test --watch=false --browsers=ChromeHeadless`.
 
 ## 4. Cuentas de correo (Gmail)
 
