@@ -7,8 +7,8 @@ import { Campo } from '../../ui/campo';
 import { Aviso } from '../../ui/aviso';
 
 /**
- * Inicio de sesión con correo o nombre de usuario. La misma pantalla sirve para clientes
- * y para el área de empleado (data.empleado en la ruta); la API decide qué puede hacer cada uno.
+ * Inicio de sesión único con correo o nombre de usuario. Tras entrar, cada cuenta va a su área
+ * según el rol que devuelve la API, que es quien decide qué puede hacer cada uno.
  */
 @Component({
   selector: 'app-acceso',
@@ -16,20 +16,15 @@ import { Aviso } from '../../ui/aviso';
   imports: [ReactiveFormsModule, RouterLink, Campo, Aviso],
   template: `
     <section class="contenedor caja">
-      @if (empleado()) {
-        <h1>Área de empleado</h1>
-        <p class="secundario">Entra con tu nombre de usuario o tu correo de empresa.</p>
-      } @else {
-        <h1>Iniciar sesión</h1>
-        <p class="secundario">Para clientes, empresas y puntos de recogida.</p>
-      }
+      <h1>Iniciar sesión</h1>
+      <p class="secundario">Con tu correo o tu nombre de usuario. Al entrar irás a tu área según el tipo de cuenta.</p>
 
       @if (error()) {
         <app-aviso tipo="error">{{ error() }}</app-aviso>
       }
 
       <form class="formulario" [formGroup]="form" (ngSubmit)="entrar()" novalidate>
-        <app-campo [etiqueta]="empleado() ? 'Usuario o correo' : 'Correo o nombre de usuario'"
+        <app-campo etiqueta="Correo o nombre de usuario"
                    [control]="form.controls.usuario" [enviado]="enviado()">
           <input formControlName="usuario" autocomplete="username" autocapitalize="none" spellcheck="false" />
         </app-campo>
@@ -42,12 +37,8 @@ import { Aviso } from '../../ui/aviso';
       </form>
 
       <div class="enlaces">
-        @if (empleado()) {
-          <p class="pequeno secundario">Si has olvidado tu contraseña, pídele una nueva a administración.</p>
-        } @else {
-          <a routerLink="/recuperar">He olvidado mi contraseña</a>
-          <p>¿No tienes cuenta? <a routerLink="/registro">Crea una</a></p>
-        }
+        <a routerLink="/recuperar">He olvidado mi contraseña</a>
+        <p>¿No tienes cuenta? <a routerLink="/registro">Crea una</a></p>
       </div>
     </section>
   `,
@@ -60,8 +51,6 @@ import { Aviso } from '../../ui/aviso';
   `,
 })
 export class Acceso {
-  /** Desde data de la ruta. */
-  readonly empleado = input(false);
   /** Desde ?volver=, a dónde ir tras entrar. */
   readonly volver = input<string>();
 

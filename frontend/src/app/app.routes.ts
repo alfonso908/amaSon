@@ -21,7 +21,6 @@ export const routes: Routes = [
       { path: 'sobre-nosotros', title: 'Sobre nosotros · amaSón', loadComponent: () => import('./paginas/publico/informativas').then((m) => m.SobreNosotros) },
 
       { path: 'acceso', title: 'Iniciar sesión · amaSón', canActivate: [sinSesion], loadComponent: () => import('./paginas/acceso/acceso').then((m) => m.Acceso) },
-      { path: 'empleados', title: 'Área de empleado · amaSón', canActivate: [sinSesion], data: { empleado: true }, loadComponent: () => import('./paginas/acceso/acceso').then((m) => m.Acceso) },
       { path: 'registro', title: 'Crear cuenta · amaSón', canActivate: [sinSesion], loadComponent: () => import('./paginas/acceso/registro').then((m) => m.Registro) },
       { path: 'recuperar', title: 'Recuperar contraseña · amaSón', canActivate: [sinSesion], loadComponent: () => import('./paginas/acceso/recuperar').then((m) => m.Recuperar) },
       { path: 'restablecer', title: 'Nueva contraseña · amaSón', loadComponent: () => import('./paginas/acceso/recuperar').then((m) => m.Restablecer) },
@@ -31,7 +30,6 @@ export const routes: Routes = [
       // Fases posteriores
       { path: 'productos', title: 'Productos · amaSón', ...proximamente('Productos') },
       { path: 'productos/:id', title: 'Productos · amaSón', ...proximamente('Productos') },
-      { path: 'enviar', title: 'Enviar un paquete · amaSón', ...proximamente('Enviar un paquete') },
       { path: 'carrito', title: 'Carrito · amaSón', ...proximamente('Carrito') },
     ],
   },

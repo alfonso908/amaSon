@@ -20,7 +20,7 @@ import { EstadoVista } from '../../ui/estado-vista';
       <div class="contenedor portada__rejilla">
         <div class="portada__texto">
           <h1>¿Dónde está tu paquete?</h1>
-          <p class="entrada">Escribe el número de seguimiento que te dimos al enviarlo o en la confirmación del pedido.</p>
+          <p class="entrada">Escribe el número de seguimiento que aparece en la confirmación de tu pedido.</p>
           <form class="buscador" (ngSubmit)="seguir()" role="search">
             <label for="numero-portada" class="solo-lectores">Número de seguimiento</label>
             <input id="numero-portada" name="numero" [(ngModel)]="numero" placeholder="AMS000000001"
@@ -48,10 +48,6 @@ import { EstadoVista } from '../../ui/estado-vista';
 
     <section class="contenedor accesos" aria-labelledby="titulo-accesos">
       <h2 id="titulo-accesos" class="solo-lectores">Qué puedes hacer</h2>
-      <a routerLink="/enviar" class="acceso">
-        <span class="acceso__titulo">Enviar un paquete</span>
-        <span class="acceso__texto">Calcula el precio por peso y destino, y paga en línea.</span>
-      </a>
       <a routerLink="/puntos" class="acceso">
         <span class="acceso__titulo">Recoger en un punto</span>
         <span class="acceso__texto">Elige una tienda cercana y recoge cuando te venga bien con tu código.</span>
@@ -59,6 +55,10 @@ import { EstadoVista } from '../../ui/estado-vista';
       <a routerLink="/productos" class="acceso">
         <span class="acceso__titulo">Comprar en la tienda</span>
         <span class="acceso__texto">Productos de amaSón y de empresas colaboradoras, con el envío incluido en el seguimiento.</span>
+      </a>
+      <a routerLink="/registro" [queryParams]="{ tipo: 'empresa' }" class="acceso">
+        <span class="acceso__titulo">Para empresas</span>
+        <span class="acceso__texto">Crea una cuenta de empresa y consulta el estado de todos tus paquetes.</span>
       </a>
     </section>
 

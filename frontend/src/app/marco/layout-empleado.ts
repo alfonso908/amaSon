@@ -48,6 +48,6 @@ export class LayoutEmpleado {
 
   protected async salir(): Promise<void> {
     if (await this.confirmacion.preguntar({ titulo: 'Cerrar sesión', mensaje: '¿Quieres cerrar tu sesión en este dispositivo?', confirmar: 'Cerrar sesión' }))
-      this.sesion.cerrar('/empleados');
+      this.sesion.cerrar('/acceso');
   }
 }

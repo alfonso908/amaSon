@@ -9,12 +9,13 @@ import { Aviso } from '../ui/aviso';
 import { EstadoVista } from '../ui/estado-vista';
 import { EtiquetaEstado } from '../ui/etiqueta-estado';
 import { Confirmacion } from '../ui/confirmacion';
+import { PerfilCuenta } from '../ui/perfil';
 
 /** Inicio de clientes, empresas colaboradoras y puntos de recogida. */
 @Component({
   selector: 'app-cuenta',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, DatePipe, Aviso, EstadoVista, EtiquetaEstado],
+  imports: [RouterLink, DatePipe, Aviso, EstadoVista, EtiquetaEstado, PerfilCuenta],
   template: `
     @if (sesion.perfil(); as p) {
       <div class="contenedor pagina">
@@ -76,6 +77,8 @@ import { Confirmacion } from '../ui/confirmacion';
             </app-estado-vista>
           </section>
         }
+
+        <app-perfil [perfil]="p" />
       </div>
     }
   `,
@@ -124,10 +127,11 @@ export class Cuenta {
 @Component({
   selector: 'app-empleado-inicio',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Aviso],
+  imports: [Aviso, PerfilCuenta],
   template: `
     @if (sesion.perfil(); as p) {
       <h1>Hola, {{ p.nombre }}</h1>
+      <app-perfil [perfil]="p" />
       @if (sinPermiso()) {
         <app-aviso tipo="alerta" titulo="No tienes acceso a esa sección">
           <p>Necesitas el permiso «{{ sinPermiso() }}». Pídeselo a administración.</p>

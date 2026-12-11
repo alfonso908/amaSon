@@ -32,3 +32,5 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **Sesión en Angular.** Los tokens se guardan en `localStorage` y el de acceso se renueva solo al caducar. Si más adelante se quiere más protección frente a XSS, el de refresco puede pasar a una cookie `httpOnly`.
 - **Fuente y mapas.** Red Hat Display se sirve desde la propia aplicación (`@fontsource`), sin pedirla a Google. Los mapas usan las teselas públicas de OpenStreetMap.
 - **Contacto.** La página muestra los datos de `configuracion` (`email_contacto`, `telefono_contacto`, `direccion_empresa`), sin formulario: el correo se hace en la fase del webmail.
+- **Un solo inicio de sesión.** No hay un acceso aparte para empleados: todos entran por la misma pantalla y la aplicación los lleva a su área según el rol que devuelve la API. El perfil muestra el tipo de cuenta, el rol y el departamento.
+- **Sin "Enviar un paquete".** Los clientes no envían paquetes desde la web: amaSón reparte los productos de su tienda y los de las empresas colaboradoras.

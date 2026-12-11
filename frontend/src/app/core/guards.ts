@@ -30,7 +30,7 @@ export const conRol =
 export const soloEmpleados: CanActivateFn = (_, estado) => {
   const sesion = inject(SesionServicio);
   const router = inject(Router);
-  if (!sesion.conSesion()) return router.createUrlTree(['/empleados'], { queryParams: { volver: estado.url } });
+  if (!sesion.conSesion()) return router.createUrlTree(['/acceso'], { queryParams: { volver: estado.url } });
   return sesion.esEmpleado() || router.parseUrl(sesion.inicioDe());
 };
 

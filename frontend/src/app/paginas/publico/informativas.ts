@@ -82,7 +82,7 @@ export class Contacto {
   template: `
     <div class="contenedor pagina">
       <h1>Sobre amaSón</h1>
-      <p class="entrada">Somos una empresa de paquetería con tienda propia. Llevamos lo que vendemos, lo que venden las empresas que trabajan con nosotros y lo que tú quieras enviar.</p>
+      <p class="entrada">Somos una empresa de paquetería con tienda propia. Llevamos lo que vendemos en nuestra tienda y los paquetes de las empresas que trabajan con nosotros.</p>
 
       <section>
         <h2>Cómo trabajamos</h2>
@@ -95,7 +95,7 @@ export class Contacto {
 
       <section>
         <h2>Trabaja con nosotros</h2>
-        <p>¿Tienes un comercio? <a routerLink="/registro" [queryParams]="{ tipo: 'punto' }">Hazte punto de recogida</a>. ¿Tienes una empresa y quieres vender o enviar con nosotros? <a routerLink="/contacto">Escríbenos</a>.</p>
+        <p>¿Tienes un comercio? <a routerLink="/registro" [queryParams]="{ tipo: 'punto' }">Hazte punto de recogida</a>. ¿Tienes una empresa y quieres que repartamos tus paquetes? <a routerLink="/contacto">Escríbenos</a>.</p>
       </section>
     </div>
   `,

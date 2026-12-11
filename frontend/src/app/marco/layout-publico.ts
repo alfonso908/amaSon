@@ -35,7 +35,6 @@ interface Enlace {
             }
           </ul>
           <ul class="utilidades">
-            <li><a routerLink="/empleados" routerLinkActive="activo" ariaCurrentWhenActive="page">Área de empleado</a></li>
             <li><a routerLink="/carrito" routerLinkActive="activo" ariaCurrentWhenActive="page">Carrito</a></li>
             <li>
               <a class="cuenta" [routerLink]="sesion.conSesion() ? sesion.inicioDe() : '/acceso'"
@@ -113,7 +112,6 @@ export class LayoutPublico {
   protected readonly secciones: Enlace[] = [
     { ruta: '/', texto: 'Inicio', exacto: true },
     { ruta: '/productos', texto: 'Productos' },
-    { ruta: '/enviar', texto: 'Enviar' },
     { ruta: '/seguimiento', texto: 'Seguimiento' },
     { ruta: '/puntos', texto: 'Puntos de recogida' },
     { ruta: '/contacto', texto: 'Contacto' },
