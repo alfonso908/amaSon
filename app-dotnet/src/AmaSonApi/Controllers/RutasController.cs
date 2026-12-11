@@ -39,7 +39,15 @@ public class RutasController : ControllerBase
         try
         {
             // Posición exacta del portal a partir de la dirección; si no la encuentra, la aproximada
-            var exacta = await _ors.BuscarDireccionAsync(direccion);
+            (double Lat, double Lon)? exacta = null;
+            try
+            {
+                exacta = await _ors.BuscarDireccionAsync(direccion);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException)
+            {
+                // Si falla la búsqueda, la ruta se calcula igual, hasta la posición aproximada
+            }
             var destino = exacta ?? aproximada;
 
             var ruta = await _ors.CalcularRutaAsync(lat ?? 40.411800, lon ?? -3.709600, destino.Lat, destino.Lon);
