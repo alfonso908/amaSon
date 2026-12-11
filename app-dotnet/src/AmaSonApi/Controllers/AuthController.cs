@@ -39,15 +39,18 @@ public class AuthController : ControllerBase
         // 3. Todo bien: le damos su token.
         return new LoginResponse
         {
-            Token = CrearToken(repartidor.Id, repartidor.Nombre),
+            Token = CrearToken(repartidor.Id, repartidor.Nombre, repartidor.Rol),
             RepartidorId = repartidor.Id,
-            Nombre = repartidor.Nombre
+            Nombre = repartidor.Nombre,
+            Rol = repartidor.Rol
         };
     }
 
-    // Crea un JWT: un texto firmado que dice "soy el repartidor X" y caduca en 8 horas.
-    // Como va firmado con nuestra clave secreta, nadie puede falsificarlo.
-    private string CrearToken(int id, string nombre)
+    // Crea un JWT: un texto firmado que dice "soy el usuario X, con rol Y" y caduca en 8 horas.
+    // Como va firmado con nuestra clave secreta, nadie puede falsificarlo ni cambiarse el rol.
+    // Más adelante, [Authorize(Roles = Roles.Administrador)] usará este rol para proteger
+    // lo que solo puede ver el administrador (por ejemplo, todas las rutas).
+    private string CrearToken(int id, string nombre, string rol)
     {
         var clave = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_config["Jwt:Key"]!));
 
@@ -55,7 +58,8 @@ public class AuthController : ControllerBase
             claims:
             [
                 new Claim(ClaimTypes.NameIdentifier, id.ToString()),
-                new Claim(ClaimTypes.Name, nombre)
+                new Claim(ClaimTypes.Name, nombre),
+                new Claim(ClaimTypes.Role, rol)
             ],
             expires: DateTime.UtcNow.AddHours(8),
             signingCredentials: new SigningCredentials(clave, SecurityAlgorithms.HmacSha256));

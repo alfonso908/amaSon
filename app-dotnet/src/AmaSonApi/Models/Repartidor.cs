@@ -10,4 +10,7 @@ public class Repartidor
 
     // Nunca se guarda la contraseña tal cual: solo su hash BCrypt.
     public string PasswordHash { get; set; } = "";
+
+    // "Administrador" o "Repartidor" (ver AmaSon.Shared.Roles).
+    public string Rol { get; set; } = "";
 }

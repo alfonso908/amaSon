@@ -180,13 +180,14 @@ $clave = [Convert]::ToBase64String((1..48 | ForEach-Object { Get-Random -Maximum
 dotnet user-secrets set "Jwt:Key" $clave --project src/AmaSonApi
 ```
 
-### Usuario de prueba
+### Usuarios de prueba
 
-Mientras no tengamos la base de datos, la API usa repartidores de prueba en memoria (`Repositories/RepartidorRepositoryFake.cs`):
+Mientras no tengamos la base de datos, la API usa usuarios de prueba en memoria (`Repositories/RepartidorRepositoryFake.cs`). El login devuelve el rol de cada uno:
 
-| Email                    | Contraseña |
-| ------------------------ | ----------- |
-| `repartidor@amason.es` | `1234`    |
+| Email                    | Contraseña | Rol           |
+| ------------------------ | ----------- | ------------- |
+| `repartidor@amason.es` | `1234`    | Repartidor    |
+| `admin@amason.es`      | `1234`    | Administrador |
 
 Para probar el login sin la app, arranca la API y abre `src/AmaSonApi/AmaSonApi.http` en VS Code ("Send Request").
 

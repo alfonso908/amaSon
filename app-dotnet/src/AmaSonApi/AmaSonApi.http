@@ -3,7 +3,16 @@
 
 @api = http://localhost:5164
 
-### Login correcto (usuario de prueba) → 200 con el token
+### Login de administrador → 200 con "rol": "Administrador"
+POST {{api}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@amason.es",
+  "password": "1234"
+}
+
+### Login correcto (repartidor de prueba) → 200 con "rol": "Repartidor"
 POST {{api}}/api/auth/login
 Content-Type: application/json
 

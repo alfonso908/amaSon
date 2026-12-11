@@ -1,9 +1,11 @@
+using AmaSon.Shared;
 using AmaSonApi.Models;
 
 namespace AmaSonApi.Repositories;
 
-// Repartidores de PRUEBA mientras no tenemos la base de datos.
-// Usuario: repartidor@amason.es   Contraseña: 1234
+// Usuarios de PRUEBA mientras no tenemos la base de datos.
+//   repartidor@amason.es / 1234  → Repartidor
+//   admin@amason.es      / 1234  → Administrador
 public class RepartidorRepositoryFake : IRepartidorRepository
 {
     private readonly List<Repartidor> _repartidores =
@@ -13,7 +15,16 @@ public class RepartidorRepositoryFake : IRepartidorRepository
             Id = 1,
             Nombre = "Repartidor de prueba",
             Email = "repartidor@amason.es",
-            PasswordHash = BCrypt.Net.BCrypt.HashPassword("1234")
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword("1234"),
+            Rol = Roles.Repartidor
+        },
+        new Repartidor
+        {
+            Id = 2,
+            Nombre = "Administrador de prueba",
+            Email = "admin@amason.es",
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword("1234"),
+            Rol = Roles.Administrador
         }
     ];
 

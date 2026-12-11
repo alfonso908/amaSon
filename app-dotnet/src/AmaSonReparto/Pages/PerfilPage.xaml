@@ -11,6 +11,11 @@
                FontSize="32" FontFamily="BricolageBold"
                TextColor="{StaticResource Marca}" />
 
+        <!-- Rol con el que ha entrado: Administrador o Repartidor -->
+        <Label x:Name="RolLabel"
+               FontSize="16"
+               TextColor="{StaticResource TextoSuave}" />
+
         <!-- Botón verde de marca con texto blanco, como "Mi cuenta" del diseño -->
         <Button Text="Cerrar sesión"
                 Clicked="OnCerrarSesionClicked"

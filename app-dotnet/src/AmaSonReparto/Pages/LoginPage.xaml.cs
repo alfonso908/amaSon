@@ -56,6 +56,7 @@ public partial class LoginPage : ContentPage
             var datos = await respuesta.Content.ReadFromJsonAsync<LoginResponse>();
             await SecureStorage.SetAsync("token", datos!.Token);
             Preferences.Set("nombre", datos.Nombre);
+            Preferences.Set("rol", datos.Rol); // "Administrador" o "Repartidor"
 
             // 6. Ir a la pestaña de pedidos ("//" = sustituye la pantalla, no se puede volver atrás)
             PasswordEntry.Text = "";

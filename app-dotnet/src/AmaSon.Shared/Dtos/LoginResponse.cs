@@ -7,4 +7,7 @@ public class LoginResponse
     public string Token { get; set; } = "";
     public int RepartidorId { get; set; }
     public string Nombre { get; set; } = "";
+
+    // "Administrador" o "Repartidor" (ver la clase Roles).
+    public string Rol { get; set; } = "";
 }

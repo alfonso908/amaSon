@@ -12,13 +12,15 @@ public partial class PerfilPage : ContentPage
     {
         base.OnAppearing();
         SaludoLabel.Text = $"Hola, {Preferences.Get("nombre", "")}";
+        RolLabel.Text = $"Rol: {Preferences.Get("rol", "")}";
     }
 
     private async void OnCerrarSesionClicked(object? sender, EventArgs e)
     {
-        // Borrar el token y el nombre guardados, y volver al login
+        // Borrar el token, el nombre y el rol guardados, y volver al login
         SecureStorage.Remove("token");
         Preferences.Remove("nombre");
+        Preferences.Remove("rol");
         await Shell.Current.GoToAsync("//login");
     }
 }
