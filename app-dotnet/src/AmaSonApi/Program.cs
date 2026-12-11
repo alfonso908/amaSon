@@ -21,8 +21,11 @@ builder.Services.AddTransient<PlanificadorRutas>();
 builder.Services.AddHttpClient<OpenRouteServiceCliente>(cliente =>
 {
     var url = builder.Configuration["OpenRouteService:Url"] ?? builder.Configuration["Rutas:Url"]
-        ?? "https://api.openrouteservice.org/";
-    cliente.BaseAddress = new Uri(url.TrimEnd('/') + "/");
+        ?? "https://api.heigit.org/";
+    var direccion = new Uri(url.TrimEnd('/') + "/");
+    cliente.BaseAddress = direccion.Host == "api.openrouteservice.org"
+        ? new Uri("https://api.heigit.org/")
+        : direccion;
 }).RemoveAllLoggers(); // Las consultas de geocodificación incluyen direcciones de entrega.
 
 var conexion = builder.Configuration.GetConnectionString("AmaSonDb");

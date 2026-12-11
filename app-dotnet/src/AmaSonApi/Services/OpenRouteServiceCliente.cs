@@ -11,6 +11,8 @@ public sealed class OpenRouteServiceCliente(HttpClient http, IConfiguration conf
     private readonly string? _clave = config["OpenRouteService:ApiKey"] ?? config["Rutas:ApiKey"];
 
     public bool TieneClave => !string.IsNullOrWhiteSpace(_clave);
+    // Los simuladores con una URL propia pueden seguir usando las rutas de la API anterior.
+    private bool UsaHeiGit => http.BaseAddress?.Host == "api.heigit.org";
 
     public async Task<DestinoGeocodificado?> BuscarEntregaAsync(EntregaDto entrega, CancellationToken token)
     {
@@ -21,8 +23,9 @@ public sealed class OpenRouteServiceCliente(HttpClient http, IConfiguration conf
             return guardado;
 
         var texto = Uri.EscapeDataString($"{calle}, {entrega.CodigoPostal}");
+        var geocodificador = UsaHeiGit ? "pelias/v1/search" : "geocode/search";
         var opciones = await EnviarAsync<OrsBusqueda>(HttpMethod.Get,
-            $"geocode/search?text={texto}&boundary.country=ESP&layers=address,street&size=5", null, token);
+            $"{geocodificador}?text={texto}&boundary.country=ESP&layers=address,street&size=5", null, token);
         var candidata = opciones.Features
             .Where(lugar => lugar.Properties.PostalCode == entrega.CodigoPostal && lugar.Properties.Confidence >= 0.8
                 && CoordenadaValida(lugar.Geometry.Coordinates)
@@ -56,7 +59,8 @@ public sealed class OpenRouteServiceCliente(HttpClient http, IConfiguration conf
             vehicles = new[] { new { id = 1, profile = "driving-car", start = ALongLat(salida) } },
             jobs = paradas.Select(parada => new { id = parada.IdPaquete, location = ALongLat(parada.Ubicacion) }).ToArray()
         };
-        var respuesta = await EnviarAsync<OrsOptimizacion>(HttpMethod.Post, "optimization", peticion, token);
+        var optimizador = UsaHeiGit ? "vroom/v0" : "optimization";
+        var respuesta = await EnviarAsync<OrsOptimizacion>(HttpMethod.Post, optimizador, peticion, token);
         var orden = respuesta.Routes.SelectMany(ruta => ruta.Steps)
             .Where(paso => paso.Type == "job")
             .Select(paso => paso.Id)
@@ -114,7 +118,8 @@ public sealed class OpenRouteServiceCliente(HttpClient http, IConfiguration conf
         IEnumerable<CoordenadaDto> puntos, bool instrucciones, CancellationToken token)
     {
         var datos = new { coordinates = puntos.Select(ALongLat).ToArray(), instructions = instrucciones, language = "es", units = "m" };
-        var respuesta = await EnviarAsync<OrsRespuesta>(HttpMethod.Post, "v2/directions/driving-car/geojson", datos, token);
+        var direcciones = UsaHeiGit ? "openrouteservice/v2/directions/driving-car/geojson" : "v2/directions/driving-car/geojson";
+        var respuesta = await EnviarAsync<OrsRespuesta>(HttpMethod.Post, direcciones, datos, token);
         var tramo = respuesta.Features.FirstOrDefault();
         if (tramo?.Geometry.Coordinates is not { Count: >= 2 } coordenadas || !coordenadas.All(CoordenadaValida))
             throw new InvalidDataException("OpenRouteService no ha devuelto un trayecto válido.");

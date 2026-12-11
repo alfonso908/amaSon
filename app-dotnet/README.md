@@ -202,7 +202,7 @@ Entra con `ana.lopez@amason.com` para ver la furgoneta `1234LMN` y los dos paque
 
 **Pedidos** muestra la matrícula y los paquetes pendientes del repartidor autenticado. **Mapa** abre la primera parada del recorrido. Toca otra entrega en **Pedidos** para navegar a esa dirección. En Android se usa el GPS para seguir el trayecto y recalcularlo si te desvías. En Windows, usa **Simular** para ver las indicaciones y el avance.
 
-Para calcular el recorrido, guarda una [clave de OpenRouteService](https://openrouteservice.org/) y las coordenadas del almacén en los secretos de la API. Sustituye las coordenadas de ejemplo por las del almacén antes de usarlo con rutas reales.
+Para calcular el recorrido, crea una cuenta en [HeiGIT](https://account.heigit.org/), abre la sección **API Key** y usa el botón de copia de tu clave estándar. Guarda esa clave y las coordenadas del almacén en los secretos de la API. Sustituye las coordenadas de ejemplo por las del almacén antes de usarlo con rutas reales.
 
 ```powershell
 dotnet user-secrets set "OpenRouteService:ApiKey" "<TU_CLAVE>" --project src/AmaSonApi
