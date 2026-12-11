@@ -45,6 +45,10 @@ public partial class PedidosPage : ContentPage
 
             MatriculaLabel.Text = $"Furgoneta {ruta.Matricula}";
             EstadoLabel.Text = ruta.Entregas.Count == 0 ? "Sin entregas pendientes" : $"Entregas pendientes · {ruta.Entregas.Count}";
+            if (ruta.AvisoPlan is not null)
+                EstadoLabel.Text += $"\n{ruta.AvisoPlan}";
+
+            Reintentar.IsVisible = ruta.AvisoPlan is not null;
             Entregas.ItemsSource = ruta.Entregas;
         }
         catch (Exception error)

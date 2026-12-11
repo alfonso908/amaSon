@@ -1,5 +1,6 @@
 using System.Text;
 using AmaSonApi.Repositories;
+using AmaSonApi.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using MySqlConnector;
@@ -15,8 +16,14 @@ var jwtKey = builder.Configuration["Jwt:Key"]
 // ---------- Servicios ----------
 
 builder.Services.AddControllers();
+builder.Services.AddMemoryCache();
+builder.Services.AddHttpClient<PlanificadorRutas>(cliente =>
+{
+    var url = builder.Configuration["Rutas:Url"] ?? "https://api.openrouteservice.org/";
+    cliente.BaseAddress = new Uri(url.TrimEnd('/') + "/");
+}).RemoveAllLoggers(); // Las consultas de geocodificación incluyen direcciones de entrega.
 
-var conexion = builder.Configuration.GetConnectionString("AmaSon");
+var conexion = builder.Configuration.GetConnectionString("AmaSonDb");
 if (!string.IsNullOrWhiteSpace(conexion))
 {
     builder.Services.AddSingleton(_ => new MySqlDataSourceBuilder(conexion).Build());
@@ -30,7 +37,7 @@ else if (builder.Environment.IsDevelopment())
 }
 else
 {
-    throw new InvalidOperationException("Falta ConnectionStrings:AmaSon.");
+    throw new InvalidOperationException("Falta ConnectionStrings:AmaSonDb.");
 }
 
 // Para proteger endpoints con [Authorize]: la API comprobará que el token

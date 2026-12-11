@@ -182,7 +182,7 @@ dotnet user-secrets set "Jwt:Key" $clave --project src/AmaSonApi
 
 ### Usuarios de prueba
 
-Mientras no tengamos la base de datos, la API usa usuarios de prueba en memoria (`Repositories/RepartidorRepositoryFake.cs`). Son los mismos que los del archivo de datos de prueba de la BD (solo administrador y repartidores, que son los que entran en la app), más dos cortos para probar rápido. El login devuelve el rol de cada uno:
+En desarrollo, si `ConnectionStrings:AmaSonDb` está sin configurar, la API carga usuarios y rutas de prueba en memoria. Si configuras la conexión, tanto el login como las rutas se leen del esquema MySQL del proyecto. Los usuarios cortos solo existen en el modo de prueba en memoria. El login devuelve el rol de cada cuenta:
 
 | Email                        | Contraseña   | Rol           |
 | ---------------------------- | ------------ | ------------- |
@@ -193,6 +193,22 @@ Mientras no tengamos la base de datos, la API usa usuarios de prueba en memoria 
 | `repartidor@amason.es`     | `1234`       | Repartidor    |
 
 Para probar el login sin la app, arranca la API y abre `src/AmaSonApi/AmaSonApi.http` en VS Code ("Send Request").
+
+Al usar el SQL de `bdTest`, las contraseñas de prueba con SHA-256 funcionan en el entorno `Development`. Las cuentas de un servidor real deben tener contraseñas guardadas con BCrypt.
+
+### Furgoneta, entregas y recorrido
+
+Entra con `ana.lopez@amason.com` para ver la furgoneta `1234LMN` y los dos paquetes de la ruta de prueba. Entra con `luis.sanchez@amason.com` para ver la furgoneta `5678KJH` con una ruta planificada sin paquetes. En modo de prueba en memoria, también puedes usar `repartidor@amason.es` con `1234` para probar dos entregas de ejemplo en Madrid.
+
+La pestaña **Pedidos** muestra los paquetes pendientes asignados al repartidor autenticado. Para ordenar las paradas y dibujar el recorrido por carretera en **Mapa**, configura una [clave de openrouteservice](https://openrouteservice.org/) y las coordenadas del almacén en los secretos de la API. Sustituye las coordenadas de ejemplo por las del almacén antes de usarlo con rutas reales.
+
+```powershell
+dotnet user-secrets set "Rutas:ApiKey" "<TU_CLAVE>" --project src/AmaSonApi
+dotnet user-secrets set "Rutas:Almacen:Latitud" "40.4168" --project src/AmaSonApi
+dotnet user-secrets set "Rutas:Almacen:Longitud" "-3.7038" --project src/AmaSonApi
+```
+
+Reinicia la API tras configurar los secretos. La API envía la calle y el código postal al geocodificador. Después optimiza las paradas con una furgoneta y pide el trazado por carretera, con salida en el almacén y final en la última entrega. El plan se guarda temporalmente en memoria. Si no se puede calcular, **Pedidos** sigue mostrando los paquetes y la app indica el problema.
 
 ---
 
@@ -294,7 +310,7 @@ dotnet tool install --global dotnet-ef --version 9.0.23
 - [X] Solución y proyectos creados (API, app Android y librería compartida)
 - [X] Paquetes NuGet instalados y con versiones fijadas
 - [X] Login de repartidores (JWT) con usuarios de prueba en memoria
-- [ ] Login contra la tabla real de MySQL
+- [X] Login y lectura de la ruta asignada desde MySQL cuando se configura la conexión
 - [ ] Bloquear las demás pantallas de la app si no hay sesión iniciada
-- [ ] Endpoints de pedidos, ubicación GPS y confirmación por QR
-- [ ] App: login, lista y mapa de entregas, envío de GPS y escáner QR
+- [X] App: matrícula, paquetes pendientes y recorrido por carretera con openrouteservice
+- [ ] Ubicación GPS y confirmación por QR

@@ -6,6 +6,12 @@
              x:Class="AmaSonReparto.Pages.MapaPage"
              Title="Mapa">
 
-    <!-- El control de Mapsui ocupa toda la pantalla. El mapa se configura en MapaPage.xaml.cs -->
-    <mapsui:MapControl x:Name="Mapa" />
+    <Grid RowDefinitions="Auto,*">
+        <VerticalStackLayout Padding="16,12" Spacing="6">
+            <Label x:Name="EstadoMapa" FontFamily="BricolageSemiBold" />
+            <Button x:Name="Reintentar" Text="Volver a cargar" IsVisible="False"
+                    HorizontalOptions="Start" Clicked="OnReintentarClicked" />
+        </VerticalStackLayout>
+        <mapsui:MapControl x:Name="Mapa" Grid.Row="1" />
+    </Grid>
 </ContentPage>

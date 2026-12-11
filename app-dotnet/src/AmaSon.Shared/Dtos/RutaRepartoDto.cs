@@ -1,7 +1,18 @@
 namespace AmaSon.Shared.Dtos;
 
 public sealed record RutaRepartoDto(
-    int Id, DateOnly Fecha, string Estado, string Matricula, IReadOnlyList<EntregaDto> Entregas);
+    int Id, DateOnly Fecha, string Estado, string Matricula, IReadOnlyList<EntregaDto> Entregas)
+{
+    public PlanRutaDto? Plan { get; init; }
+    public string? AvisoPlan { get; init; }
+}
 
 public sealed record EntregaDto(
     int IdPaquete, int? IdPedido, string Codigo, string Direccion, string CodigoPostal);
+
+public sealed record CoordenadaDto(double Latitud, double Longitud);
+
+public sealed record ParadaDto(int IdPaquete, CoordenadaDto Ubicacion);
+
+public sealed record PlanRutaDto(
+    CoordenadaDto Salida, IReadOnlyList<ParadaDto> Paradas, IReadOnlyList<CoordenadaDto> Trazado);

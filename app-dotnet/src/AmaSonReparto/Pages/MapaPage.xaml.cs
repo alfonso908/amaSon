@@ -1,3 +1,4 @@
+using AmaSon.Shared.Dtos;
 using Mapsui;
 using Mapsui.Layers;
 using Mapsui.Nts;
@@ -15,100 +16,122 @@ public partial class MapaPage : ContentPage
     private static readonly Color Marca = Color.FromString("#0F3D2E");
     private static readonly Color TextoSuave = Color.FromString("#5F6F68");
 
-    // ---- DATOS DE EJEMPLO (del archivo de datos de prueba de la BD) ----
-    // Cuando la API tenga rutas, esto vendrá de ella.
-    // Recorrido de la furgoneta 1234LMN (tabla posicion_vehiculo, ruta 1), en (latitud, longitud).
-    private static readonly (double Lat, double Lon)[] Recorrido =
-    [
-        (40.416800, -3.703800),
-        (40.415900, -3.705100),
-        (40.414700, -3.706900),
-        (40.413300, -3.708400),
-        (40.411800, -3.709600)
-    ];
-
-    // Siguiente entrega de la ruta 1: paquete AMS-PKG-000003, Avenida de América 40 (posición aproximada).
-    private static readonly (double Lat, double Lon) Destino = (40.438700, -3.675300);
+    private readonly MemoryLayer _capaRuta = new("Ruta") { Style = null };
+    private CancellationTokenSource? _carga;
 
     public MapaPage()
     {
         InitializeComponent();
 
         var mapa = Mapa.Map;
-
-        // 1. Fondo del mapa: OpenStreetMap (gratis, sin clave), pero "apagado":
-        //    se pinta medio transparente sobre el verde suave del diseño (#F3F6EF),
-        //    así los colores quedan suaves como en el diseño de amaSón.
         mapa.BackColor = Color.FromString("#F3F6EF");
         var fondo = OpenStreetMap.CreateTileLayer("amaSon-Reparto");
         fondo.Opacity = 0.45f;
         mapa.Layers.Add(fondo);
+        mapa.Layers.Add(_capaRuta);
 
-        // 2. Encima, la ruta del repartidor (de momento, con los datos de ejemplo).
-        mapa.Layers.Add(CrearCapaRuta());
-
-        // 3. Encuadrar toda la ruta cuando el mapa ya sabe su tamaño en pantalla
-        //    (si se hace antes, la orden se pierde) y otra vez si cambia de tamaño
-        //    (en Windows la ventana termina de colocarse un poco después).
         mapa.ViewportInitialized += (_, _) => EncuadrarRuta();
-        Mapa.SizeChanged += (_, _) =>
-        {
-            if (Mapa.Width > 0 && Mapa.Height > 0) EncuadrarRuta();
-        };
+        Mapa.SizeChanged += (_, _) => EncuadrarRuta();
     }
 
-    private static MemoryLayer CrearCapaRuta()
+    protected override async void OnAppearing()
     {
-        var recorrido = Recorrido.Select(p => APunto(p.Lat, p.Lon)).ToArray();
-        var furgoneta = recorrido[^1];          // Última posición conocida
-        var destino = APunto(Destino.Lat, Destino.Lon);
+        base.OnAppearing();
+        await CargarAsync();
+    }
 
+    protected override void OnDisappearing()
+    {
+        _carga?.Cancel();
+        base.OnDisappearing();
+    }
+
+    private async void OnReintentarClicked(object? sender, EventArgs e) => await CargarAsync();
+
+    private async Task CargarAsync()
+    {
+        _carga?.Cancel();
+        using var carga = new CancellationTokenSource();
+        _carga = carga;
+        EstadoMapa.Text = "Cargando tu ruta…";
+        Reintentar.IsVisible = false;
+        _capaRuta.Features = [];
+        _capaRuta.DataHasChanged();
+
+        try
+        {
+            var ruta = await RutaRepartoClient.ObtenerRutaActualAsync(carga.Token);
+            carga.Token.ThrowIfCancellationRequested();
+            if (ruta is null)
+            {
+                EstadoMapa.Text = "No tienes una ruta asignada.";
+                return;
+            }
+
+            if (ruta.Plan is null)
+            {
+                EstadoMapa.Text = $"Furgoneta {ruta.Matricula} · {ruta.AvisoPlan ?? "Sin entregas pendientes"}";
+                Reintentar.IsVisible = ruta.AvisoPlan is not null;
+                return;
+            }
+
+            EstadoMapa.Text = $"Furgoneta {ruta.Matricula} · {ruta.Entregas.Count} entregas";
+            MostrarPlan(ruta.Plan, ruta.Entregas);
+        }
+        catch (Exception error)
+        {
+            if (!carga.IsCancellationRequested)
+            {
+                EstadoMapa.Text = RutaRepartoClient.MensajeError(error);
+                Reintentar.IsVisible = true;
+            }
+        }
+        finally
+        {
+            if (_carga == carga)
+                _carga = null;
+        }
+    }
+
+    private void MostrarPlan(PlanRutaDto plan, IReadOnlyList<EntregaDto> entregas)
+    {
         var elementos = new List<IFeature>
         {
-            // Lo ya recorrido: línea verde continua
-            Linea(recorrido, punteada: false),
-            // Lo que falta hasta la entrega: línea verde de puntos
-            Linea([furgoneta, destino], punteada: true),
-
-            // Marcadores con su etiqueta, como en el diseño
-            Marcador(recorrido[0], SvgPunto),  // Salida: solo el círculo, para no tapar el paquete
-            Marcador(destino, SvgPunto, "Lucía Romero", "Avenida de América 40"),
-            Marcador(furgoneta, SvgPaquete, "Tu ruta", "En reparto")
+            Linea(plan.Trazado.Select(APunto)),
+            Marcador(APunto(plan.Salida), SvgPunto, "Salida", "Almacén")
         };
+        var porPaquete = entregas.ToDictionary(entrega => entrega.IdPaquete);
+        for (var i = 0; i < plan.Paradas.Count; i++)
+        {
+            var parada = plan.Paradas[i];
+            var entrega = porPaquete[parada.IdPaquete];
+            elementos.Add(Marcador(APunto(parada.Ubicacion), i == 0 ? SvgPaquete : SvgPunto,
+                i == 0 ? "1. Próxima entrega" : $"{i + 1}. Entrega", entrega.Direccion));
+        }
 
-        // Style = null: cada elemento lleva su propio estilo
-        return new MemoryLayer("Ruta") { Features = elementos, Style = null };
+        _capaRuta.Features = elementos;
+        _capaRuta.DataHasChanged();
+        EncuadrarRuta();
     }
 
     private void EncuadrarRuta()
     {
-        // Rectángulo que contiene todos los puntos, con un margen alrededor
-        var puntos = Recorrido.Append(Destino).Select(p => APunto(p.Lat, p.Lon)).ToList();
-        var caja = new MRect(puntos.Min(p => p.X), puntos.Min(p => p.Y), puntos.Max(p => p.X), puntos.Max(p => p.Y));
-        // MBoxFit.Fit = que quepa entera (sin recortar por ningún lado)
-        //    El margen vertical es mayor para que quepan las etiquetas de debajo.
-        Mapa.Map.Navigator.ZoomToBox(caja.Grow(caja.Width * 0.3, caja.Height * 0.45), MBoxFit.Fit);
+        if (_capaRuta.Extent is { } caja && Mapa.Width > 0 && Mapa.Height > 0)
+            Mapa.Map.Navigator.ZoomToBox(
+                caja.Grow(Math.Max(caja.Width * 0.3, 100), Math.Max(caja.Height * 0.45, 100)), MBoxFit.Fit);
     }
 
-    // Los mapas web no usan latitud/longitud directamente, sino metros ("SphericalMercator").
-    private static MPoint APunto(double lat, double lon)
+    // Mapsui dibuja en metros de la proyección Web Mercator.
+    private static MPoint APunto(CoordenadaDto punto)
     {
-        var (x, y) = SphericalMercator.FromLonLat(lon, lat);
+        var (x, y) = SphericalMercator.FromLonLat(punto.Longitud, punto.Latitud);
         return new MPoint(x, y);
     }
 
-    private static GeometryFeature Linea(MPoint[] puntos, bool punteada)
+    private static GeometryFeature Linea(IEnumerable<MPoint> puntos)
     {
         var linea = new GeometryFeature(new LineString(puntos.Select(p => new Coordinate(p.X, p.Y)).ToArray()));
         var lapiz = new Pen(Marca, 5) { PenStrokeCap = PenStrokeCap.Round, StrokeJoin = StrokeJoin.Round };
-        if (punteada)
-        {
-            // Trazos de longitud casi 0 con punta redonda = puntos.
-            // Los valores se multiplican por el grosor: 2.2 × 5 = 11 píxeles entre puntos.
-            lapiz.PenStyle = PenStyle.UserDefined;
-            lapiz.DashArray = [0.1f, 2.2f];
-        }
-        // Outline = null: sin el borde gris que Mapsui pone a las líneas por defecto
         linea.Styles.Add(new VectorStyle { Line = lapiz, Outline = null });
         return linea;
     }
