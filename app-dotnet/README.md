@@ -182,7 +182,17 @@ dotnet user-secrets set "Jwt:Key" $clave --project src/AmaSonApi
 
 ### Usuarios de prueba
 
-En desarrollo, si `ConnectionStrings:AmaSonDb` está sin configurar, la API carga usuarios y rutas de prueba en memoria. Si configuras la conexión, tanto el login como las rutas se leen del esquema MySQL del proyecto. Los usuarios cortos solo existen en el modo de prueba en memoria. El login devuelve el rol de cada cuenta:
+En desarrollo, si `ConnectionStrings:AmaSonDb` está sin configurar, la API carga usuarios y rutas de prueba en memoria. Si configuras la conexión, tanto el login como las rutas se leen del esquema MySQL del proyecto. Los usuarios cortos solo existen en el modo de prueba en memoria.
+
+Si tienes guardada la conexión a MySQL pero quieres seguir con los datos de prueba (por ejemplo, porque el servidor no está encendido), no hace falta borrarla. Activa este interruptor y reinicia la API:
+
+```powershell
+dotnet user-secrets set "Datos:Temporales" "true" --project src/AmaSonApi
+```
+
+Para volver a usar MySQL: `dotnet user-secrets remove "Datos:Temporales" --project src/AmaSonApi`. Si la API no puede conectar con MySQL, el login lo dice en pantalla ("La API no puede conectar con la base de datos").
+
+El login devuelve el rol de cada cuenta:
 
 | Email                        | Contraseña    | Rol           |
 | ---------------------------- | -------------- | ------------- |

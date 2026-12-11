@@ -30,7 +30,13 @@ builder.Services.AddHttpClient<OpenRouteServiceCliente>(cliente =>
 }).RemoveAllLoggers(); // Las consultas de geocodificación incluyen direcciones de entrega.
 
 var conexion = builder.Configuration.GetConnectionString("AmaSonDb");
-if (!string.IsNullOrWhiteSpace(conexion))
+
+// Datos:Temporales = true (en tus user-secrets): usar los datos de prueba en memoria aunque
+// tengas guardada la conexión a MySQL. Así no hace falta borrarla. Solo en desarrollo.
+var usarTemporales = builder.Environment.IsDevelopment()
+    && builder.Configuration.GetValue<bool>("Datos:Temporales");
+
+if (!string.IsNullOrWhiteSpace(conexion) && !usarTemporales)
 {
     builder.Services.AddSingleton(_ => new MySqlDataSourceBuilder(conexion).Build());
     builder.Services.AddSingleton<IRepartidorRepository, RepartidorRepositoryMySql>();
@@ -72,6 +78,28 @@ if (app.Environment.IsDevelopment())
 }
 
 // Sin redirección a HTTPS mientras desarrollamos: el emulador llama por http://10.0.2.2:5164
+
+// Si no se puede conectar con MySQL, responder con un mensaje claro (503) en vez de un error 500.
+// La app lo enseña tal cual en pantalla.
+app.Use(async (contexto, siguiente) =>
+{
+    try
+    {
+        await siguiente(contexto);
+    }
+    catch (MySqlException error) when (error.ErrorCode == MySqlErrorCode.UnableToConnectToHost
+        && !contexto.Response.HasStarted)
+    {
+        app.Logger.LogError("No se puede conectar con la base de datos MySQL: {Mensaje}", error.Message);
+        contexto.Response.Clear();
+        await Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable,
+            title: "Sin base de datos",
+            detail: "La API no puede conectar con la base de datos (MySQL). Comprueba que el servidor MySQL "
+                + "está encendido y que ConnectionStrings:AmaSonDb es correcta. Para usar los datos de prueba, "
+                + "quita esa cadena de los secretos (README, sección 4).")
+            .ExecuteAsync(contexto);
+    }
+});
 
 app.UseAuthentication(); // ¿quién eres? (lee el token)
 app.UseAuthorization();  // ¿puedes entrar aquí?

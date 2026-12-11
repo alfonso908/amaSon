@@ -48,7 +48,9 @@ public partial class LoginPage : ContentPage
             }
             if (!respuesta.IsSuccessStatusCode)
             {
-                MostrarError("El servidor ha dado un error. Inténtalo de nuevo.");
+                // Si la API explica el problema (por ejemplo, que no hay base de datos), se enseña su mensaje
+                var problema = await LeerProblemaAsync(respuesta);
+                MostrarError(problema ?? "El servidor ha dado un error. Inténtalo de nuevo.");
                 return;
             }
 
@@ -79,6 +81,22 @@ public partial class LoginPage : ContentPage
             Cargando.IsRunning = false;
         }
     }
+
+    // Lee el campo "detail" de un error de la API (formato ProblemDetails). null si no lo hay.
+    private static async Task<string?> LeerProblemaAsync(HttpResponseMessage respuesta)
+    {
+        try
+        {
+            var problema = await respuesta.Content.ReadFromJsonAsync<Problema>();
+            return string.IsNullOrWhiteSpace(problema?.Detail) ? null : problema.Detail;
+        }
+        catch (Exception)
+        {
+            return null; // La respuesta no era JSON
+        }
+    }
+
+    private record Problema(string? Detail);
 
     private void MostrarError(string mensaje)
     {
