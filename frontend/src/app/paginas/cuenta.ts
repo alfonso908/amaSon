@@ -1,0 +1,175 @@
+import { HttpClient } from '@angular/common/http';
+import { DatePipe } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { SesionServicio } from '../core/sesion';
+import { mensajeDeError } from '../core/errores';
+import { PaqueteResumen } from '../core/modelos';
+import { Aviso } from '../ui/aviso';
+import { EstadoVista } from '../ui/estado-vista';
+import { EtiquetaEstado } from '../ui/etiqueta-estado';
+import { Confirmacion } from '../ui/confirmacion';
+
+/** Inicio de clientes, empresas colaboradoras y puntos de recogida. */
+@Component({
+  selector: 'app-cuenta',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [RouterLink, DatePipe, Aviso, EstadoVista, EtiquetaEstado],
+  template: `
+    @if (sesion.perfil(); as p) {
+      <div class="contenedor pagina">
+        <div class="cabecera">
+          <h1>Hola, {{ p.nombre }}</h1>
+          <button type="button" class="boton" (click)="salir()">Cerrar sesión</button>
+        </div>
+
+        @if (p.rol === 'punto_colaborador') {
+          @switch (p.estadoPunto) {
+            @case ('pendiente') {
+              <app-aviso tipo="info" titulo="Tu solicitud está pendiente">
+                <p>Logística está revisando tu solicitud para ser punto de recogida. Te avisaremos por correo cuando haya respuesta.</p>
+              </app-aviso>
+            }
+            @case ('rechazada') {
+              <app-aviso tipo="alerta" titulo="Tu solicitud no se ha aprobado">
+                <p>Si quieres saber el motivo o volver a intentarlo, <a routerLink="/contacto">ponte en contacto con nosotros</a>.</p>
+              </app-aviso>
+            }
+            @default {
+              <app-aviso tipo="exito" titulo="Tu punto de recogida está activo">
+                <p>La gestión de paquetes del punto estará disponible pronto en esta pantalla.</p>
+              </app-aviso>
+            }
+          }
+        } @else {
+          <section aria-labelledby="titulo-envios">
+            <h2 id="titulo-envios">{{ p.rol === 'empresa' ? 'Envíos' : 'Mis envíos' }}</h2>
+            <app-estado-vista [cargando]="cargando()" [error]="error()" [vacio]="paquetes().length === 0"
+                              textoVacio="Todavía no tienes envíos." (reintentar)="cargar()">
+              <a vacio routerLink="/productos" class="boton boton--principal">Ver la tienda</a>
+              <div class="tabla-contenedor">
+                <table class="tabla">
+                  <caption class="solo-lectores">Envíos de tu cuenta</caption>
+                  <thead>
+                    <tr><th scope="col">Número</th><th scope="col">Destinatario</th><th scope="col">Estado</th><th scope="col">Entrega</th></tr>
+                  </thead>
+                  <tbody>
+                    @for (x of paquetes(); track x.numeroSeguimiento) {
+                      <tr>
+                        <td><a [routerLink]="['/seguimiento', x.numeroSeguimiento]">{{ x.numeroSeguimiento }}</a></td>
+                        <td>{{ x.nombreDestinatario }}</td>
+                        <td><app-etiqueta-estado [estado]="x.estado" /></td>
+                        <td>
+                          @if (x.fechaEntrega) {
+                            {{ x.fechaEntrega | date: 'dd/MM/yyyy' }}
+                          } @else if (x.fechaEstimada) {
+                            Prevista el {{ x.fechaEstimada | date: 'dd/MM/yyyy' }}
+                          } @else {
+                            Sin fecha
+                          }
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </app-estado-vista>
+          </section>
+        }
+      </div>
+    }
+  `,
+  styles: `
+    .pagina { padding-block: 2.5rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+    .cabecera { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; }
+    h1 { margin: 0; }
+  `,
+})
+export class Cuenta {
+  protected readonly sesion = inject(SesionServicio);
+  private readonly http = inject(HttpClient);
+  private readonly confirmacion = inject(Confirmacion);
+  protected readonly paquetes = signal<PaqueteResumen[]>([]);
+  protected readonly cargando = signal(true);
+  protected readonly error = signal<string | null>(null);
+
+  constructor() {
+    if (this.sesion.perfil()?.rol !== 'punto_colaborador') this.cargar();
+    // El estado del punto puede haber cambiado desde que inició sesión
+    else void this.sesion.actualizarPerfil().catch(() => undefined);
+  }
+
+  protected cargar(): void {
+    this.cargando.set(true);
+    this.error.set(null);
+    this.http.get<PaqueteResumen[]>('/api/seguimiento/mios').subscribe({
+      next: (p) => {
+        this.paquetes.set(p);
+        this.cargando.set(false);
+      },
+      error: (e) => {
+        this.error.set(mensajeDeError(e));
+        this.cargando.set(false);
+      },
+    });
+  }
+
+  protected async salir(): Promise<void> {
+    if (await this.confirmacion.preguntar({ titulo: 'Cerrar sesión', mensaje: '¿Quieres cerrar tu sesión en este dispositivo?', confirmar: 'Cerrar sesión' }))
+      this.sesion.cerrar();
+  }
+}
+
+/** Inicio del área de empleado. Explica qué puede hacer cada uno según sus permisos. */
+@Component({
+  selector: 'app-empleado-inicio',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [Aviso],
+  template: `
+    @if (sesion.perfil(); as p) {
+      <h1>Hola, {{ p.nombre }}</h1>
+      @if (sinPermiso()) {
+        <app-aviso tipo="alerta" titulo="No tienes acceso a esa sección">
+          <p>Necesitas el permiso «{{ sinPermiso() }}». Pídeselo a administración.</p>
+        </app-aviso>
+      }
+      @if (p.permisos.length === 0) {
+        <app-aviso tipo="alerta" titulo="Todavía no tienes permisos">
+          <p>Administración tiene que asignarte los permisos de tu puesto. Hasta entonces no podrás usar ninguna sección.</p>
+        </app-aviso>
+      } @else {
+        <section aria-labelledby="titulo-permisos">
+          <h2 id="titulo-permisos">Tus permisos</h2>
+          <p class="secundario">Las secciones de cada permiso se irán activando en esta pantalla.</p>
+          <div class="tabla-contenedor">
+            <table class="tabla">
+              <caption class="solo-lectores">Permisos de tu usuario</caption>
+              <thead><tr><th scope="col">Sección</th><th scope="col">Módulo</th><th scope="col">Nivel</th></tr></thead>
+              <tbody>
+                @for (x of permisos(); track x.codigo) {
+                  <tr><td>{{ x.codigo }}</td><td>{{ x.modulo }}</td><td>{{ niveles[x.nivel] }}</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
+      }
+    }
+  `,
+  styles: `:host { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; } h1 { margin: 0; }`,
+})
+export class EmpleadoInicio {
+  /** Desde ?sinPermiso=, cuando un guard no le ha dejado entrar en una sección. */
+  readonly sinPermiso = input<string>();
+  protected readonly sesion = inject(SesionServicio);
+  protected readonly niveles = { leer: 'Consultar', editar: 'Consultar y editar', total: 'Total' };
+  protected readonly permisos = computed(() =>
+    [...(this.sesion.perfil()?.permisos ?? [])].sort((a, b) => a.modulo.localeCompare(b.modulo) || a.codigo.localeCompare(b.codigo)),
+  );
+
+  constructor() {
+    // Los permisos pueden haber cambiado desde que inició sesión
+    void this.sesion.actualizarPerfil().catch(() => undefined);
+  }
+}
+

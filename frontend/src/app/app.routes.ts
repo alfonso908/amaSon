@@ -1,0 +1,52 @@
+import { Routes } from '@angular/router';
+import { conRol, sinSesion, soloEmpleados } from './core/guards';
+import { LayoutPublico } from './marco/layout-publico';
+import { LayoutEmpleado } from './marco/layout-empleado';
+
+const proximamente = (titulo: string) => ({
+  loadComponent: () => import('./paginas/publico/informativas').then((m) => m.Proximamente),
+  data: { titulo },
+});
+
+export const routes: Routes = [
+  {
+    path: '',
+    component: LayoutPublico,
+    children: [
+      { path: '', title: 'amaSón', loadComponent: () => import('./paginas/publico/inicio').then((m) => m.Inicio) },
+      { path: 'seguimiento', title: 'Seguimiento · amaSón', loadComponent: () => import('./paginas/publico/seguimiento').then((m) => m.Seguimiento) },
+      { path: 'seguimiento/:numero', title: 'Seguimiento · amaSón', loadComponent: () => import('./paginas/publico/seguimiento').then((m) => m.Seguimiento) },
+      { path: 'puntos', title: 'Puntos de recogida · amaSón', loadComponent: () => import('./paginas/publico/puntos').then((m) => m.Puntos) },
+      { path: 'contacto', title: 'Contacto · amaSón', loadComponent: () => import('./paginas/publico/informativas').then((m) => m.Contacto) },
+      { path: 'sobre-nosotros', title: 'Sobre nosotros · amaSón', loadComponent: () => import('./paginas/publico/informativas').then((m) => m.SobreNosotros) },
+
+      { path: 'acceso', title: 'Iniciar sesión · amaSón', canActivate: [sinSesion], loadComponent: () => import('./paginas/acceso/acceso').then((m) => m.Acceso) },
+      { path: 'empleados', title: 'Área de empleado · amaSón', canActivate: [sinSesion], data: { empleado: true }, loadComponent: () => import('./paginas/acceso/acceso').then((m) => m.Acceso) },
+      { path: 'registro', title: 'Crear cuenta · amaSón', canActivate: [sinSesion], loadComponent: () => import('./paginas/acceso/registro').then((m) => m.Registro) },
+      { path: 'recuperar', title: 'Recuperar contraseña · amaSón', canActivate: [sinSesion], loadComponent: () => import('./paginas/acceso/recuperar').then((m) => m.Recuperar) },
+      { path: 'restablecer', title: 'Nueva contraseña · amaSón', loadComponent: () => import('./paginas/acceso/recuperar').then((m) => m.Restablecer) },
+
+      { path: 'cuenta', title: 'Mi cuenta · amaSón', canActivate: [conRol('cliente', 'empresa', 'punto_colaborador')], loadComponent: () => import('./paginas/cuenta').then((m) => m.Cuenta) },
+
+      // Fases posteriores
+      { path: 'productos', title: 'Productos · amaSón', ...proximamente('Productos') },
+      { path: 'productos/:id', title: 'Productos · amaSón', ...proximamente('Productos') },
+      { path: 'enviar', title: 'Enviar un paquete · amaSón', ...proximamente('Enviar un paquete') },
+      { path: 'carrito', title: 'Carrito · amaSón', ...proximamente('Carrito') },
+    ],
+  },
+  {
+    path: '',
+    component: LayoutEmpleado,
+    canActivate: [soloEmpleados],
+    children: [
+      { path: 'empleado', title: 'Área de empleado · amaSón', loadComponent: () => import('./paginas/cuenta').then((m) => m.EmpleadoInicio) },
+      { path: 'reparto', title: 'Reparto · amaSón', canActivate: [conRol('repartidor')], ...proximamente('Mi ruta de hoy') },
+    ],
+  },
+  {
+    path: '**',
+    component: LayoutPublico,
+    children: [{ path: '', title: 'Página no encontrada · amaSón', loadComponent: () => import('./paginas/publico/informativas').then((m) => m.NoEncontrada) }],
+  },
+];
