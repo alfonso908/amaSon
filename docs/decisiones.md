@@ -1,0 +1,20 @@
+# Decisiones
+
+Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos. El esquema (`amason_esquema_v6.sql`) no se modifica.
+
+## Aprobadas
+
+1. **.NET 10 en lugar de .NET 8.** El equipo de desarrollo tiene instalado el runtime de ASP.NET Core 10 (LTS). La arquitectura es la misma.
+2. **Refresh token y recuperación de contraseña sin tabla.** Se usan tokens firmados con caducidad corta. El refresh token lleva un sello derivado del `password_hash`: si cambia la contraseña, deja de valer. El enlace de recuperación hace lo mismo y caduca a los 30 minutos.
+3. **Coordenadas del destino.** `paquete` no tiene latitud ni longitud. Al proponer las rutas se geocodifica la dirección con Nominatim (OpenStreetMap) y el recorrido se guarda como línea entre paradas en `ruta.recorrido_previsto`.
+4. **Enlaces de pago.** Se crea un `pago` en estado `pendiente` con su `referencia_redsys`; el enlace lleva a la pasarela REDSYS para ese pago.
+5. **Códigos de permiso.** El esquema solo trae `correo_externo` y `lista_confianza`. El resto se cargan como datos en `database/datos_prueba.sql` (ver la tabla de permisos más abajo).
+6. **Correo interno recibido por IMAP.** Un `mensaje` entrante exige un contacto externo, y un empleado no puede serlo. El correo entre empleados ya se guarda como saliente con sus destinatarios, así que el servicio IMAP lo salta por `message_id` o porque el remitente es un empleado.
+
+## Menores
+
+- **Carrito sin sesión.** `carrito.id_cliente` es obligatorio, así que sin sesión el carrito vive en el navegador (`localStorage`) y se pasa a la base de datos al iniciar sesión.
+- **Contraseñas de la aplicación.** Se guardan con el hasher de ASP.NET Identity (PBKDF2).
+- **Contraseñas de aplicación de Gmail.** Se cifran con ASP.NET Data Protection; las claves se guardan fuera del repositorio.
+- **Caja negra.** Cada petición que modifica datos (POST, PUT, PATCH, DELETE) y cada acceso a un documento se guarda en `registro_actividad` con su resultado.
+- **Rol "empresa colaboradora".** Es un usuario con rol `empresa` cuyo `cliente` está enlazado desde `empresa.id_cliente`.

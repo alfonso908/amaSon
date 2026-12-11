@@ -1,0 +1,29 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+.vs/
+TestResults/
+
+# Angular / Node
+node_modules/
+dist/
+.angular/
+coverage/
+
+# Secretos y configuración local
+.env
+*.env.local
+appsettings.*.local.json
+secrets.json
+claves-dataprotection/
+
+# Ficheros subidos (firmas, adjuntos, documentos)
+backend/AmaSon.Api/almacen/
+
+# Editores y sistema
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

@@ -1,0 +1,935 @@
+-- =====================================================================
+-- amaSón · Base de datos (MySQL 8) · v6: webmail con cuentas de Gmail y lista de confianza
+--   v3: lugar de entrega del paquete
+--   v4: lista de trabajadores y permiso para escribir fuera
+--   v5: "+departamento" opcional al enviar y peticiones con etiqueta
+--   v6: los empleados entran con usuario y contraseña de la BD (nunca con los de Gmail);
+--       la API envía por SMTP y recibe por IMAP con la cuenta de Gmail de cada empleado;
+--       los remitentes externos pasan por una lista de confianza que aprueba administración.
+--       Nunca se decide por la forma del correo: todo se comprueba contra la BD.
+-- =====================================================================
+
+DROP DATABASE IF EXISTS amason;
+CREATE DATABASE amason CHARACTER SET utf8mb4 COLLATE utf8mb4_spanish_ci;
+USE amason;
+
+-- ---------------------------------------------------------------------
+-- 1 · Usuarios, roles y permisos
+-- ---------------------------------------------------------------------
+
+CREATE TABLE departamento (
+    id_departamento INT AUTO_INCREMENT PRIMARY KEY,
+    nombre          VARCHAR(50)  NOT NULL UNIQUE,
+    descripcion     VARCHAR(255),
+    alias_correo    VARCHAR(30)  NULL UNIQUE,   -- "+departamento" opcional y solo estético: nombre.amason+logistica@gmail.com
+    CONSTRAINT chk_departamento_alias CHECK (alias_correo IS NULL OR alias_correo REGEXP '^[a-z0-9]+$')
+) ENGINE=InnoDB;
+
+CREATE TABLE rol (
+    id_rol          INT AUTO_INCREMENT PRIMARY KEY,
+    nombre          VARCHAR(50)  NOT NULL UNIQUE,
+    descripcion     VARCHAR(255),
+    id_departamento INT NULL,
+    es_de_sistema   BOOLEAN      NOT NULL DEFAULT FALSE,
+    CONSTRAINT fk_rol_departamento FOREIGN KEY (id_departamento) REFERENCES departamento (id_departamento)
+) ENGINE=InnoDB;
+
+CREATE TABLE permiso (
+    id_permiso  INT AUTO_INCREMENT PRIMARY KEY,
+    codigo      VARCHAR(50)  NOT NULL UNIQUE,
+    modulo      VARCHAR(50)  NOT NULL,
+    descripcion VARCHAR(255)
+) ENGINE=InnoDB;
+
+-- Plantilla de permisos de cada rol
+CREATE TABLE rol_permiso (
+    id_rol     INT NOT NULL,
+    id_permiso INT NOT NULL,
+    nivel      ENUM('leer', 'editar', 'total') NOT NULL DEFAULT 'leer',
+    PRIMARY KEY (id_rol, id_permiso),
+    CONSTRAINT fk_rolpermiso_rol     FOREIGN KEY (id_rol)     REFERENCES rol (id_rol),
+    CONSTRAINT fk_rolpermiso_permiso FOREIGN KEY (id_permiso) REFERENCES permiso (id_permiso)
+) ENGINE=InnoDB;
+
+CREATE TABLE usuario (
+    id_usuario     INT AUTO_INCREMENT PRIMARY KEY,
+    nombre_usuario VARCHAR(50)  NULL UNIQUE,   -- para entrar sin correo (repartidores)
+    email          VARCHAR(150) NULL UNIQUE,   -- corporativo (Gmail de la empresa) o personal
+    tipo_email     ENUM('corporativo', 'personal') NULL,
+    password_hash  VARCHAR(255) NOT NULL,      -- contraseña de la aplicación, nunca la de Gmail
+    nombre         VARCHAR(100) NOT NULL,
+    apellidos      VARCHAR(150),
+    dni            VARCHAR(9)   NULL UNIQUE,
+    telefono       VARCHAR(20),
+    id_rol         INT          NOT NULL,
+    activo         BOOLEAN      NOT NULL DEFAULT TRUE,
+    validado       BOOLEAN      NOT NULL DEFAULT FALSE,   -- cuenta comprobada por la empresa
+    fecha_alta     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    ultimo_acceso  DATETIME     NULL,
+    -- Dirección limpia, sin "+algo" y en minúsculas: evita dar de alta dos veces el mismo buzón
+    email_base     VARCHAR(150) AS (LOWER(CONCAT(
+                       SUBSTRING_INDEX(SUBSTRING_INDEX(email, '@', 1), '+', 1), '@',
+                       SUBSTRING_INDEX(email, '@', -1)))) STORED,
+    UNIQUE KEY uq_usuario_email_base (email_base),
+    CONSTRAINT fk_usuario_rol FOREIGN KEY (id_rol) REFERENCES rol (id_rol),
+    CONSTRAINT chk_usuario_acceso CHECK (email IS NOT NULL OR nombre_usuario IS NOT NULL),
+    CONSTRAINT chk_usuario_tipo_email CHECK ((email IS NULL) = (tipo_email IS NULL))
+) ENGINE=InnoDB;
+
+CREATE TABLE empleado (
+    id_usuario         INT PRIMARY KEY,
+    id_departamento    INT          NOT NULL,
+    puesto             VARCHAR(100),
+    id_responsable     INT          NULL,
+    fecha_contratacion DATE,
+    disponibilidad     ENUM('disponible', 'baja', 'vacaciones') NULL,   -- solo repartidores
+    CONSTRAINT fk_empleado_usuario      FOREIGN KEY (id_usuario)      REFERENCES usuario (id_usuario),
+    CONSTRAINT fk_empleado_departamento FOREIGN KEY (id_departamento) REFERENCES departamento (id_departamento),
+    CONSTRAINT fk_empleado_responsable  FOREIGN KEY (id_responsable)  REFERENCES empleado (id_usuario)
+) ENGINE=InnoDB;
+
+-- Permisos reales de cada usuario: los asigna el administrador, nunca automáticamente
+CREATE TABLE usuario_permiso (
+    id_usuario       INT NOT NULL,
+    id_permiso       INT NOT NULL,
+    nivel            ENUM('leer', 'editar', 'total') NOT NULL DEFAULT 'leer',
+    asignado_por     INT      NOT NULL,
+    fecha_asignacion DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id_usuario, id_permiso),
+    CONSTRAINT fk_usuariopermiso_usuario  FOREIGN KEY (id_usuario)   REFERENCES usuario (id_usuario),
+    CONSTRAINT fk_usuariopermiso_permiso  FOREIGN KEY (id_permiso)   REFERENCES permiso (id_permiso),
+    CONSTRAINT fk_usuariopermiso_asignado FOREIGN KEY (asignado_por) REFERENCES usuario (id_usuario)
+) ENGINE=InnoDB;
+
+CREATE TABLE punto_colaborador (
+    id_usuario          INT PRIMARY KEY,
+    nombre_comercial    VARCHAR(150) NOT NULL,
+    cif                 VARCHAR(9)   NOT NULL UNIQUE,
+    direccion           VARCHAR(255) NOT NULL,
+    ciudad              VARCHAR(100) NOT NULL,
+    codigo_postal       VARCHAR(5)   NOT NULL,
+    latitud             DECIMAL(9,6) NULL,
+    longitud            DECIMAL(9,6) NULL,
+    telefono            VARCHAR(20),
+    horario             VARCHAR(100),
+    propio              BOOLEAN      NOT NULL DEFAULT FALSE,
+    porcentaje_comision DECIMAL(5,2) NULL,
+    activo              BOOLEAN      NOT NULL DEFAULT TRUE,
+    estado              ENUM('pendiente', 'aprobada', 'rechazada') NOT NULL DEFAULT 'pendiente',   -- solicitud de alta
+    fecha_solicitud     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    fecha_aprobacion    DATETIME     NULL,
+    aprobado_por        INT          NULL,
+    CONSTRAINT fk_punto_usuario  FOREIGN KEY (id_usuario)   REFERENCES usuario (id_usuario),
+    CONSTRAINT fk_punto_aprobado FOREIGN KEY (aprobado_por) REFERENCES empleado (id_usuario),
+    CONSTRAINT chk_punto_comision CHECK (porcentaje_comision IS NULL OR porcentaje_comision BETWEEN 0 AND 100)
+) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------------------
+-- 2 · Clientes y empresas
+-- ---------------------------------------------------------------------
+
+CREATE TABLE cliente (
+    id_cliente     INT AUTO_INCREMENT PRIMARY KEY,
+    id_usuario     INT          NULL UNIQUE,
+    tipo           ENUM('particular', 'empresa') NOT NULL,
+    nombre         VARCHAR(150) NOT NULL,
+    nif_cif        VARCHAR(9)   NOT NULL UNIQUE,
+    email          VARCHAR(150) NOT NULL,
+    telefono       VARCHAR(20),
+    direccion      VARCHAR(255),
+    ciudad         VARCHAR(100),
+    codigo_postal  VARCHAR(5),
+    modalidad_pago ENUM('inmediato', 'acumulado') NOT NULL DEFAULT 'inmediato',
+    dia_cobro      TINYINT      NULL,
+    especial       BOOLEAN      NOT NULL DEFAULT FALSE,
+    activo         BOOLEAN      NOT NULL DEFAULT TRUE,
+    fecha_alta     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_cliente_usuario FOREIGN KEY (id_usuario) REFERENCES usuario (id_usuario),
+    CONSTRAINT chk_cliente_dia_cobro CHECK (
+        (modalidad_pago = 'inmediato' AND dia_cobro IS NULL) OR
+        (modalidad_pago = 'acumulado' AND dia_cobro IS NOT NULL AND dia_cobro BETWEEN 1 AND 31)
+    )
+) ENGINE=InnoDB;
+
+CREATE TABLE direccion (
+    id_direccion  INT AUTO_INCREMENT PRIMARY KEY,
+    id_cliente    INT          NOT NULL,
+    direccion     VARCHAR(255) NOT NULL,
+    ciudad        VARCHAR(100) NOT NULL,
+    codigo_postal VARCHAR(5)   NOT NULL,
+    provincia     VARCHAR(100),
+    principal     BOOLEAN      NOT NULL DEFAULT FALSE,
+    CONSTRAINT fk_direccion_cliente FOREIGN KEY (id_cliente) REFERENCES cliente (id_cliente)
+) ENGINE=InnoDB;
+
+-- Formas de pago especiales autorizadas por el administrador (tarjeta y efectivo no hace falta)
+CREATE TABLE cliente_forma_pago (
+    id_cliente         INT NOT NULL,
+    forma_pago         ENUM('plazos', 'fecha_indicada', 'fraccionado') NOT NULL,
+    autorizado_por     INT      NOT NULL,
+    fecha_autorizacion DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id_cliente, forma_pago),
+    CONSTRAINT fk_formapago_cliente    FOREIGN KEY (id_cliente)     REFERENCES cliente (id_cliente),
+    CONSTRAINT fk_formapago_autorizado FOREIGN KEY (autorizado_por) REFERENCES usuario (id_usuario)
+) ENGINE=InnoDB;
+
+CREATE TABLE empresa (
+    id_empresa     INT AUTO_INCREMENT PRIMARY KEY,
+    nombre         VARCHAR(150) NOT NULL,
+    cif            VARCHAR(9)   NOT NULL UNIQUE,
+    tipo           ENUM('propia', 'colaboradora') NOT NULL,
+    email_contacto VARCHAR(150),
+    telefono       VARCHAR(20),
+    activa         BOOLEAN      NOT NULL DEFAULT TRUE,
+    id_cliente     INT          NULL UNIQUE,   -- cliente con el que la empresa colaboradora entra en la aplicación
+    CONSTRAINT fk_empresa_cliente FOREIGN KEY (id_cliente) REFERENCES cliente (id_cliente)
+) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------------------
+-- 3 · Proveedores, productos, reseñas y carrito
+-- ---------------------------------------------------------------------
+
+CREATE TABLE proveedor (
+    id_proveedor INT AUTO_INCREMENT PRIMARY KEY,
+    nombre       VARCHAR(150) NOT NULL,
+    cif          VARCHAR(9)   NOT NULL UNIQUE,
+    email        VARCHAR(150),
+    telefono     VARCHAR(20),
+    direccion    VARCHAR(255),
+    activo       BOOLEAN      NOT NULL DEFAULT TRUE
+) ENGINE=InnoDB;
+
+CREATE TABLE categoria (
+    id_categoria INT AUTO_INCREMENT PRIMARY KEY,
+    nombre       VARCHAR(50) NOT NULL UNIQUE
+) ENGINE=InnoDB;
+
+CREATE TABLE producto (
+    id_producto  INT AUTO_INCREMENT PRIMARY KEY,
+    id_empresa   INT           NOT NULL,
+    sku          VARCHAR(50)   NOT NULL,
+    nombre       VARCHAR(150)  NOT NULL,
+    descripcion  TEXT,
+    id_categoria INT           NULL,
+    imagen_url   VARCHAR(255)  NULL,
+    precio       DECIMAL(10,2) NULL,   -- solo productos propios
+    stock        INT           NULL,   -- solo productos propios
+    stock_minimo INT           NULL,   -- solo productos propios
+    peso_kg      DECIMAL(6,2)  NOT NULL,
+    alto_cm      DECIMAL(6,2),
+    ancho_cm     DECIMAL(6,2),
+    largo_cm     DECIMAL(6,2),
+    fragil       BOOLEAN       NOT NULL DEFAULT FALSE,
+    activo       BOOLEAN       NOT NULL DEFAULT TRUE,
+    id_proveedor INT           NULL,   -- solo productos propios
+    UNIQUE KEY uq_producto_empresa_sku (id_empresa, sku),
+    CONSTRAINT fk_producto_empresa   FOREIGN KEY (id_empresa)   REFERENCES empresa (id_empresa),
+    CONSTRAINT fk_producto_categoria FOREIGN KEY (id_categoria) REFERENCES categoria (id_categoria),
+    CONSTRAINT fk_producto_proveedor FOREIGN KEY (id_proveedor) REFERENCES proveedor (id_proveedor),
+    CONSTRAINT chk_producto_stock    CHECK (stock IS NULL OR stock >= 0),
+    CONSTRAINT chk_producto_precio   CHECK (precio IS NULL OR precio >= 0)
+) ENGINE=InnoDB;
+
+CREATE TABLE resena (
+    id_resena   INT AUTO_INCREMENT PRIMARY KEY,
+    id_cliente  INT      NOT NULL,
+    id_producto INT      NOT NULL,
+    puntuacion  TINYINT  NOT NULL,
+    comentario  TEXT,
+    fecha       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_resena_cliente_producto (id_cliente, id_producto),
+    CONSTRAINT fk_resena_cliente  FOREIGN KEY (id_cliente)  REFERENCES cliente (id_cliente),
+    CONSTRAINT fk_resena_producto FOREIGN KEY (id_producto) REFERENCES producto (id_producto),
+    CONSTRAINT chk_resena_puntuacion CHECK (puntuacion BETWEEN 1 AND 5)
+) ENGINE=InnoDB;
+
+CREATE TABLE carrito (
+    id_carrito         INT AUTO_INCREMENT PRIMARY KEY,
+    id_cliente         INT      NOT NULL UNIQUE,
+    fecha_modificacion DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_carrito_cliente FOREIGN KEY (id_cliente) REFERENCES cliente (id_cliente)
+) ENGINE=InnoDB;
+
+CREATE TABLE linea_carrito (
+    id_carrito   INT     NOT NULL,
+    id_producto  INT     NOT NULL,
+    cantidad     INT     NOT NULL DEFAULT 1,
+    seleccionado BOOLEAN NOT NULL DEFAULT TRUE,
+    PRIMARY KEY (id_carrito, id_producto),
+    CONSTRAINT fk_lineacarrito_carrito  FOREIGN KEY (id_carrito)  REFERENCES carrito (id_carrito),
+    CONSTRAINT fk_lineacarrito_producto FOREIGN KEY (id_producto) REFERENCES producto (id_producto),
+    CONSTRAINT chk_lineacarrito_cantidad CHECK (cantidad > 0)
+) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------------------
+-- 4 · Pedidos, albaranes y facturas
+-- ---------------------------------------------------------------------
+
+CREATE TABLE pedido (
+    id_pedido      INT AUTO_INCREMENT PRIMARY KEY,
+    id_cliente     INT           NOT NULL,
+    tipo           ENUM('compra', 'envio') NOT NULL DEFAULT 'compra',
+    fecha          DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    canal          ENUM('telefono', 'web') NOT NULL,
+    estado         ENUM('pendiente', 'en_curso', 'entregado', 'cancelado') NOT NULL DEFAULT 'pendiente',
+    forma_pago     ENUM('tarjeta', 'efectivo', 'plazos', 'fecha_indicada', 'fraccionado') NOT NULL,
+    subtotal       DECIMAL(10,2) NOT NULL DEFAULT 0,
+    coste_envio    DECIMAL(10,2) NOT NULL DEFAULT 0,
+    impuestos      DECIMAL(10,2) NOT NULL DEFAULT 0,
+    total          DECIMAL(10,2) NOT NULL DEFAULT 0,
+    registrado_por INT           NULL,   -- empleado que lo registra (pedidos por teléfono)
+    revisado_por   INT           NULL,   -- empleado que lo revisa y confirma
+    CONSTRAINT fk_pedido_cliente    FOREIGN KEY (id_cliente)     REFERENCES cliente (id_cliente),
+    CONSTRAINT fk_pedido_registrado FOREIGN KEY (registrado_por) REFERENCES empleado (id_usuario),
+    CONSTRAINT fk_pedido_revisado   FOREIGN KEY (revisado_por)   REFERENCES empleado (id_usuario)
+) ENGINE=InnoDB;
+
+CREATE TABLE linea_pedido (
+    id_pedido       INT           NOT NULL,
+    id_producto     INT           NOT NULL,
+    cantidad        INT           NOT NULL,
+    precio_unitario DECIMAL(10,2) NOT NULL,
+    PRIMARY KEY (id_pedido, id_producto),
+    CONSTRAINT fk_linea_pedido   FOREIGN KEY (id_pedido)   REFERENCES pedido (id_pedido),
+    CONSTRAINT fk_linea_producto FOREIGN KEY (id_producto) REFERENCES producto (id_producto),
+    CONSTRAINT chk_linea_cantidad CHECK (cantidad > 0)
+) ENGINE=InnoDB;
+
+CREATE TABLE albaran (
+    id_albaran    INT AUTO_INCREMENT PRIMARY KEY,
+    numero        VARCHAR(20) NOT NULL UNIQUE,
+    id_pedido     INT         NOT NULL,
+    fecha         DATE        NOT NULL,
+    observaciones TEXT        NULL,
+    CONSTRAINT fk_albaran_pedido FOREIGN KEY (id_pedido) REFERENCES pedido (id_pedido)
+) ENGINE=InnoDB;
+
+CREATE TABLE factura (
+    id_factura        INT AUTO_INCREMENT PRIMARY KEY,
+    numero            VARCHAR(20)   NOT NULL UNIQUE,
+    id_albaran        INT           NOT NULL UNIQUE,   -- una factura por albarán (1:1)
+    id_cliente        INT           NOT NULL,
+    fecha_emision     DATE          NOT NULL,
+    base_imponible    DECIMAL(10,2) NOT NULL,
+    iva               DECIMAL(10,2) NOT NULL,
+    total             DECIMAL(10,2) NOT NULL,
+    forma_pago        ENUM('tarjeta', 'efectivo', 'plazos', 'fecha_indicada', 'fraccionado') NOT NULL,
+    fecha_vencimiento DATE          NULL,
+    estado            ENUM('pendiente', 'pagada', 'vencida', 'anulada') NOT NULL DEFAULT 'pendiente',
+    CONSTRAINT fk_factura_albaran FOREIGN KEY (id_albaran) REFERENCES albaran (id_albaran),
+    CONSTRAINT fk_factura_cliente FOREIGN KEY (id_cliente) REFERENCES cliente (id_cliente)
+) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------------------
+-- 5 · Envíos, seguimiento y reparto
+-- ---------------------------------------------------------------------
+
+CREATE TABLE tarifa (
+    id_tarifa   INT AUTO_INCREMENT PRIMARY KEY,
+    tipo_envio  ENUM('carta', 'paquete') NOT NULL,
+    tamano      ENUM('S', 'M', 'L', 'XL') NOT NULL,
+    peso_max_kg DECIMAL(6,2)  NOT NULL,
+    precio      DECIMAL(10,2) NOT NULL,
+    activa      BOOLEAN       NOT NULL DEFAULT TRUE
+) ENGINE=InnoDB;
+
+CREATE TABLE vehiculo (
+    id_vehiculo  INT AUTO_INCREMENT PRIMARY KEY,
+    matricula    VARCHAR(10)  NOT NULL UNIQUE,
+    tipo         ENUM('furgoneta', 'moto', 'camion') NOT NULL,
+    capacidad_kg DECIMAL(8,2) NOT NULL,
+    kilometros   INT          NOT NULL DEFAULT 0,
+    estado       ENUM('disponible', 'en_ruta', 'taller', 'baja') NOT NULL DEFAULT 'disponible'
+) ENGINE=InnoDB;
+
+CREATE TABLE ruta (
+    id_ruta            INT AUTO_INCREMENT PRIMARY KEY,
+    id_repartidor      INT  NOT NULL,
+    id_vehiculo        INT  NOT NULL,
+    fecha              DATE NOT NULL,
+    estado             ENUM('planificada', 'en_curso', 'finalizada') NOT NULL DEFAULT 'planificada',
+    hora_inicio        TIME NULL,
+    hora_fin           TIME NULL,
+    distancia_km       DECIMAL(7,2) NULL,
+    recorrido_previsto JSON NULL,   -- lista de coordenadas [[lat, lng], ...] para detectar desvíos
+    revisada_por       INT  NULL,
+    CONSTRAINT fk_ruta_repartidor FOREIGN KEY (id_repartidor) REFERENCES empleado (id_usuario),
+    CONSTRAINT fk_ruta_vehiculo   FOREIGN KEY (id_vehiculo)   REFERENCES vehiculo (id_vehiculo),
+    CONSTRAINT fk_ruta_revisada   FOREIGN KEY (revisada_por)  REFERENCES empleado (id_usuario)
+) ENGINE=InnoDB;
+
+CREATE TABLE paquete (
+    id_paquete           INT AUTO_INCREMENT PRIMARY KEY,
+    numero_seguimiento   VARCHAR(20)  NOT NULL UNIQUE,
+    codigo_qr            VARCHAR(64)  NOT NULL UNIQUE,
+    codigo_recogida      CHAR(4)      NOT NULL,
+    id_empresa           INT          NOT NULL,
+    id_cliente           INT          NULL,   -- cliente que lo envía, si lo envía un cliente
+    id_pedido            INT          NULL,
+    id_tarifa            INT          NOT NULL,
+    id_ruta              INT          NULL,
+    orden_ruta           SMALLINT     NULL,
+    hora_estimada        TIME         NULL,
+    tipo_entrega         ENUM('domicilio', 'punto_recogida') NOT NULL DEFAULT 'domicilio',   -- cómo se prevé entregar
+    id_punto             INT          NULL,   -- punto colaborador (obligatorio si se entrega en un punto)
+    nombre_destinatario  VARCHAR(150) NOT NULL,
+    dni_destinatario     VARCHAR(9)   NULL,
+    direccion_destino    VARCHAR(255) NOT NULL,
+    cp_destino           VARCHAR(5)   NOT NULL,
+    telefono_destino     VARCHAR(20),
+    peso_kg              DECIMAL(6,2) NOT NULL,
+    estado               ENUM('en_preparacion', 'enviado', 'en_reparto', 'entregado', 'cancelado', 'devuelto') NOT NULL DEFAULT 'en_preparacion',
+    fecha_estimada       DATETIME     NULL,
+    fecha_entrega        DATETIME     NULL,
+    entregado_en         ENUM('domicilio', 'punto_recogida') NULL,   -- dónde lo dejó realmente el repartidor
+    dni_receptor         VARCHAR(9)   NULL,
+    firma_url            VARCHAR(255) NULL,
+    CONSTRAINT fk_paquete_empresa FOREIGN KEY (id_empresa) REFERENCES empresa (id_empresa),
+    CONSTRAINT fk_paquete_cliente FOREIGN KEY (id_cliente) REFERENCES cliente (id_cliente),
+    CONSTRAINT fk_paquete_pedido  FOREIGN KEY (id_pedido)  REFERENCES pedido (id_pedido),
+    CONSTRAINT fk_paquete_tarifa  FOREIGN KEY (id_tarifa)  REFERENCES tarifa (id_tarifa),
+    CONSTRAINT fk_paquete_ruta    FOREIGN KEY (id_ruta)    REFERENCES ruta (id_ruta),
+    CONSTRAINT fk_paquete_punto   FOREIGN KEY (id_punto)   REFERENCES punto_colaborador (id_usuario),
+    CONSTRAINT chk_paquete_codigo CHECK (codigo_recogida REGEXP '^[0-9]{4}$'),
+    CONSTRAINT chk_paquete_punto_previsto CHECK (tipo_entrega = 'domicilio' OR id_punto IS NOT NULL),
+    CONSTRAINT chk_paquete_punto_real     CHECK (entregado_en IS NULL OR entregado_en = 'domicilio' OR id_punto IS NOT NULL),
+    CONSTRAINT chk_paquete_entregado      CHECK (estado <> 'entregado' OR entregado_en IS NOT NULL)   -- un paquete entregado debe decir dónde
+) ENGINE=InnoDB;
+
+CREATE TABLE evento_seguimiento (
+    id_evento  BIGINT AUTO_INCREMENT PRIMARY KEY,
+    id_paquete INT          NOT NULL,
+    fecha      DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    estado     ENUM('en_preparacion', 'enviado', 'en_reparto', 'entregado', 'cancelado', 'devuelto') NOT NULL,
+    ciudad     VARCHAR(100) NULL,
+    latitud    DECIMAL(9,6) NULL,
+    longitud   DECIMAL(9,6) NULL,
+    id_usuario INT          NULL,
+    CONSTRAINT fk_evento_paquete FOREIGN KEY (id_paquete) REFERENCES paquete (id_paquete),
+    CONSTRAINT fk_evento_usuario FOREIGN KEY (id_usuario) REFERENCES usuario (id_usuario),
+    INDEX idx_evento_paquete_fecha (id_paquete, fecha)
+) ENGINE=InnoDB;
+
+CREATE TABLE posicion_vehiculo (
+    id_posicion BIGINT AUTO_INCREMENT PRIMARY KEY,
+    id_vehiculo INT          NOT NULL,
+    id_ruta     INT          NULL,
+    fecha_hora  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    latitud     DECIMAL(9,6) NOT NULL,
+    longitud    DECIMAL(9,6) NOT NULL,
+    simulada    BOOLEAN      NOT NULL DEFAULT FALSE,
+    CONSTRAINT fk_posicion_vehiculo FOREIGN KEY (id_vehiculo) REFERENCES vehiculo (id_vehiculo),
+    CONSTRAINT fk_posicion_ruta     FOREIGN KEY (id_ruta)     REFERENCES ruta (id_ruta),
+    INDEX idx_posicion_vehiculo_fecha (id_vehiculo, fecha_hora)
+) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------------------
+-- 6 · Devoluciones, pagos y comisiones
+-- ---------------------------------------------------------------------
+
+CREATE TABLE devolucion (
+    id_devolucion     INT AUTO_INCREMENT PRIMARY KEY,
+    id_paquete        INT           NOT NULL,
+    id_punto          INT           NULL,
+    fecha_solicitud   DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    motivo            VARCHAR(255),
+    estado            ENUM('pendiente', 'recogida', 'recibida', 'reembolsada') NOT NULL DEFAULT 'pendiente',
+    importe           DECIMAL(10,2) NULL,   -- lo que paga el cliente
+    importe_reembolso DECIMAL(10,2) NULL,
+    fecha_reembolso   DATETIME      NULL,
+    reembolsado_por   INT           NULL,
+    CONSTRAINT fk_devolucion_paquete     FOREIGN KEY (id_paquete)      REFERENCES paquete (id_paquete),
+    CONSTRAINT fk_devolucion_punto       FOREIGN KEY (id_punto)        REFERENCES punto_colaborador (id_usuario),
+    CONSTRAINT fk_devolucion_reembolsado FOREIGN KEY (reembolsado_por) REFERENCES empleado (id_usuario)
+) ENGINE=InnoDB;
+
+-- Un pago corresponde a una factura, a un pedido o a una devolución (solo a uno)
+CREATE TABLE pago (
+    id_pago           INT AUTO_INCREMENT PRIMARY KEY,
+    id_factura        INT           NULL,
+    id_pedido         INT           NULL,
+    id_devolucion     INT           NULL,
+    fecha             DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    importe           DECIMAL(10,2) NOT NULL,
+    metodo            ENUM('efectivo', 'tarjeta', 'transferencia') NOT NULL,
+    estado            ENUM('pendiente', 'pagado', 'fallido', 'reembolsado') NOT NULL DEFAULT 'pendiente',
+    referencia_redsys VARCHAR(50)   NULL,
+    CONSTRAINT fk_pago_factura    FOREIGN KEY (id_factura)    REFERENCES factura (id_factura),
+    CONSTRAINT fk_pago_pedido     FOREIGN KEY (id_pedido)     REFERENCES pedido (id_pedido),
+    CONSTRAINT fk_pago_devolucion FOREIGN KEY (id_devolucion) REFERENCES devolucion (id_devolucion),
+    CONSTRAINT chk_pago_origen CHECK (
+        (id_factura IS NOT NULL) + (id_pedido IS NOT NULL) + (id_devolucion IS NOT NULL) = 1
+    ),
+    CONSTRAINT chk_pago_importe CHECK (importe > 0)
+) ENGINE=InnoDB;
+
+CREATE TABLE comision (
+    id_comision INT AUTO_INCREMENT PRIMARY KEY,
+    id_punto    INT           NOT NULL,
+    id_paquete  INT           NOT NULL,
+    importe     DECIMAL(10,2) NOT NULL,
+    fecha       DATE          NOT NULL,
+    pagada      BOOLEAN       NOT NULL DEFAULT FALSE,
+    CONSTRAINT fk_comision_punto   FOREIGN KEY (id_punto)   REFERENCES punto_colaborador (id_usuario),
+    CONSTRAINT fk_comision_paquete FOREIGN KEY (id_paquete) REFERENCES paquete (id_paquete)
+) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------------------
+-- 7 · Documentos, reclamaciones, correo, solicitudes y alertas
+-- ---------------------------------------------------------------------
+
+CREATE TABLE documento (
+    id_documento    INT AUTO_INCREMENT PRIMARY KEY,
+    nombre          VARCHAR(150) NOT NULL,
+    tipo            ENUM('factura', 'albaran', 'reclamacion', 'otro') NOT NULL,
+    ruta_fichero    VARCHAR(255) NOT NULL,
+    id_departamento INT          NOT NULL,
+    subido_por      INT          NOT NULL,
+    fecha_subida    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    version         INT          NOT NULL DEFAULT 1,
+    eliminado       BOOLEAN      NOT NULL DEFAULT FALSE,
+    CONSTRAINT fk_documento_departamento FOREIGN KEY (id_departamento) REFERENCES departamento (id_departamento),
+    CONSTRAINT fk_documento_usuario      FOREIGN KEY (subido_por)      REFERENCES usuario (id_usuario)
+) ENGINE=InnoDB;
+
+CREATE TABLE reclamacion (
+    id_reclamacion INT AUTO_INCREMENT PRIMARY KEY,
+    id_cliente     INT      NOT NULL,
+    id_pedido      INT      NULL,
+    id_paquete     INT      NULL,
+    canal          ENUM('telefono', 'email') NOT NULL,
+    descripcion    TEXT     NOT NULL,
+    fecha          DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    estado         ENUM('abierta', 'en_curso', 'cerrada') NOT NULL DEFAULT 'abierta',
+    registrado_por INT      NULL,
+    id_documento   INT      NULL,
+    CONSTRAINT fk_reclamacion_cliente    FOREIGN KEY (id_cliente)     REFERENCES cliente (id_cliente),
+    CONSTRAINT fk_reclamacion_pedido     FOREIGN KEY (id_pedido)      REFERENCES pedido (id_pedido),
+    CONSTRAINT fk_reclamacion_paquete    FOREIGN KEY (id_paquete)     REFERENCES paquete (id_paquete),
+    CONSTRAINT fk_reclamacion_registrado FOREIGN KEY (registrado_por) REFERENCES empleado (id_usuario),
+    CONSTRAINT fk_reclamacion_documento  FOREIGN KEY (id_documento)   REFERENCES documento (id_documento)
+) ENGINE=InnoDB;
+
+-- Cuenta de Gmail de cada empleado con correo corporativo. La crea la empresa; el empleado nunca
+-- conoce su contraseña. La API la usa para enviar (SMTP) y recibir (IMAP).
+CREATE TABLE cuenta_correo (
+    id_cuenta_correo        INT AUTO_INCREMENT PRIMARY KEY,
+    id_usuario              INT           NOT NULL UNIQUE,
+    email                   VARCHAR(150)  NOT NULL UNIQUE,
+    password_app_cifrada    VARBINARY(512) NOT NULL,   -- contraseña de aplicación de Gmail, cifrada por la API (la clave va en user-secrets, nunca en Git)
+    activa                  BOOLEAN       NOT NULL DEFAULT TRUE,
+    ultima_sincronizacion   DATETIME      NULL,        -- última revisión por IMAP
+    ultimo_uid_imap         BIGINT        NULL,        -- último mensaje leído, para no repetir
+    CONSTRAINT fk_cuentacorreo_usuario FOREIGN KEY (id_usuario) REFERENCES usuario (id_usuario)
+) ENGINE=InnoDB;
+
+-- Lista de confianza: direcciones de fuera de la empresa a las que se puede escribir
+-- y cuyos correos se entregan. Las aprueba, rechaza o revoca el jefe de administración.
+CREATE TABLE contacto_externo (
+    id_contacto_externo INT AUTO_INCREMENT PRIMARY KEY,
+    email               VARCHAR(150) NOT NULL UNIQUE,
+    nombre              VARCHAR(150) NULL,
+    origen              ENUM('correo_recibido', 'punto_recogida', 'cliente', 'manual') NOT NULL,
+    id_usuario          INT          NULL,   -- si es un punto de recogida u otro usuario de la app
+    id_cliente          INT          NULL,   -- si es un cliente
+    estado              ENUM('pendiente', 'aprobado', 'rechazado', 'revocado') NOT NULL DEFAULT 'pendiente',
+    fecha_alta          DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    revisado_por        INT          NULL,
+    fecha_revision      DATETIME     NULL,
+    CONSTRAINT fk_contacto_usuario  FOREIGN KEY (id_usuario)   REFERENCES usuario (id_usuario),
+    CONSTRAINT fk_contacto_cliente  FOREIGN KEY (id_cliente)   REFERENCES cliente (id_cliente),
+    CONSTRAINT fk_contacto_revisado FOREIGN KEY (revisado_por) REFERENCES empleado (id_usuario),
+    INDEX idx_contacto_estado (estado)
+) ENGINE=InnoDB;
+
+-- Mensajes del webmail. Saliente: lo escribe un empleado. Entrante: llega de fuera por IMAP.
+CREATE TABLE mensaje (
+    id_mensaje          INT AUTO_INCREMENT PRIMARY KEY,
+    sentido             ENUM('saliente', 'entrante') NOT NULL,
+    id_remitente        INT          NULL,   -- empleado que lo escribe (saliente) o que lo envía desde la app
+    id_contacto_externo INT          NULL,   -- remitente de fuera (entrante)
+    asunto              VARCHAR(200) NOT NULL,
+    cuerpo              TEXT,                -- el de fuera se muestra siempre como texto, nunca como HTML
+    fecha               DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    borrador            BOOLEAN      NOT NULL DEFAULT FALSE,
+    message_id          VARCHAR(255) NULL UNIQUE,   -- identificador del correo en Gmail, para no duplicarlo
+    CONSTRAINT fk_mensaje_remitente FOREIGN KEY (id_remitente)        REFERENCES usuario (id_usuario),
+    CONSTRAINT fk_mensaje_contacto  FOREIGN KEY (id_contacto_externo) REFERENCES contacto_externo (id_contacto_externo),
+    CONSTRAINT chk_mensaje_remitente CHECK (
+        (sentido = 'saliente' AND id_remitente IS NOT NULL AND id_contacto_externo IS NULL) OR
+        (sentido = 'entrante' AND id_contacto_externo IS NOT NULL)
+    )
+) ENGINE=InnoDB;
+
+-- Cada destinatario es un empleado O un contacto externo aprobado, nunca los dos.
+CREATE TABLE mensaje_destinatario (
+    id_mensaje_destinatario INT AUTO_INCREMENT PRIMARY KEY,
+    id_mensaje              INT          NOT NULL,
+    id_usuario              INT          NULL,
+    id_contacto_externo     INT          NULL,
+    direccion_envio         VARCHAR(150) NULL,   -- dirección real usada (con "+departamento" si se quiere)
+    leido                   BOOLEAN      NOT NULL DEFAULT FALSE,
+    carpeta                 ENUM('entrada', 'archivados', 'papelera') NOT NULL DEFAULT 'entrada',
+    CONSTRAINT fk_destinatario_mensaje  FOREIGN KEY (id_mensaje)          REFERENCES mensaje (id_mensaje),
+    CONSTRAINT fk_destinatario_usuario  FOREIGN KEY (id_usuario)          REFERENCES usuario (id_usuario),
+    CONSTRAINT fk_destinatario_contacto FOREIGN KEY (id_contacto_externo) REFERENCES contacto_externo (id_contacto_externo),
+    CONSTRAINT chk_destinatario_uno CHECK ((id_usuario IS NULL) <> (id_contacto_externo IS NULL))
+) ENGINE=InnoDB;
+
+-- Correos recibidos de remitentes que no están aprobados: esperan aquí hasta que se aprueba o rechaza el contacto
+CREATE TABLE mensaje_retenido (
+    id_mensaje_retenido INT AUTO_INCREMENT PRIMARY KEY,
+    id_cuenta_correo    INT          NOT NULL,   -- cuenta que lo recibió
+    id_contacto_externo INT          NOT NULL,   -- remitente (pendiente, rechazado o revocado)
+    asunto              VARCHAR(200) NOT NULL,
+    cuerpo              TEXT,
+    fecha_recepcion     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    message_id          VARCHAR(255) NULL UNIQUE,
+    estado              ENUM('retenido', 'entregado', 'descartado') NOT NULL DEFAULT 'retenido',
+    id_mensaje          INT          NULL,   -- mensaje creado al entregarlo
+    CONSTRAINT fk_retenido_cuenta   FOREIGN KEY (id_cuenta_correo)    REFERENCES cuenta_correo (id_cuenta_correo),
+    CONSTRAINT fk_retenido_contacto FOREIGN KEY (id_contacto_externo) REFERENCES contacto_externo (id_contacto_externo),
+    CONSTRAINT fk_retenido_mensaje  FOREIGN KEY (id_mensaje)          REFERENCES mensaje (id_mensaje)
+) ENGINE=InnoDB;
+
+CREATE TABLE adjunto (
+    id_adjunto     INT AUTO_INCREMENT PRIMARY KEY,
+    id_mensaje     INT          NULL,
+    id_mensaje_retenido INT     NULL,
+    nombre_fichero VARCHAR(150) NOT NULL,
+    ruta_fichero   VARCHAR(255) NOT NULL,
+    tamano_bytes   BIGINT       NOT NULL,
+    CONSTRAINT fk_adjunto_mensaje  FOREIGN KEY (id_mensaje)          REFERENCES mensaje (id_mensaje),
+    CONSTRAINT fk_adjunto_retenido FOREIGN KEY (id_mensaje_retenido) REFERENCES mensaje_retenido (id_mensaje_retenido),
+    CONSTRAINT chk_adjunto_uno CHECK ((id_mensaje IS NULL) <> (id_mensaje_retenido IS NULL))
+) ENGINE=InnoDB;
+
+-- Peticiones a administración. La etiqueta permite filtrarlas por tipo.
+CREATE TABLE solicitud (
+    id_solicitud    INT AUTO_INCREMENT PRIMARY KEY,
+    id_usuario      INT          NOT NULL,   -- quien la envía
+    etiqueta        ENUM('presupuesto', 'cambio_datos', 'incidencia', 'otro') NOT NULL DEFAULT 'otro',
+    asunto          VARCHAR(200) NOT NULL,
+    mensaje         TEXT         NOT NULL,
+    fecha           DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    estado          ENUM('enviada', 'en_curso', 'respondida') NOT NULL DEFAULT 'enviada',
+    respuesta       TEXT         NULL,
+    respondido_por  INT          NULL,
+    fecha_respuesta DATETIME     NULL,
+    CONSTRAINT fk_solicitud_usuario    FOREIGN KEY (id_usuario)     REFERENCES usuario (id_usuario),
+    CONSTRAINT fk_solicitud_respondido FOREIGN KEY (respondido_por) REFERENCES empleado (id_usuario),
+    INDEX idx_solicitud_etiqueta_estado (etiqueta, estado)
+) ENGINE=InnoDB;
+
+CREATE TABLE alerta (
+    id_alerta  INT AUTO_INCREMENT PRIMARY KEY,
+    id_usuario INT          NOT NULL,   -- destinatario de la alerta
+    tipo       ENUM('stock_bajo', 'factura_pendiente', 'cambio_datos', 'desvio_ruta',
+                    'cambio_estado_paquete', 'pedido_cancelado', 'respuesta_solicitud') NOT NULL,
+    mensaje    VARCHAR(255) NOT NULL,
+    id_paquete INT          NULL,
+    fecha      DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    leida      BOOLEAN      NOT NULL DEFAULT FALSE,
+    CONSTRAINT fk_alerta_usuario FOREIGN KEY (id_usuario) REFERENCES usuario (id_usuario),
+    CONSTRAINT fk_alerta_paquete FOREIGN KEY (id_paquete) REFERENCES paquete (id_paquete)
+) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------------------
+-- 8 · Informes, configuración y caja negra
+-- ---------------------------------------------------------------------
+
+CREATE TABLE informe (
+    id_informe       INT AUTO_INCREMENT PRIMARY KEY,
+    tipo             ENUM('historial_pedidos', 'historial_ventas') NOT NULL,
+    fecha_inicio     DATE          NOT NULL,
+    fecha_fin        DATE          NOT NULL,
+    numero_pedidos   INT           NOT NULL DEFAULT 0,
+    total_ventas     DECIMAL(12,2) NOT NULL DEFAULT 0,
+    contenido        JSON          NULL,
+    generado_por     INT           NOT NULL,
+    fecha_generacion DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_informe_usuario FOREIGN KEY (generado_por) REFERENCES usuario (id_usuario),
+    CONSTRAINT chk_informe_fechas CHECK (fecha_fin >= fecha_inicio)
+) ENGINE=InnoDB;
+
+CREATE TABLE configuracion (
+    id_configuracion   INT AUTO_INCREMENT PRIMARY KEY,
+    clave              VARCHAR(50)  NOT NULL UNIQUE,
+    valor              VARCHAR(255) NOT NULL,
+    descripcion        VARCHAR(255),
+    modificado_por     INT          NULL,
+    fecha_modificacion DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_configuracion_usuario FOREIGN KEY (modificado_por) REFERENCES usuario (id_usuario)
+) ENGINE=InnoDB;
+
+-- Caja negra: también registra los accesos a documentos (tabla_afectada = 'documento')
+CREATE TABLE registro_actividad (
+    id_registro    BIGINT AUTO_INCREMENT PRIMARY KEY,
+    id_usuario     INT         NULL,   -- vacío en las acciones automáticas del sistema
+    accion         VARCHAR(50) NOT NULL,
+    tabla_afectada VARCHAR(50),
+    id_afectado    BIGINT,
+    detalle        TEXT,
+    resultado      ENUM('correcto', 'error') NOT NULL DEFAULT 'correcto',
+    fecha          DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_registro_usuario FOREIGN KEY (id_usuario) REFERENCES usuario (id_usuario),
+    INDEX idx_registro_fecha (fecha)
+) ENGINE=InnoDB;
+
+-- Ajustes que deben existir desde el principio
+INSERT INTO configuracion (clave, valor, descripcion) VALUES
+    ('distancia_desvio_km',   '5',  'Distancia máxima de desvío de una ruta, en km'),
+    ('dias_entrega',          '3',  'Días de entrega de un paquete'),
+    ('iva_general',           '21', 'IVA general, en %'),
+    ('minutos_revision_imap', '1',  'Cada cuántos minutos se revisan las cuentas de correo por IMAP');
+
+-- Permisos del correo (los asigna el administrador)
+INSERT INTO permiso (codigo, modulo, descripcion) VALUES
+    ('correo_externo',   'correo', 'Escribir correos a contactos externos aprobados'),
+    ('lista_confianza',  'correo', 'Aprobar, rechazar y revocar contactos externos de la lista de confianza');
+
+-- ---------------------------------------------------------------------
+-- 9 · Reglas que no se pueden expresar con CHECK
+-- ---------------------------------------------------------------------
+
+DELIMITER //
+
+-- Dirección limpia: sin "+lo que sea" y en minúsculas (juan.amason+ventas@gmail.com -> juan.amason@gmail.com)
+CREATE FUNCTION fn_correo_base(p_email VARCHAR(150))
+RETURNS VARCHAR(150) DETERMINISTIC
+BEGIN
+    RETURN LOWER(CONCAT(SUBSTRING_INDEX(SUBSTRING_INDEX(p_email, '@', 1), '+', 1), '@', SUBSTRING_INDEX(p_email, '@', -1)));
+END//
+
+-- Dirección a la que se envía a un empleado. El "+departamento" es opcional y solo estético
+CREATE FUNCTION fn_direccion_envio(p_id_usuario INT)
+RETURNS VARCHAR(150) READS SQL DATA
+BEGIN
+    DECLARE v_email VARCHAR(150);
+    DECLARE v_alias VARCHAR(30);
+    SELECT u.email, d.alias_correo INTO v_email, v_alias
+    FROM usuario u
+    LEFT JOIN empleado e     ON e.id_usuario = u.id_usuario
+    LEFT JOIN departamento d ON d.id_departamento = e.id_departamento
+    WHERE u.id_usuario = p_id_usuario;
+    IF v_alias IS NULL OR v_email IS NULL THEN
+        RETURN v_email;
+    END IF;
+    RETURN CONCAT(SUBSTRING_INDEX(v_email, '@', 1), '+', v_alias, '@', SUBSTRING_INDEX(v_email, '@', -1));
+END//
+
+-- Una cuenta de Gmail solo puede ser de un empleado con correo corporativo, y debe ser su propio correo
+CREATE TRIGGER trg_cuenta_correo_ins BEFORE INSERT ON cuenta_correo
+FOR EACH ROW
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM usuario u JOIN empleado e ON e.id_usuario = u.id_usuario
+                   WHERE u.id_usuario = NEW.id_usuario AND u.tipo_email = 'corporativo'
+                     AND u.email_base = fn_correo_base(NEW.email)) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'La cuenta de correo debe ser el correo corporativo de un empleado';
+    END IF;
+    SET NEW.email = fn_correo_base(NEW.email);
+END//
+
+-- Un correo corporativo solo lo puede tener un empleado
+CREATE TRIGGER trg_usuario_tipo_email_upd BEFORE UPDATE ON usuario
+FOR EACH ROW
+BEGIN
+    IF NEW.tipo_email = 'corporativo'
+       AND NOT EXISTS (SELECT 1 FROM empleado WHERE id_usuario = NEW.id_usuario) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Solo los empleados pueden tener un correo corporativo';
+    END IF;
+    -- Si cambia el buzón, la cuenta deja de estar validada
+    IF NOT (NEW.email <=> OLD.email) AND NOT (fn_correo_base(NEW.email) <=> OLD.email_base) THEN
+        SET NEW.validado = FALSE;
+    END IF;
+END//
+
+-- Clientes y puntos de recogida usan siempre su correo personal
+CREATE TRIGGER trg_cliente_tipo_email BEFORE INSERT ON cliente
+FOR EACH ROW
+BEGIN
+    IF NEW.id_usuario IS NOT NULL
+       AND (SELECT tipo_email FROM usuario WHERE id_usuario = NEW.id_usuario) = 'corporativo' THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Un cliente no puede tener un correo corporativo';
+    END IF;
+END//
+
+CREATE TRIGGER trg_punto_tipo_email BEFORE INSERT ON punto_colaborador
+FOR EACH ROW
+BEGIN
+    IF (SELECT tipo_email FROM usuario WHERE id_usuario = NEW.id_usuario) = 'corporativo' THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Un punto de recogida se registra con su correo personal';
+    END IF;
+END//
+
+-- Al validar un punto de recogida, se propone automáticamente para la lista de confianza
+CREATE TRIGGER trg_punto_propuesta_lista AFTER UPDATE ON punto_colaborador
+FOR EACH ROW
+BEGIN
+    DECLARE v_email VARCHAR(150);
+    IF NEW.estado = 'aprobada' AND OLD.estado <> 'aprobada' THEN
+        SELECT fn_correo_base(email) INTO v_email FROM usuario WHERE id_usuario = NEW.id_usuario;
+        IF v_email IS NOT NULL AND NOT EXISTS (SELECT 1 FROM contacto_externo WHERE email = v_email) THEN
+            INSERT INTO contacto_externo (email, nombre, origen, id_usuario)
+            VALUES (v_email, NEW.nombre_comercial, 'punto_recogida', NEW.id_usuario);
+        END IF;
+    END IF;
+END//
+
+-- Contactos externos: el email se guarda limpio, y aprobar/rechazar/revocar exige saber quién lo hace
+CREATE TRIGGER trg_contacto_ins BEFORE INSERT ON contacto_externo
+FOR EACH ROW
+BEGIN
+    SET NEW.email = fn_correo_base(NEW.email);
+    IF EXISTS (SELECT 1 FROM usuario u JOIN empleado e ON e.id_usuario = u.id_usuario
+               WHERE u.email_base = NEW.email) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Ese correo es de un empleado, no de un contacto externo';
+    END IF;
+END//
+
+CREATE TRIGGER trg_contacto_upd BEFORE UPDATE ON contacto_externo
+FOR EACH ROW
+BEGIN
+    IF NEW.estado <> OLD.estado THEN
+        IF NEW.revisado_por IS NULL THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Hay que indicar quién aprueba, rechaza o revoca el contacto';
+        END IF;
+        IF NEW.estado = 'revocado' AND OLD.estado <> 'aprobado' THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Solo se puede revocar un contacto aprobado';
+        END IF;
+        SET NEW.fecha_revision = NOW();
+    END IF;
+END//
+
+-- Al aprobar un contacto se entregan sus mensajes retenidos; al rechazarlo se descartan
+CREATE TRIGGER trg_contacto_entregar_retenidos AFTER UPDATE ON contacto_externo
+FOR EACH ROW
+BEGIN
+    DECLARE v_fin BOOLEAN DEFAULT FALSE;
+    DECLARE v_id_retenido INT;
+    DECLARE v_id_usuario INT;
+    DECLARE v_id_mensaje INT;
+    DECLARE c_retenidos CURSOR FOR
+        SELECT r.id_mensaje_retenido, c.id_usuario
+        FROM mensaje_retenido r JOIN cuenta_correo c ON c.id_cuenta_correo = r.id_cuenta_correo
+        WHERE r.id_contacto_externo = NEW.id_contacto_externo AND r.estado = 'retenido';
+    DECLARE CONTINUE HANDLER FOR NOT FOUND SET v_fin = TRUE;
+
+    IF NEW.estado = 'aprobado' AND OLD.estado <> 'aprobado' THEN
+        OPEN c_retenidos;
+        bucle: LOOP
+            FETCH c_retenidos INTO v_id_retenido, v_id_usuario;
+            IF v_fin THEN LEAVE bucle; END IF;
+            INSERT INTO mensaje (sentido, id_contacto_externo, asunto, cuerpo, fecha, message_id)
+                SELECT 'entrante', id_contacto_externo, asunto, cuerpo, fecha_recepcion, message_id
+                FROM mensaje_retenido WHERE id_mensaje_retenido = v_id_retenido;
+            SET v_id_mensaje = LAST_INSERT_ID();
+            INSERT INTO mensaje_destinatario (id_mensaje, id_usuario) VALUES (v_id_mensaje, v_id_usuario);
+            UPDATE adjunto SET id_mensaje = v_id_mensaje, id_mensaje_retenido = NULL
+                WHERE id_mensaje_retenido = v_id_retenido;
+            UPDATE mensaje_retenido SET estado = 'entregado', id_mensaje = v_id_mensaje
+                WHERE id_mensaje_retenido = v_id_retenido;
+        END LOOP;
+        CLOSE c_retenidos;
+    ELSEIF NEW.estado = 'rechazado' AND OLD.estado <> 'rechazado' THEN
+        UPDATE mensaje_retenido SET estado = 'descartado'
+            WHERE id_contacto_externo = NEW.id_contacto_externo AND estado = 'retenido';
+    END IF;
+END//
+
+-- Un mensaje solo se retiene si el remitente no está aprobado
+CREATE TRIGGER trg_retenido_ins BEFORE INSERT ON mensaje_retenido
+FOR EACH ROW
+BEGIN
+    IF (SELECT estado FROM contacto_externo WHERE id_contacto_externo = NEW.id_contacto_externo) = 'aprobado' THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'El remitente está aprobado: el mensaje va a la bandeja, no a pendientes';
+    END IF;
+END//
+
+-- Un mensaje entrante solo puede venir de un contacto aprobado
+CREATE TRIGGER trg_mensaje_entrante_ins BEFORE INSERT ON mensaje
+FOR EACH ROW
+BEGIN
+    IF NEW.sentido = 'entrante'
+       AND (SELECT estado FROM contacto_externo WHERE id_contacto_externo = NEW.id_contacto_externo) <> 'aprobado' THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'El remitente no está aprobado: el mensaje debe quedar retenido';
+    END IF;
+    IF NEW.sentido = 'saliente' AND NOT EXISTS (
+        SELECT 1 FROM usuario u JOIN empleado e ON e.id_usuario = u.id_usuario
+        JOIN cuenta_correo c ON c.id_usuario = u.id_usuario
+        WHERE u.id_usuario = NEW.id_remitente AND u.activo = TRUE AND c.activa = TRUE) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Solo un empleado activo con cuenta de correo puede enviar mensajes';
+    END IF;
+END//
+
+-- La caja negra no se puede modificar ni borrar
+CREATE TRIGGER trg_registro_no_update BEFORE UPDATE ON registro_actividad
+FOR EACH ROW
+BEGIN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'El registro de actividad no se puede modificar';
+END//
+
+CREATE TRIGGER trg_registro_no_delete BEFORE DELETE ON registro_actividad
+FOR EACH ROW
+BEGIN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'El registro de actividad no se puede borrar';
+END//
+
+-- A quién se puede enviar (solo se comprueba en los mensajes salientes):
+--   empleado activo con correo corporativo -> se envía
+--   contacto externo aprobado               -> se envía (hace falta el permiso correo_externo)
+--   cualquier otro caso                     -> se rechaza
+CREATE TRIGGER trg_destinatario_permitido BEFORE INSERT ON mensaje_destinatario
+FOR EACH ROW
+BEGIN
+    DECLARE v_sentido VARCHAR(10);
+    DECLARE v_remitente INT;
+    SELECT sentido, id_remitente INTO v_sentido, v_remitente FROM mensaje WHERE id_mensaje = NEW.id_mensaje;
+
+    IF NEW.id_usuario IS NOT NULL THEN
+        IF NOT EXISTS (SELECT 1 FROM usuario u JOIN empleado e ON e.id_usuario = u.id_usuario
+                       WHERE u.id_usuario = NEW.id_usuario AND u.activo = TRUE AND u.tipo_email = 'corporativo') THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'El destinatario no es un empleado activo con correo';
+        END IF;
+        SET NEW.direccion_envio = fn_direccion_envio(NEW.id_usuario);
+    ELSE
+        IF v_sentido = 'entrante' THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Un mensaje entrante solo puede ir a un empleado';
+        END IF;
+        IF (SELECT estado FROM contacto_externo WHERE id_contacto_externo = NEW.id_contacto_externo) <> 'aprobado' THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'El contacto no está aprobado en la lista de confianza';
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM usuario_permiso up JOIN permiso p ON p.id_permiso = up.id_permiso
+                       WHERE up.id_usuario = v_remitente AND p.codigo = 'correo_externo') THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'No tienes permiso para escribir fuera de la empresa';
+        END IF;
+        SET NEW.direccion_envio = (SELECT email FROM contacto_externo WHERE id_contacto_externo = NEW.id_contacto_externo);
+    END IF;
+END//
+
+-- Precio, stock, stock mínimo y proveedor: obligatorios en productos propios y prohibidos en los de otras empresas
+CREATE TRIGGER trg_producto_propio_ins BEFORE INSERT ON producto
+FOR EACH ROW
+BEGIN
+    IF (SELECT tipo FROM empresa WHERE id_empresa = NEW.id_empresa) = 'propia' THEN
+        IF NEW.precio IS NULL OR NEW.stock IS NULL OR NEW.id_proveedor IS NULL THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Los productos propios necesitan precio, stock y proveedor';
+        END IF;
+    ELSEIF NEW.precio IS NOT NULL OR NEW.stock IS NOT NULL OR NEW.stock_minimo IS NOT NULL OR NEW.id_proveedor IS NOT NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Los productos de otras empresas no llevan precio, stock ni proveedor';
+    END IF;
+END//
+
+CREATE TRIGGER trg_producto_propio_upd BEFORE UPDATE ON producto
+FOR EACH ROW
+BEGIN
+    IF (SELECT tipo FROM empresa WHERE id_empresa = NEW.id_empresa) = 'propia' THEN
+        IF NEW.precio IS NULL OR NEW.stock IS NULL OR NEW.id_proveedor IS NULL THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Los productos propios necesitan precio, stock y proveedor';
+        END IF;
+    ELSEIF NEW.precio IS NOT NULL OR NEW.stock IS NOT NULL OR NEW.stock_minimo IS NOT NULL OR NEW.id_proveedor IS NOT NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Los productos de otras empresas no llevan precio, stock ni proveedor';
+    END IF;
+END//
+
+DELIMITER ;
