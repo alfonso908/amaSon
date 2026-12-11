@@ -184,8 +184,8 @@ dotnet user-secrets set "Jwt:Key" $clave --project src/AmaSonApi
 
 Mientras no tengamos la base de datos, la API usa usuarios de prueba en memoria (`Repositories/RepartidorRepositoryFake.cs`). Son los mismos que los del archivo de datos de prueba de la BD (solo administrador y repartidores, que son los que entran en la app), más dos cortos para probar rápido. El login devuelve el rol de cada uno:
 
-| Email                        | Contraseña   | Rol           |
-| ---------------------------- | ------------ | ------------- |
+| Email                        | Contraseña    | Rol           |
+| ---------------------------- | -------------- | ------------- |
 | `ernesto.cazzo@amason.com` | `amason1234` | Administrador |
 | `ana.lopez@amason.com`     | `amason1234` | Repartidor    |
 | `luis.sanchez@amason.com`  | `amason1234` | Repartidor    |
@@ -198,7 +198,7 @@ Para probar el login sin la app, arranca la API y abre `src/AmaSonApi/AmaSonApi.
 
 La API pide las rutas en coche y las indicaciones ("gire a la derecha...") a [OpenRouteService](https://openrouteservice.org). Es gratis (unas 2.000 rutas al día) y no pide tarjeta, pero necesita una clave:
 
-1. Regístrate en <https://openrouteservice.org/dev/#/signup> y copia tu clave (*API Key*) del panel.
+1. Regístrate en [https://openrouteservice.org/dev/#/signup](https://openrouteservice.org/dev/#/signup). Te lleva al panel de HeiGIT (`account.heigit.org`): copia la **Basic Key** con el botón de copiar (no pulses el de las flechas, que la cambia).
 2. Guárdala en la API con user-secrets (**nunca** en el código ni en la app):
 
 ```powershell
@@ -268,19 +268,19 @@ En el móvil, la posición sale del GPS cada segundo, con la máxima precisión:
 
 ## 6. Versiones fijadas (no cambiarlas sin avisar al grupo)
 
-| Paquete                                                        | Versión | Motivo                                                                                 |
-| -------------------------------------------------------------- | -------- | -------------------------------------------------------------------------------------- |
-| `Pomelo.EntityFrameworkCore.MySql`                           | 9.0.0    | Es la última estable. Solo funciona con **EF Core 9**                           |
-| `Microsoft.EntityFrameworkCore.Design`                       | 9.0.23   | Tiene que coincidir con EF Core 9 por Pomelo. **No subir a 10**                  |
-| `dotnet-ef` (herramienta)                                    | 9.0.23   | Igual que el anterior                                                                  |
-| `MySqlConnector`                                             | 2.6.2    | Fijada para evitar una vulnerabilidad de la 2.4.0                                      |
-| `Microsoft.Bcl.Cryptography`                                 | 10.0.16  | Fijada para evitar una vulnerabilidad de la 10.0.2                                     |
-| `Microsoft.AspNetCore.Authentication.JwtBearer`              | 10.0.16  | Login con JWT                                                                          |
-| `BCrypt.Net-Next`                                            | 4.2.0    | Hash de contraseñas                                                                   |
-| `Microsoft.Maui.Controls`                                    | 10.0.130 | La 11.x es para .NET 11                                                                |
-| `Mapsui.Maui`                                                | 5.2.0    | Mapa de OpenStreetMap (gratis, sin clave). Necesita `.UseSkiaSharp()` en `MauiProgram.cs` |
-| `ZXing.Net.Maui.Controls`                                    | 0.10.4   | Lector de códigos QR                                                                  |
-| `CommunityToolkit.Mvvm`                                      | 8.4.2    | MVVM (`ObservableObject`, `RelayCommand`)                                          |
+| Paquete                                           | Versión | Motivo                                                                                        |
+| ------------------------------------------------- | -------- | --------------------------------------------------------------------------------------------- |
+| `Pomelo.EntityFrameworkCore.MySql`              | 9.0.0    | Es la última estable. Solo funciona con **EF Core 9**                                  |
+| `Microsoft.EntityFrameworkCore.Design`          | 9.0.23   | Tiene que coincidir con EF Core 9 por Pomelo. **No subir a 10**                         |
+| `dotnet-ef` (herramienta)                       | 9.0.23   | Igual que el anterior                                                                         |
+| `MySqlConnector`                                | 2.6.2    | Fijada para evitar una vulnerabilidad de la 2.4.0                                             |
+| `Microsoft.Bcl.Cryptography`                    | 10.0.16  | Fijada para evitar una vulnerabilidad de la 10.0.2                                            |
+| `Microsoft.AspNetCore.Authentication.JwtBearer` | 10.0.16  | Login con JWT                                                                                 |
+| `BCrypt.Net-Next`                               | 4.2.0    | Hash de contraseñas                                                                          |
+| `Microsoft.Maui.Controls`                       | 10.0.130 | La 11.x es para .NET 11                                                                       |
+| `Mapsui.Maui`                                   | 5.2.0    | Mapa de OpenStreetMap (gratis, sin clave). Necesita `.UseSkiaSharp()` en `MauiProgram.cs` |
+| `ZXing.Net.Maui.Controls`                       | 0.10.4   | Lector de códigos QR                                                                         |
+| `CommunityToolkit.Mvvm`                         | 8.4.2    | MVVM (`ObservableObject`, `RelayCommand`)                                                 |
 
 Herramienta EF opcional. Sirve para generar los modelos a partir de la BD existente con `dotnet ef dbcontext scaffold`:
 
