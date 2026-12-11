@@ -128,3 +128,17 @@ Todos tienen la contraseña **`Amason2026!`** (solo para desarrollo). Se entra c
 | POST | `/api/auth/restablecer` | Con el enlace del correo |
 | GET | `/api/auth/yo` | Con sesión |
 | GET | `/api/caja-negra` | Permiso `caja_negra` |
+| POST | `/api/registro/cliente`, `/api/registro/punto` | Cualquiera |
+| GET | `/api/seguimiento/{numero}` | Cualquiera (sin sesión solo se ve la ciudad) |
+| GET | `/api/seguimiento/mios` | Con sesión |
+| GET | `/api/publico/puntos`, `/api/publico/mas-vendidos`, `/api/publico/contacto` | Cualquiera |
+| GET | `/api/logistica/mapa?fecha=` | Permiso `rutas` (leer) |
+| POST | `/api/logistica/rutas/{id}/iniciar` | Permiso `rutas` (editar) |
+| GET, POST | `/api/logistica/simulador` | Permiso `rutas` (leer para ver, editar para encender o parar) |
+| POST | `/api/logistica/simulador/rutas/{id}/desvio`, `.../reiniciar` | Permiso `rutas` (editar) |
+
+## Simulador de furgonetas
+
+En el área de empleado, quien tiene el permiso `rutas` (por ejemplo, `elena`) entra en **Mapa de logística** y pulsa **Poner en marcha el simulador**. Las rutas de hoy en curso empiezan a moverse; con **Simular un desvío** la furgoneta se sale de su ruta y llega el aviso a logística. Los ajustes (velocidad, intervalo, desvío permitido, velocidad media para la hora estimada) están en la tabla `configuracion`.
+
+Los datos de prueba tienen las rutas del 11/12/2026: para verlas moverse otro día, cambia la fecha de la ruta 1 a hoy.
