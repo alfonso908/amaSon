@@ -184,8 +184,8 @@ dotnet user-secrets set "Jwt:Key" $clave --project src/AmaSonApi
 
 En desarrollo, si `ConnectionStrings:AmaSonDb` está sin configurar, la API carga usuarios y rutas de prueba en memoria. Si configuras la conexión, tanto el login como las rutas se leen del esquema MySQL del proyecto. Los usuarios cortos solo existen en el modo de prueba en memoria. El login devuelve el rol de cada cuenta:
 
-| Email                        | Contraseña   | Rol           |
-| ---------------------------- | ------------ | ------------- |
+| Email                        | Contraseña    | Rol           |
+| ---------------------------- | -------------- | ------------- |
 | `ernesto.cazzo@amason.com` | `amason1234` | Administrador |
 | `ana.lopez@amason.com`     | `amason1234` | Repartidor    |
 | `luis.sanchez@amason.com`  | `amason1234` | Repartidor    |
@@ -204,7 +204,7 @@ Entra con `ana.lopez@amason.com` para ver la furgoneta `1234LMN` y los dos paque
 
 En las rutas de demostración, **Confirmar entrega** comprueba el QR del paquete y el DNI o NIE del receptor. Para un punto de recogida, pide el QR del paquete y el QR del punto. Con `repartidor@amason.es`, el paquete `AMS-DEMO-000007` de Calle de Atocha usa el código de punto `AMS-PR-0001`. Puedes introducir los códigos a mano en Windows. Las confirmaciones de demostración aparecen en el mapa y se pierden al reiniciar la API.
 
-Para calcular el recorrido, crea una cuenta en [HeiGIT](https://account.heigit.org/), abre la sección **API Key** y usa el botón de copia de tu clave estándar. Guarda esa clave y las coordenadas del almacén en los secretos de la API. Sustituye las coordenadas de ejemplo por las del almacén antes de usarlo con rutas reales.
+Para calcular el recorrido, crea una cuenta en [HeiGIT](https://account.heigit.org/), abre **API Key** y pulsa **Copiar** junto a **Basic Key**. El botón de las flechas regenera la clave. Guarda la clave y las coordenadas del almacén en los secretos locales de la API. Sustituye las coordenadas de ejemplo por las del almacén antes de usarlo con rutas reales.
 
 ```powershell
 dotnet user-secrets set "OpenRouteService:ApiKey" "<TU_CLAVE>" --project src/AmaSonApi
@@ -264,19 +264,19 @@ Se abrirá una ventana con la app. Al iniciar sesión se abre el mapa (OpenStree
 
 ## 6. Versiones fijadas (no cambiarlas sin avisar al grupo)
 
-| Paquete                                                        | Versión | Motivo                                                                                 |
-| -------------------------------------------------------------- | -------- | -------------------------------------------------------------------------------------- |
-| `Pomelo.EntityFrameworkCore.MySql`                           | 9.0.0    | Es la última estable. Solo funciona con **EF Core 9**                           |
-| `Microsoft.EntityFrameworkCore.Design`                       | 9.0.23   | Tiene que coincidir con EF Core 9 por Pomelo. **No subir a 10**                  |
-| `dotnet-ef` (herramienta)                                    | 9.0.23   | Igual que el anterior                                                                  |
-| `MySqlConnector`                                             | 2.6.2    | Fijada para evitar una vulnerabilidad de la 2.4.0                                      |
-| `Microsoft.Bcl.Cryptography`                                 | 10.0.16  | Fijada para evitar una vulnerabilidad de la 10.0.2                                     |
-| `Microsoft.AspNetCore.Authentication.JwtBearer`              | 10.0.16  | Login con JWT                                                                          |
-| `BCrypt.Net-Next`                                            | 4.2.0    | Hash de contraseñas                                                                   |
-| `Microsoft.Maui.Controls`                                    | 10.0.130 | La 11.x es para .NET 11                                                                |
-| `Mapsui.Maui`                                                | 5.2.0    | Mapa de OpenStreetMap (gratis, sin clave). Necesita `.UseSkiaSharp()` en `MauiProgram.cs` |
-| `ZXing.Net.Maui.Controls`                                    | 0.10.4   | Lector de códigos QR                                                                  |
-| `CommunityToolkit.Mvvm`                                      | 8.4.2    | MVVM (`ObservableObject`, `RelayCommand`)                                          |
+| Paquete                                           | Versión | Motivo                                                                                        |
+| ------------------------------------------------- | -------- | --------------------------------------------------------------------------------------------- |
+| `Pomelo.EntityFrameworkCore.MySql`              | 9.0.0    | Es la última estable. Solo funciona con **EF Core 9**                                  |
+| `Microsoft.EntityFrameworkCore.Design`          | 9.0.23   | Tiene que coincidir con EF Core 9 por Pomelo. **No subir a 10**                         |
+| `dotnet-ef` (herramienta)                       | 9.0.23   | Igual que el anterior                                                                         |
+| `MySqlConnector`                                | 2.6.2    | Fijada para evitar una vulnerabilidad de la 2.4.0                                             |
+| `Microsoft.Bcl.Cryptography`                    | 10.0.16  | Fijada para evitar una vulnerabilidad de la 10.0.2                                            |
+| `Microsoft.AspNetCore.Authentication.JwtBearer` | 10.0.16  | Login con JWT                                                                                 |
+| `BCrypt.Net-Next`                               | 4.2.0    | Hash de contraseñas                                                                          |
+| `Microsoft.Maui.Controls`                       | 10.0.130 | La 11.x es para .NET 11                                                                       |
+| `Mapsui.Maui`                                   | 5.2.0    | Mapa de OpenStreetMap (gratis, sin clave). Necesita `.UseSkiaSharp()` en `MauiProgram.cs` |
+| `ZXing.Net.Maui.Controls`                       | 0.10.4   | Lector de códigos QR                                                                         |
+| `CommunityToolkit.Mvvm`                         | 8.4.2    | MVVM (`ObservableObject`, `RelayCommand`)                                                 |
 
 Herramienta EF opcional. Sirve para generar los modelos a partir de la BD existente con `dotnet ef dbcontext scaffold`:
 
