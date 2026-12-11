@@ -1,0 +1,40 @@
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: amason-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Copia .env.example a .env}
+      MYSQL_DATABASE: amason
+      MYSQL_USER: ${MYSQL_USER:?Copia .env.example a .env}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Copia .env.example a .env}
+      TZ: Europe/Madrid
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_spanish_ci
+      - --log-bin-trust-function-creators=1
+    ports:
+      - "3306:3306"
+    volumes:
+      - ./database/amason_esquema_v6.sql:/docker-entrypoint-initdb.d/01_esquema.sql:ro
+      - ./database/datos_prueba.sql:/docker-entrypoint-initdb.d/02_datos_prueba.sql:ro
+      - mysql-datos:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: amason-mailpit
+    restart: unless-stopped
+    ports:
+      - "1025:1025"   # SMTP
+      - "8025:8025"   # web
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "true"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "true"
+
+volumes:
+  mysql-datos:
