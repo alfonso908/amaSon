@@ -1,9 +1,13 @@
 using Amason.Api.Domain;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace Amason.Api.Data;
 
-public class AmasonDbContext(DbContextOptions<AmasonDbContext> options) : DbContext(options)
+// IdentityUserContext: tablas de usuarios de Identity (sin tablas de roles: el rol
+// es el campo Usuario.Rol y se añade como claim al iniciar sesión).
+public class AmasonDbContext(DbContextOptions<AmasonDbContext> options)
+    : IdentityUserContext<Usuario, int>(options)
 {
     public DbSet<Usuario> Usuarios => Set<Usuario>();
     public DbSet<CuentaCorreo> CuentasCorreo => Set<CuentaCorreo>();
@@ -14,6 +18,8 @@ public class AmasonDbContext(DbContextOptions<AmasonDbContext> options) : DbCont
 
     protected override void OnModelCreating(ModelBuilder mb)
     {
+        base.OnModelCreating(mb); // configuración de las tablas de Identity
+
         mb.Entity<Usuario>(e =>
         {
             e.HasIndex(u => u.EmailNormalizado).IsUnique();

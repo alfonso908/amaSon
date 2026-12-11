@@ -1,11 +1,12 @@
 using Amason.Api.Correo;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Amason.Api.Controllers;
 
 [ApiController]
 [Route("api/webmail")]
-// TODO (paso 2): añadir [Authorize] cuando esté Identity.
+[Authorize] // hace falta haber iniciado sesión (cookie o JWT)
 public class WebmailController(PoliticaCorreo politica) : ControllerBase
 {
     // Aviso visual para la web mientras se escribe el destinatario.

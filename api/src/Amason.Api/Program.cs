@@ -1,43 +1,133 @@
+using System.Security.Claims;
 using System.Text.Json.Serialization;
+using Amason.Api.Auth;
 using Amason.Api.Correo;
 using Amason.Api.Data;
+using Amason.Api.Domain;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// ---------- Base de datos ----------
 builder.Services.AddDbContext<AmasonDbContext>(o =>
     o.UseSqlite(builder.Configuration.GetConnectionString("Amason")));
 
-builder.Services.AddScoped<PoliticaCorreo>();
+// ---------- Identity (usuarios y contraseñas) ----------
+builder.Services
+    .AddIdentityCore<Usuario>(o =>
+    {
+        o.User.RequireUniqueEmail = true;
+        o.Lockout.MaxFailedAccessAttempts = 5;
+        o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
+    })
+    .AddEntityFrameworkStores<AmasonDbContext>()
+    .AddSignInManager()
+    .AddDefaultTokenProviders() // para confirmar correo / recuperar contraseña más adelante
+    .AddClaimsPrincipalFactory<FabricaClaimsUsuario>();
 
+// ---------- Autenticación: cookie para la web, JWT para la app ----------
+var jwt = builder.Configuration.GetSection("Jwt").Get<OpcionesJwt>() ?? new OpcionesJwt();
+if (jwt.Clave.Length < 32)
+    throw new InvalidOperationException(
+        "Falta Jwt:Clave (mínimo 32 caracteres). En desarrollo está en appsettings.Development.json.");
+builder.Services.Configure<OpcionesJwt>(builder.Configuration.GetSection("Jwt"));
+builder.Services.AddSingleton<GeneradorJwt>();
+
+const string CookieOJwt = "CookieOJwt";
+
+builder.Services
+    .AddAuthentication(o =>
+    {
+        o.DefaultScheme = CookieOJwt;
+        o.DefaultChallengeScheme = CookieOJwt;
+    })
+    // Si la petición trae "Authorization: Bearer ..." se valida el JWT; si no, la cookie.
+    .AddPolicyScheme(CookieOJwt, "Cookie (web) o JWT (app)", o =>
+    {
+        o.ForwardDefaultSelector = ctx =>
+            ctx.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+                ? JwtBearerDefaults.AuthenticationScheme
+                : IdentityConstants.ApplicationScheme;
+    })
+    .AddJwtBearer(o =>
+    {
+        o.MapInboundClaims = false; // mantener los nombres de claims tal cual los generamos
+        o.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = jwt.Emisor,
+            ValidateAudience = true,
+            ValidAudience = jwt.Audiencia,
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = jwt.ClaveFirma(),
+            ValidateLifetime = true,
+            ClockSkew = TimeSpan.FromMinutes(1),
+            NameClaimType = ClaimTypes.Name,
+            RoleClaimType = ClaimTypes.Role
+        };
+    })
+    .AddIdentityCookies();
+
+builder.Services.ConfigureApplicationCookie(o =>
+{
+    o.Cookie.Name = "amason_sesion";
+    o.Cookie.HttpOnly = true;                       // el JavaScript no puede leerla
+    o.Cookie.SameSite = SameSiteMode.Strict;        // solo viaja desde nuestra propia web
+    o.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+    o.ExpireTimeSpan = TimeSpan.FromHours(8);
+    o.SlidingExpiration = true;
+
+    // Es una API: en vez de redirigir a una página de login, devolver 401 / 403.
+    o.Events.OnRedirectToLogin = ctx =>
+    {
+        ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        return Task.CompletedTask;
+    };
+    o.Events.OnRedirectToAccessDenied = ctx =>
+    {
+        ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+        return Task.CompletedTask;
+    };
+});
+
+builder.Services.AddAuthorization();
+
+// ---------- Correo ----------
+builder.Services.AddScoped<PoliticaCorreo>();
 builder.Services.AddDataProtection();
 builder.Services.AddSingleton<ProtectorCredenciales>();
 builder.Services.Configure<OpcionesSmtp>(builder.Configuration.GetSection("Smtp"));
 builder.Services.AddScoped<IEnvioCorreo, EnvioCorreoSmtp>();
 
+// ---------- API ----------
 builder.Services.AddControllers()
     .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
 
-// Solo para desarrollo: crea la BD SQLite y mete datos de prueba.
-// Cuando el modelo esté estable, pasad a migraciones (dotnet ef migrations add Inicial).
-using (var scope = app.Services.CreateScope())
-{
-    var db = scope.ServiceProvider.GetRequiredService<AmasonDbContext>();
-    db.Database.EnsureCreated();
-    DatosPrueba.Sembrar(db);
-}
-
 if (app.Environment.IsDevelopment())
 {
+    // Crea la BD SQLite y mete datos de prueba. NUNCA en producción.
+    // Cuando el modelo esté estable, pasad a migraciones (dotnet ef migrations add Inicial).
+    using (var scope = app.Services.CreateScope())
+    {
+        var db = scope.ServiceProvider.GetRequiredService<AmasonDbContext>();
+        db.Database.EnsureCreated();
+        DatosPrueba.Sembrar(db);
+    }
+
     app.MapOpenApi();
     app.MapScalarApiReference(); // interfaz para probar la API en /scalar
 }
 
 app.UseHttpsRedirection();
+app.UseAuthentication();
+app.UseAuthorization();
 app.MapControllers();
 app.Run();
 

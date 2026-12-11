@@ -4,6 +4,8 @@ Esqueleto de la Web API (ASP.NET Core, .NET 10) con la lógica de la lista de co
 
 ## Qué incluye
 
+- **Login** (ASP.NET Core Identity): `POST /api/auth/login` (cookie, para la web), `POST /api/auth/token` (JWT, para la app MAUI), `POST /api/auth/logout` y `GET /api/auth/yo`. El rol del usuario va dentro de la cookie / JWT, así que `[Authorize(Roles = "JefeAdministracion")]` funciona igual en los dos casos.
+
 - **Entidades y BD** (EF Core + SQLite): Usuario, CuentaCorreo, ContactoExterno, Mensaje, MensajeDestinatario, MensajeRetenido.
 - **Datos de prueba** que se cargan solos al arrancar (CEO, jefa de administración, un empleado activo, uno dado de baja, un punto de recogida y tres contactos externos: aprobado, pendiente y revocado).
 - **NormalizadorEmail**: pasa cualquier email a su forma canónica (en Gmail quita puntos y el "+...").
@@ -32,6 +34,20 @@ dotnet run --project src/Amason.Api --launch-profile https
 Al arrancar, abrid `https://localhost:7001/scalar` para probar la API desde el navegador,
 o usad el fichero `src/Amason.Api/Amason.Api.http` desde Visual Studio / Rider.
 
+## Usuarios de prueba
+
+Todos con la contraseña `Amason123!` (solo desarrollo):
+
+| Email | Rol | Puede entrar |
+|---|---|---|
+| amason.empresa@gmail.com | Ceo | Sí |
+| laura.amason@gmail.com | JefeAdministracion | Sí |
+| juan.amason@gmail.com | Logistica | Sí |
+| antiguo.amason@gmail.com | Logistica (dado de baja) | No |
+| punto.centro@example.com | PuntoRecogida (sin validar) | No |
+
+**Si cambia el modelo de datos, borrad `src/Amason.Api/amason.db`** y se volverá a crear al arrancar.
+
 ## Mailpit (para probar envíos sin mandar correos reales)
 
 ```bash
@@ -51,6 +67,9 @@ dotnet user-secrets set "Smtp:Puerto" "587"
 dotnet user-secrets set "Smtp:UsarStartTls" "true"
 dotnet user-secrets set "Smtp:SinAutenticacion" "false"
 ```
+
+En producción, la clave del JWT también va por user-secrets o variable de entorno:
+`dotnet user-secrets set "Jwt:Clave" "una-clave-larga-y-aleatoria-de-al-menos-32-caracteres"`
 Las contraseñas de aplicación de cada cuenta se guardan **cifradas** en la tabla CuentaCorreo
 (con `ProtectorCredenciales.Cifrar`), nunca en texto plano ni en Git.
 
@@ -64,8 +83,9 @@ Las contraseñas de aplicación de cada cuenta se guardan **cifradas** en la tab
 
 ## Siguientes pasos
 
-1. ASP.NET Core Identity + login (cookie para la web, JWT para MAUI) y `[Authorize]` en los controladores.
-2. Endpoints del webmail: enviar, bandeja, enviados, leer.
-3. Endpoints de administración: contactos pendientes, aprobar/rechazar/revocar, alta de empleados (guardando la app password cifrada).
-4. `BackgroundService` de IMAP: leer cuentas, entregar a aprobados, retener el resto.
-5. Cuando el modelo esté estable: cambiar `EnsureCreated` por migraciones de EF Core.
+1. ~~Login con Identity (cookie + JWT)~~ ✔
+2. Admin: aceptar / dar de alta / desactivar usuarios internos.
+3. Admin: lista de confianza (aprobar / rechazar / revocar clientes).
+4. Endpoints del webmail: enviar, bandeja, enviados, leer.
+5. `BackgroundService` de IMAP: leer cuentas, entregar a aprobados, retener el resto.
+6. Cuando el modelo esté estable: cambiar `EnsureCreated` por migraciones de EF Core.

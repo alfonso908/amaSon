@@ -1,23 +1,66 @@
-### Cambiad el puerto por el que os salga al arrancar la API
+### Cambiad el puerto si al arrancar os sale otro
 @host = https://localhost:7001
+@password = Amason123!
+
+########## LOGIN ##########
+
+### 1. Pedir un token (como hará la app MAUI). Hay que lanzar este primero.
+# @name login
+POST {{host}}/api/auth/token
+Content-Type: application/json
+
+{ "email": "juan.amason@gmail.com", "password": "{{password}}" }
+
+### 2. ¿Quién soy? (con el token anterior)
+GET {{host}}/api/auth/yo
+Authorization: Bearer {{login.response.body.$.token}}
+
+### 3. Sin token -> 401
+GET {{host}}/api/auth/yo
+
+### 4. Contraseña incorrecta -> 401
+POST {{host}}/api/auth/token
+Content-Type: application/json
+
+{ "email": "juan.amason@gmail.com", "password": "mal" }
+
+### 5. Empleado dado de baja -> 401
+POST {{host}}/api/auth/token
+Content-Type: application/json
+
+{ "email": "antiguo.amason@gmail.com", "password": "{{password}}" }
+
+### 6. Punto de recogida sin validar -> 401
+POST {{host}}/api/auth/token
+Content-Type: application/json
+
+{ "email": "punto.centro@example.com", "password": "{{password}}" }
+
+########## CONTROL DE CORREOS (requiere token) ##########
 
 ### Empleado activo -> Interno
 GET {{host}}/api/webmail/destinatario?email=juan.amason@gmail.com
+Authorization: Bearer {{login.response.body.$.token}}
 
-### Mismo empleado con puntos y "+" -> Interno
-GET {{host}}/api/webmail/destinatario?email=Juan.Amason+Logistica@gmail.com
+### Mismo empleado con puntos y "+" (el + va como %2B en la URL) -> Interno
+GET {{host}}/api/webmail/destinatario?email=Juan.Amason%2BLogistica@gmail.com
+Authorization: Bearer {{login.response.body.$.token}}
 
 ### Alguien que se ha creado una cuenta con la "estructura" -> NoAutorizado
 GET {{host}}/api/webmail/destinatario?email=pepe.amason@gmail.com
+Authorization: Bearer {{login.response.body.$.token}}
 
 ### Empleado dado de baja -> NoAutorizado
 GET {{host}}/api/webmail/destinatario?email=antiguo.amason@gmail.com
+Authorization: Bearer {{login.response.body.$.token}}
 
 ### Externo aprobado -> ExternoAprobado
 GET {{host}}/api/webmail/destinatario?email=cliente.aprobado@example.com
+Authorization: Bearer {{login.response.body.$.token}}
 
 ### Externo pendiente -> NoAutorizado
 GET {{host}}/api/webmail/destinatario?email=desconocido@example.com
+Authorization: Bearer {{login.response.body.$.token}}
 
-### Externo revocado -> NoAutorizado
-GET {{host}}/api/webmail/destinatario?email=revocado@example.com
+### Sin token -> 401
+GET {{host}}/api/webmail/destinatario?email=juan.amason@gmail.com

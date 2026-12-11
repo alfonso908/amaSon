@@ -1,12 +1,14 @@
+using Microsoft.AspNetCore.Identity;
+
 namespace Amason.Api.Domain;
 
-// Cuando añadáis ASP.NET Core Identity, Usuario pasará a heredar de IdentityUser<int>
-// y Email/contraseña los gestionará Identity.
-public class Usuario
+// Hereda de IdentityUser<int>: Id, Email, UserName, PasswordHash, bloqueo por intentos, etc.
+// los gestiona Identity. Aquí solo van los campos propios de amaSón.
+public class Usuario : IdentityUser<int>
 {
-    public int Id { get; set; }
     public string Nombre { get; set; } = "";
-    public string Email { get; set; } = "";
+    // Email canónico para comparar (sin puntos ni "+" en Gmail). Ojo: no confundir con
+    // NormalizedEmail de Identity, que solo pasa a mayúsculas.
     public string EmailNormalizado { get; set; } = "";
     public TipoEmail TipoEmail { get; set; }
     public Rol Rol { get; set; }
