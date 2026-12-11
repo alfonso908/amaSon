@@ -6,6 +6,9 @@ using AmaSon.Infraestructura.Datos;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using AmaSon.Infraestructura.Correo;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -26,6 +29,7 @@ public sealed class ApiAmason : WebApplicationFactory<Program>
 {
     public static string? Conexion => Environment.GetEnvironmentVariable("AMASON_TEST_BD");
     public const string PasswordPrueba = "Amason2026!";
+    public EnviadorFalso Smtp { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -35,8 +39,16 @@ public sealed class ApiAmason : WebApplicationFactory<Program>
             ["ConnectionStrings:Amason"] = Conexion,
             ["Jwt:Clave"] = "clave-solo-para-las-pruebas-automaticas-0123456789",
             // Las pruebas mueven el simulador a mano, paso a paso
-            ["Simulador:EnSegundoPlano"] = "false"
+            ["Simulador:EnSegundoPlano"] = "false",
+            // Nada de Gmail en las pruebas: ni se revisa por IMAP ni se envía por SMTP (ver EnviadorFalso)
+            ["Correo:RevisarImap"] = "false",
+            ["Adjuntos:Carpeta"] = Path.Combine(Path.GetTempPath(), "amason-pruebas")
         }));
+        builder.ConfigureTestServices(s =>
+        {
+            s.RemoveAll<EnviadorSmtp>();
+            s.AddSingleton<EnviadorSmtp>(Smtp);
+        });
     }
 
     public async Task<HttpClient> ClienteDeAsync(string usuario)

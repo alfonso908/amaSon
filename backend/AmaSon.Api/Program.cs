@@ -12,6 +12,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddAplicacion(builder.Configuration);
 builder.Services.AddControllers();
 builder.Services.AddHostedService<AmaSon.Api.Servicios.SimuladorEnSegundoPlano>();
+builder.Services.AddHostedService<AmaSon.Api.Servicios.CorreoEnSegundoPlano>();
 builder.Services.AddLimitesPeticiones();
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();

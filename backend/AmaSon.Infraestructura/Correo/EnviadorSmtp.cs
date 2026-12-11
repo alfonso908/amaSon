@@ -5,26 +5,43 @@ using MimeKit;
 
 namespace AmaSon.Infraestructura.Correo;
 
-public sealed record CorreoSaliente(string Asunto, string Cuerpo, IReadOnlyList<string> Para);
+public sealed record AdjuntoSaliente(string Nombre, string RutaCompleta);
+
+/// <param name="Para">Direcciones que se ven en la cabecera "Para".</param>
+/// <param name="Envio">A quién se entrega de verdad; si es null, a todos los de "Para".</param>
+public sealed record CorreoSaliente(
+    string Asunto,
+    string Cuerpo,
+    IReadOnlyList<string> Para,
+    IReadOnlyList<string>? Envio = null,
+    IReadOnlyList<AdjuntoSaliente>? Adjuntos = null,
+    string? MessageId = null);
 
 /// <summary>Envía por SMTP con la cuenta de Gmail indicada y su contraseña de aplicación.</summary>
-public sealed class EnviadorSmtp(IOptions<OpcionesCorreo> opciones)
+public class EnviadorSmtp(IOptions<OpcionesCorreo> opciones)
 {
-    public async Task<string> EnviarAsync(string cuenta, string passwordApp, string nombreRemitente, CorreoSaliente correo, CancellationToken ct = default)
+    public virtual async Task<string> EnviarAsync(string cuenta, string passwordApp, string nombreRemitente, CorreoSaliente correo, CancellationToken ct = default)
     {
         var mensaje = new MimeMessage();
         mensaje.From.Add(new MailboxAddress(nombreRemitente, cuenta));
         foreach (var para in correo.Para)
             mensaje.To.Add(MailboxAddress.Parse(para));
-        mensaje.MessageId = MimeKit.Utils.MimeUtils.GenerateMessageId();
+        mensaje.MessageId = correo.MessageId?.Trim('<', '>') ?? MimeKit.Utils.MimeUtils.GenerateMessageId();
         mensaje.Subject = correo.Asunto;
-        mensaje.Body = new TextPart("plain") { Text = correo.Cuerpo };
+
+        var cuerpo = new BodyBuilder { TextBody = correo.Cuerpo };
+        foreach (var a in correo.Adjuntos ?? [])
+            await cuerpo.Attachments.AddAsync(a.Nombre, File.OpenRead(a.RutaCompleta), ct);
+        mensaje.Body = cuerpo.ToMessageBody();
 
         using var smtp = new SmtpClient();
         await smtp.ConnectAsync(opciones.Value.SmtpHost, opciones.Value.SmtpPuerto, SecureSocketOptions.StartTls, ct);
         await smtp.AuthenticateAsync(cuenta, passwordApp, ct);
-        await smtp.SendAsync(mensaje, ct);
+        if (correo.Envio is null)
+            await smtp.SendAsync(mensaje, ct);
+        else
+            await smtp.SendAsync(mensaje, new MailboxAddress(nombreRemitente, cuenta), correo.Envio.Select(MailboxAddress.Parse), ct);
         await smtp.DisconnectAsync(true, ct);
-        return mensaje.MessageId;
+        return $"<{mensaje.MessageId}>";
     }
 }
