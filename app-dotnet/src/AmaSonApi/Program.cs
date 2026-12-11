@@ -2,6 +2,7 @@ using System.Text;
 using AmaSonApi.Repositories;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
+using MySqlConnector;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -15,9 +16,22 @@ var jwtKey = builder.Configuration["Jwt:Key"]
 
 builder.Services.AddControllers();
 
-// De momento usamos repartidores de prueba en memoria.
-// Cuando tengamos MySQL, solo habrá que cambiar esta línea.
-builder.Services.AddSingleton<IRepartidorRepository, RepartidorRepositoryFake>();
+var conexion = builder.Configuration.GetConnectionString("AmaSon");
+if (!string.IsNullOrWhiteSpace(conexion))
+{
+    builder.Services.AddSingleton(_ => new MySqlDataSourceBuilder(conexion).Build());
+    builder.Services.AddSingleton<IRepartidorRepository, RepartidorRepositoryMySql>();
+    builder.Services.AddSingleton<IRutaRepartoRepository, RutaRepartoRepositoryMySql>();
+}
+else if (builder.Environment.IsDevelopment())
+{
+    builder.Services.AddSingleton<IRepartidorRepository, RepartidorRepositoryFake>();
+    builder.Services.AddSingleton<IRutaRepartoRepository, RutaRepartoRepositoryDemo>();
+}
+else
+{
+    throw new InvalidOperationException("Falta ConnectionStrings:AmaSon.");
+}
 
 // Para proteger endpoints con [Authorize]: la API comprobará que el token
 // que envía la app está firmado con nuestra clave y no ha caducado.
