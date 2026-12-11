@@ -1,0 +1,173 @@
+using AmaSon.Aplicacion.CajaNegra;
+using AmaSon.Aplicacion.Comun;
+using AmaSon.Aplicacion.Permisos;
+using AmaSon.Dominio.Entidades;
+using AmaSon.Infraestructura.Correo;
+using AmaSon.Infraestructura.Datos;
+using AmaSon.Infraestructura.Seguridad;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace AmaSon.Aplicacion.Autenticacion;
+
+public sealed record PeticionLogin(string Usuario, string Password);
+public sealed record PeticionRefresh(string TokenRefresh);
+public sealed record PeticionRecuperar(string Email);
+public sealed record PeticionRestablecer(string Token, string Password);
+
+public sealed record PerfilUsuario(
+    int Id, string Nombre, string? Apellidos, string? Email, string? NombreUsuario, string Rol,
+    bool EsEmpleado, string? Departamento, string? EstadoPunto, int? IdCliente, List<PermisoUsuario> Permisos);
+
+public sealed record RespuestaSesion(string TokenAcceso, DateTime ExpiraAcceso, string TokenRefresh, PerfilUsuario Perfil);
+
+public sealed class ServicioAutenticacion(
+    AmasonContext bd,
+    IPasswordHasher<Usuario> hasher,
+    ServicioTokens tokens,
+    ServicioPermisos permisos,
+    ServicioCajaNegra cajaNegra,
+    CifradoCorreo cifrado,
+    EnviadorSmtp smtp,
+    IOptions<OpcionesCorreo> opcionesCorreo,
+    ILogger<ServicioAutenticacion> log)
+{
+    public const int LongitudMinimaPassword = 8;
+    private const string MensajeLoginIncorrecto = "Usuario o contraseña incorrectos.";
+    // Hash de una contraseña cualquiera: se comprueba aunque el usuario no exista, para que el tiempo de respuesta no lo delate
+    private static readonly string HashFicticio = new PasswordHasher<Usuario>().HashPassword(new Usuario(), Guid.NewGuid().ToString());
+
+    /// <summary>Entra con email o con nombre de usuario y la contraseña de la aplicación.</summary>
+    public async Task<RespuestaSesion> IniciarSesionAsync(PeticionLogin p, CancellationToken ct = default)
+    {
+        var texto = p.Usuario?.Trim() ?? "";
+        if (texto.Length == 0 || string.IsNullOrEmpty(p.Password))
+            throw new ExcepcionNegocio(400, "Escribe tu usuario o correo y tu contraseña.");
+
+        var u = await bd.Usuario.Include(x => x.IdRolNavigation)
+            .FirstOrDefaultAsync(x => x.Email == texto || x.NombreUsuario == texto, ct);
+
+        if (u is null)
+        {
+            hasher.VerifyHashedPassword(new Usuario(), HashFicticio, p.Password);
+            throw new ExcepcionNegocio(401, MensajeLoginIncorrecto);
+        }
+
+        var verificacion = hasher.VerifyHashedPassword(u, u.PasswordHash, p.Password);
+        if (verificacion == PasswordVerificationResult.Failed || u.Activo == false)
+            throw new ExcepcionNegocio(401, MensajeLoginIncorrecto);
+
+        if (verificacion == PasswordVerificationResult.SuccessRehashNeeded)
+            u.PasswordHash = hasher.HashPassword(u, p.Password);
+        u.UltimoAcceso = DateTime.Now;
+        await bd.SaveChangesAsync(ct);
+
+        return await SesionAsync(u, ct);
+    }
+
+    public async Task<RespuestaSesion> RefrescarAsync(PeticionRefresh p, CancellationToken ct = default)
+    {
+        var validado = string.IsNullOrWhiteSpace(p.TokenRefresh) ? null : await tokens.ValidarAsync(p.TokenRefresh, PropositoToken.Refresh);
+        var u = validado is null ? null : await bd.Usuario.Include(x => x.IdRolNavigation).FirstOrDefaultAsync(x => x.IdUsuario == validado.IdUsuario, ct);
+        if (u is null || u.Activo == false || validado!.Sello != ServicioTokens.Sello(u.PasswordHash))
+            throw new ExcepcionNegocio(401, "La sesión ha caducado. Vuelve a iniciar sesión.");
+        return await SesionAsync(u, ct);
+    }
+
+    public async Task<PerfilUsuario> PerfilAsync(int idUsuario, CancellationToken ct = default)
+    {
+        var u = await bd.Usuario.Include(x => x.IdRolNavigation).FirstOrDefaultAsync(x => x.IdUsuario == idUsuario, ct)
+            ?? throw new ExcepcionNegocio(401, "La sesión ha caducado. Vuelve a iniciar sesión.");
+        return await PerfilAsync(u, ct);
+    }
+
+    /// <summary>
+    /// Envía un enlace para cambiar la contraseña. Responde igual exista o no la cuenta.
+    /// Los trabajadores no la recuperan así: se la cambia el administrador.
+    /// </summary>
+    public async Task SolicitarRecuperacionAsync(PeticionRecuperar p, CancellationToken ct = default)
+    {
+        var emailBase = CorreoBase(p.Email);
+        if (emailBase is null)
+            throw new ExcepcionNegocio(400, "Escribe un correo válido.");
+
+        var u = await bd.Usuario.FirstOrDefaultAsync(x => x.EmailBase == emailBase && x.Activo != false, ct);
+        if (u is null || await bd.Empleado.AnyAsync(e => e.IdUsuario == u.IdUsuario, ct))
+            return;
+
+        var token = tokens.CrearRecuperacion(u.IdUsuario, u.PasswordHash);
+        var enlace = $"{opcionesCorreo.Value.UrlRestablecer}?token={Uri.EscapeDataString(token.Token)}";
+        try
+        {
+            var cuentaSistema = opcionesCorreo.Value.CuentaSistema;
+            var cuenta = await bd.CuentaCorreo.FirstOrDefaultAsync(c => c.Email == cuentaSistema && c.Activa != false, ct)
+                ?? throw new InvalidOperationException($"No hay una cuenta de correo activa para {cuentaSistema}.");
+            await smtp.EnviarAsync(cuenta.Email, cifrado.Descifrar(cuenta.PasswordAppCifrada), "amaSón", new CorreoSaliente(
+                "Cambia tu contraseña de amaSón",
+                $"Hola, {u.Nombre}:\n\nPara elegir una contraseña nueva, abre este enlace (caduca en 30 minutos):\n\n{enlace}\n\n" +
+                "Si no lo has pedido tú, ignora este correo: tu contraseña no cambia.\n\namaSón",
+                [u.Email!]), ct);
+        }
+        catch (Exception ex)
+        {
+            log.LogError(ex, "No se ha podido enviar el correo de recuperación al usuario {Id}", u.IdUsuario);
+            await cajaNegra.RegistrarAsync(new EntradaCajaNegra(u.IdUsuario, "enviar_recuperacion", "usuario", u.IdUsuario,
+                "No se ha podido enviar el correo de recuperación", false));
+        }
+    }
+
+    /// <summary>Cambia la contraseña con el enlace de recuperación. Devuelve el id del usuario.</summary>
+    public async Task<int> RestablecerAsync(PeticionRestablecer p, CancellationToken ct = default)
+    {
+        ValidarPassword(p.Password);
+        var validado = string.IsNullOrWhiteSpace(p.Token) ? null : await tokens.ValidarAsync(p.Token, PropositoToken.Recuperacion);
+        var u = validado is null ? null : await bd.Usuario.FirstOrDefaultAsync(x => x.IdUsuario == validado.IdUsuario, ct);
+        if (u is null || u.Activo == false || validado!.Sello != ServicioTokens.Sello(u.PasswordHash))
+            throw new ExcepcionNegocio(400, "El enlace no es válido o ha caducado. Pide uno nuevo.");
+
+        u.PasswordHash = hasher.HashPassword(u, p.Password);
+        await bd.SaveChangesAsync(ct);
+        return u.IdUsuario;
+    }
+
+    public static void ValidarPassword(string? password)
+    {
+        if (string.IsNullOrEmpty(password) || password.Length < LongitudMinimaPassword
+            || !password.Any(char.IsLetter) || !password.Any(char.IsDigit))
+            throw new ExcepcionNegocio(400, $"La contraseña debe tener al menos {LongitudMinimaPassword} caracteres, con letras y números.");
+    }
+
+    /// <summary>Igual que fn_correo_base: sin "+algo" y en minúsculas. Null si no parece un correo.</summary>
+    public static string? CorreoBase(string? email)
+    {
+        var e = email?.Trim().ToLowerInvariant();
+        var arroba = e?.IndexOf('@') ?? -1;
+        if (e is null || arroba <= 0 || arroba != e.LastIndexOf('@') || arroba == e.Length - 1)
+            return null;
+        var local = e[..arroba];
+        var mas = local.IndexOf('+');
+        return (mas >= 0 ? local[..mas] : local) + e[arroba..];
+    }
+
+    private async Task<RespuestaSesion> SesionAsync(Usuario u, CancellationToken ct)
+    {
+        var acceso = tokens.CrearAcceso(u.IdUsuario, u.Nombre, u.IdRolNavigation.Nombre);
+        var refresh = tokens.CrearRefresh(u.IdUsuario, u.PasswordHash);
+        return new RespuestaSesion(acceso.Token, acceso.Expira, refresh.Token, await PerfilAsync(u, ct));
+    }
+
+    private async Task<PerfilUsuario> PerfilAsync(Usuario u, CancellationToken ct)
+    {
+        var departamento = await bd.Empleado.Where(e => e.IdUsuario == u.IdUsuario)
+            .Select(e => e.IdDepartamentoNavigation.Nombre).FirstOrDefaultAsync(ct);
+        var esEmpleado = departamento is not null;
+        var estadoPunto = await bd.PuntoColaborador.Where(pc => pc.IdUsuario == u.IdUsuario).Select(pc => pc.Estado).FirstOrDefaultAsync(ct);
+        var idCliente = await bd.Cliente.Where(c => c.IdUsuario == u.IdUsuario).Select(c => (int?)c.IdCliente).FirstOrDefaultAsync(ct);
+        var lista = esEmpleado ? await permisos.DeUsuarioAsync(u.IdUsuario, ct) : [];
+
+        return new PerfilUsuario(u.IdUsuario, u.Nombre, u.Apellidos, u.Email, u.NombreUsuario, u.IdRolNavigation.Nombre,
+            esEmpleado, departamento, estadoPunto, idCliente, lista);
+    }
+}

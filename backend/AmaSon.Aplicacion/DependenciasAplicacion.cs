@@ -1,0 +1,25 @@
+using AmaSon.Aplicacion.Autenticacion;
+using AmaSon.Aplicacion.CajaNegra;
+using AmaSon.Aplicacion.Permisos;
+using AmaSon.Dominio.Entidades;
+using AmaSon.Infraestructura;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace AmaSon.Aplicacion;
+
+public static class DependenciasAplicacion
+{
+    public static IServiceCollection AddAplicacion(this IServiceCollection servicios, IConfiguration config)
+    {
+        servicios.AddInfraestructura(config);
+        servicios.Configure<OpcionesJwt>(config.GetSection("Jwt"));
+        servicios.AddSingleton<IPasswordHasher<Usuario>, PasswordHasher<Usuario>>();
+        servicios.AddSingleton<ServicioTokens>();
+        servicios.AddSingleton<ServicioCajaNegra>();
+        servicios.AddScoped<ServicioPermisos>();
+        servicios.AddScoped<ServicioAutenticacion>();
+        return servicios;
+    }
+}

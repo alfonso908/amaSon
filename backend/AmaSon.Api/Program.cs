@@ -1,0 +1,51 @@
+using AmaSon.Api.Comandos;
+using AmaSon.Api.Middleware;
+using AmaSon.Api.Seguridad;
+using AmaSon.Aplicacion;
+using AmaSon.Aplicacion.Autenticacion;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.Extensions.Options;
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddAplicacion(builder.Configuration);
+builder.Services.AddControllers();
+builder.Services.AddLimitesPeticiones();
+
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
+builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+    .Configure<ServicioTokens>((o, tokens) =>
+    {
+        o.MapInboundClaims = false;
+        o.TokenValidationParameters = tokens.Parametros(PropositoToken.Acceso);
+    });
+builder.Services.AddAuthorization();
+builder.Services.AddSingleton<IAuthorizationPolicyProvider, ProveedorPoliticasPermiso>();
+builder.Services.AddScoped<IAuthorizationHandler, ManejadorPermiso>();
+builder.Services.AddSingleton<IAuthorizationMiddlewareResultHandler, ResultadoAutorizacion>();
+
+var origenes = builder.Configuration.GetSection("Cors:Origenes").Get<string[]>() ?? ["http://localhost:4200"];
+builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(origenes).AllowAnyHeader().AllowAnyMethod()));
+
+var app = builder.Build();
+
+if (args is ["establecer-clave-correo", var email])
+    return await EstablecerClaveCorreo.EjecutarAsync(app.Services, email);
+
+// Falla al arrancar, y no en el primer login, si falta el secreto de JWT
+app.Services.GetRequiredService<IOptions<OpcionesJwt>>().Value.ClaveFirma();
+
+app.UseMiddleware<CajaNegraMiddleware>();
+app.UseMiddleware<ErroresMiddleware>();
+app.UseRouting();
+app.UseCors();
+app.UseRateLimiter();
+app.UseAuthentication();
+app.UseAuthorization();
+app.MapControllers();
+
+await app.RunAsync();
+return 0;
+
+public partial class Program;
