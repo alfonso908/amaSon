@@ -23,6 +23,10 @@ public static class DependenciasAplicacion
         servicios.AddScoped<Registro.ServicioRegistro>();
         servicios.AddScoped<Seguimiento.ServicioSeguimiento>();
         servicios.AddScoped<Publico.ServicioPublico>();
+        servicios.AddSingleton<Logistica.EstadoSeguimiento>();
+        servicios.AddScoped<Logistica.ServicioPosiciones>();
+        servicios.AddScoped<Logistica.ServicioSimulador>();
+        servicios.AddScoped<Logistica.ServicioMapa>();
         return servicios;
     }
 }

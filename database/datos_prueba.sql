@@ -526,7 +526,14 @@ INSERT INTO informe (tipo, fecha_inicio, fecha_fin, numero_pedidos, total_ventas
 INSERT INTO configuracion (clave, valor, descripcion, modificado_por) VALUES
     ('email_contacto',    'amason.empresa@gmail.com',             'Correo de contacto que se muestra en la web',   2),
     ('telefono_contacto', '910 000 000',                          'Teléfono de contacto que se muestra en la web', 2),
-    ('direccion_empresa', 'Calle de Embajadores 200, 28045 Madrid','Dirección del almacén y la oficina',           2);
+    ('direccion_empresa', 'Calle de Embajadores 200, 28045 Madrid','Dirección del almacén y la oficina',           2),
+    ('simulador_activo',        'false', 'Si el simulador de furgonetas está en marcha',                               6),
+    ('simulador_intervalo_seg', '5',     'Segundos entre dos posiciones simuladas',                                    2),
+    ('simulador_velocidad_kmh', '30',    'Velocidad de las furgonetas simuladas, en km/h',                             2),
+    ('simulador_aceleracion',   '10',    'Cuántas veces más rápido que la realidad va el simulador',                   2),
+    ('desvio_max_km',           '2',     'Km que se puede alejar una furgoneta de su ruta antes de avisar a logística', 2),
+    ('velocidad_media_kmh',     '25',    'Velocidad media en ciudad para calcular la hora estimada de entrega',         2),
+    ('minutos_por_parada',      '5',     'Minutos que se calculan por cada entrega para la hora estimada',             2);
 
 INSERT INTO registro_actividad (id_usuario, accion, tabla_afectada, id_afectado, detalle, resultado, fecha) VALUES
     (3,    'iniciar_sesion',   'usuario',          3,  'Inicio de sesión correcto',                    'correcto', '2026-12-11 08:55:00'),

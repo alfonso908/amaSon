@@ -50,3 +50,85 @@ public static class Geo
         return 2 * radioTierra * Math.Asin(Math.Sqrt(a));
     }
 }
+
+/// <summary>
+/// Un recorrido como línea quebrada entre paradas. Para distancias de una ciudad basta con proyectar
+/// en un plano local (error despreciable en pocos km).
+/// </summary>
+public sealed class Recorrido
+{
+    private const double KmPorGradoLat = 110.574;
+    private readonly (double Lat, double Lng)[] puntos;
+    private readonly double[] acumulado;
+    private readonly double kmPorGradoLng;
+
+    public Recorrido(IReadOnlyList<(double Lat, double Lng)> puntos)
+    {
+        if (puntos.Count == 0) throw new ArgumentException("El recorrido no tiene puntos.", nameof(puntos));
+        this.puntos = [.. puntos];
+        kmPorGradoLng = 111.320 * Math.Cos(puntos[0].Lat * Math.PI / 180);
+        acumulado = new double[puntos.Count];
+        for (var i = 1; i < puntos.Count; i++)
+            acumulado[i] = acumulado[i - 1] + Plano(puntos[i - 1], puntos[i]);
+    }
+
+    /// <summary>Lee el JSON de ruta.recorrido_previsto: [[lat, lng], ...]. Null si está vacío o mal formado.</summary>
+    public static Recorrido? DesdeJson(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return null;
+        try
+        {
+            var p = System.Text.Json.JsonSerializer.Deserialize<double[][]>(json);
+            return p is { Length: > 0 } && p.All(x => x.Length == 2) ? new Recorrido([.. p.Select(x => (x[0], x[1]))]) : null;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
+
+    public int Paradas => puntos.Length;
+    public double LongitudKm => acumulado[^1];
+    public IReadOnlyList<(double Lat, double Lng)> Puntos => puntos;
+
+    /// <summary>Km desde la salida hasta la parada i (0 es la salida).</summary>
+    public double KmHastaParada(int i) => acumulado[Math.Clamp(i, 0, puntos.Length - 1)];
+
+    /// <summary>El punto que está a "km" desde la salida, siguiendo el recorrido.</summary>
+    public (double Lat, double Lng) PuntoEn(double km)
+    {
+        if (km <= 0 || puntos.Length == 1) return puntos[0];
+        if (km >= LongitudKm) return puntos[^1];
+        var i = Array.FindIndex(acumulado, a => a >= km);
+        var tramo = acumulado[i] - acumulado[i - 1];
+        var t = tramo == 0 ? 0 : (km - acumulado[i - 1]) / tramo;
+        var (a, b) = (puntos[i - 1], puntos[i]);
+        return (a.Lat + (b.Lat - a.Lat) * t, a.Lng + (b.Lng - a.Lng) * t);
+    }
+
+    /// <summary>
+    /// El punto del recorrido más cercano: cuántos km lleva recorridos y a qué distancia está de la ruta.
+    /// "desdeKm" evita que, en un recorrido de ida y vuelta, la vuelta al almacén se confunda con la salida.
+    /// </summary>
+    public (double Km, double DistanciaKm) Proyectar(double lat, double lng, double desdeKm = 0)
+    {
+        if (puntos.Length == 1) return (0, Plano(puntos[0], (lat, lng)));
+        (double Km, double Distancia) mejor = (0, double.MaxValue);
+        for (var i = 1; i < puntos.Length; i++)
+        {
+            if (acumulado[i] < desdeKm) continue;
+            var (a, b) = (puntos[i - 1], puntos[i]);
+            var (ax, ay) = (0.0, 0.0);
+            var (bx, by) = ((b.Lng - a.Lng) * kmPorGradoLng, (b.Lat - a.Lat) * KmPorGradoLat);
+            var (px, py) = ((lng - a.Lng) * kmPorGradoLng, (lat - a.Lat) * KmPorGradoLat);
+            var largo2 = bx * bx + by * by;
+            var t = largo2 == 0 ? 0 : Math.Clamp((px * bx + py * by) / largo2, 0, 1);
+            var d = Math.Sqrt(Math.Pow(px - (ax + bx * t), 2) + Math.Pow(py - (ay + by * t), 2));
+            if (d < mejor.Distancia) mejor = (acumulado[i - 1] + Math.Sqrt(largo2) * t, d);
+        }
+        return mejor;
+    }
+
+    private double Plano((double Lat, double Lng) a, (double Lat, double Lng) b) =>
+        Math.Sqrt(Math.Pow((b.Lng - a.Lng) * kmPorGradoLng, 2) + Math.Pow((b.Lat - a.Lat) * KmPorGradoLat, 2));
+}

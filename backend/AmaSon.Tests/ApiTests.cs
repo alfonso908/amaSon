@@ -33,7 +33,9 @@ public sealed class ApiAmason : WebApplicationFactory<Program>
         builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["ConnectionStrings:Amason"] = Conexion,
-            ["Jwt:Clave"] = "clave-solo-para-las-pruebas-automaticas-0123456789"
+            ["Jwt:Clave"] = "clave-solo-para-las-pruebas-automaticas-0123456789",
+            // Las pruebas mueven el simulador a mano, paso a paso
+            ["Simulador:EnSegundoPlano"] = "false"
         }));
     }
 
