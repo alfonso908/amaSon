@@ -4,10 +4,11 @@ public static class Constantes
 {
     // Dirección de la API:
     // - Emulador Android: 10.0.2.2 es el "localhost" de tu PC.
+    // - Móvil real por cable USB: localhost. El archivo instalar-movil.bat hace que el
+    //   localhost:5164 del móvil vaya al PC ("adb reverse"), así no hace falta la IP ni la Wi-Fi.
     // - Windows (probando en el portátil): la API está en el mismo equipo, así que localhost.
-    // - Móvil real: pon aquí la IP de tu PC en la Wi-Fi, por ejemplo "http://192.168.1.50:5164/".
     public static string UrlApi =>
-        DeviceInfo.Platform == DevicePlatform.Android
+        DeviceInfo.Platform == DevicePlatform.Android && DeviceInfo.DeviceType == DeviceType.Virtual
             ? "http://10.0.2.2:5164/"
             : "http://localhost:5164/";
 }
