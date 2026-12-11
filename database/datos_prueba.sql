@@ -77,7 +77,7 @@ WHERE codigo IN ('panel', 'correo', 'correo_externo', 'productos', 'proveedores'
 INSERT INTO rol_permiso (id_rol, id_permiso, nivel)
 SELECT 5, id_permiso, CASE WHEN codigo IN ('albaranes', 'facturas', 'pagos', 'informes') THEN 'total' ELSE 'leer' END
 FROM permiso
-WHERE codigo IN ('panel', 'correo', 'pedidos', 'clientes', 'productos', 'proveedores', 'paquetes',
+WHERE codigo IN ('panel', 'correo', 'pedidos', 'clientes', 'productos', 'proveedores',
                  'albaranes', 'facturas', 'pagos', 'informes');
 INSERT INTO rol_permiso (id_rol, id_permiso, nivel)
 SELECT 6, id_permiso, 'total' FROM permiso

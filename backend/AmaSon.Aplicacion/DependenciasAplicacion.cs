@@ -20,6 +20,9 @@ public static class DependenciasAplicacion
         servicios.AddSingleton<ServicioCajaNegra>();
         servicios.AddScoped<ServicioPermisos>();
         servicios.AddScoped<ServicioAutenticacion>();
+        servicios.AddScoped<Registro.ServicioRegistro>();
+        servicios.AddScoped<Seguimiento.ServicioSeguimiento>();
+        servicios.AddScoped<Publico.ServicioPublico>();
         return servicios;
     }
 }

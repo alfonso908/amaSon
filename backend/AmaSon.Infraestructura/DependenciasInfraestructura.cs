@@ -1,5 +1,6 @@
 using AmaSon.Infraestructura.Correo;
 using AmaSon.Infraestructura.Datos;
+using AmaSon.Infraestructura.Geo;
 using AmaSon.Infraestructura.Seguridad;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
@@ -31,6 +32,12 @@ public static class DependenciasInfraestructura
         servicios.Configure<OpcionesCorreo>(config.GetSection("Correo"));
         servicios.AddSingleton<CifradoCorreo>();
         servicios.AddSingleton<EnviadorSmtp>();
+        servicios.AddHttpClient<GeocodificadorNominatim>(c =>
+        {
+            c.BaseAddress = new Uri("https://nominatim.openstreetmap.org/");
+            c.Timeout = TimeSpan.FromSeconds(5);
+            c.DefaultRequestHeaders.UserAgent.ParseAdd("amason-app/1.0");   // Nominatim exige identificar la aplicación
+        });
         return servicios;
     }
 }

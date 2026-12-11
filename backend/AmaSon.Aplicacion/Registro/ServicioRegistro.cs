@@ -1,0 +1,163 @@
+using AmaSon.Aplicacion.Autenticacion;
+using AmaSon.Aplicacion.Comun;
+using AmaSon.Dominio.Entidades;
+using AmaSon.Infraestructura.Datos;
+using AmaSon.Infraestructura.Geo;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+
+namespace AmaSon.Aplicacion.Registro;
+
+public sealed record PeticionRegistroCliente(
+    string Tipo, string Nombre, string? Apellidos, string NifCif, string Email, string Password,
+    string? Telefono, string Direccion, string Ciudad, string CodigoPostal, string? Provincia);
+
+public sealed record PeticionRegistroPunto(
+    string NombreComercial, string Cif, string Email, string Password, string Telefono,
+    string Direccion, string Ciudad, string CodigoPostal, string Horario);
+
+/// <summary>
+/// Alta de clientes (particulares o empresas) y solicitudes de punto de recogida, siempre con correo personal.
+/// Las empresas colaboradoras y los trabajadores no se registran solos.
+/// </summary>
+public sealed class ServicioRegistro(AmasonContext bd, IPasswordHasher<Usuario> hasher, GeocodificadorNominatim geo)
+{
+    public const string RolCliente = "cliente";
+    public const string RolPunto = "punto_colaborador";
+
+    public async Task<int> RegistrarClienteAsync(PeticionRegistroCliente p, CancellationToken ct = default)
+    {
+        var tipo = p.Tipo?.Trim().ToLowerInvariant();
+        if (tipo is not ("particular" or "empresa"))
+            throw new ExcepcionNegocio(400, "Elige si te registras como particular o como empresa.");
+        var nif = p.NifCif?.Trim().ToUpperInvariant() ?? "";
+        if (tipo == "particular" && !Validaciones.EsDniONie(nif))
+            throw new ExcepcionNegocio(400, "El DNI o NIE no es válido. Revisa los números y la letra.");
+        if (tipo == "empresa" && !Validaciones.EsCif(nif))
+            throw new ExcepcionNegocio(400, "El CIF no es válido. Debe tener una letra, 7 números y un carácter de control.");
+        var nombre = Obligatorio(p.Nombre, tipo == "empresa" ? "la razón social" : "tu nombre", 100);
+        var apellidos = tipo == "particular" ? Obligatorio(p.Apellidos, "tus apellidos", 150) : null;
+        ValidarDireccion(p.Direccion, p.Ciudad, p.CodigoPostal);
+        var email = await ValidarAccesoAsync(p.Email, p.Password, ct);
+
+        if (await bd.Cliente.AnyAsync(c => c.NifCif == nif, ct))
+            throw new ExcepcionNegocio(409, "Ya hay un cliente registrado con ese NIF o CIF.");
+        if (tipo == "particular" && await bd.Usuario.AnyAsync(u => u.Dni == nif, ct))
+            throw new ExcepcionNegocio(409, "Ya hay una cuenta con ese DNI o NIE.");
+
+        var usuario = NuevoUsuario(email, p.Password, nombre, apellidos, Validaciones.Limpio(p.Telefono), await IdRolAsync(RolCliente, ct));
+        usuario.Dni = tipo == "particular" ? nif : null;
+        var cliente = new Cliente
+        {
+            IdUsuarioNavigation = usuario,
+            Tipo = tipo,
+            Nombre = apellidos is null ? nombre : $"{nombre} {apellidos}",
+            NifCif = nif,
+            Email = email,
+            Telefono = usuario.Telefono,
+            Direccion = p.Direccion.Trim(),
+            Ciudad = p.Ciudad.Trim(),
+            CodigoPostal = p.CodigoPostal.Trim(),
+            ModalidadPago = "inmediato",
+            FechaAlta = DateTime.Now
+        };
+        cliente.DireccionNavigation.Add(new Direccion
+        {
+            Direccion1 = p.Direccion.Trim(),
+            Ciudad = p.Ciudad.Trim(),
+            CodigoPostal = p.CodigoPostal.Trim(),
+            Provincia = Validaciones.Limpio(p.Provincia),
+            Principal = true
+        });
+        bd.Cliente.Add(cliente);
+        await bd.SaveChangesAsync(ct);
+        return usuario.IdUsuario;
+    }
+
+    /// <summary>La solicitud queda pendiente hasta que logística la apruebe o la rechace.</summary>
+    public async Task<int> SolicitarPuntoAsync(PeticionRegistroPunto p, CancellationToken ct = default)
+    {
+        var cif = p.Cif?.Trim().ToUpperInvariant() ?? "";
+        if (!Validaciones.EsCif(cif) && !Validaciones.EsDniONie(cif))
+            throw new ExcepcionNegocio(400, "El CIF o NIF del local no es válido.");
+        var nombre = Obligatorio(p.NombreComercial, "el nombre del local", 150);
+        var telefono = Obligatorio(p.Telefono, "un teléfono de contacto", 20);
+        var horario = Obligatorio(p.Horario, "el horario de apertura", 100);
+        ValidarDireccion(p.Direccion, p.Ciudad, p.CodigoPostal);
+        var email = await ValidarAccesoAsync(p.Email, p.Password, ct);
+        if (await bd.PuntoColaborador.AnyAsync(pc => pc.Cif == cif, ct))
+            throw new ExcepcionNegocio(409, "Ya hay un punto de recogida con ese CIF.");
+
+        var coordenadas = await geo.BuscarAsync(p.Direccion.Trim(), p.CodigoPostal.Trim(), p.Ciudad.Trim(), ct);
+        var usuario = NuevoUsuario(email, p.Password, nombre, null, telefono, await IdRolAsync(RolPunto, ct));
+        bd.PuntoColaborador.Add(new PuntoColaborador
+        {
+            IdUsuarioNavigation = usuario,
+            NombreComercial = nombre,
+            Cif = cif,
+            Direccion = p.Direccion.Trim(),
+            Ciudad = p.Ciudad.Trim(),
+            CodigoPostal = p.CodigoPostal.Trim(),
+            Latitud = coordenadas?.Latitud,
+            Longitud = coordenadas?.Longitud,
+            Telefono = telefono,
+            Horario = horario,
+            Propio = false,
+            Activo = true,
+            Estado = "pendiente",
+            FechaSolicitud = DateTime.Now
+        });
+        await bd.SaveChangesAsync(ct);
+        return usuario.IdUsuario;
+    }
+
+    private async Task<string> ValidarAccesoAsync(string? emailTexto, string? password, CancellationToken ct)
+    {
+        var email = emailTexto?.Trim().ToLowerInvariant();
+        if (!Validaciones.EsEmail(email))
+            throw new ExcepcionNegocio(400, "Escribe un correo válido.");
+        ServicioAutenticacion.ValidarPassword(password);
+        var emailBase = ServicioAutenticacion.CorreoBase(email)!;
+        if (await bd.Usuario.AnyAsync(u => u.EmailBase == emailBase, ct))
+            throw new ExcepcionNegocio(409, "Ya hay una cuenta con ese correo. Inicia sesión o recupera tu contraseña.");
+        return email!;
+    }
+
+    private Usuario NuevoUsuario(string email, string password, string nombre, string? apellidos, string? telefono, int idRol)
+    {
+        var u = new Usuario
+        {
+            Email = email,
+            TipoEmail = "personal",
+            Nombre = nombre,
+            Apellidos = apellidos,
+            Telefono = telefono,
+            IdRol = idRol,
+            Activo = true,
+            Validado = false,
+            FechaAlta = DateTime.Now
+        };
+        u.PasswordHash = hasher.HashPassword(u, password);
+        return u;
+    }
+
+    private async Task<int> IdRolAsync(string nombre, CancellationToken ct) =>
+        await bd.Rol.Where(r => r.Nombre == nombre).Select(r => (int?)r.IdRol).FirstOrDefaultAsync(ct)
+        ?? throw new InvalidOperationException($"Falta el rol {nombre} en la base de datos.");
+
+    private static void ValidarDireccion(string? direccion, string? ciudad, string? cp)
+    {
+        Obligatorio(direccion, "la dirección", 255);
+        Obligatorio(ciudad, "la ciudad", 100);
+        if (!Validaciones.EsCodigoPostal(cp))
+            throw new ExcepcionNegocio(400, "El código postal debe tener 5 números.");
+    }
+
+    private static string Obligatorio(string? valor, string que, int maximo)
+    {
+        var v = Validaciones.Limpio(valor) ?? throw new ExcepcionNegocio(400, $"Falta {que}.");
+        if (v.Length > maximo)
+            throw new ExcepcionNegocio(400, $"{char.ToUpper(que[0])}{que[1..]} no puede tener más de {maximo} caracteres.");
+        return v;
+    }
+}
