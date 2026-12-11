@@ -54,6 +54,7 @@ export interface Seguimiento {
   acceso: 'publico' | 'empleado' | 'empresa' | 'cliente';
   tipoEntrega: 'domicilio' | 'punto_recogida';
   fechaEstimada: string | null;
+  horaEstimada: string | null;
   fechaEntrega: string | null;
   entregadoEn: string | null;
   ciudadActual: string | null;
@@ -106,4 +107,63 @@ export interface DatosContacto {
 
 export interface Mensaje {
   mensaje: string;
+}
+
+export interface PosicionMapa {
+  latitud: number;
+  longitud: number;
+  fechaHora: string;
+  simulada: boolean;
+}
+
+export interface ParadaMapa {
+  orden: number;
+  numeroSeguimiento: string;
+  estado: string;
+  empresa: string;
+  destinatario: string;
+  direccion: string;
+  horaEstimada: string | null;
+  latitud: number | null;
+  longitud: number | null;
+}
+
+export interface RutaMapa {
+  id: number;
+  estado: 'planificada' | 'en_curso' | 'finalizada';
+  repartidor: string;
+  matricula: string;
+  tipoVehiculo: string;
+  horaInicio: string | null;
+  horaFin: string | null;
+  distanciaKm: number | null;
+  recorridoPrevisto: [number, number][];
+  recorrido: PosicionMapa[];
+  ultima: PosicionMapa | null;
+  desvioKm: number | null;
+  desviada: boolean;
+  paradas: ParadaMapa[];
+}
+
+export interface VehiculoMapa {
+  id: number;
+  matricula: string;
+  tipo: string;
+  estado: string;
+  capacidadKg: number;
+}
+
+export interface MapaLogistica {
+  fecha: string;
+  desvioMaxKm: number;
+  rutas: RutaMapa[];
+  vehiculos: VehiculoMapa[];
+}
+
+export interface EstadoSimulador {
+  activo: boolean;
+  intervaloSeg: number;
+  velocidadKmh: number;
+  aceleracion: number;
+  desvioMaxKm: number;
 }

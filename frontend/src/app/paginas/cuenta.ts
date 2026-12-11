@@ -127,11 +127,21 @@ export class Cuenta {
 @Component({
   selector: 'app-empleado-inicio',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Aviso, PerfilCuenta],
+  imports: [RouterLink, Aviso, PerfilCuenta],
   template: `
     @if (sesion.perfil(); as p) {
       <h1>Hola, {{ p.nombre }}</h1>
       <app-perfil [perfil]="p" />
+      @if (secciones().length) {
+        <nav class="secciones" aria-labelledby="titulo-secciones">
+          <h2 id="titulo-secciones">Tus secciones</h2>
+          <ul>
+            @for (s of secciones(); track s.ruta) {
+              <li><a [routerLink]="s.ruta" class="boton boton--oscuro">{{ s.texto }}</a></li>
+            }
+          </ul>
+        </nav>
+      }
       @if (sinPermiso()) {
         <app-aviso tipo="alerta" titulo="No tienes acceso a esa sección">
           <p>Necesitas el permiso «{{ sinPermiso() }}». Pídeselo a administración.</p>
@@ -160,13 +170,22 @@ export class Cuenta {
       }
     }
   `,
-  styles: `:host { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; } h1 { margin: 0; }`,
+  styles: `
+    :host { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+    h1 { margin: 0; }
+    .secciones h2 { font-size: var(--t-l); }
+    .secciones ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.75rem; }
+  `,
 })
 export class EmpleadoInicio {
   /** Desde ?sinPermiso=, cuando un guard no le ha dejado entrar en una sección. */
   readonly sinPermiso = input<string>();
   protected readonly sesion = inject(SesionServicio);
   protected readonly niveles = { leer: 'Consultar', editar: 'Consultar y editar', total: 'Total' };
+  /** Las secciones ya hechas a las que tiene acceso. Se irán añadiendo en cada fase. */
+  protected readonly secciones = computed(() =>
+    [{ ruta: '/logistica', texto: 'Mapa de logística', permiso: 'rutas' }].filter((s) => this.sesion.tienePermiso(s.permiso)),
+  );
   protected readonly permisos = computed(() =>
     [...(this.sesion.perfil()?.permisos ?? [])].sort((a, b) => a.modulo.localeCompare(b.modulo) || a.codigo.localeCompare(b.codigo)),
   );

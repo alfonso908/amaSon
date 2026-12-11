@@ -34,3 +34,12 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **Contacto.** La página muestra los datos de `configuracion` (`email_contacto`, `telefono_contacto`, `direccion_empresa`), sin formulario: el correo se hace en la fase del webmail.
 - **Un solo inicio de sesión.** No hay un acceso aparte para empleados: todos entran por la misma pantalla y la aplicación los lleva a su área según el rol que devuelve la API. El perfil muestra el tipo de cuenta, el rol y el departamento.
 - **Sin "Enviar un paquete".** Los clientes no envían paquetes desde la web: amaSón reparte los productos de su tienda y los de las empresas colaboradoras.
+
+## Fase 3: simulador y mapa de logística
+
+- **Simulador.** Un servicio en segundo plano de la API mueve cada pocos segundos las furgonetas de las rutas de hoy en curso por su recorrido previsto y guarda cada posición con `simulada = TRUE`. Se pone en marcha o se para desde el mapa de logística (clave `simulador_activo`). Velocidad, intervalo y aceleración están en `configuracion`, así que se cambian sin tocar código.
+- **Mismo camino que un dispositivo real.** Las posiciones simuladas pasan por el mismo servicio que usarán los móviles de los repartidores: aviso de desvío y hora estimada funcionan igual con datos reales.
+- **Desvío.** Se mide la distancia de la furgoneta a su `recorrido_previsto` (línea recta entre paradas). Si pasa de `desvio_max_km` (2 km por defecto: "un par de calles o km no es problema"), se crea una alerta `desvio_ruta` para cada usuario con el permiso `rutas`. Se avisa una vez por desvío; si vuelve a la ruta y se sale otra vez, se vuelve a avisar.
+- **Hora estimada.** Con cada posición se recalcula `paquete.hora_estimada` de los paquetes en reparto: km que faltan hasta su parada a `velocidad_media_kmh`, más `minutos_por_parada` por cada entrega anterior. La parada de un paquete es el punto `orden_ruta` del recorrido. El cliente la ve en el seguimiento, con o sin sesión (no revela la ubicación).
+- **Iniciar ruta.** Logística puede dar salida a una ruta planificada de hoy si su vehículo está disponible y el repartidor no está de baja ni de vacaciones. Cambiar los paquetes a "en reparto" y entregarlos es de la fase de reparto.
+- **Tiempo real.** El mapa pide las posiciones cada 5 segundos. Es suficiente para esta escala y evita añadir SignalR.

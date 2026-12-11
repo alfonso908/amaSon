@@ -1,6 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { DecimalPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { mensajeDeError } from '../../core/errores';
@@ -83,6 +83,7 @@ import { Mapa, Marcador } from '../../ui/mapa';
 })
 export class Puntos {
   private readonly http = inject(HttpClient);
+  private readonly mapa = viewChild(Mapa);
   protected buscar = '';
   private posicion: GeolocationCoordinates | null = null;
   protected readonly puntos = signal<PuntoRecogida[]>([]);
@@ -132,6 +133,7 @@ export class Puntos {
     this.error.set(null);
     this.http.get<PuntoRecogida[]>('/api/publico/puntos', { params }).subscribe({
       next: (p) => {
+        this.mapa()?.encuadrar();
         this.puntos.set(p);
         this.elegido.set(this.posicion ? (p[0]?.id ?? null) : null);
         this.cargando.set(false);

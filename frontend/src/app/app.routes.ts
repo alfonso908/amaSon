@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { conRol, sinSesion, soloEmpleados } from './core/guards';
+import { conPermiso, conRol, sinSesion, soloEmpleados } from './core/guards';
 import { LayoutPublico } from './marco/layout-publico';
 import { LayoutEmpleado } from './marco/layout-empleado';
 
@@ -39,6 +39,7 @@ export const routes: Routes = [
     canActivate: [soloEmpleados],
     children: [
       { path: 'empleado', title: 'Área de empleado · amaSón', loadComponent: () => import('./paginas/cuenta').then((m) => m.EmpleadoInicio) },
+      { path: 'logistica', title: 'Mapa de logística · amaSón', canActivate: [conPermiso('rutas')], loadComponent: () => import('./paginas/logistica/mapa-logistica').then((m) => m.MapaLogistica) },
       { path: 'reparto', title: 'Reparto · amaSón', canActivate: [conRol('repartidor')], ...proximamente('Mi ruta de hoy') },
     ],
   },

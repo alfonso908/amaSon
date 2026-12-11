@@ -55,6 +55,8 @@ import { Mapa, Marcador } from '../../ui/mapa';
                 }
                 @if (v.fechaEntrega) {
                   <div><dt>Entregado</dt><dd>{{ v.fechaEntrega | date: "EEEE d 'de' MMMM, HH:mm" }}@if (v.entregadoEn) { ({{ v.entregadoEn }}) }</dd></div>
+                } @else if (v.horaEstimada) {
+                  <div><dt>Llegada prevista</dt><dd>Hoy, hacia las {{ v.horaEstimada.slice(0, 5) }}</dd></div>
                 } @else if (v.fechaEstimada) {
                   <div><dt>Entrega prevista</dt><dd>{{ v.fechaEstimada | date: "EEEE d 'de' MMMM" }}</dd></div>
                 }
@@ -155,7 +157,7 @@ export class Seguimiento {
     switch (v.estado) {
       case 'en_preparacion': return 'Estamos preparando el envío';
       case 'enviado': return v.ciudadActual ? `En camino, ahora en ${v.ciudadActual}` : 'En camino';
-      case 'en_reparto': return v.tipoEntrega === 'punto_recogida' ? 'De camino al punto de recogida' : 'Sale hoy para entregar';
+      case 'en_reparto': return v.tipoEntrega === 'punto_recogida' ? 'De camino al punto de recogida' : 'Llega hoy';
       case 'entregado': return 'Entregado';
       case 'cancelado': return 'Envío cancelado';
       case 'devuelto': return 'Envío devuelto';
