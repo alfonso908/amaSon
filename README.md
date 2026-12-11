@@ -1,1 +1,118 @@
-División de ramas
+# amaSón
+
+Aplicación de amaSón: paquetería y tienda web propia.
+
+| Carpeta | Contenido |
+|---|---|
+| `backend/` | API REST en ASP.NET Core (.NET 10) por capas: Api, Aplicación, Dominio e Infraestructura |
+| `frontend/` | Angular (pendiente, fase 2) |
+| `database/` | Esquema (`amason_esquema_v6.sql`) y datos de prueba (`datos_prueba.sql`) |
+| `docs/` | Enunciado, esquema, paleta y [decisiones](docs/decisiones.md) |
+
+## Requisitos
+
+- Docker Desktop
+- SDK de .NET 10
+- (Fase 2) Node.js 22 o superior
+
+## 1. Base de datos
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Cambia las contraseñas de `.env` (no se sube a Git) y arranca MySQL:
+
+```powershell
+docker compose up -d
+```
+
+La primera vez se cargan el esquema y los datos de prueba. Para empezar de cero:
+
+```powershell
+docker compose down -v
+```
+
+## 2. Secretos del backend
+
+Los secretos no van en Git: se guardan con `user-secrets` (o en variables de entorno). Usa el usuario y la contraseña de MySQL de tu `.env`:
+
+```powershell
+cd backend/AmaSon.Api
+```
+
+```powershell
+dotnet user-secrets set "ConnectionStrings:Amason" "Server=localhost;Port=3306;Database=amason;User=amason_app;Password=TU_PASSWORD"
+```
+
+```powershell
+dotnet user-secrets set "Jwt:Clave" "una-clave-aleatoria-de-al-menos-32-caracteres"
+```
+
+Las claves con las que se cifran las contraseñas de Gmail se crean solas la primera vez en `%LOCALAPPDATA%\amason\claves` (fuera del repositorio). Se puede cambiar la carpeta con `DataProtection:Carpeta`.
+
+## 3. Arrancar la API
+
+```powershell
+dotnet run --project backend/AmaSon.Api --launch-profile http
+```
+
+La API queda en `http://localhost:5065`.
+
+## 4. Cuentas de correo (Gmail)
+
+El correo se envía y se recibe por SMTP e IMAP de Gmail, con la cuenta de cada trabajador. Para cada cuenta de `cuenta_correo`:
+
+1. En la cuenta de Google, activa la verificación en dos pasos y crea una **contraseña de aplicación**.
+2. Guárdala cifrada en la base de datos (la pide por la consola, nunca pasa por Git):
+
+```powershell
+dotnet run --project backend/AmaSon.Api -- establecer-clave-correo amason.empresa@gmail.com
+```
+
+En los datos de prueba, las contraseñas de aplicación son bytes de relleno: hasta que no se guarde una real con este comando, esa cuenta no puede enviar ni recibir. La cuenta `amason.empresa@gmail.com` es también la que envía los correos de recuperar contraseña (`Correo:CuentaSistema`).
+
+## 5. Pruebas
+
+```powershell
+cd backend
+```
+
+```powershell
+$env:AMASON_TEST_BD = "Server=localhost;Port=3306;Database=amason;User=amason_app;Password=TU_PASSWORD"; dotnet test
+```
+
+Sin `AMASON_TEST_BD` solo se ejecutan las pruebas que no necesitan la base de datos; las demás aparecen como omitidas. Las pruebas de la base de datos escriben en la caja negra, así que conviene usar la base de datos de Docker con los datos de prueba.
+
+## Usuarios de prueba
+
+Todos tienen la contraseña **`Amason2026!`** (solo para desarrollo). Se entra con el correo o con el nombre de usuario.
+
+| Rol | Usuario | Correo | Notas |
+|---|---|---|---|
+| Director general | `direccion` | amason.empresa@gmail.com | Todos los permisos |
+| Administrador | `laura` | laura.amason@gmail.com | Todos los permisos, lista de confianza |
+| Ventas | `carlos` | carlos.amason@gmail.com | Puede escribir fuera |
+| Compras | `marta` | marta.amason@gmail.com | |
+| Contable | `javier` | javier.amason@gmail.com | |
+| Jefa de logística | `elena` | elena.amason@gmail.com | Su cuenta de Gmail está desactivada |
+| Repartidor | `pedro.reparto` | — | Ruta 1 de hoy, en curso |
+| Repartidor | `luis.reparto` | — | Ruta 2 de hoy, planificada |
+| Repartidora | `ana.reparto` | — | De vacaciones |
+| Ventas sin permisos | `sergio` | sergio.amason@gmail.com | Solo ve el aviso |
+| Cliente particular | — | lucia.fernandez@gmail.com | |
+| Cliente especial | — | sofia.martin@yahoo.es | Formas de pago especiales |
+| Empresa colaboradora | — | pedidos@modasur.es | Cobro acumulado el día 5 |
+| Punto colaborador | — | kiosco.sol@gmail.com | Aprobado |
+| Punto pendiente | — | bazar.luna@gmail.com | Solicitud pendiente |
+
+## API disponible
+
+| Método | Ruta | Quién |
+|---|---|---|
+| POST | `/api/auth/login` | Cualquiera |
+| POST | `/api/auth/refresh` | Cualquiera con un token de refresco |
+| POST | `/api/auth/recuperar` | Cualquiera (clientes, empresas y puntos) |
+| POST | `/api/auth/restablecer` | Con el enlace del correo |
+| GET | `/api/auth/yo` | Con sesión |
+| GET | `/api/caja-negra` | Permiso `caja_negra` |

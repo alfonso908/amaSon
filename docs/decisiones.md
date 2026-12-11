@@ -22,4 +22,8 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **Contraseñas de la aplicación.** Se guardan con el hasher de ASP.NET Identity (PBKDF2).
 - **Contraseñas de aplicación de Gmail.** Se cifran con ASP.NET Data Protection; las claves se guardan fuera del repositorio.
 - **Caja negra.** Cada petición que modifica datos (POST, PUT, PATCH, DELETE) y cada acceso a un documento se guarda en `registro_actividad` con su resultado.
+- **Recuperar contraseña.** Solo clientes, empresas y puntos. Los trabajadores no leen su Gmail fuera de la aplicación, así que su contraseña la cambia el administrador.
+- **Inicio de sesión.** El mismo mensaje si el usuario no existe, la contraseña es incorrecta o la cuenta está desactivada. Máximo 10 intentos por minuto y dirección IP en login y recuperación.
+- **Permisos.** Se comprueban en cada petición contra `usuario_permiso`; un usuario desactivado pierde todos sus permisos al momento, aunque su token no haya caducado.
+- **Errores.** Todas las respuestas de error tienen el mismo formato (`ProblemDetails`, con el mensaje para el usuario en `title`).
 - **Rol "empresa colaboradora".** Es un usuario con rol `empresa` cuyo `cliente` está enlazado desde `empresa.id_cliente`.
