@@ -82,7 +82,7 @@ dotnet workload list
 2. Ve a *More Actions → SDK Manager* e instala:
    - **SDK Platforms**: Android 16 (API 36).
    - **SDK Tools**: Android SDK Build-Tools, Android SDK Platform-Tools, Android Emulator.
-3. Ve a *More Actions → Virtual Device Manager* y crea un emulador (por ejemplo, un Pixel con API 36 e imagen **Google Play**, que trae Google Maps).
+3. Ve a *More Actions → Virtual Device Manager* y crea un emulador (por ejemplo, un Pixel con API 36 e imagen **Google Play**).
 
 El SDK se instala en `%LOCALAPPDATA%\Android\Sdk`.
 
@@ -238,7 +238,7 @@ Si prefieres hacerlo a mano: con la API arrancada (5.1), en otra terminal:
 dotnet run --project src/AmaSonReparto -p:EnWindows=true
 ```
 
-Se abrirá una ventana con la app. Las funciones de móvil (GPS real, cámara para el QR, mapas) se tienen que probar en Android.
+Se abrirá una ventana con la app. Al iniciar sesión se abre el mapa (OpenStreetMap, centrado en Madrid; hace falta internet para descargarlo). Las funciones de móvil (GPS real, cámara para el QR) se tienen que probar en Android.
 
 ---
 
@@ -253,7 +253,8 @@ Se abrirá una ventana con la app. Las funciones de móvil (GPS real, cámara pa
 | `Microsoft.Bcl.Cryptography`                                 | 10.0.16  | Fijada para evitar una vulnerabilidad de la 10.0.2                                     |
 | `Microsoft.AspNetCore.Authentication.JwtBearer`              | 10.0.16  | Login con JWT                                                                          |
 | `BCrypt.Net-Next`                                            | 4.2.0    | Hash de contraseñas                                                                   |
-| `Microsoft.Maui.Controls` y `Microsoft.Maui.Controls.Maps` | 10.0.130 | **Las dos con la misma versión** (si no, error NU1605). La 11.x es para .NET 11 |
+| `Microsoft.Maui.Controls`                                    | 10.0.130 | La 11.x es para .NET 11                                                                |
+| `Mapsui.Maui`                                                | 5.2.0    | Mapa de OpenStreetMap (gratis, sin clave). Necesita `.UseSkiaSharp()` en `MauiProgram.cs` |
 | `ZXing.Net.Maui.Controls`                                    | 0.10.4   | Lector de códigos QR                                                                  |
 | `CommunityToolkit.Mvvm`                                      | 8.4.2    | MVVM (`ObservableObject`, `RelayCommand`)                                          |
 
@@ -272,7 +273,6 @@ dotnet tool install --global dotnet-ef --version 9.0.23
 | `NETSDK1147 ... maui-android`                                            | Falta el workload: ve al paso 2.2                                                                                           |
 | `XA0031` / error de versión de Java                                     | `JAVA_HOME` apunta a un JDK que no vale (24, 27…). Ve al paso 2.4 y usa el 17 o el 21                                    |
 | `XA5300` / no encuentra el Android SDK                                   | Falta `ANDROID_HOME` o el SDK no tiene API 36. Ve a los pasos 2.3 y 2.4                                                   |
-| `NU1605` (detected package downgrade)                                    | `Microsoft.Maui.Controls` y `Microsoft.Maui.Controls.Maps` tienen versiones distintas. Ponlas iguales                   |
 | Errores de EF Core al compilar la API                                      | Alguien ha subido EF Core a 10.x. Pomelo 9 solo funciona con EF Core 9                                                      |
 | La app no conecta con la API                                               | En el emulador usa `10.0.2.2`, no `localhost`. En un móvil real, revisa la IP y el firewall                            |
 | El SDK usado no es el 10                                                   | `global.json` exige .NET 10: instálalo (paso 2.1)                                                                        |

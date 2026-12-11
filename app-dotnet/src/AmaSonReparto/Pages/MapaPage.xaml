@@ -1,13 +1,11 @@
 <?xml version="1.0" encoding="utf-8" ?>
-<!-- Pestaña "Mapa": aquí irá el mapa con los puntos de entrega. De momento, vacía. -->
+<!-- Pestaña "Mapa": mapa de OpenStreetMap (librería Mapsui). Es la primera pantalla tras iniciar sesión. -->
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:mapsui="clr-namespace:Mapsui.UI.Maui;assembly=Mapsui.UI.Maui"
              x:Class="AmaSonReparto.Pages.MapaPage"
              Title="Mapa">
 
-    <VerticalStackLayout Padding="24">
-        <Label Text="Aquí aparecerá el mapa con tus entregas."
-               FontSize="16"
-               TextColor="{StaticResource TextoSuave}" />
-    </VerticalStackLayout>
+    <!-- El control de Mapsui ocupa toda la pantalla. El mapa se configura en MapaPage.xaml.cs -->
+    <mapsui:MapControl x:Name="Mapa" />
 </ContentPage>

@@ -1,4 +1,5 @@
 ﻿using Microsoft.Extensions.Logging;
+using SkiaSharp.Views.Maui.Controls.Hosting;
 
 namespace AmaSonReparto;
 
@@ -9,6 +10,8 @@ public static class MauiProgram
 		var builder = MauiApp.CreateBuilder();
 		builder
 			.UseMauiApp<App>()
+			// El mapa (Mapsui) se dibuja con SkiaSharp: hay que activarlo aquí.
+			.UseSkiaSharp()
 			.ConfigureFonts(fonts =>
 			{
 				// Fuente del diseño amaSón (Bricolage Grotesque, licencia OFL en Licencias/).

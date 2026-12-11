@@ -58,9 +58,9 @@ public partial class LoginPage : ContentPage
             Preferences.Set("nombre", datos.Nombre);
             Preferences.Set("rol", datos.Rol); // "Administrador" o "Repartidor"
 
-            // 6. Ir a la pestaña de pedidos ("//" = sustituye la pantalla, no se puede volver atrás)
+            // 6. Ir a la pestaña del mapa ("//" = sustituye la pantalla, no se puede volver atrás)
             PasswordEntry.Text = "";
-            await Shell.Current.GoToAsync("//pedidos");
+            await Shell.Current.GoToAsync("//mapa");
         }
         catch (HttpRequestException)
         {
