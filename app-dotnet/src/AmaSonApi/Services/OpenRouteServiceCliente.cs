@@ -6,7 +6,8 @@ using AmaSon.Shared.Dtos;
 
 namespace AmaSonApi.Services;
 
-// Pide a OpenRouteService (https://openrouteservice.org):
+// Pide a OpenRouteService (https://openrouteservice.org), que ahora está en api.heigit.org
+// (la dirección antigua, api.openrouteservice.org, dejó de funcionar el 24/11/2026):
 // - rutas en coche (respetan el sentido de las calles, las direcciones prohibidas y los giros no permitidos)
 // - la posición exacta de una dirección ("Avenida de América 40, Madrid" → latitud y longitud)
 // La clave va en user-secrets ("OpenRouteService:ApiKey"), nunca en el código ni en la app.
@@ -22,7 +23,7 @@ public class OpenRouteServiceCliente
     public OpenRouteServiceCliente(HttpClient http, IConfiguration config)
     {
         _http = http;
-        _http.BaseAddress = new Uri(config["OpenRouteService:Url"] ?? "https://api.openrouteservice.org/");
+        _http.BaseAddress = new Uri(config["OpenRouteService:Url"] ?? "https://api.heigit.org/");
         _clave = config["OpenRouteService:ApiKey"];
     }
 
@@ -37,7 +38,7 @@ public class OpenRouteServiceCliente
         if (_rutas.TryGetValue(claveCache, out var guardada)) return guardada;
 
         // OpenRouteService usa el orden [longitud, latitud]
-        var peticion = new HttpRequestMessage(HttpMethod.Post, "v2/directions/driving-car/geojson")
+        var peticion = new HttpRequestMessage(HttpMethod.Post, "openrouteservice/v2/directions/driving-car/geojson")
         {
             Content = JsonContent.Create(new
             {
@@ -62,7 +63,7 @@ public class OpenRouteServiceCliente
     {
         if (_direcciones.TryGetValue(direccion, out var guardada)) return guardada;
 
-        var url = "geocode/search?size=1&boundary.country=ES&text=" + Uri.EscapeDataString(direccion);
+        var url = "pelias/v1/search?size=1&boundary.country=ES&text=" + Uri.EscapeDataString(direccion);
         var respuesta = await EnviarAsync(new HttpRequestMessage(HttpMethod.Get, url));
         var datos = await respuesta.Content.ReadFromJsonAsync<OrsBusqueda>();
 

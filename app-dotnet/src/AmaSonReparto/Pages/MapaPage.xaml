@@ -66,7 +66,7 @@
                 <RoundRectangle CornerRadius="20" />
             </Border.StrokeShape>
 
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="12">
                 <VerticalStackLayout Spacing="2" VerticalOptions="Center">
                     <Label x:Name="RestanteLabel"
                            FontSize="20"
@@ -94,6 +94,19 @@
                         CornerRadius="22"
                         HeightRequest="44"
                         Padding="20,0" />
+
+                <!-- Al llegar: confirmar la entrega (QR + DNI, o QR + punto de recogida) -->
+                <Button x:Name="EntregarButton"
+                        Grid.Row="1"
+                        Grid.ColumnSpan="2"
+                        Text="Entregar pedido"
+                        Clicked="OnEntregarClicked"
+                        IsVisible="False"
+                        BackgroundColor="{StaticResource Marca}"
+                        TextColor="{StaticResource Base}"
+                        FontFamily="BricolageBold"
+                        CornerRadius="22"
+                        HeightRequest="48" />
             </Grid>
         </Border>
     </Grid>

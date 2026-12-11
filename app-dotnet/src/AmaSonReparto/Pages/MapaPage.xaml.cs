@@ -39,6 +39,8 @@ public partial class MapaPage : ContentPage
     private Navegacion? _navegacion;
     private MemoryLayer? _capaRuta;        // Línea de la ruta y destino
     private MemoryLayer? _capaFurgoneta;   // Capa solo para el marcador que se mueve
+    private MemoryLayer? _capaEntregas;    // Marcas de los pedidos ya entregados
+    private (double Lat, double Lon)? _posicion; // Última posición de la furgoneta
     private bool _simulando;
     private double _metrosSimulados;
     private bool _gpsActivo;
@@ -115,6 +117,11 @@ public partial class MapaPage : ContentPage
             }
 
             _ruta = (await respuesta.Content.ReadFromJsonAsync<RutaDto>())!;
+            if (_ruta.Puntos.Count == 0)
+            {
+                RutaTerminada();
+                return;
+            }
             _navegacion = new Navegacion(_ruta);
             DibujarRuta();
             SimularButton.IsEnabled = true;
@@ -122,6 +129,7 @@ public partial class MapaPage : ContentPage
             if (lat != null && lon != null)
             {
                 ProcesarPosicion(lat.Value, lon.Value); // Seguir desde donde está
+                if (!_siguiendo) EncuadrarRuta();
             }
             else
             {
@@ -141,6 +149,7 @@ public partial class MapaPage : ContentPage
     {
         if (_capaRuta != null) Mapa.Map.Layers.Remove(_capaRuta);
         if (_capaFurgoneta != null) Mapa.Map.Layers.Remove(_capaFurgoneta);
+        DibujarEntregas();
 
         var puntos = _ruta!.Puntos.Select(p => APunto(p[0], p[1])).ToArray();
         // El destino de verdad (el portal); si la API no lo manda, el final de la ruta
@@ -164,6 +173,83 @@ public partial class MapaPage : ContentPage
         Mapa.Map.Layers.Add(_capaFurgoneta);
     }
 
+    // Una marca donde se ha dejado cada pedido entregado
+    private void DibujarEntregas()
+    {
+        if (_capaEntregas != null) Mapa.Map.Layers.Remove(_capaEntregas);
+        _capaEntregas = new MemoryLayer("Entregas")
+        {
+            Style = null,
+            Features = _ruta!.Entregas
+                .Select(e => (IFeature)Marcador(APunto(e.Lat, e.Lon), SvgEntregado, e.Destino, $"Entregado · {e.Hora:HH:mm}"))
+                .ToList()
+        };
+        Mapa.Map.Layers.Add(_capaEntregas);
+    }
+
+    // No quedan pedidos: solo las marcas de lo entregado
+    private void RutaTerminada()
+    {
+        if (_capaRuta != null) Mapa.Map.Layers.Remove(_capaRuta);
+        if (_capaFurgoneta != null) Mapa.Map.Layers.Remove(_capaFurgoneta);
+        _capaRuta = _capaFurgoneta = null;
+        _navegacion = null;
+        DibujarEntregas();
+        Mapa.Map.RefreshGraphics();
+
+        PanelIndicacion.BackgroundColor = Microsoft.Maui.Graphics.Color.FromArgb("#0F3D2E");
+        FlechaLabel.Text = "✓";
+        SalidaLabel.IsVisible = LuegoLabel.IsVisible = false;
+        DistanciaManiobraLabel.Text = "Ruta terminada";
+        InstruccionLabel.Text = $"{_ruta!.Entregas.Count} pedidos entregados hoy";
+        RestanteLabel.Text = "Sin pedidos pendientes";
+        DestinoLabel.Text = "";
+        SimularButton.IsEnabled = false;
+        EntregarButton.IsVisible = false;
+        Seguir(false);
+    }
+
+    // ---- Entrega: al llegar, escanear y confirmar; después, ruta al siguiente pedido ----
+
+    private async void OnEntregarClicked(object? sender, EventArgs e)
+    {
+        if (_ruta == null || _ruta.CodigoPedido == "") return;
+        PararSimulacion();
+
+        var pagina = new EntregaPage(_ruta, EnviarEntregaAsync);
+        await Navigation.PushModalAsync(pagina);
+        if (!await pagina.Resultado) return;
+
+        // Entregado: nueva ruta desde aquí hasta el siguiente pedido
+        _metrosSimulados = 0;
+        EntregarButton.IsVisible = false;
+        await CargarRutaAsync(_posicion?.Lat, _posicion?.Lon);
+    }
+
+    // POST api/entregas. Devuelve el error para el repartidor, o null si ha ido bien.
+    private async Task<string?> EnviarEntregaAsync(ConfirmarEntregaRequest entrega)
+    {
+        // La marca va donde está la furgoneta; si no se sabe, en el destino
+        var donde = _posicion ?? (_ruta!.PuntoDestino is { Length: 2 } d ? (d[0], d[1]) : (0, 0));
+        entrega.Lat = donde.Item1;
+        entrega.Lon = donde.Item2;
+        try
+        {
+            var peticion = new HttpRequestMessage(HttpMethod.Post, "api/entregas") { Content = JsonContent.Create(entrega) };
+            peticion.Headers.Authorization =
+                new AuthenticationHeaderValue("Bearer", await SecureStorage.GetAsync("token"));
+            var respuesta = await _http.SendAsync(peticion);
+            if (respuesta.IsSuccessStatusCode) return null;
+            if (respuesta.StatusCode == HttpStatusCode.Unauthorized) return "La sesión ha caducado: vuelve a iniciar sesión.";
+            var problema = await respuesta.Content.ReadFromJsonAsync<Problema>();
+            return problema?.Detail ?? "No se ha podido confirmar la entrega.";
+        }
+        catch (HttpRequestException)
+        {
+            return "No se puede conectar con el servidor.";
+        }
+    }
+
     // 3. Cada vez que llega una posición (GPS o simulador): ajustarla a la carretera,
     //    mover la furgoneta, girar el mapa y actualizar las indicaciones.
     private void ProcesarPosicion(double lat, double lon, double? rumbo = null, double? velocidad = null)
@@ -172,6 +258,7 @@ public partial class MapaPage : ContentPage
 
         var estado = _navegacion.Actualizar(lat, lon, rumbo, velocidad);
         var punto = APunto(estado.Lat, estado.Lon);
+        _posicion = (estado.Lat, estado.Lon);
 
         // Se pone un marcador nuevo en la nueva posición. (Si solo se cambian las
         // coordenadas del antiguo, Mapsui sigue creyendo que está donde empezó y deja de dibujarlo.)
@@ -194,7 +281,10 @@ public partial class MapaPage : ContentPage
 
     private void MostrarIndicacion(EstadoNavegacion estado)
     {
-        DestinoLabel.Text = $"{_ruta!.Destino} · {_ruta.DireccionDestino}" + (_ruta.DestinoExacto ? "" : " (aprox.)");
+        DestinoLabel.Text = $"{_ruta!.Destino} · {_ruta.DireccionDestino}" + (_ruta.DestinoExacto ? "" : " (aprox.)")
+            + (_ruta.PedidosRestantes > 1 ? $" · quedan {_ruta.PedidosRestantes}" : "");
+        // Se puede entregar en cualquier momento (el GPS puede fallar cerca del portal); al llegar, se avisa
+        EntregarButton.IsVisible = _ruta.CodigoPedido != "";
 
         if (estado.FueraDeRuta)
         {
@@ -211,7 +301,9 @@ public partial class MapaPage : ContentPage
             DistanciaManiobraLabel.Text = "Has llegado";
             InstruccionLabel.Text = _ruta.DireccionDestino;
             LuegoLabel.IsVisible = false;
-            RestanteLabel.Text = "Entrega";
+            RestanteLabel.Text = _ruta.TipoEntrega == TipoEntrega.Cliente
+                ? "Entrega: QR del paquete + DNI"
+                : "Punto de recogida: QR del paquete + QR del punto";
             return;
         }
 
@@ -363,8 +455,10 @@ public partial class MapaPage : ContentPage
     {
         if (_ruta == null) return;
 
-        // Rectángulo que contiene toda la ruta, con margen (más por arriba y abajo, por los paneles)
-        var puntos = _ruta.Puntos.Select(p => APunto(p[0], p[1])).ToList();
+        // Rectángulo que contiene toda la ruta y las entregas, con margen (más por arriba y abajo, por los paneles)
+        var puntos = _ruta.Puntos.Select(p => APunto(p[0], p[1]))
+            .Concat(_ruta.Entregas.Select(e => APunto(e.Lat, e.Lon))).ToList();
+        if (puntos.Count == 0) return;
         var caja = new MRect(puntos.Min(p => p.X), puntos.Min(p => p.Y), puntos.Max(p => p.X), puntos.Max(p => p.Y));
         Mapa.Map.Navigator.ZoomToBox(caja.Grow(caja.Width * 0.2, caja.Height * 0.6), MBoxFit.Fit);
     }
@@ -445,6 +539,13 @@ public partial class MapaPage : ContentPage
     private const string SvgPunto =
         "<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'>" +
         "<circle cx='12' cy='12' r='8' fill='#FFFFFF' stroke='#0F3D2E' stroke-width='4'/></svg>";
+
+    // Pedido entregado: círculo lima con un check verde de marca
+    private const string SvgEntregado =
+        "<svg xmlns='http://www.w3.org/2000/svg' width='30' height='30' viewBox='0 0 30 30'>" +
+        "<circle cx='15' cy='15' r='14' fill='#FFFFFF'/>" +
+        "<circle cx='15' cy='15' r='11' fill='#C8F04B'/>" +
+        "<polyline points='9.5,15.5 13.5,19.5 20.5,11' fill='none' stroke='#0F3D2E' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/></svg>";
 
     // Furgoneta navegando: círculo verde de marca con borde blanco y una flecha lima hacia arriba
     private const string SvgFlecha =

@@ -22,6 +22,8 @@ builder.Services.AddSingleton<IRepartidorRepository, RepartidorRepositoryFake>()
 
 // Cliente para pedir rutas en coche a OpenRouteService (clave en user-secrets).
 builder.Services.AddHttpClient<OpenRouteServiceCliente>();
+// Pedidos del día y entregas (en memoria hasta que haya BD)
+builder.Services.AddSingleton<RepartoFake>();
 
 // Para proteger endpoints con [Authorize]: la API comprobará que el token
 // que envía la app está firmado con nuestra clave y no ha caducado.

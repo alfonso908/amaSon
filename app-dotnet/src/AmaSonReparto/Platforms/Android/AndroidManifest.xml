@@ -8,4 +8,6 @@
 	<!-- GPS: para seguir la ruta con la posición real del repartidor -->
 	<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 	<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+	<!-- Cámara: para escanear el QR del paquete y del punto de recogida al entregar -->
+	<uses-permission android:name="android.permission.CAMERA" />
 </manifest>

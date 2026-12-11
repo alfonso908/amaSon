@@ -23,6 +23,14 @@ public class RutaDto
     // Dónde está de verdad el destino [latitud, longitud]. La ruta acaba en la calle más
     // cercana, que puede estar a unos metros (la app los une con una línea de puntos).
     public double[]? PuntoDestino { get; set; }
+
+    // El pedido que se entrega al llegar
+    public string CodigoPedido { get; set; } = "";
+    public TipoEntrega TipoEntrega { get; set; }
+    public int PedidosRestantes { get; set; } // Contando este
+
+    // Los pedidos ya entregados hoy: se marcan en el mapa donde se dejaron
+    public List<EntregaHechaDto> Entregas { get; set; } = [];
 }
 
 // Una indicación de la ruta.
