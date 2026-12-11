@@ -226,7 +226,9 @@ La dirección se cambia en `src/AmaSonReparto/Constantes.cs`:
 
 Es la forma más rápida de probar mientras desarrollas. Con el interruptor `-p:EnWindows=true` se compila la app como programa de Windows. **Es solo para probar: la app que se entrega es la de Android.**
 
-Con la API arrancada (5.1), en otra terminal:
+**Lo más fácil: doble clic en `iniciar.bat`** (en la carpeta `app-dotnet`). Arranca la API en otra ventana (si no lo estaba ya), espera a que responda y abre la app. Para cerrarlo todo, cierra la app y la ventana "amaSon API".
+
+Si prefieres hacerlo a mano: con la API arrancada (5.1), en otra terminal:
 
 ```powershell
 dotnet run --project src/AmaSonReparto -p:EnWindows=true
