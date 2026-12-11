@@ -107,8 +107,8 @@ public sealed class ServicioPosiciones(AmasonContext bd, EstadoSeguimiento estad
         var paradasAntes = 0;
         foreach (var p in pendientes)
         {
-            var falta = rec.KmHastaParada(p.OrdenRuta!.Value) - progreso;
-            if (falta < 0) continue;   // ya ha pasado por su parada: lo decide el repartidor al entregarlo
+            // Si ya ha pasado por su parada y sigue sin entregar, la hora es ahora: no se deja una hora pasada
+            var falta = Math.Max(0, rec.KmHastaParada(p.OrdenRuta!.Value) - progreso);
             var minutos = falta / op.VelocidadMediaKmh * 60 + paradasAntes * op.MinutosPorParada;
             p.HoraEstimada = TimeOnly.FromDateTime(ahora.AddMinutes(minutos));
             paradasAntes++;
