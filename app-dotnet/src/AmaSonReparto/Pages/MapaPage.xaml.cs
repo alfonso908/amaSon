@@ -143,7 +143,8 @@ public partial class MapaPage : ContentPage
         if (_capaFurgoneta != null) Mapa.Map.Layers.Remove(_capaFurgoneta);
 
         var puntos = _ruta!.Puntos.Select(p => APunto(p[0], p[1])).ToArray();
-        var destino = puntos[^1];
+        // El destino de verdad (el portal); si la API no lo manda, el final de la ruta
+        var destino = _ruta.PuntoDestino is { Length: 2 } d ? APunto(d[0], d[1]) : puntos[^1];
 
         _capaRuta = new MemoryLayer("Ruta")
         {
@@ -151,6 +152,8 @@ public partial class MapaPage : ContentPage
             Features = new List<IFeature>
             {
                 Linea(puntos),
+                // Del final de la ruta (en la calle) hasta el portal: línea de puntos, como en Google Maps
+                Linea([puntos[^1], destino], punteada: true),
                 Marcador(destino, SvgPunto, _ruta.Destino, _ruta.DireccionDestino)
             }
         };
@@ -373,10 +376,16 @@ public partial class MapaPage : ContentPage
         return new MPoint(x, y);
     }
 
-    private static GeometryFeature Linea(MPoint[] puntos)
+    private static GeometryFeature Linea(MPoint[] puntos, bool punteada = false)
     {
         var linea = new GeometryFeature(new LineString(puntos.Select(p => new Coordinate(p.X, p.Y)).ToArray()));
         var lapiz = new Pen(Marca, 6) { PenStrokeCap = PenStrokeCap.Round, StrokeJoin = StrokeJoin.Round };
+        if (punteada)
+        {
+            // Puntos redondos: trazo casi nulo + hueco (los números se multiplican por el grosor)
+            lapiz.PenStyle = PenStyle.UserDefined;
+            lapiz.DashArray = [0.1f, 2.2f];
+        }
         // Outline = null: sin el borde gris que Mapsui pone a las líneas por defecto
         linea.Styles.Add(new VectorStyle { Line = lapiz, Outline = null });
         return linea;

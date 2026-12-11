@@ -54,6 +54,7 @@ public class RutasController : ControllerBase
             ruta.Destino = "Lucía Romero Vega";
             ruta.DireccionDestino = "Avenida de América 40, 1ºA";
             ruta.DestinoExacto = exacta != null;
+            ruta.PuntoDestino = [destino.Lat, destino.Lon];
             return ruta;
         }
         catch (InvalidOperationException ex)
