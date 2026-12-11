@@ -11,6 +11,11 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 5. **Códigos de permiso.** El esquema solo trae `correo_externo` y `lista_confianza`. El resto se cargan como datos en `database/datos_prueba.sql` (ver la tabla de permisos más abajo).
 6. **Correo interno recibido por IMAP.** Un `mensaje` entrante exige un contacto externo, y un empleado no puede serlo. El correo entre empleados ya se guarda como saliente con sus destinatarios, así que el servicio IMAP lo salta por `message_id` o porque el remitente es un empleado.
 
+7. **Correo real, sin Mailpit.** El correo se envía por SMTP (`smtp.gmail.com:587`) y se recibe por IMAP (`imap.gmail.com:993`) con la contraseña de aplicación de cada cuenta de Gmail. Los correos de la aplicación (recuperar contraseña) salen de la cuenta del sistema, configurada en `Correo:CuentaSistema` (por defecto, `amason.empresa@gmail.com`).
+8. **Paquete esperando en un punto y paquete recogido.** El esquema v6 no los distingue. Se añadirán campos distintos en una nueva versión del esquema, que hará el equipo de base de datos; las pantallas de punto y repartidor esperan a esa versión.
+9. **EF Core 9 sobre .NET 10.** Pomelo (el proveedor de MySQL) solo tiene versión estable para EF Core 9, que funciona sobre .NET 10.
+10. **Capas.** Api → Aplicación → Infraestructura → Dominio. El dominio tiene las entidades generadas desde la base de datos; Infraestructura, el `DbContext`, el correo y el cifrado; Aplicación, los casos de uso.
+
 ## Menores
 
 - **Carrito sin sesión.** `carrito.id_cliente` es obligatorio, así que sin sesión el carrito vive en el navegador (`localStorage`) y se pasa a la base de datos al iniciar sesión.
