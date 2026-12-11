@@ -1,3 +1,4 @@
+using AmaSon.Shared;
 using AmaSon.Shared.Dtos;
 
 namespace AmaSonApi.Services;
@@ -53,8 +54,9 @@ public class RepartoFake
             if (!string.Equals(r.CodigoPedido.Trim(), pedido.Codigo, StringComparison.OrdinalIgnoreCase))
                 return $"Ese QR no es el de este pedido (se esperaba {pedido.Codigo}).";
 
-            if (pedido.Tipo == TipoEntrega.Cliente && !DniValido(r.Dni))
-                return "El DNI no es válido: 8 números y la letra (o NIE: X, Y o Z, 7 números y la letra).";
+            // La app ya lo comprueba, pero la API no se fía: vuelve a validar el DNI/NIE
+            if (pedido.Tipo == TipoEntrega.Cliente && ValidadorDni.Error(r.Dni) is { } errorDni)
+                return errorDni;
 
             if (pedido.Tipo == TipoEntrega.PuntoRecogida &&
                 !string.Equals(r.CodigoPunto?.Trim(), pedido.CodigoPunto, StringComparison.OrdinalIgnoreCase))
@@ -71,16 +73,5 @@ public class RepartoFake
             });
             return null;
         }
-    }
-
-    // DNI (12345678Z) o NIE (X1234567L): la letra de control tiene que cuadrar
-    public static bool DniValido(string? dni)
-    {
-        dni = dni?.Trim().ToUpperInvariant().Replace("-", "").Replace(" ", "");
-        if (dni is not { Length: 9 }) return false;
-
-        var numero = dni[0] switch { 'X' => "0", 'Y' => "1", 'Z' => "2", _ => dni[0].ToString() } + dni[1..8];
-        if (!int.TryParse(numero, out var n)) return false;
-        return "TRWAGMYFPDXBNJZSQVHLCKE"[n % 23] == dni[8];
     }
 }

@@ -1,3 +1,4 @@
+using AmaSon.Shared;
 using AmaSon.Shared.Dtos;
 using ZXing.Net.Maui;
 using ZXing.Net.Maui.Controls;
@@ -98,6 +99,16 @@ public partial class EntregaPage : ContentPage
         {
             // El mismo QR del paquete otra vez (la cámara lo sigue viendo): no hacer nada
             if (texto == _codigoPedido) return;
+            if (EsCliente)
+            {
+                // El DNI/NIE tiene que ser correcto (letra de control incluida) antes de seguir
+                if (ValidadorDni.Error(texto) is { } error)
+                {
+                    MostrarError(error);
+                    return;
+                }
+                texto = ValidadorDni.Normalizar(texto);
+            }
             _segundo = texto;
             SegundoOkLabel.Text = EsCliente ? $"✓ DNI {texto}" : $"✓ Punto {texto}";
             SegundoOkLabel.IsVisible = true;
