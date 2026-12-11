@@ -1,0 +1,52 @@
+namespace AmaSon.Shared.Dtos;
+
+// Ruta en coche por las calles, tal como la calcula OpenRouteService.
+// La API la devuelve a la app para pintarla y guiar al repartidor.
+public class RutaDto
+{
+    // Puntos de la línea de la ruta, en orden: [latitud, longitud]
+    public List<double[]> Puntos { get; set; } = [];
+
+    public double DistanciaMetros { get; set; }
+    public double DuracionSegundos { get; set; }
+
+    // Las indicaciones, como en un navegador: "Gire a la derecha por Calle de Alcalá"
+    public List<PasoDto> Pasos { get; set; } = [];
+
+    // Nombre de quien recibe y dirección de la entrega
+    public string Destino { get; set; } = "";
+    public string DireccionDestino { get; set; } = "";
+}
+
+// Una indicación de la ruta.
+public class PasoDto
+{
+    public string Instruccion { get; set; } = ""; // Texto en español que da OpenRouteService
+    public string Calle { get; set; } = "";
+    public double DistanciaMetros { get; set; }     // Lo que dura este tramo
+    public double DuracionSegundos { get; set; }
+    public TipoPaso Tipo { get; set; }
+
+    // Este tramo va del punto PuntoInicio al PuntoFin de la lista Puntos de la ruta
+    public int PuntoInicio { get; set; }
+    public int PuntoFin { get; set; }
+}
+
+// Tipos de maniobra. Los números son los que usa OpenRouteService.
+public enum TipoPaso
+{
+    Izquierda = 0,
+    Derecha = 1,
+    IzquierdaCerrada = 2,
+    DerechaCerrada = 3,
+    LigeramenteIzquierda = 4,
+    LigeramenteDerecha = 5,
+    Recto = 6,
+    EntrarRotonda = 7,
+    SalirRotonda = 8,
+    CambioDeSentido = 9,
+    Llegada = 10,
+    Salida = 11,
+    MantenerIzquierda = 12,
+    MantenerDerecha = 13
+}

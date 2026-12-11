@@ -194,6 +194,19 @@ Mientras no tengamos la base de datos, la API usa usuarios de prueba en memoria 
 
 Para probar el login sin la app, arranca la API y abre `src/AmaSonApi/AmaSonApi.http` en VS Code ("Send Request").
 
+### Clave de OpenRouteService (rutas por calles)
+
+La API pide las rutas en coche y las indicaciones ("gire a la derecha...") a [OpenRouteService](https://openrouteservice.org). Es gratis (unas 2.000 rutas al día) y no pide tarjeta, pero necesita una clave:
+
+1. Regístrate en <https://openrouteservice.org/dev/#/signup> y copia tu clave (*API Key*) del panel.
+2. Guárdala en la API con user-secrets (**nunca** en el código ni en la app):
+
+```powershell
+dotnet user-secrets set "OpenRouteService:ApiKey" "TU_CLAVE" --project src/AmaSonApi
+```
+
+Cada uno puede usar su propia clave. Sin clave, todo lo demás funciona, pero el mapa muestra el aviso "Falta la clave de OpenRouteService".
+
 ---
 
 ## 5. Ejecutar

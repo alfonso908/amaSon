@@ -29,3 +29,9 @@ Content-Type: application/json
   "email": "repartidor@amason.es",
   "password": "mal"
 }
+
+### Ruta hasta la siguiente entrega (con indicaciones)
+# 1. Haz el login de arriba y copia el "token" de la respuesta aquí:
+@token = PEGA_AQUI_EL_TOKEN
+GET {{api}}/api/rutas/mia
+Authorization: Bearer {{token}}
