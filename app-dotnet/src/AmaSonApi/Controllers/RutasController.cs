@@ -51,14 +51,7 @@ public sealed class RutasController(
         var indice = idPaquete is int id ? entregas.FindIndex(entrega => entrega.IdPaquete == id) : 0;
         var entrega = entregas[indice];
         var parada = planificada.Plan?.Paradas.FirstOrDefault(punto => punto.IdPaquete == entrega.IdPaquete);
-        estado = estado with
-        {
-            Plan = planificada.Plan,
-            IdPaquete = entrega.IdPaquete,
-            NumeroParada = indice + 1,
-            Destino = entrega.Codigo,
-            DireccionDestino = $"{entrega.Direccion}, {entrega.CodigoPostal}"
-        };
+        estado = estado with { Plan = planificada.Plan };
 
         using var plazo = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         plazo.CancelAfter(TimeSpan.FromSeconds(8));
@@ -67,6 +60,29 @@ public sealed class RutasController(
             var destino = parada is null
                 ? await ors.BuscarEntregaAsync(entrega, plazo.Token)
                 : new DestinoGeocodificado(parada.Ubicacion, parada.DestinoExacto);
+            // Si el plan completo falla, el mapa inicial puede guiar a la primera entrega localizable.
+            if (destino is null && idPaquete is null)
+            {
+                for (var siguiente = 1; siguiente < entregas.Count; siguiente++)
+                {
+                    var alternativa = entregas[siguiente];
+                    destino = await ors.BuscarEntregaAsync(alternativa, plazo.Token);
+                    if (destino is null)
+                        continue;
+
+                    entrega = alternativa;
+                    indice = siguiente;
+                    break;
+                }
+            }
+
+            estado = estado with
+            {
+                IdPaquete = entrega.IdPaquete,
+                NumeroParada = indice + 1,
+                Destino = entrega.Codigo,
+                DireccionDestino = $"{entrega.Direccion}, {entrega.CodigoPostal}"
+            };
             if (destino is null)
                 return estado with { Aviso = "Revisa la dirección de esta entrega para poder navegar." };
 

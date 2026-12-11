@@ -8,7 +8,7 @@ namespace AmaSonApi.Services;
 
 public sealed class OpenRouteServiceCliente(HttpClient http, IConfiguration config, IMemoryCache cache)
 {
-    private readonly string? _clave = config["OpenRouteService:ApiKey"] ?? config["Rutas:ApiKey"];
+    private readonly string? _clave = (config["OpenRouteService:ApiKey"] ?? config["Rutas:ApiKey"])?.Trim();
 
     public bool TieneClave => !string.IsNullOrWhiteSpace(_clave);
     // Los simuladores con una URL propia pueden seguir usando las rutas de la API anterior.
@@ -130,7 +130,10 @@ public sealed class OpenRouteServiceCliente(HttpClient http, IConfiguration conf
     private async Task<T> EnviarAsync<T>(HttpMethod metodo, string ruta, object? datos, CancellationToken token)
     {
         using var peticion = new HttpRequestMessage(metodo, ruta);
-        peticion.Headers.Add("Authorization", _clave);
+        // HeiGIT recibe la clave opaca como valor completo, sin esquema de autenticación.
+        if (_clave is not { Length: > 0 } || _clave.Any(c => c is <= ' ' or > '~')
+            || !peticion.Headers.TryAddWithoutValidation("Authorization", _clave))
+            throw new InvalidOperationException("La clave de OpenRouteService no tiene un formato válido.");
         if (datos is not null)
             peticion.Content = JsonContent.Create(datos);
 
