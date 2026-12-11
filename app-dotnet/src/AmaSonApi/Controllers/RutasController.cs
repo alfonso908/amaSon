@@ -34,7 +34,12 @@ public sealed class RutasController(
         if (idPaquete.HasValue && !asignada.Entregas.Any(entrega => entrega.IdPaquete == idPaquete))
             return Problem(statusCode: 404, detail: "El paquete no está pendiente en tu ruta.");
 
-        var estado = new RutaDto { Matricula = asignada.Matricula, TotalParadas = asignada.Entregas.Count };
+        var estado = new RutaDto
+        {
+            Matricula = asignada.Matricula,
+            TotalParadas = asignada.Entregas.Count,
+            EntregasHechas = asignada.EntregasHechas
+        };
         if (asignada.Entregas.Count == 0)
             return estado with { Aviso = "Sin entregas pendientes." };
 
@@ -81,19 +86,22 @@ public sealed class RutasController(
                 IdPaquete = entrega.IdPaquete,
                 NumeroParada = indice + 1,
                 Destino = entrega.Codigo,
+                CodigoPedido = entrega.Codigo,
+                TipoEntrega = entrega.Tipo,
+                PermiteConfirmar = asignada.PermiteConfirmar,
                 DireccionDestino = $"{entrega.Direccion}, {entrega.CodigoPostal}"
             };
             if (destino is null)
                 return estado with { Aviso = "Revisa la dirección de esta entrega para poder navegar." };
 
+            estado = estado with { PuntoDestino = destino.Ubicacion, DestinoExacto = destino.Exacto };
             var trayecto = await ors.CalcularRutaAsync(origen, destino.Ubicacion, plazo.Token);
             return estado with
             {
                 Puntos = trayecto.Puntos,
                 Pasos = trayecto.Pasos,
                 DistanciaMetros = trayecto.DistanciaMetros,
-                DuracionSegundos = trayecto.DuracionSegundos,
-                DestinoExacto = destino.Exacto
+                DuracionSegundos = trayecto.DuracionSegundos
             };
         }
         catch (InvalidOperationException error)

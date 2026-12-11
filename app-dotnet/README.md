@@ -202,6 +202,8 @@ Entra con `ana.lopez@amason.com` para ver la furgoneta `1234LMN` y los dos paque
 
 **Pedidos** muestra la matrícula y los paquetes pendientes del repartidor autenticado. **Mapa** abre la primera parada del recorrido. Toca otra entrega en **Pedidos** para navegar a esa dirección. En Android se usa el GPS para seguir el trayecto y recalcularlo si te desvías. En Windows, usa **Simular** para ver las indicaciones y el avance.
 
+En las rutas de demostración, **Confirmar entrega** comprueba el QR del paquete y el DNI o NIE del receptor. Para un punto de recogida, pide el QR del paquete y el QR del punto. Con `repartidor@amason.es`, el paquete `AMS-DEMO-000007` de Calle de Atocha usa el código de punto `AMS-PR-0001`. Puedes introducir los códigos a mano en Windows. Las confirmaciones de demostración aparecen en el mapa y se pierden al reiniciar la API.
+
 Para calcular el recorrido, crea una cuenta en [HeiGIT](https://account.heigit.org/), abre la sección **API Key** y usa el botón de copia de tu clave estándar. Guarda esa clave y las coordenadas del almacén en los secretos de la API. Sustituye las coordenadas de ejemplo por las del almacén antes de usarlo con rutas reales.
 
 ```powershell
@@ -315,4 +317,5 @@ dotnet tool install --global dotnet-ef --version 9.0.23
 - [X] Login y lectura de la ruta asignada desde MySQL cuando se configura la conexión
 - [ ] Bloquear las demás pantallas de la app si no hay sesión iniciada
 - [X] App: matrícula, paquetes pendientes y navegación paso a paso con GPS o simulador
-- [ ] Confirmación de entrega por QR
+- [X] Confirmación de entrega por QR en rutas de demostración
+- [ ] Guardar confirmaciones de entrega en MySQL

@@ -1,0 +1,192 @@
+using AmaSon.Shared.Dtos;
+using ZXing.Net.Maui;
+using ZXing.Net.Maui.Controls;
+
+namespace AmaSonReparto.Pages;
+
+// Pasos de la entrega:
+//   Cliente:           1) QR del paquete  2) DNI de quien lo recoge
+//   Punto de recogida: 1) QR del paquete  2) QR del punto de recogida
+// Al confirmar, la API lo comprueba; si está bien, se vuelve al mapa con el siguiente pedido.
+public partial class EntregaPage : ContentPage
+{
+    private readonly RutaDto _ruta;
+    private readonly Func<ConfirmarEntregaRequest, Task<string?>> _enviar; // Devuelve el error, o null si va bien
+    private CameraBarcodeReaderView? _camara;
+
+    private string? _codigoPedido;
+    private string? _segundo; // DNI o código del punto
+    private bool _enviando;
+
+    private bool EsCliente => _ruta.TipoEntrega == TipoEntrega.Cliente;
+
+    public EntregaPage(RutaDto ruta, Func<ConfirmarEntregaRequest, Task<string?>> enviar)
+    {
+        InitializeComponent();
+        _ruta = ruta;
+        _enviar = enviar;
+
+        TipoLabel.Text = EsCliente ? "ENTREGA A CLIENTE" : "PUNTO DE RECOGIDA";
+        DestinoLabel.Text = ruta.Destino;
+        DireccionLabel.Text = ruta.DireccionDestino;
+        MostrarPaso();
+    }
+
+    protected override async void OnAppearing()
+    {
+        base.OnAppearing();
+        // La cámara solo en Android (en el PC se escribe el código a mano)
+        if (DeviceInfo.Platform != DevicePlatform.Android) return;
+        if (_camara is not null)
+        {
+            MostrarPaso();
+            return;
+        }
+        if (await Permissions.RequestAsync<Permissions.Camera>() != PermissionStatus.Granted)
+        {
+            MostrarError("Sin permiso de cámara: escribe el código a mano o actívalo en los ajustes.");
+            return;
+        }
+
+        _camara = new CameraBarcodeReaderView
+        {
+            Options = new BarcodeReaderOptions { Formats = BarcodeFormat.QrCode, AutoRotate = true, Multiple = false }
+        };
+        _camara.BarcodesDetected += OnQrLeido;
+        MarcoCamara.Content = _camara;
+        MostrarPaso();
+    }
+
+    protected override void OnDisappearing()
+    {
+        base.OnDisappearing();
+        if (_camara != null) _camara.IsDetecting = false;
+    }
+
+    private void OnQrLeido(object? sender, BarcodeDetectionEventArgs e)
+    {
+        var texto = e.Results.FirstOrDefault()?.Value;
+        if (string.IsNullOrWhiteSpace(texto)) return;
+        MainThread.BeginInvokeOnMainThread(() => Usar(texto));
+    }
+
+    private void OnUsarClicked(object? sender, EventArgs e)
+    {
+        if (!string.IsNullOrWhiteSpace(CodigoEntry.Text)) Usar(CodigoEntry.Text);
+    }
+
+    // Lo leído (por la cámara o escrito) se guarda en el paso que toque
+    private void Usar(string texto)
+    {
+        texto = texto.Trim().ToUpperInvariant();
+        ErrorLabel.IsVisible = false;
+
+        if (_codigoPedido == null)
+        {
+            // Primer paso: el QR del paquete tiene que ser el de este pedido
+            if (texto != _ruta.CodigoPedido.ToUpperInvariant())
+            {
+                MostrarError($"Ese QR no es el de este pedido (se espera {_ruta.CodigoPedido}).");
+                return;
+            }
+            _codigoPedido = texto;
+            PaqueteOkLabel.Text = $"✓ Paquete {texto}";
+            PaqueteOkLabel.IsVisible = true;
+            Vibrar();
+        }
+        else if (_segundo == null)
+        {
+            // El mismo QR del paquete otra vez (la cámara lo sigue viendo): no hacer nada
+            if (texto == _codigoPedido) return;
+            _segundo = texto;
+            SegundoOkLabel.Text = EsCliente ? "✓ DNI introducido" : $"✓ Punto {texto}";
+            SegundoOkLabel.IsVisible = true;
+            Vibrar();
+        }
+        MostrarPaso();
+    }
+
+    private void MostrarPaso()
+    {
+        CodigoEntry.Text = "";
+        var listo = _codigoPedido != null && _segundo != null;
+        ConfirmarButton.IsEnabled = listo && !_enviando;
+
+        // La cámara se ve mientras haya algo que escanear (el DNI se escribe)
+        var escaneando = !listo && (_codigoPedido == null || !EsCliente);
+        MarcoCamara.IsVisible = _camara != null && escaneando;
+        if (_camara != null) _camara.IsDetecting = escaneando;
+
+        if (_codigoPedido == null)
+        {
+            PasoLabel.Text = _camara != null ? "1. Escanea el QR del paquete" : "1. Escribe el código del paquete";
+            CodigoEntry.Placeholder = _ruta.CodigoPedido;
+            CodigoEntry.Keyboard = Keyboard.Default;
+        }
+        else if (_segundo == null && EsCliente)
+        {
+            PasoLabel.Text = "2. Escribe el DNI o NIE de quien lo recoge";
+            CodigoEntry.Placeholder = "12345678Z";
+            CodigoEntry.Keyboard = Keyboard.Text;
+        }
+        else if (_segundo == null)
+        {
+            PasoLabel.Text = _camara != null ? "2. Escanea el QR del punto de recogida" : "2. Escribe el código del punto";
+            CodigoEntry.Placeholder = "AMS-PR-0000";
+            CodigoEntry.Keyboard = Keyboard.Default;
+        }
+        else
+        {
+            PasoLabel.Text = "Todo listo: confirma la entrega";
+        }
+    }
+
+    private async void OnConfirmarClicked(object? sender, EventArgs e)
+    {
+        if (_codigoPedido == null || _segundo == null || _enviando) return;
+        _enviando = true;
+        ConfirmarButton.IsEnabled = false;
+        ConfirmarButton.Text = "Enviando...";
+
+        var error = await _enviar(new ConfirmarEntregaRequest
+        {
+            CodigoPedido = _codigoPedido,
+            Dni = EsCliente ? _segundo : null,
+            CodigoPunto = EsCliente ? null : _segundo
+        });
+
+        _enviando = false;
+        ConfirmarButton.Text = "Confirmar entrega";
+        if (error == null)
+        {
+            await Navigation.PopModalAsync();
+            return;
+        }
+
+        // Normalmente el DNI mal escrito o el QR del punto equivocado: repetir el segundo paso
+        _segundo = null;
+        SegundoOkLabel.IsVisible = false;
+        MostrarPaso();
+        MostrarError(error);
+    }
+
+    protected override bool OnBackButtonPressed() => _enviando || base.OnBackButtonPressed();
+
+    private async void OnCancelarClicked(object? sender, EventArgs e)
+    {
+        if (!_enviando)
+            await Navigation.PopModalAsync();
+    }
+
+    private void MostrarError(string mensaje)
+    {
+        ErrorLabel.Text = mensaje;
+        ErrorLabel.IsVisible = true;
+    }
+
+    private static void Vibrar()
+    {
+        try { HapticFeedback.Default.Perform(HapticFeedbackType.Click); }
+        catch (FeatureNotSupportedException) { }
+    }
+}

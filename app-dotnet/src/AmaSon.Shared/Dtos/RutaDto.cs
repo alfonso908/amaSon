@@ -26,6 +26,18 @@ public record RutaDto
 
     // true si la posición del destino es la exacta del portal (buscada por la dirección)
     public bool DestinoExacto { get; set; }
+
+    // Dónde está de verdad el destino [latitud, longitud]. La ruta acaba en la calle más
+    // cercana, que puede estar a unos metros (la app los une con una línea de puntos).
+    public CoordenadaDto? PuntoDestino { get; init; }
+
+    // El pedido que se entrega al llegar
+    public string CodigoPedido { get; init; } = "";
+    public TipoEntrega TipoEntrega { get; init; }
+    public bool PermiteConfirmar { get; init; }
+
+    // Los pedidos ya entregados hoy: se marcan en el mapa donde se dejaron
+    public IReadOnlyList<EntregaHechaDto> EntregasHechas { get; init; } = [];
 }
 
 // Una indicación de la ruta.

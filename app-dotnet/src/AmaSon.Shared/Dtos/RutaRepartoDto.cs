@@ -5,10 +5,13 @@ public sealed record RutaRepartoDto(
 {
     public PlanRutaDto? Plan { get; init; }
     public string? AvisoPlan { get; init; }
+    public bool PermiteConfirmar { get; init; }
+    public IReadOnlyList<EntregaHechaDto> EntregasHechas { get; init; } = [];
 }
 
 public sealed record EntregaDto(
-    int IdPaquete, int? IdPedido, string Codigo, string Direccion, string CodigoPostal);
+    int IdPaquete, int? IdPedido, string Codigo, string Direccion, string CodigoPostal,
+    TipoEntrega Tipo = TipoEntrega.Cliente);
 
 public sealed record CoordenadaDto(double Latitud, double Longitud);
 

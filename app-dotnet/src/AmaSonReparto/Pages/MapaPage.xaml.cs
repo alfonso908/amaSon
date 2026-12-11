@@ -38,11 +38,13 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     private int? _paqueteSeleccionado;
     private int? _paqueteActual;
     private (double Latitud, double Longitud)? _posicionGps;
+    private CoordenadaDto? _origenTrasEntrega;
     private bool _cargando;
     private Navegacion? _navegacion;
     private MemoryLayer? _capaPlan;
     private MemoryLayer? _capaRuta;        // Línea de la ruta y destino
     private MemoryLayer? _capaFurgoneta;   // Capa solo para el marcador que se mueve
+    private MemoryLayer? _capaEntregas;
     private bool _simulando;
     private double _metrosSimulados;
     private bool _gpsActivo;
@@ -90,8 +92,10 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         _paqueteActual = _paqueteSeleccionado;
         _paqueteSeleccionado = null;
         _posicionGps = null;
+        var origen = _origenTrasEntrega;
+        _origenTrasEntrega = null;
         LimpiarRuta();
-        await CargarRutaAsync();
+        await CargarRutaAsync(origen?.Latitud, origen?.Longitud);
     }
 
     protected override void OnDisappearing()
@@ -147,12 +151,17 @@ public partial class MapaPage : ContentPage, IQueryAttributable
             DestinoLabel.Text = ruta.IdPaquete is null ? "" : $"Parada {ruta.NumeroParada}/{ruta.TotalParadas} · {ruta.DireccionDestino}";
             RestanteLabel.Text = "";
             DibujarRuta();
+            EntregarButton.IsVisible = ruta.PermiteConfirmar && ruta.IdPaquete.HasValue
+                && (ruta.PuntoDestino is not null || _posicionGps.HasValue);
 
             if (ruta.Puntos.Count < 2)
             {
                 _navegacion = null;
                 SimularButton.IsEnabled = false;
-                MostrarAviso("Sin trayecto", ruta.Aviso ?? "No se ha podido calcular la ruta.");
+                if (ruta.TotalParadas == 0 && ruta.EntregasHechas.Count > 0)
+                    MostrarRutaTerminada(ruta.EntregasHechas.Count);
+                else
+                    MostrarAviso("Sin trayecto", ruta.Aviso ?? "No se ha podido calcular la ruta.");
                 MostrarReintento(ruta.TotalParadas > 0);
                 EncuadrarRuta();
                 return;
@@ -165,6 +174,8 @@ public partial class MapaPage : ContentPage, IQueryAttributable
             if (lat != null && lon != null)
             {
                 ProcesarPosicion(lat.Value, lon.Value); // Seguir desde donde está
+                if (!_siguiendo)
+                    EncuadrarRuta();
             }
             else
             {
@@ -211,6 +222,8 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         _navegacion = null;
         _metrosSimulados = 0;
         SimularButton.IsEnabled = false;
+        EntregarButton.IsVisible = false;
+        EntregarButton.IsEnabled = true;
         FurgonetaLabel.Text = "";
         DestinoLabel.Text = "";
         RestanteLabel.Text = "";
@@ -223,7 +236,8 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         if (_capaPlan != null) Mapa.Map.Layers.Remove(_capaPlan);
         if (_capaRuta != null) Mapa.Map.Layers.Remove(_capaRuta);
         if (_capaFurgoneta != null) Mapa.Map.Layers.Remove(_capaFurgoneta);
-        _capaPlan = _capaRuta = _capaFurgoneta = null;
+        if (_capaEntregas != null) Mapa.Map.Layers.Remove(_capaEntregas);
+        _capaPlan = _capaRuta = _capaFurgoneta = _capaEntregas = null;
         Mapa.Map.RefreshGraphics();
     }
 
@@ -242,26 +256,80 @@ public partial class MapaPage : ContentPage, IQueryAttributable
             Mapa.Map.Layers.Add(_capaPlan);
         }
 
-        if (_ruta is not { Puntos.Count: >= 2 } ruta)
+        if (_ruta is not { } ruta)
+            return;
+
+        if (ruta.EntregasHechas.Count > 0)
+        {
+            _capaEntregas = new MemoryLayer("Entregas confirmadas")
+            {
+                Style = null,
+                Features = ruta.EntregasHechas.Select(entrega => (IFeature)Marcador(
+                    APunto(entrega.Lat, entrega.Lon), SvgEntregado, entrega.CodigoPedido,
+                    $"Entregado · {entrega.Hora.ToLocalTime():HH:mm}")).ToArray()
+            };
+            Mapa.Map.Layers.Add(_capaEntregas);
+        }
+
+        if (ruta.Puntos.Count < 2)
             return;
 
         var puntos = ruta.Puntos.Select(p => APunto(p[0], p[1])).ToArray();
-        var destino = puntos[^1];
+        var destino = ruta.PuntoDestino is { } portal ? APunto(portal.Latitud, portal.Longitud) : puntos[^1];
+        var elementos = new List<IFeature>
+        {
+            Linea(puntos),
+            Marcador(destino, SvgPunto, ruta.Destino, ruta.DireccionDestino)
+        };
+        if (!destino.Equals(puntos[^1]))
+            elementos.Insert(1, Linea([puntos[^1], destino], punteada: true));
 
         _capaRuta = new MemoryLayer("Ruta")
         {
             Style = null, // Cada elemento lleva su propio estilo
-            Features = new List<IFeature>
-            {
-                Linea(puntos),
-                Marcador(destino, SvgPunto, ruta.Destino, ruta.DireccionDestino)
-            }
+            Features = elementos
         };
         Mapa.Map.Layers.Add(_capaRuta);
 
         // La furgoneta va en otra capa, añadida después para que se dibuje encima de la ruta
         _capaFurgoneta = new MemoryLayer("Furgoneta") { Style = null };
         Mapa.Map.Layers.Add(_capaFurgoneta);
+    }
+
+    private void MostrarRutaTerminada(int entregas)
+    {
+        PanelIndicacion.BackgroundColor = Microsoft.Maui.Graphics.Color.FromArgb("#0F3D2E");
+        FlechaLabel.Text = "✓";
+        SalidaLabel.IsVisible = LuegoLabel.IsVisible = false;
+        DistanciaManiobraLabel.Text = "Ruta terminada";
+        InstruccionLabel.Text = entregas == 1 ? "1 paquete entregado" : $"{entregas} paquetes entregados";
+        RestanteLabel.Text = "Sin entregas pendientes";
+    }
+
+    private async void OnEntregarClicked(object? sender, EventArgs e)
+    {
+        if (_ruta is not { PermiteConfirmar: true, IdPaquete: int id } ruta)
+            return;
+
+        var posicion = _posicionGps is { } gps ? new CoordenadaDto(gps.Latitud, gps.Longitud) : ruta.PuntoDestino;
+        if (posicion is null)
+            return;
+
+        EntregarButton.IsEnabled = false;
+        PararSimulacion();
+        _paqueteSeleccionado = id;
+        _origenTrasEntrega = posicion;
+        var pagina = new EntregaPage(ruta, async entrega =>
+        {
+            entrega.Lat = posicion.Latitud;
+            entrega.Lon = posicion.Longitud;
+            var error = await RutaRepartoClient.ConfirmarEntregaAsync(entrega);
+            if (error is null)
+                _paqueteSeleccionado = null;
+
+            return error;
+        });
+        await Navigation.PushModalAsync(pagina);
     }
 
     // 3. Cada vez que llega una posición (GPS o simulador): ajustarla a la carretera,
@@ -312,13 +380,17 @@ public partial class MapaPage : ContentPage, IQueryAttributable
             DistanciaManiobraLabel.Text = "Has llegado";
             InstruccionLabel.Text = _ruta.DireccionDestino;
             LuegoLabel.IsVisible = false;
-            RestanteLabel.Text = "Entrega";
+            RestanteLabel.Text = _ruta.PermiteConfirmar
+                ? _ruta.TipoEntrega == TipoEntrega.Cliente ? "QR del paquete y DNI" : "QR del paquete y del punto"
+                : "Entrega";
             return;
         }
 
         FlechaLabel.Text = Navegacion.Flecha(estado.Maniobra?.Tipo);
         DistanciaManiobraLabel.Text = Navegacion.FormatearDistancia(estado.MetrosHastaManiobra);
-        InstruccionLabel.Text = estado.Maniobra?.Instruccion ?? "Continúe hasta el destino";
+        InstruccionLabel.Text = estado.Maniobra?.Tipo == TipoPaso.Llegada
+            ? "Llegada al destino"
+            : estado.Maniobra?.Instruccion ?? "Continúe hasta el destino";
 
         // Rotondas: qué salida tomar, debajo de la flecha
         SalidaLabel.Text = Navegacion.TextoSalida(estado.Maniobra);
@@ -326,7 +398,12 @@ public partial class MapaPage : ContentPage, IQueryAttributable
 
         // "Luego": la indicación de después, si está cerca (como hace Google Maps)
         LuegoLabel.IsVisible = estado.Luego != null && estado.MetrosHastaManiobra < 300;
-        LuegoLabel.Text = estado.Luego != null ? $"Luego {Navegacion.Flecha(estado.Luego.Tipo)} {estado.Luego.Instruccion}" : "";
+        LuegoLabel.Text = estado.Luego switch
+        {
+            { Tipo: TipoPaso.Llegada } => "Luego ⚑ Llegada al destino",
+            { } paso => $"Luego {Navegacion.Flecha(paso.Tipo)} {paso.Instruccion}",
+            _ => ""
+        };
 
         RestanteLabel.Text = $"{Navegacion.FormatearTiempo(estado.SegundosRestantes)} · {Navegacion.FormatearDistancia(estado.MetrosRestantes)}";
     }
@@ -504,6 +581,9 @@ public partial class MapaPage : ContentPage, IQueryAttributable
 
         // Rectángulo que contiene toda la ruta, con margen (más por arriba y abajo, por los paneles)
         var puntos = _ruta.Puntos.Select(p => APunto(p[0], p[1])).ToList();
+        puntos.AddRange(_ruta.EntregasHechas.Select(entrega => APunto(entrega.Lat, entrega.Lon)));
+        if (_ruta.PuntoDestino is { } destino)
+            puntos.Add(APunto(destino.Latitud, destino.Longitud));
         if (!_siguiendo && _ruta.Plan is { } plan)
             puntos.AddRange(plan.Trazado.Select(p => APunto(p.Latitud, p.Longitud)));
 
@@ -520,11 +600,16 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         return new MPoint(x, y);
     }
 
-    private static GeometryFeature Linea(MPoint[] puntos, bool tenue = false)
+    private static GeometryFeature Linea(MPoint[] puntos, bool tenue = false, bool punteada = false)
     {
         var linea = new GeometryFeature(new LineString(puntos.Select(p => new Coordinate(p.X, p.Y)).ToArray()));
         var lapiz = new Pen(tenue ? Color.FromString("#9BAC9F") : Marca, tenue ? 4 : 6)
             { PenStrokeCap = PenStrokeCap.Round, StrokeJoin = StrokeJoin.Round };
+        if (punteada)
+        {
+            lapiz.PenStyle = PenStyle.UserDefined;
+            lapiz.DashArray = [0.1f, 2.2f];
+        }
         // Outline = null: sin el borde gris que Mapsui pone a las líneas por defecto
         linea.Styles.Add(new VectorStyle { Line = lapiz, Outline = null });
         return linea;
@@ -581,6 +666,12 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     private const string SvgPunto =
         "<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'>" +
         "<circle cx='12' cy='12' r='8' fill='#FFFFFF' stroke='#0F3D2E' stroke-width='4'/></svg>";
+
+    private const string SvgEntregado =
+        "<svg xmlns='http://www.w3.org/2000/svg' width='30' height='30' viewBox='0 0 30 30'>" +
+        "<circle cx='15' cy='15' r='14' fill='#FFFFFF'/>" +
+        "<circle cx='15' cy='15' r='11' fill='#C8F04B'/>" +
+        "<polyline points='9.5,15.5 13.5,19.5 20.5,11' fill='none' stroke='#0F3D2E' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/></svg>";
 
     // Furgoneta navegando: círculo verde de marca con borde blanco y una flecha lima hacia arriba
     private const string SvgFlecha =

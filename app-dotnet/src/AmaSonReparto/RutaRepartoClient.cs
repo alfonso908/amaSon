@@ -35,12 +35,7 @@ internal static class RutaRepartoClient
 
     private static async Task<T?> ObtenerAsync<T>(string ruta, CancellationToken cancellationToken)
     {
-        var token = await SecureStorage.GetAsync("token");
-        if (string.IsNullOrEmpty(token))
-            throw new HttpRequestException("Sesión sin token.", null, HttpStatusCode.Unauthorized);
-
-        using var peticion = new HttpRequestMessage(HttpMethod.Get, ruta);
-        peticion.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        using var peticion = await CrearPeticionAsync(HttpMethod.Get, ruta);
         using var respuesta = await Api.SendAsync(peticion, cancellationToken);
         if (respuesta.StatusCode == HttpStatusCode.NoContent)
             return default;
@@ -52,6 +47,39 @@ internal static class RutaRepartoClient
         }
         respuesta.EnsureSuccessStatusCode();
         return await respuesta.Content.ReadFromJsonAsync<T>(cancellationToken);
+    }
+
+    public static async Task<string?> ConfirmarEntregaAsync(ConfirmarEntregaRequest entrega)
+    {
+        try
+        {
+            using var peticion = await CrearPeticionAsync(HttpMethod.Post, "api/entregas");
+            peticion.Content = JsonContent.Create(entrega);
+            using var respuesta = await Api.SendAsync(peticion);
+            if (respuesta.IsSuccessStatusCode)
+                return null;
+
+            if (respuesta.StatusCode == HttpStatusCode.Unauthorized)
+                return "Vuelve a iniciar sesión para confirmar la entrega.";
+
+            var problema = await respuesta.Content.ReadFromJsonAsync<Problema>();
+            return problema?.Detail ?? "No se pudo confirmar la entrega.";
+        }
+        catch (Exception error) when (error is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        {
+            return MensajeError(error);
+        }
+    }
+
+    private static async Task<HttpRequestMessage> CrearPeticionAsync(HttpMethod metodo, string ruta)
+    {
+        var token = await SecureStorage.GetAsync("token");
+        if (string.IsNullOrEmpty(token))
+            throw new HttpRequestException("Sesión sin token.", null, HttpStatusCode.Unauthorized);
+
+        var peticion = new HttpRequestMessage(metodo, ruta);
+        peticion.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return peticion;
     }
 
     public static string MensajeError(Exception error) => error switch

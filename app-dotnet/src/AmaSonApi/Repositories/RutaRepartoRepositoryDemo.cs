@@ -1,8 +1,9 @@
 using AmaSon.Shared.Dtos;
+using AmaSonApi.Services;
 
 namespace AmaSonApi.Repositories;
 
-internal sealed class RutaRepartoRepositoryDemo : IRutaRepartoRepository
+internal sealed class RutaRepartoRepositoryDemo(RepartoFake reparto) : IRutaRepartoRepository
 {
     public Task<RutaRepartoDto?> BuscarActualAsync(int idRepartidor, CancellationToken cancellationToken)
     {
@@ -18,10 +19,10 @@ internal sealed class RutaRepartoRepositoryDemo : IRutaRepartoRepository
             98 => new(4, fecha, "planificada", "2468BCD",
             [
                 new(6, null, "AMS-DEMO-000006", "Calle de Alcalá 50", "28014"),
-                new(7, null, "AMS-DEMO-000007", "Calle de Atocha 70", "28012")
+                new(7, null, "AMS-DEMO-000007", "Calle de Atocha 70", "28012", TipoEntrega.PuntoRecogida)
             ]),
             _ => null
         };
-        return Task.FromResult(ruta);
+        return Task.FromResult(ruta is null ? null : reparto.LeerPendientes(idRepartidor, ruta));
     }
 }

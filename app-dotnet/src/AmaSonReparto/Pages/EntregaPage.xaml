@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Confirmar una entrega al llegar al destino (se abre desde el Mapa).
+     Cliente: QR del paquete + DNI. Punto de recogida: QR del paquete + QR del punto. -->
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="AmaSonReparto.Pages.EntregaPage"
+             BackgroundColor="{StaticResource FondoSuave}"
+             Title="Entrega">
+
+    <Grid RowDefinitions="Auto,*,Auto" Padding="20" RowSpacing="16">
+
+        <VerticalStackLayout Spacing="4">
+            <Label x:Name="TipoLabel" FontSize="13" FontFamily="BricolageBold" TextColor="{StaticResource TextoSuave}" />
+            <Label x:Name="DestinoLabel" FontSize="24" FontFamily="BricolageBold" TextColor="{StaticResource Marca}" />
+            <Label x:Name="DireccionLabel" FontSize="15" TextColor="{StaticResource TextoSuave}" />
+        </VerticalStackLayout>
+
+        <ScrollView Grid.Row="1">
+            <VerticalStackLayout Spacing="14">
+                <!-- Paso actual: qué hay que escanear o escribir -->
+                <Label x:Name="PasoLabel" FontSize="18" FontFamily="BricolageSemiBold" TextColor="{StaticResource Marca}" />
+
+                <!-- La cámara (solo en Android); se crea desde el código -->
+                <Border x:Name="MarcoCamara" HeightRequest="300" StrokeThickness="0" BackgroundColor="Black" IsVisible="False">
+                    <Border.StrokeShape>
+                        <RoundRectangle CornerRadius="20" />
+                    </Border.StrokeShape>
+                </Border>
+
+                <!-- Escribir el código a mano (si el QR está dañado, o en el PC sin cámara) / el DNI -->
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                    <Border BackgroundColor="{StaticResource Base}" Stroke="{StaticResource Borde}" StrokeThickness="1" Padding="14,0">
+                        <Border.StrokeShape>
+                            <RoundRectangle CornerRadius="14" />
+                        </Border.StrokeShape>
+                        <Entry x:Name="CodigoEntry" HeightRequest="48" Completed="OnUsarClicked" TextTransform="Uppercase" />
+                    </Border>
+                    <Button Grid.Column="1" Text="Aceptar" Clicked="OnUsarClicked"
+                            BackgroundColor="{StaticResource Marca}" TextColor="{StaticResource Base}"
+                            FontFamily="BricolageBold" CornerRadius="14" HeightRequest="48" Padding="18,0" />
+                </Grid>
+
+                <!-- Lo que ya se ha comprobado -->
+                <Label x:Name="PaqueteOkLabel" FontSize="15" TextColor="{StaticResource Marca}" IsVisible="False" />
+                <Label x:Name="SegundoOkLabel" FontSize="15" TextColor="{StaticResource Marca}" IsVisible="False" />
+                <Label x:Name="ErrorLabel" FontSize="15" TextColor="{StaticResource Aviso}" IsVisible="False" />
+            </VerticalStackLayout>
+        </ScrollView>
+
+        <Grid Grid.Row="2" ColumnDefinitions="*,*" ColumnSpacing="12">
+            <Button Text="Cancelar" Clicked="OnCancelarClicked"
+                    BackgroundColor="{StaticResource Base}" TextColor="{StaticResource Marca}"
+                    BorderColor="{StaticResource Borde}" BorderWidth="1"
+                    FontFamily="BricolageBold" CornerRadius="22" HeightRequest="48" />
+            <Button x:Name="ConfirmarButton" Grid.Column="1" Text="Confirmar entrega" Clicked="OnConfirmarClicked"
+                    IsEnabled="False"
+                    BackgroundColor="{StaticResource Boton}" TextColor="{StaticResource Marca}"
+                    FontFamily="BricolageBold" CornerRadius="22" HeightRequest="48" />
+        </Grid>
+    </Grid>
+</ContentPage>

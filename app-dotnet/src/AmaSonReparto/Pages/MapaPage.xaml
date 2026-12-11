@@ -66,7 +66,7 @@
                 <RoundRectangle CornerRadius="20" />
             </Border.StrokeShape>
 
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="8">
                 <VerticalStackLayout Spacing="2" VerticalOptions="Center">
                     <Label x:Name="FurgonetaLabel"
                            FontFamily="BricolageBold"
@@ -84,6 +84,12 @@
                            TextColor="{StaticResource Aviso}"
                            IsVisible="False" />
                 </VerticalStackLayout>
+
+                <Button x:Name="EntregarButton" Text="Confirmar entrega"
+                        Grid.Row="1" Grid.ColumnSpan="2"
+                        Clicked="OnEntregarClicked" IsVisible="False"
+                        BackgroundColor="{StaticResource Marca}"
+                        TextColor="{StaticResource Base}" />
 
                 <!-- En el móvil la posición sale del GPS; en el PC se puede simular el trayecto -->
                 <VerticalStackLayout Grid.Column="1" VerticalOptions="Center">
