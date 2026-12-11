@@ -42,5 +42,5 @@ GET {{api}}/api/rutas/mia
 Authorization: Bearer {{token}}
 
 ### Navegación a un paquete asignado desde una posición GPS (ejemplo con Ana)
-GET {{api}}/api/rutas/mia?idPaquete=3&lat=40.4168&lon=-3.7038
+GET {{api}}/api/rutas/mia?idPaquete=3&lat=36.7213&lon=-4.4214
 Authorization: Bearer {{token}}

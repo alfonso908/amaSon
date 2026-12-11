@@ -198,18 +198,19 @@ Al usar el SQL de `bdTest`, las contraseñas de prueba con SHA-256 funcionan en 
 
 ### Furgoneta, entregas y recorrido
 
-Entra con `ana.lopez@amason.com` para ver la furgoneta `1234LMN` y los dos paquetes de la ruta de prueba. Entra con `luis.sanchez@amason.com` para ver la furgoneta `5678KJH` con una ruta planificada sin paquetes. En modo de prueba en memoria, también puedes usar `repartidor@amason.es` con `1234` para probar dos entregas de ejemplo en Madrid.
+Entra con `ana.lopez@amason.com` para ver la furgoneta `1234LMN` y los dos paquetes de la ruta de prueba. Entra con `luis.sanchez@amason.com` para ver la furgoneta `5678KJH` con una ruta planificada sin paquetes. En modo de prueba en memoria, también puedes usar `repartidor@amason.es` con `1234` para probar dos entregas de ejemplo en Málaga.
 
 **Pedidos** muestra la matrícula y los paquetes pendientes del repartidor autenticado. **Mapa** abre la primera parada del recorrido. Toca otra entrega en **Pedidos** para navegar a esa dirección. En Android se usa el GPS para seguir el trayecto y recalcularlo si te desvías. En Windows, usa **Simular** para ver las indicaciones y el avance.
 
-En las rutas de demostración, **Confirmar entrega** comprueba el QR del paquete y el DNI o NIE del receptor. Para un punto de recogida, pide el QR del paquete y el QR del punto. Con `repartidor@amason.es`, el paquete `AMS-DEMO-000007` de Calle de Atocha usa el código de punto `AMS-PR-0001`. Puedes introducir los códigos a mano en Windows. Las confirmaciones de demostración aparecen en el mapa y se pierden al reiniciar la API.
+En las rutas de demostración, **Confirmar entrega** comprueba el QR del paquete y el DNI o NIE del receptor. Para un punto de recogida, pide el QR del paquete y el QR del punto. Con `repartidor@amason.es`, el paquete `AMS-DEMO-000007` de la Alameda Principal usa el código de punto `AMS-PR-0001`. Puedes introducir los códigos a mano en Windows. Las confirmaciones de demostración aparecen en el mapa y se pierden al reiniciar la API.
 
-Para calcular el recorrido, crea una cuenta en [HeiGIT](https://account.heigit.org/), abre **API Key** y pulsa **Copiar** junto a **Basic Key**. El botón de las flechas regenera la clave. Guarda la clave y las coordenadas del almacén en los secretos locales de la API. Sustituye las coordenadas de ejemplo por las del almacén antes de usarlo con rutas reales.
+Para calcular el recorrido, crea una cuenta en [HeiGIT](https://account.heigit.org/), abre **API Key** y pulsa **Copiar** junto a **Basic Key**. El botón de las flechas regenera la clave. Guarda la clave en los secretos locales de la API. Las rutas salen del almacén de Málaga (Avenida de Velázquez 100, polígono de Guadaljaire), que ya viene en `appsettings.Development.json`. Solo hace falta guardar las coordenadas si el almacén es otro.
 
 ```powershell
 dotnet user-secrets set "OpenRouteService:ApiKey" "<TU_CLAVE>" --project src/AmaSonApi
-dotnet user-secrets set "Rutas:Almacen:Latitud" "40.4168" --project src/AmaSonApi
-dotnet user-secrets set "Rutas:Almacen:Longitud" "-3.7038" --project src/AmaSonApi
+# Solo si el almacén es otro (estas son las de Málaga):
+dotnet user-secrets set "Rutas:Almacen:Latitud" "36.691985" --project src/AmaSonApi
+dotnet user-secrets set "Rutas:Almacen:Longitud" "-4.456094" --project src/AmaSonApi
 ```
 
 Reinicia la API tras configurar los secretos. La clave anterior `Rutas:ApiKey` también funciona. La API envía al geocodificador la calle y el código postal. El mapa marca el destino como aproximado si el geocodificador ubica la calle o estima la posición del portal. Si alguna dirección impide ordenar el recorrido completo, puedes seguir abriendo desde **Pedidos** las entregas que sí se puedan ubicar.
@@ -258,7 +259,7 @@ Si prefieres hacerlo a mano: con la API arrancada (5.1), en otra terminal:
 dotnet run --project src/AmaSonReparto -p:EnWindows=true
 ```
 
-Se abrirá una ventana con la app. Al iniciar sesión se abre el mapa (OpenStreetMap, centrado en Madrid; hace falta internet para descargarlo). Las funciones de móvil (GPS real, cámara para el QR) se tienen que probar en Android.
+Se abrirá una ventana con la app. Al iniciar sesión se abre el mapa (OpenStreetMap, con la ruta de Málaga; hace falta internet para descargarlo). Las funciones de móvil (GPS real, cámara para el QR) se tienen que probar en Android.
 
 ---
 

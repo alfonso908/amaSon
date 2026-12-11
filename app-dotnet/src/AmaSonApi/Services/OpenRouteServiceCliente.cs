@@ -99,7 +99,10 @@ public sealed class OpenRouteServiceCliente(HttpClient http, IConfiguration conf
                     && paso.WayPoints[1] < puntos.Count)
                 .Select(paso => new PasoDto
                 {
-                    Instruccion = paso.Instruction,
+                    // La traducción de OpenRouteService dice "Camina hacia..." también en coche
+                    Instruccion = paso.Instruction.StartsWith("Camina ", StringComparison.Ordinal)
+                        ? "Conduce " + paso.Instruction["Camina ".Length..]
+                        : paso.Instruction,
                     Calle = paso.Name is null or "-" ? "" : paso.Name,
                     DistanciaMetros = paso.Distance,
                     DuracionSegundos = paso.Duration,
