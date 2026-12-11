@@ -182,12 +182,15 @@ dotnet user-secrets set "Jwt:Key" $clave --project src/AmaSonApi
 
 ### Usuarios de prueba
 
-Mientras no tengamos la base de datos, la API usa usuarios de prueba en memoria (`Repositories/RepartidorRepositoryFake.cs`). El login devuelve el rol de cada uno:
+Mientras no tengamos la base de datos, la API usa usuarios de prueba en memoria (`Repositories/RepartidorRepositoryFake.cs`). Son los mismos que los del archivo de datos de prueba de la BD (solo administrador y repartidores, que son los que entran en la app), más dos cortos para probar rápido. El login devuelve el rol de cada uno:
 
-| Email                    | Contraseña | Rol           |
-| ------------------------ | ----------- | ------------- |
-| `repartidor@amason.es` | `1234`    | Repartidor    |
-| `admin@amason.es`      | `1234`    | Administrador |
+| Email                        | Contraseña   | Rol           |
+| ---------------------------- | ------------ | ------------- |
+| `ernesto.cazzo@amason.com` | `amason1234` | Administrador |
+| `ana.lopez@amason.com`     | `amason1234` | Repartidor    |
+| `luis.sanchez@amason.com`  | `amason1234` | Repartidor    |
+| `admin@amason.es`          | `1234`       | Administrador |
+| `repartidor@amason.es`     | `1234`       | Repartidor    |
 
 Para probar el login sin la app, arranca la API y abre `src/AmaSonApi/AmaSonApi.http` en VS Code ("Send Request").
 
