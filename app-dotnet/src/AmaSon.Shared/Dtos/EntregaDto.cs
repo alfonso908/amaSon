@@ -15,8 +15,8 @@ public class ConfirmarEntregaRequest
     public string? CodigoPunto { get; set; }       // Solo si es un punto de recogida (QR del punto)
 
     // Dónde estaba el repartidor al entregar: es la marca que se ve en la ruta
-    public double Lat { get; set; }
-    public double Lon { get; set; }
+    public double? Lat { get; set; }
+    public double? Lon { get; set; }
 }
 
 // Un pedido ya entregado: la marca en el mapa

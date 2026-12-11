@@ -1,7 +1,4 @@
-using System.Globalization;
 using System.Net;
-using System.Net.Http.Headers;
-using System.Net.Http.Json;
 using AmaSon.Shared.Dtos;
 using AmaSonReparto.Servicios;
 using Mapsui;
@@ -15,7 +12,7 @@ using Color = Mapsui.Styles.Color;
 
 namespace AmaSonReparto.Pages;
 
-public partial class MapaPage : ContentPage
+public partial class MapaPage : ContentPage, IQueryAttributable
 {
     // Colores del diseño amaSón (los mismos que Resources/Styles/Colors.xaml)
     private static readonly Color Marca = Color.FromString("#0F3D2E");
@@ -32,15 +29,22 @@ public partial class MapaPage : ContentPage
     // Tiempo mínimo entre dos recálculos de ruta (para no gastar el cupo de OpenRouteService)
     private static readonly TimeSpan EsperaEntreRecalculos = TimeSpan.FromSeconds(30);
 
-    private static readonly HttpClient _http = new() { BaseAddress = new Uri(Constantes.UrlApi) };
     private static readonly Random _azar = new();
+    private readonly SemaphoreSlim _inicioGps = new(1);
+    private readonly IDispatcherTimer _temporizador;
 
     private RutaDto? _ruta;
+    private CancellationTokenSource? _pantalla;
+    private int? _paqueteSeleccionado;
+    private int? _paqueteActual;
+    private (double Latitud, double Longitud)? _posicionGps;
+    private CoordenadaDto? _origenTrasEntrega;
+    private bool _cargando;
     private Navegacion? _navegacion;
+    private MemoryLayer? _capaPlan;
     private MemoryLayer? _capaRuta;        // Línea de la ruta y destino
     private MemoryLayer? _capaFurgoneta;   // Capa solo para el marcador que se mueve
-    private MemoryLayer? _capaEntregas;    // Marcas de los pedidos ya entregados
-    private (double Lat, double Lon)? _posicion; // Última posición de la furgoneta
+    private MemoryLayer? _capaEntregas;
     private bool _simulando;
     private double _metrosSimulados;
     private bool _gpsActivo;
@@ -50,6 +54,9 @@ public partial class MapaPage : ContentPage
     public MapaPage()
     {
         InitializeComponent();
+        _temporizador = Dispatcher.CreateTimer();
+        _temporizador.Interval = PasoSimulacion;
+        _temporizador.Tick += OnPasoSimulacion;
 
         var mapa = Mapa.Map;
 
@@ -72,99 +79,215 @@ public partial class MapaPage : ContentPage
         };
     }
 
+    public void ApplyQueryAttributes(IDictionary<string, object> query)
+    {
+        if (query.TryGetValue("paquete", out var paquete) && paquete is int id)
+            _paqueteSeleccionado = id;
+    }
+
     protected override async void OnAppearing()
     {
         base.OnAppearing();
-        if (_ruta == null) await CargarRutaAsync();
-        await IniciarGpsAsync();
+        _pantalla = new CancellationTokenSource();
+        _paqueteActual = _paqueteSeleccionado;
+        _paqueteSeleccionado = null;
+        _posicionGps = null;
+        var origen = _origenTrasEntrega;
+        _origenTrasEntrega = null;
+        LimpiarRuta();
+        await CargarRutaAsync(origen?.Latitud, origen?.Longitud);
     }
 
     protected override void OnDisappearing()
     {
-        base.OnDisappearing();
+        _pantalla?.Cancel();
+        _pantalla?.Dispose();
+        _pantalla = null;
+        _cargando = false;
         PararSimulacion();
         PararGps();
+        Seguir(false);
+        base.OnDisappearing();
     }
 
-    // 1. Pedir la ruta a nuestra API (que a su vez la pide a OpenRouteService).
-    //    Con lat/lon: ruta nueva desde ahí (al salirse de la ruta). Sin ellos: la ruta del día.
+    private async void OnReintentarClicked(object? sender, EventArgs e) =>
+        await CargarRutaAsync(_posicionGps?.Latitud, _posicionGps?.Longitud);
+
+    // Los recálculos cambian el origen GPS y conservan el paquete en navegación.
     private async Task CargarRutaAsync(double? lat = null, double? lon = null)
     {
-        _ultimoCalculo = DateTime.Now;
+        var pantalla = _pantalla;
+        if (pantalla is null || _cargando)
+            return;
+
+        var token = pantalla.Token;
+        _cargando = true;
+        _ultimoCalculo = DateTime.UtcNow;
+        MostrarReintento(false);
+        if (lat is null)
+            MostrarAviso("Cargando ruta…", "");
+
         try
         {
-            var url = "api/rutas/mia";
-            if (lat != null && lon != null)
-                url += string.Create(CultureInfo.InvariantCulture, $"?lat={lat:F6}&lon={lon:F6}");
-
-            var peticion = new HttpRequestMessage(HttpMethod.Get, url);
-            peticion.Headers.Authorization =
-                new AuthenticationHeaderValue("Bearer", await SecureStorage.GetAsync("token"));
-            var respuesta = await _http.SendAsync(peticion);
-
-            if (respuesta.StatusCode == HttpStatusCode.Unauthorized)
+            var ruta = await RutaRepartoClient.ObtenerTrayectoAsync(_paqueteActual, lat, lon, token);
+            token.ThrowIfCancellationRequested();
+            if (ruta is null)
             {
-                // El token ha caducado (dura 8 horas): volver a iniciar sesión
-                await Shell.Current.GoToAsync("//login");
-                return;
-            }
-            if (!respuesta.IsSuccessStatusCode)
-            {
-                // La API explica el problema en "detail" (por ejemplo, que falta la clave de OpenRouteService)
-                var problema = await respuesta.Content.ReadFromJsonAsync<Problema>();
-                MostrarAviso("Sin ruta", problema?.Detail ?? "No se ha podido calcular la ruta.");
+                LimpiarRuta();
+                MostrarAviso("Sin ruta", "No tienes una ruta asignada.");
                 return;
             }
 
-            _ruta = (await respuesta.Content.ReadFromJsonAsync<RutaDto>())!;
-            if (_ruta.Puntos.Count == 0)
+            if (lat.HasValue && ruta.Aviso is not null && _navegacion is not null)
             {
-                RutaTerminada();
+                MostrarAviso("No se pudo recalcular", ruta.Aviso);
+                MostrarReintento(true);
                 return;
             }
-            _navegacion = new Navegacion(_ruta);
+
+            _ruta = ruta;
+            _paqueteActual = ruta.IdPaquete ?? _paqueteActual;
+            FurgonetaLabel.Text = $"Furgoneta {ruta.Matricula}";
+            DestinoLabel.Text = ruta.IdPaquete is null ? "" : $"Parada {ruta.NumeroParada}/{ruta.TotalParadas} · {ruta.DireccionDestino}";
+            RestanteLabel.Text = "";
             DibujarRuta();
+            EntregarButton.IsVisible = ruta.PermiteConfirmar && ruta.IdPaquete.HasValue
+                && (ruta.PuntoDestino is not null || _posicionGps.HasValue);
+
+            if (ruta.Puntos.Count < 2)
+            {
+                _navegacion = null;
+                SimularButton.IsEnabled = false;
+                if (ruta.TotalParadas == 0 && ruta.EntregasHechas.Count > 0)
+                    MostrarRutaTerminada(ruta.EntregasHechas.Count);
+                else
+                    MostrarAviso("Sin trayecto", ruta.Aviso ?? "No se ha podido calcular la ruta.");
+                MostrarReintento(ruta.TotalParadas > 0);
+                EncuadrarRuta();
+                return;
+            }
+
+            _navegacion = new Navegacion(ruta);
+            _metrosSimulados = 0;
             SimularButton.IsEnabled = true;
 
             if (lat != null && lon != null)
             {
                 ProcesarPosicion(lat.Value, lon.Value); // Seguir desde donde está
-                if (!_siguiendo) EncuadrarRuta();
+                if (!_siguiendo)
+                    EncuadrarRuta();
             }
             else
             {
                 EncuadrarRuta();
-                var inicio = _ruta.Puntos[0];
+                var inicio = ruta.Puntos[0];
                 ProcesarPosicion(inicio[0], inicio[1]);
+                // Permite que la primera posición fiable recalcule el trayecto desde la calle.
+                _ultimoCalculo = DateTime.MinValue;
             }
         }
-        catch (HttpRequestException)
+        catch (HttpRequestException error) when (!token.IsCancellationRequested && error.StatusCode == HttpStatusCode.Unauthorized)
         {
-            MostrarAviso("Sin ruta", "No se puede conectar con el servidor. ¿Está la API arrancada?");
+            LimpiarRuta();
+            await Shell.Current.GoToAsync("//login");
         }
+        catch (Exception error)
+        {
+            if (!token.IsCancellationRequested)
+            {
+                if (error is HttpRequestException { StatusCode: HttpStatusCode.NotFound })
+                {
+                    PararGps();
+                    LimpiarRuta();
+                    Seguir(false);
+                    _paqueteActual = null;
+                }
+                MostrarAviso("Sin ruta", RutaRepartoClient.MensajeError(error));
+                MostrarReintento(true);
+            }
+        }
+        finally
+        {
+            if (_pantalla == pantalla)
+                _cargando = false;
+        }
+
+        if (!token.IsCancellationRequested)
+            await IniciarGpsAsync(token);
     }
 
-    // 2. Pintar la ruta, el destino y la furgoneta (si se recalcula, se quita la ruta anterior)
-    private void DibujarRuta()
+    private void LimpiarRuta()
     {
+        _ruta = null;
+        _navegacion = null;
+        _metrosSimulados = 0;
+        SimularButton.IsEnabled = false;
+        EntregarButton.IsVisible = false;
+        EntregarButton.IsEnabled = true;
+        FurgonetaLabel.Text = "";
+        DestinoLabel.Text = "";
+        RestanteLabel.Text = "";
+        GpsLabel.IsVisible = false;
+        QuitarCapas();
+    }
+
+    private void QuitarCapas()
+    {
+        if (_capaPlan != null) Mapa.Map.Layers.Remove(_capaPlan);
         if (_capaRuta != null) Mapa.Map.Layers.Remove(_capaRuta);
         if (_capaFurgoneta != null) Mapa.Map.Layers.Remove(_capaFurgoneta);
-        DibujarEntregas();
+        if (_capaEntregas != null) Mapa.Map.Layers.Remove(_capaEntregas);
+        _capaPlan = _capaRuta = _capaFurgoneta = _capaEntregas = null;
+        Mapa.Map.RefreshGraphics();
+    }
 
-        var puntos = _ruta!.Puntos.Select(p => APunto(p[0], p[1])).ToArray();
-        // El destino de verdad (el portal); si la API no lo manda, el final de la ruta
-        var destino = _ruta.PuntoDestino is { Length: 2 } d ? APunto(d[0], d[1]) : puntos[^1];
+    // El recorrido completo queda debajo del tramo activo en la vista general.
+    private void DibujarRuta()
+    {
+        QuitarCapas();
+        if (_ruta?.Plan is { Trazado.Count: >= 2 } plan)
+        {
+            _capaPlan = new MemoryLayer("Recorrido planificado")
+            {
+                Style = null,
+                Enabled = !_siguiendo,
+                Features = [Linea(plan.Trazado.Select(p => APunto(p.Latitud, p.Longitud)).ToArray(), tenue: true)]
+            };
+            Mapa.Map.Layers.Add(_capaPlan);
+        }
+
+        if (_ruta is not { } ruta)
+            return;
+
+        if (ruta.EntregasHechas.Count > 0)
+        {
+            _capaEntregas = new MemoryLayer("Entregas confirmadas")
+            {
+                Style = null,
+                Features = ruta.EntregasHechas.Select(entrega => (IFeature)Marcador(
+                    APunto(entrega.Lat, entrega.Lon), SvgEntregado, entrega.CodigoPedido,
+                    $"Entregado · {entrega.Hora.ToLocalTime():HH:mm}")).ToArray()
+            };
+            Mapa.Map.Layers.Add(_capaEntregas);
+        }
+
+        if (ruta.Puntos.Count < 2)
+            return;
+
+        var puntos = ruta.Puntos.Select(p => APunto(p[0], p[1])).ToArray();
+        var destino = ruta.PuntoDestino is { } portal ? APunto(portal.Latitud, portal.Longitud) : puntos[^1];
+        var elementos = new List<IFeature>
+        {
+            Linea(puntos),
+            Marcador(destino, SvgPunto, ruta.Destino, ruta.DireccionDestino)
+        };
+        if (!destino.Equals(puntos[^1]))
+            elementos.Insert(1, Linea([puntos[^1], destino], punteada: true));
 
         _capaRuta = new MemoryLayer("Ruta")
         {
             Style = null, // Cada elemento lleva su propio estilo
-            Features = new List<IFeature>
-            {
-                Linea(puntos),
-                // Del final de la ruta (en la calle) hasta el portal: línea de puntos, como en Google Maps
-                Linea([puntos[^1], destino], punteada: true),
-                Marcador(destino, SvgPunto, _ruta.Destino, _ruta.DireccionDestino)
-            }
+            Features = elementos
         };
         Mapa.Map.Layers.Add(_capaRuta);
 
@@ -173,81 +296,40 @@ public partial class MapaPage : ContentPage
         Mapa.Map.Layers.Add(_capaFurgoneta);
     }
 
-    // Una marca donde se ha dejado cada pedido entregado
-    private void DibujarEntregas()
+    private void MostrarRutaTerminada(int entregas)
     {
-        if (_capaEntregas != null) Mapa.Map.Layers.Remove(_capaEntregas);
-        _capaEntregas = new MemoryLayer("Entregas")
-        {
-            Style = null,
-            Features = _ruta!.Entregas
-                .Select(e => (IFeature)Marcador(APunto(e.Lat, e.Lon), SvgEntregado, e.Destino, $"Entregado · {e.Hora:HH:mm}"))
-                .ToList()
-        };
-        Mapa.Map.Layers.Add(_capaEntregas);
-    }
-
-    // No quedan pedidos: solo las marcas de lo entregado
-    private void RutaTerminada()
-    {
-        if (_capaRuta != null) Mapa.Map.Layers.Remove(_capaRuta);
-        if (_capaFurgoneta != null) Mapa.Map.Layers.Remove(_capaFurgoneta);
-        _capaRuta = _capaFurgoneta = null;
-        _navegacion = null;
-        DibujarEntregas();
-        Mapa.Map.RefreshGraphics();
-
         PanelIndicacion.BackgroundColor = Microsoft.Maui.Graphics.Color.FromArgb("#0F3D2E");
         FlechaLabel.Text = "✓";
         SalidaLabel.IsVisible = LuegoLabel.IsVisible = false;
         DistanciaManiobraLabel.Text = "Ruta terminada";
-        InstruccionLabel.Text = $"{_ruta!.Entregas.Count} pedidos entregados hoy";
-        RestanteLabel.Text = "Sin pedidos pendientes";
-        DestinoLabel.Text = "";
-        SimularButton.IsEnabled = false;
-        EntregarButton.IsVisible = false;
-        Seguir(false);
+        InstruccionLabel.Text = entregas == 1 ? "1 paquete entregado" : $"{entregas} paquetes entregados";
+        RestanteLabel.Text = "Sin entregas pendientes";
     }
-
-    // ---- Entrega: al llegar, escanear y confirmar; después, ruta al siguiente pedido ----
 
     private async void OnEntregarClicked(object? sender, EventArgs e)
     {
-        if (_ruta == null || _ruta.CodigoPedido == "") return;
+        if (_ruta is not { PermiteConfirmar: true, IdPaquete: int id } ruta)
+            return;
+
+        var posicion = _posicionGps is { } gps ? new CoordenadaDto(gps.Latitud, gps.Longitud) : ruta.PuntoDestino;
+        if (posicion is null)
+            return;
+
+        EntregarButton.IsEnabled = false;
         PararSimulacion();
+        _paqueteSeleccionado = id;
+        _origenTrasEntrega = posicion;
+        var pagina = new EntregaPage(ruta, async entrega =>
+        {
+            entrega.Lat = posicion.Latitud;
+            entrega.Lon = posicion.Longitud;
+            var error = await RutaRepartoClient.ConfirmarEntregaAsync(entrega);
+            if (error is null)
+                _paqueteSeleccionado = null;
 
-        var pagina = new EntregaPage(_ruta, EnviarEntregaAsync);
+            return error;
+        });
         await Navigation.PushModalAsync(pagina);
-        if (!await pagina.Resultado) return;
-
-        // Entregado: nueva ruta desde aquí hasta el siguiente pedido
-        _metrosSimulados = 0;
-        EntregarButton.IsVisible = false;
-        await CargarRutaAsync(_posicion?.Lat, _posicion?.Lon);
-    }
-
-    // POST api/entregas. Devuelve el error para el repartidor, o null si ha ido bien.
-    private async Task<string?> EnviarEntregaAsync(ConfirmarEntregaRequest entrega)
-    {
-        // La marca va donde está la furgoneta; si no se sabe, en el destino
-        var donde = _posicion ?? (_ruta!.PuntoDestino is { Length: 2 } d ? (d[0], d[1]) : (0, 0));
-        entrega.Lat = donde.Item1;
-        entrega.Lon = donde.Item2;
-        try
-        {
-            var peticion = new HttpRequestMessage(HttpMethod.Post, "api/entregas") { Content = JsonContent.Create(entrega) };
-            peticion.Headers.Authorization =
-                new AuthenticationHeaderValue("Bearer", await SecureStorage.GetAsync("token"));
-            var respuesta = await _http.SendAsync(peticion);
-            if (respuesta.IsSuccessStatusCode) return null;
-            if (respuesta.StatusCode == HttpStatusCode.Unauthorized) return "La sesión ha caducado: vuelve a iniciar sesión.";
-            var problema = await respuesta.Content.ReadFromJsonAsync<Problema>();
-            return problema?.Detail ?? "No se ha podido confirmar la entrega.";
-        }
-        catch (HttpRequestException)
-        {
-            return "No se puede conectar con el servidor.";
-        }
     }
 
     // 3. Cada vez que llega una posición (GPS o simulador): ajustarla a la carretera,
@@ -258,7 +340,6 @@ public partial class MapaPage : ContentPage
 
         var estado = _navegacion.Actualizar(lat, lon, rumbo, velocidad);
         var punto = APunto(estado.Lat, estado.Lon);
-        _posicion = (estado.Lat, estado.Lon);
 
         // Se pone un marcador nuevo en la nueva posición. (Si solo se cambian las
         // coordenadas del antiguo, Mapsui sigue creyendo que está donde empezó y deja de dibujarlo.)
@@ -275,16 +356,14 @@ public partial class MapaPage : ContentPage
         MostrarIndicacion(estado);
 
         // Se ha salido de la ruta (o va en sentido contrario): pedir una ruta nueva desde donde está
-        if (estado.HayQueRecalcular && !_simulando && DateTime.Now - _ultimoCalculo > EsperaEntreRecalculos)
+        if (estado.HayQueRecalcular && !_simulando && DateTime.UtcNow - _ultimoCalculo > EsperaEntreRecalculos)
             _ = CargarRutaAsync(lat, lon);
     }
 
     private void MostrarIndicacion(EstadoNavegacion estado)
     {
-        DestinoLabel.Text = $"{_ruta!.Destino} · {_ruta.DireccionDestino}" + (_ruta.DestinoExacto ? "" : " (aprox.)")
-            + (_ruta.PedidosRestantes > 1 ? $" · quedan {_ruta.PedidosRestantes}" : "");
-        // Se puede entregar en cualquier momento (el GPS puede fallar cerca del portal); al llegar, se avisa
-        EntregarButton.IsVisible = _ruta.CodigoPedido != "";
+        DestinoLabel.Text = $"Parada {_ruta!.NumeroParada}/{_ruta.TotalParadas} · {_ruta.DireccionDestino}"
+            + (_ruta.DestinoExacto ? "" : " (aprox.)");
 
         if (estado.FueraDeRuta)
         {
@@ -301,15 +380,17 @@ public partial class MapaPage : ContentPage
             DistanciaManiobraLabel.Text = "Has llegado";
             InstruccionLabel.Text = _ruta.DireccionDestino;
             LuegoLabel.IsVisible = false;
-            RestanteLabel.Text = _ruta.TipoEntrega == TipoEntrega.Cliente
-                ? "Entrega: QR del paquete + DNI"
-                : "Punto de recogida: QR del paquete + QR del punto";
+            RestanteLabel.Text = _ruta.PermiteConfirmar
+                ? _ruta.TipoEntrega == TipoEntrega.Cliente ? "QR del paquete y DNI" : "QR del paquete y del punto"
+                : "Entrega";
             return;
         }
 
         FlechaLabel.Text = Navegacion.Flecha(estado.Maniobra?.Tipo);
         DistanciaManiobraLabel.Text = Navegacion.FormatearDistancia(estado.MetrosHastaManiobra);
-        InstruccionLabel.Text = estado.Maniobra?.Instruccion ?? "Continúe hasta el destino";
+        InstruccionLabel.Text = estado.Maniobra?.Tipo == TipoPaso.Llegada
+            ? "Llegada al destino"
+            : estado.Maniobra?.Instruccion ?? "Continúe hasta el destino";
 
         // Rotondas: qué salida tomar, debajo de la flecha
         SalidaLabel.Text = Navegacion.TextoSalida(estado.Maniobra);
@@ -317,7 +398,12 @@ public partial class MapaPage : ContentPage
 
         // "Luego": la indicación de después, si está cerca (como hace Google Maps)
         LuegoLabel.IsVisible = estado.Luego != null && estado.MetrosHastaManiobra < 300;
-        LuegoLabel.Text = estado.Luego != null ? $"Luego {Navegacion.Flecha(estado.Luego.Tipo)} {estado.Luego.Instruccion}" : "";
+        LuegoLabel.Text = estado.Luego switch
+        {
+            { Tipo: TipoPaso.Llegada } => "Luego ⚑ Llegada al destino",
+            { } paso => $"Luego {Navegacion.Flecha(paso.Tipo)} {paso.Instruccion}",
+            _ => ""
+        };
 
         RestanteLabel.Text = $"{Navegacion.FormatearTiempo(estado.SegundosRestantes)} · {Navegacion.FormatearDistancia(estado.MetrosRestantes)}";
     }
@@ -332,10 +418,18 @@ public partial class MapaPage : ContentPage
         LuegoLabel.IsVisible = false;
     }
 
+    private void MostrarReintento(bool mostrar)
+    {
+        ReintentarButton.IsVisible = ReintentarButton.IsEnabled = mostrar;
+        SimularButton.IsVisible = !mostrar;
+    }
+
     // Seguir a la furgoneta (navegando) o ver la ruta entera con el norte arriba
     private void Seguir(bool seguir)
     {
         _siguiendo = seguir;
+        if (_capaPlan is not null)
+            _capaPlan.Enabled = !seguir;
         if (seguir)
         {
             Mapa.Map.Navigator.ZoomToLevel(17); // Acercar, como un navegador
@@ -364,58 +458,87 @@ public partial class MapaPage : ContentPage
         if (_metrosSimulados >= _navegacion.LongitudTotal) _metrosSimulados = 0; // Empezar de nuevo
         Seguir(true);
 
-        Dispatcher.StartTimer(PasoSimulacion, () =>
-        {
-            if (!_simulando || _navegacion == null) return false; // false = parar el temporizador
+        _temporizador.Start();
+    }
 
-            _metrosSimulados = Math.Min(_metrosSimulados + MetrosPorPasoSimulacion, _navegacion.LongitudTotal);
-            var (lat, lon, rumbo) = _navegacion.PuntoA(_metrosSimulados);
+    private void OnPasoSimulacion(object? sender, EventArgs e)
+    {
+        if (_navegacion is null || !_simulando)
+            return;
 
-            // Error de GPS de hasta ±6 m (1 metro ≈ 0,000009 grados)
-            lat += (_azar.NextDouble() - 0.5) * 12 * 0.000009;
-            lon += (_azar.NextDouble() - 0.5) * 12 * 0.000012;
-            var velocidad = MetrosPorPasoSimulacion / PasoSimulacion.TotalSeconds;
-            ProcesarPosicion(lat, lon, rumbo + (_azar.NextDouble() - 0.5) * 10, velocidad);
+        _metrosSimulados = Math.Min(_metrosSimulados + MetrosPorPasoSimulacion, _navegacion.LongitudTotal);
+        var (lat, lon, rumbo) = _navegacion.PuntoA(_metrosSimulados);
 
-            if (_metrosSimulados >= _navegacion.LongitudTotal) PararSimulacion();
-            return _simulando;
-        });
+        // Error de GPS de hasta ±6 m (1 metro ≈ 0,000009 grados)
+        lat += (_azar.NextDouble() - 0.5) * 12 * 0.000009;
+        lon += (_azar.NextDouble() - 0.5) * 12 * 0.000012;
+        var velocidad = MetrosPorPasoSimulacion / PasoSimulacion.TotalSeconds;
+        ProcesarPosicion(lat, lon, rumbo + (_azar.NextDouble() - 0.5) * 10, velocidad);
+
+        if (_metrosSimulados >= _navegacion.LongitudTotal)
+            PararSimulacion();
     }
 
     private void PararSimulacion()
     {
         if (!_simulando) return;
         _simulando = false;
+        _temporizador.Stop();
         SimularButton.Text = "Simular";
         if (!_gpsActivo) Seguir(false);
     }
 
     // ---- GPS: en el móvil, la posición real del repartidor cada segundo ----
 
-    private async Task IniciarGpsAsync()
+    private async Task IniciarGpsAsync(CancellationToken token)
     {
         // En Windows (solo para probar) no hay GPS: se usa el botón Simular
         if (DeviceInfo.Platform != DevicePlatform.Android || _gpsActivo || _navegacion == null) return;
 
-        if (await Permissions.RequestAsync<Permissions.LocationWhenInUse>() != PermissionStatus.Granted)
-        {
-            GpsLabel.Text = "Sin permiso de ubicación: actívalo en los ajustes de la app";
-            GpsLabel.IsVisible = true;
-            return;
-        }
-
         try
         {
-            // Escuchar el GPS sin parar con la máxima precisión (en vez de preguntar de vez en cuando)
-            Geolocation.LocationChanged += OnUbicacionCambiada;
-            _gpsActivo = await Geolocation.StartListeningForegroundAsync(
-                new GeolocationListeningRequest(GeolocationAccuracy.Best, TimeSpan.FromSeconds(1)));
-            if (_gpsActivo) Seguir(true);
+            await _inicioGps.WaitAsync(token);
+            try
+            {
+                if (_gpsActivo)
+                    return;
+
+                var permiso = await Permissions.RequestAsync<Permissions.LocationWhenInUse>();
+                token.ThrowIfCancellationRequested();
+                if (permiso != PermissionStatus.Granted)
+                {
+                    GpsLabel.Text = "Sin permiso de ubicación: actívalo en los ajustes de la app";
+                    GpsLabel.IsVisible = true;
+                    return;
+                }
+
+                Geolocation.LocationChanged += OnUbicacionCambiada;
+                _gpsActivo = await Geolocation.StartListeningForegroundAsync(
+                    new GeolocationListeningRequest(GeolocationAccuracy.Best, TimeSpan.FromSeconds(1)));
+                if (token.IsCancellationRequested)
+                    PararGps();
+                else if (_gpsActivo)
+                    Seguir(true);
+            }
+            finally
+            {
+                if (!_gpsActivo)
+                    Geolocation.LocationChanged -= OnUbicacionCambiada;
+                _inicioGps.Release();
+            }
         }
-        catch (FeatureNotEnabledException)
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
-            GpsLabel.Text = "El GPS está apagado: actívalo para seguir la ruta";
-            GpsLabel.IsVisible = true;
+        }
+        catch (Exception error) when (error is FeatureNotEnabledException or FeatureNotSupportedException or PermissionException)
+        {
+            if (!token.IsCancellationRequested)
+            {
+                GpsLabel.Text = error is FeatureNotEnabledException
+                    ? "El GPS está apagado: actívalo para seguir la ruta"
+                    : "No se puede utilizar el GPS en este dispositivo";
+                GpsLabel.IsVisible = true;
+            }
         }
     }
 
@@ -435,7 +558,7 @@ public partial class MapaPage : ContentPage
 
     private void UsarUbicacion(Microsoft.Maui.Devices.Sensors.Location ubicacion)
     {
-        if (_simulando) return;
+        if (_simulando || !_gpsActivo || _pantalla is null) return;
 
         // Precisión: cuántos metros puede estar equivocado el GPS.
         // Si es mala (por ejemplo, con la "ubicación aproximada" de Android) no se usa para guiar.
@@ -446,6 +569,7 @@ public partial class MapaPage : ContentPage
             : $"Señal GPS débil (± {precision:0} m)";
         if (precision > PrecisionMinima) return;
 
+        _posicionGps = (ubicacion.Latitude, ubicacion.Longitude);
         ProcesarPosicion(ubicacion.Latitude, ubicacion.Longitude, ubicacion.Course, ubicacion.Speed);
     }
 
@@ -453,14 +577,20 @@ public partial class MapaPage : ContentPage
 
     private void EncuadrarRuta()
     {
-        if (_ruta == null) return;
+        if (_ruta == null || Mapa.Width <= 0 || Mapa.Height <= 0) return;
 
-        // Rectángulo que contiene toda la ruta y las entregas, con margen (más por arriba y abajo, por los paneles)
-        var puntos = _ruta.Puntos.Select(p => APunto(p[0], p[1]))
-            .Concat(_ruta.Entregas.Select(e => APunto(e.Lat, e.Lon))).ToList();
+        // Rectángulo que contiene toda la ruta, con margen (más por arriba y abajo, por los paneles)
+        var puntos = _ruta.Puntos.Select(p => APunto(p[0], p[1])).ToList();
+        puntos.AddRange(_ruta.EntregasHechas.Select(entrega => APunto(entrega.Lat, entrega.Lon)));
+        if (_ruta.PuntoDestino is { } destino)
+            puntos.Add(APunto(destino.Latitud, destino.Longitud));
+        if (!_siguiendo && _ruta.Plan is { } plan)
+            puntos.AddRange(plan.Trazado.Select(p => APunto(p.Latitud, p.Longitud)));
+
         if (puntos.Count == 0) return;
+
         var caja = new MRect(puntos.Min(p => p.X), puntos.Min(p => p.Y), puntos.Max(p => p.X), puntos.Max(p => p.Y));
-        Mapa.Map.Navigator.ZoomToBox(caja.Grow(caja.Width * 0.2, caja.Height * 0.6), MBoxFit.Fit);
+        Mapa.Map.Navigator.ZoomToBox(caja.Grow(Math.Max(caja.Width * 0.2, 100), Math.Max(caja.Height * 0.6, 100)), MBoxFit.Fit);
     }
 
     // Los mapas web no usan latitud/longitud directamente, sino metros ("SphericalMercator").
@@ -470,13 +600,13 @@ public partial class MapaPage : ContentPage
         return new MPoint(x, y);
     }
 
-    private static GeometryFeature Linea(MPoint[] puntos, bool punteada = false)
+    private static GeometryFeature Linea(MPoint[] puntos, bool tenue = false, bool punteada = false)
     {
         var linea = new GeometryFeature(new LineString(puntos.Select(p => new Coordinate(p.X, p.Y)).ToArray()));
-        var lapiz = new Pen(Marca, 6) { PenStrokeCap = PenStrokeCap.Round, StrokeJoin = StrokeJoin.Round };
+        var lapiz = new Pen(tenue ? Color.FromString("#9BAC9F") : Marca, tenue ? 4 : 6)
+            { PenStrokeCap = PenStrokeCap.Round, StrokeJoin = StrokeJoin.Round };
         if (punteada)
         {
-            // Puntos redondos: trazo casi nulo + hueco (los números se multiplican por el grosor)
             lapiz.PenStyle = PenStyle.UserDefined;
             lapiz.DashArray = [0.1f, 2.2f];
         }
@@ -532,15 +662,11 @@ public partial class MapaPage : ContentPage
         return marcador;
     }
 
-    // Respuesta de error de la API (formato estándar "ProblemDetails")
-    private record Problema(string? Detail);
-
     // Destino: círculo blanco con borde verde de marca
     private const string SvgPunto =
         "<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'>" +
         "<circle cx='12' cy='12' r='8' fill='#FFFFFF' stroke='#0F3D2E' stroke-width='4'/></svg>";
 
-    // Pedido entregado: círculo lima con un check verde de marca
     private const string SvgEntregado =
         "<svg xmlns='http://www.w3.org/2000/svg' width='30' height='30' viewBox='0 0 30 30'>" +
         "<circle cx='15' cy='15' r='14' fill='#FFFFFF'/>" +

@@ -13,7 +13,6 @@ public partial class EntregaPage : ContentPage
 {
     private readonly RutaDto _ruta;
     private readonly Func<ConfirmarEntregaRequest, Task<string?>> _enviar; // Devuelve el error, o null si va bien
-    private readonly TaskCompletionSource<bool> _resultado = new();
     private CameraBarcodeReaderView? _camara;
 
     private string? _codigoPedido;
@@ -34,14 +33,16 @@ public partial class EntregaPage : ContentPage
         MostrarPaso();
     }
 
-    // true si se ha entregado; false si se ha cancelado
-    public Task<bool> Resultado => _resultado.Task;
-
     protected override async void OnAppearing()
     {
         base.OnAppearing();
         // La cámara solo en Android (en el PC se escribe el código a mano)
-        if (DeviceInfo.Platform != DevicePlatform.Android || _camara != null) return;
+        if (DeviceInfo.Platform != DevicePlatform.Android) return;
+        if (_camara is not null)
+        {
+            MostrarPaso();
+            return;
+        }
         if (await Permissions.RequestAsync<Permissions.Camera>() != PermissionStatus.Granted)
         {
             MostrarError("Sin permiso de cámara: escribe el código a mano o actívalo en los ajustes.");
@@ -61,7 +62,6 @@ public partial class EntregaPage : ContentPage
     {
         base.OnDisappearing();
         if (_camara != null) _camara.IsDetecting = false;
-        _resultado.TrySetResult(false); // Si se cierra con el botón atrás, cuenta como cancelado
     }
 
     private void OnQrLeido(object? sender, BarcodeDetectionEventArgs e)
@@ -110,7 +110,7 @@ public partial class EntregaPage : ContentPage
                 texto = ValidadorDni.Normalizar(texto);
             }
             _segundo = texto;
-            SegundoOkLabel.Text = EsCliente ? $"✓ DNI {texto}" : $"✓ Punto {texto}";
+            SegundoOkLabel.Text = EsCliente ? "✓ DNI introducido" : $"✓ Punto {texto}";
             SegundoOkLabel.IsVisible = true;
             Vibrar();
         }
@@ -170,7 +170,6 @@ public partial class EntregaPage : ContentPage
         ConfirmarButton.Text = "Confirmar entrega";
         if (error == null)
         {
-            _resultado.TrySetResult(true);
             await Navigation.PopModalAsync();
             return;
         }
@@ -182,7 +181,13 @@ public partial class EntregaPage : ContentPage
         MostrarError(error);
     }
 
-    private async void OnCancelarClicked(object? sender, EventArgs e) => await Navigation.PopModalAsync();
+    protected override bool OnBackButtonPressed() => _enviando || base.OnBackButtonPressed();
+
+    private async void OnCancelarClicked(object? sender, EventArgs e)
+    {
+        if (!_enviando)
+            await Navigation.PopModalAsync();
+    }
 
     private void MostrarError(string mensaje)
     {

@@ -66,8 +66,11 @@
                 <RoundRectangle CornerRadius="20" />
             </Border.StrokeShape>
 
-            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="12">
+            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="8">
                 <VerticalStackLayout Spacing="2" VerticalOptions="Center">
+                    <Label x:Name="FurgonetaLabel"
+                           FontFamily="BricolageBold"
+                           TextColor="{StaticResource Marca}" />
                     <Label x:Name="RestanteLabel"
                            FontSize="20"
                            FontFamily="BricolageBold"
@@ -82,31 +85,28 @@
                            IsVisible="False" />
                 </VerticalStackLayout>
 
-                <!-- En el móvil la posición sale del GPS; en el PC se puede simular el trayecto -->
-                <Button x:Name="SimularButton"
-                        Grid.Column="1"
-                        Text="Simular"
-                        Clicked="OnSimularClicked"
-                        IsEnabled="False"
-                        BackgroundColor="{StaticResource Boton}"
-                        TextColor="{StaticResource Marca}"
-                        FontFamily="BricolageBold"
-                        CornerRadius="22"
-                        HeightRequest="44"
-                        Padding="20,0" />
-
-                <!-- Al llegar: confirmar la entrega (QR + DNI, o QR + punto de recogida) -->
-                <Button x:Name="EntregarButton"
-                        Grid.Row="1"
-                        Grid.ColumnSpan="2"
-                        Text="Entregar pedido"
-                        Clicked="OnEntregarClicked"
-                        IsVisible="False"
+                <Button x:Name="EntregarButton" Text="Confirmar entrega"
+                        Grid.Row="1" Grid.ColumnSpan="2"
+                        Clicked="OnEntregarClicked" IsVisible="False"
                         BackgroundColor="{StaticResource Marca}"
-                        TextColor="{StaticResource Base}"
-                        FontFamily="BricolageBold"
-                        CornerRadius="22"
-                        HeightRequest="48" />
+                        TextColor="{StaticResource Base}" />
+
+                <!-- En el móvil la posición sale del GPS; en el PC se puede simular el trayecto -->
+                <VerticalStackLayout Grid.Column="1" VerticalOptions="Center">
+                    <Button x:Name="SimularButton"
+                            Text="Simular"
+                            Clicked="OnSimularClicked"
+                            IsEnabled="False"
+                            BackgroundColor="{StaticResource Boton}"
+                            TextColor="{StaticResource Marca}"
+                            FontFamily="BricolageBold"
+                            CornerRadius="22"
+                            HeightRequest="44"
+                            Padding="20,0" />
+                    <Button x:Name="ReintentarButton" Text="Reintentar"
+                            Clicked="OnReintentarClicked" IsVisible="False"
+                            IsEnabled="False" />
+                </VerticalStackLayout>
             </Grid>
         </Border>
     </Grid>

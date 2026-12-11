@@ -33,12 +33,12 @@ public class RepartidorRepositoryFake : IRepartidorRepository
         Rol = rol
     };
 
-    public Repartidor? BuscarPorEmail(string email)
+    public Task<Repartidor?> BuscarPorEmailAsync(string email, CancellationToken cancellationToken)
     {
         // Quita espacios de los lados y busca sin distinguir mayúsculas/minúsculas.
         // Si no existe, devuelve null.
         email = email.Trim();
-        return _repartidores.FirstOrDefault(r =>
-            r.Email.Equals(email, StringComparison.OrdinalIgnoreCase));
+        return Task.FromResult(_repartidores.FirstOrDefault(r =>
+            r.Email.Equals(email, StringComparison.OrdinalIgnoreCase)));
     }
 }

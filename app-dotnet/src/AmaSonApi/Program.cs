@@ -3,6 +3,7 @@ using AmaSonApi.Repositories;
 using AmaSonApi.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
+using MySqlConnector;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -15,15 +16,35 @@ var jwtKey = builder.Configuration["Jwt:Key"]
 // ---------- Servicios ----------
 
 builder.Services.AddControllers();
-
-// De momento usamos repartidores de prueba en memoria.
-// Cuando tengamos MySQL, solo habrá que cambiar esta línea.
-builder.Services.AddSingleton<IRepartidorRepository, RepartidorRepositoryFake>();
-
-// Cliente para pedir rutas en coche a OpenRouteService (clave en user-secrets).
-builder.Services.AddHttpClient<OpenRouteServiceCliente>();
-// Pedidos del día y entregas (en memoria hasta que haya BD)
+builder.Services.AddMemoryCache();
+builder.Services.AddTransient<PlanificadorRutas>();
 builder.Services.AddSingleton<RepartoFake>();
+builder.Services.AddHttpClient<OpenRouteServiceCliente>(cliente =>
+{
+    var url = builder.Configuration["OpenRouteService:Url"] ?? builder.Configuration["Rutas:Url"]
+        ?? "https://api.heigit.org/";
+    var direccion = new Uri(url.TrimEnd('/') + "/");
+    cliente.BaseAddress = direccion.Host == "api.openrouteservice.org"
+        ? new Uri("https://api.heigit.org/")
+        : direccion;
+}).RemoveAllLoggers(); // Las consultas de geocodificación incluyen direcciones de entrega.
+
+var conexion = builder.Configuration.GetConnectionString("AmaSonDb");
+if (!string.IsNullOrWhiteSpace(conexion))
+{
+    builder.Services.AddSingleton(_ => new MySqlDataSourceBuilder(conexion).Build());
+    builder.Services.AddSingleton<IRepartidorRepository, RepartidorRepositoryMySql>();
+    builder.Services.AddSingleton<IRutaRepartoRepository, RutaRepartoRepositoryMySql>();
+}
+else if (builder.Environment.IsDevelopment())
+{
+    builder.Services.AddSingleton<IRepartidorRepository, RepartidorRepositoryFake>();
+    builder.Services.AddSingleton<IRutaRepartoRepository, RutaRepartoRepositoryDemo>();
+}
+else
+{
+    throw new InvalidOperationException("Falta ConnectionStrings:AmaSonDb.");
+}
 
 // Para proteger endpoints con [Authorize]: la API comprobará que el token
 // que envía la app está firmado con nuestra clave y no ha caducado.

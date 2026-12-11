@@ -2,8 +2,15 @@ namespace AmaSon.Shared.Dtos;
 
 // Ruta en coche por las calles, tal como la calcula OpenRouteService.
 // La API la devuelve a la app para pintarla y guiar al repartidor.
-public class RutaDto
+public record RutaDto
 {
+    public string Matricula { get; init; } = "";
+    public int? IdPaquete { get; init; }
+    public int NumeroParada { get; init; }
+    public int TotalParadas { get; init; }
+    public PlanRutaDto? Plan { get; init; }
+    public string? Aviso { get; init; }
+
     // Puntos de la línea de la ruta, en orden: [latitud, longitud]
     public List<double[]> Puntos { get; set; } = [];
 
@@ -13,7 +20,7 @@ public class RutaDto
     // Las indicaciones, como en un navegador: "Gire a la derecha por Calle de Alcalá"
     public List<PasoDto> Pasos { get; set; } = [];
 
-    // Nombre de quien recibe y dirección de la entrega
+    // Código del paquete y dirección de la entrega
     public string Destino { get; set; } = "";
     public string DireccionDestino { get; set; } = "";
 
@@ -22,15 +29,15 @@ public class RutaDto
 
     // Dónde está de verdad el destino [latitud, longitud]. La ruta acaba en la calle más
     // cercana, que puede estar a unos metros (la app los une con una línea de puntos).
-    public double[]? PuntoDestino { get; set; }
+    public CoordenadaDto? PuntoDestino { get; init; }
 
     // El pedido que se entrega al llegar
-    public string CodigoPedido { get; set; } = "";
-    public TipoEntrega TipoEntrega { get; set; }
-    public int PedidosRestantes { get; set; } // Contando este
+    public string CodigoPedido { get; init; } = "";
+    public TipoEntrega TipoEntrega { get; init; }
+    public bool PermiteConfirmar { get; init; }
 
     // Los pedidos ya entregados hoy: se marcan en el mapa donde se dejaron
-    public List<EntregaHechaDto> Entregas { get; set; } = [];
+    public IReadOnlyList<EntregaHechaDto> EntregasHechas { get; init; } = [];
 }
 
 // Una indicación de la ruta.

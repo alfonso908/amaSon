@@ -3,75 +3,68 @@ using AmaSon.Shared.Dtos;
 
 namespace AmaSonApi.Services;
 
-// Pedidos del día del repartidor, en memoria (se pierden al reiniciar la API).
-// ---- DATOS DE EJEMPLO ----
-// Cuando tengamos la BD, saldrán de las tablas ruta, paquete y punto_recogida,
-// y las entregas se guardarán en su propia tabla.
-public class RepartoFake
+// Las confirmaciones de demostración se guardan por repartidor y ruta.
+public sealed class RepartoFake
 {
-    public record Pedido(
-        string Codigo, TipoEntrega Tipo, string Destino, string Direccion, string Busqueda,
-        double Lat, double Lon, string? CodigoPunto = null);
-
-    private readonly List<Pedido> _pedidos =
-    [
-        new("AMS-PKG-000003", TipoEntrega.Cliente, "Lucía Romero Vega", "Avenida de América 40, 1ºA",
-            "Avenida de América 40, 28028 Madrid", 40.438700, -3.675300),
-        new("AMS-PKG-000004", TipoEntrega.PuntoRecogida, "Punto amaSón · Estanco Goya", "Calle de Goya 20",
-            "Calle de Goya 20, 28001 Madrid", 40.424900, -3.680300, CodigoPunto: "AMS-PR-0001"),
-        new("AMS-PKG-000005", TipoEntrega.Cliente, "Carlos Ruiz Martín", "Calle de Serrano 90, 3ºB",
-            "Calle de Serrano 90, 28006 Madrid", 40.436800, -3.686900),
-    ];
-
-    private readonly List<EntregaHechaDto> _entregas = [];
+    private readonly Dictionary<(int Repartidor, int Ruta), List<EntregaHechaDto>> _entregas = [];
     private readonly Lock _cerrojo = new();
 
-    // El siguiente pedido sin entregar (null si ya están todos)
-    public Pedido? Siguiente()
-    {
-        lock (_cerrojo) return _pedidos.FirstOrDefault(p => _entregas.All(e => e.CodigoPedido != p.Codigo));
-    }
-
-    public int Restantes()
-    {
-        lock (_cerrojo) return _pedidos.Count - _entregas.Count;
-    }
-
-    public List<EntregaHechaDto> Entregas()
-    {
-        lock (_cerrojo) return [.. _entregas];
-    }
-
-    // Comprueba los datos escaneados y, si están bien, da el pedido por entregado.
-    // Devuelve el error para el repartidor, o null si todo ha ido bien.
-    public string? Confirmar(ConfirmarEntregaRequest r)
+    public RutaRepartoDto LeerPendientes(int idRepartidor, RutaRepartoDto ruta)
     {
         lock (_cerrojo)
         {
-            var pedido = Siguiente();
-            if (pedido == null) return "No quedan pedidos por entregar.";
+            var realizadas = _entregas.GetValueOrDefault((idRepartidor, ruta.Id))?.ToArray() ?? [];
+            var codigos = realizadas.Select(entrega => entrega.CodigoPedido).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            return ruta with
+            {
+                Entregas = ruta.Entregas.Where(pedido => !codigos.Contains(pedido.Codigo)).ToArray(),
+                EntregasHechas = realizadas,
+                PermiteConfirmar = true
+            };
+        }
+    }
 
-            if (!string.Equals(r.CodigoPedido.Trim(), pedido.Codigo, StringComparison.OrdinalIgnoreCase))
-                return $"Ese QR no es el de este pedido (se esperaba {pedido.Codigo}).";
+    public (EntregaHechaDto? Entrega, string? Error) Confirmar(
+        int idRepartidor, RutaRepartoDto ruta, ConfirmarEntregaRequest peticion, CoordenadaDto posicion)
+    {
+        var codigo = peticion.CodigoPedido.Trim();
+        lock (_cerrojo)
+        {
+            var clave = (idRepartidor, ruta.Id);
+            var entregas = _entregas.GetValueOrDefault(clave);
+            var confirmada = entregas?.Find(entrega =>
+                string.Equals(codigo, entrega.CodigoPedido, StringComparison.OrdinalIgnoreCase));
+            if (confirmada is not null)
+                return (confirmada, null);
+
+            var pendiente = ruta.Entregas.FirstOrDefault(entrega =>
+                string.Equals(codigo, entrega.Codigo, StringComparison.OrdinalIgnoreCase));
+            if (pendiente is null)
+                return (null, "El paquete no está pendiente en tu ruta.");
 
             // La app ya lo comprueba, pero la API no se fía: vuelve a validar el DNI/NIE
-            if (pedido.Tipo == TipoEntrega.Cliente && ValidadorDni.Error(r.Dni) is { } errorDni)
-                return errorDni;
+            if (pendiente.Tipo == TipoEntrega.Cliente && ValidadorDni.Error(peticion.Dni) is { } errorDni)
+                return (null, errorDni);
 
-            if (pedido.Tipo == TipoEntrega.PuntoRecogida &&
-                !string.Equals(r.CodigoPunto?.Trim(), pedido.CodigoPunto, StringComparison.OrdinalIgnoreCase))
-                return "Ese QR no es el de este punto de recogida.";
+            // Es el código del único punto de recogida de los datos de demostración.
+            if (pendiente.Tipo == TipoEntrega.PuntoRecogida
+                && !string.Equals(peticion.CodigoPunto?.Trim(), "AMS-PR-0001", StringComparison.OrdinalIgnoreCase))
+                return (null, "Ese QR no es el del punto de recogida.");
 
-            _entregas.Add(new EntregaHechaDto
+            var entrega = new EntregaHechaDto
             {
-                CodigoPedido = pedido.Codigo,
-                Destino = pedido.Destino,
-                Tipo = pedido.Tipo,
-                Lat = r.Lat,
-                Lon = r.Lon,
-                Hora = DateTime.Now
-            });
-            return null;
+                CodigoPedido = pendiente.Codigo,
+                Destino = pendiente.Direccion,
+                Tipo = pendiente.Tipo,
+                Lat = posicion.Latitud,
+                Lon = posicion.Longitud,
+                Hora = DateTime.UtcNow
+            };
+            if (entregas is null)
+                _entregas.Add(clave, entregas = []);
+
+            entregas.Add(entrega);
+            return (entrega, null);
         }
     }
 }

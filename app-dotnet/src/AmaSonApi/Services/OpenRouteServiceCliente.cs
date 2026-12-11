@@ -1,154 +1,182 @@
-using System.Collections.Concurrent;
-using System.Globalization;
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json.Serialization;
 using AmaSon.Shared.Dtos;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace AmaSonApi.Services;
 
-// Pide a OpenRouteService (https://openrouteservice.org), que ahora está en api.heigit.org
-// (la dirección antigua, api.openrouteservice.org, dejó de funcionar el 24/11/2026):
-// - rutas en coche (respetan el sentido de las calles, las direcciones prohibidas y los giros no permitidos)
-// - la posición exacta de una dirección ("Avenida de América 40, Madrid" → latitud y longitud)
-// La clave va en user-secrets ("OpenRouteService:ApiKey"), nunca en el código ni en la app.
-public class OpenRouteServiceCliente
+public sealed class OpenRouteServiceCliente(HttpClient http, IConfiguration config, IMemoryCache cache)
 {
-    private readonly HttpClient _http;
-    private readonly string? _clave;
-
-    // Resultados ya pedidos: no se vuelven a pedir (el plan gratis tiene un límite diario).
-    private static readonly ConcurrentDictionary<string, RutaDto> _rutas = new();
-    private static readonly ConcurrentDictionary<string, (double Lat, double Lon)?> _direcciones = new();
-
-    public OpenRouteServiceCliente(HttpClient http, IConfiguration config)
-    {
-        _http = http;
-        _http.BaseAddress = new Uri(config["OpenRouteService:Url"] ?? "https://api.heigit.org/");
-        _clave = config["OpenRouteService:ApiKey"];
-    }
+    private readonly string? _clave = (config["OpenRouteService:ApiKey"] ?? config["Rutas:ApiKey"])?.Trim();
 
     public bool TieneClave => !string.IsNullOrWhiteSpace(_clave);
+    // Los simuladores con una URL propia pueden seguir usando las rutas de la API anterior.
+    private bool UsaHeiGit => http.BaseAddress?.Host == "api.heigit.org";
 
-    // Calcula la ruta en coche entre dos puntos (latitud, longitud).
-    public async Task<RutaDto> CalcularRutaAsync(double latOrigen, double lonOrigen, double latDestino, double lonDestino)
+    public async Task<DestinoGeocodificado?> BuscarEntregaAsync(EntregaDto entrega, CancellationToken token)
     {
-        // Redondeado a 5 decimales (~1 metro): dos peticiones desde el mismo sitio usan la misma ruta
-        var claveCache = string.Create(CultureInfo.InvariantCulture,
-            $"{latOrigen:F5},{lonOrigen:F5}->{latDestino:F5},{lonDestino:F5}");
-        if (_rutas.TryGetValue(claveCache, out var guardada)) return guardada;
+        // El piso o la puerta no cambian la parada. Solo se envían la calle y el código postal.
+        var calle = entrega.Direccion.Split(',', 2)[0].Trim();
+        var claveCache = ("geocodigo", calle, entrega.CodigoPostal);
+        if (cache.TryGetValue<DestinoGeocodificado>(claveCache, out var guardado))
+            return guardado;
 
-        // OpenRouteService usa el orden [longitud, latitud]
-        var peticion = new HttpRequestMessage(HttpMethod.Post, "openrouteservice/v2/directions/driving-car/geojson")
+        var texto = Uri.EscapeDataString($"{calle}, {entrega.CodigoPostal}");
+        var geocodificador = UsaHeiGit ? "pelias/v1/search" : "geocode/search";
+        var opciones = await EnviarAsync<OrsBusqueda>(HttpMethod.Get,
+            $"{geocodificador}?text={texto}&boundary.country=ESP&layers=address,street&size=5", null, token);
+        var candidata = opciones.Features
+            .Where(lugar => lugar.Properties.PostalCode == entrega.CodigoPostal && lugar.Properties.Confidence >= 0.8
+                && CoordenadaValida(lugar.Geometry.Coordinates)
+                && (lugar.Properties is { Layer: "address", MatchType: "exact" or "interpolated" }
+                    || lugar.Properties.Layer == "street"))
+            .OrderByDescending(lugar => lugar.Properties.Layer == "address")
+            .ThenByDescending(lugar => lugar.Properties.MatchType == "exact")
+            .FirstOrDefault();
+
+        if (candidata is null)
         {
-            Content = JsonContent.Create(new
-            {
-                coordinates = new[] { new[] { lonOrigen, latOrigen }, new[] { lonDestino, latDestino } },
-                language = "es",   // Indicaciones en español
-                instructions = true,
-                units = "m"
-            })
-        };
-        var respuesta = await EnviarAsync(peticion);
-        var datos = await respuesta.Content.ReadFromJsonAsync<OrsRespuesta>()
-            ?? throw new InvalidOperationException("OpenRouteService no ha devuelto ninguna ruta.");
+            cache.Set<DestinoGeocodificado?>(claveCache, null, TimeSpan.FromMinutes(5));
+            return null;
+        }
 
-        var ruta = Convertir(datos);
-        if (_rutas.Count > 500) _rutas.Clear(); // Que la memoria no crezca sin fin
-        _rutas[claveCache] = ruta;
-        return ruta;
-    }
-
-    // Busca la posición exacta de una dirección de España. Devuelve null si no la encuentra.
-    public async Task<(double Lat, double Lon)?> BuscarDireccionAsync(string direccion)
-    {
-        if (_direcciones.TryGetValue(direccion, out var guardada)) return guardada;
-
-        var url = "pelias/v1/search?size=1&boundary.country=ES&text=" + Uri.EscapeDataString(direccion);
-        var respuesta = await EnviarAsync(new HttpRequestMessage(HttpMethod.Get, url));
-        var datos = await respuesta.Content.ReadFromJsonAsync<OrsBusqueda>();
-
-        // Solo nos vale si ha encontrado el número de la calle (no solo la calle o la ciudad)
-        var encontrada = datos?.Features.FirstOrDefault();
-        (double Lat, double Lon)? posicion =
-            encontrada != null && encontrada.Properties.Confidence >= 0.8
-                ? (encontrada.Geometry.Coordinates[1], encontrada.Geometry.Coordinates[0])
-                : null;
-
-        _direcciones[direccion] = posicion;
+        var posicion = new DestinoGeocodificado(
+            DesdeLongLat(candidata.Geometry.Coordinates),
+            candidata.Properties is { Layer: "address", MatchType: "exact", Accuracy: "point" });
+        cache.Set(claveCache, posicion, TimeSpan.FromHours(12));
         return posicion;
     }
 
-    // Envía la petición con la clave y traduce los errores típicos a mensajes claros.
-    private async Task<HttpResponseMessage> EnviarAsync(HttpRequestMessage peticion)
+    public async Task<int[]> OptimizarAsync(
+        CoordenadaDto salida, IReadOnlyList<ParadaDto> paradas, CancellationToken token)
     {
-        peticion.Headers.TryAddWithoutValidation("Authorization", _clave);
-        var respuesta = await _http.SendAsync(peticion);
+        if (paradas.Count == 1)
+            return [paradas[0].IdPaquete];
 
-        if (respuesta.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
-            throw new InvalidOperationException("OpenRouteService rechaza la clave. Revisa 'OpenRouteService:ApiKey'.");
-        if (respuesta.StatusCode == HttpStatusCode.TooManyRequests)
-            throw new InvalidOperationException("Se ha gastado el cupo gratis de OpenRouteService por hoy.");
-        if (respuesta.StatusCode == HttpStatusCode.NotFound && peticion.Method == HttpMethod.Post)
-            throw new InvalidOperationException("No hay ninguna carretera cerca de tu posición.");
-        respuesta.EnsureSuccessStatusCode();
-        return respuesta;
-    }
-
-    // Pasa la respuesta de OpenRouteService a nuestro formato (RutaDto).
-    private static RutaDto Convertir(OrsRespuesta datos)
-    {
-        var tramo = datos.Features.FirstOrDefault()
-            ?? throw new InvalidOperationException("OpenRouteService no ha devuelto ninguna ruta.");
-
-        return new RutaDto
+        var peticion = new
         {
-            // [lon, lat] → [lat, lon]
-            Puntos = tramo.Geometry.Coordinates.Select(c => new[] { c[1], c[0] }).ToList(),
-            DistanciaMetros = tramo.Properties.Summary.Distance,
-            DuracionSegundos = tramo.Properties.Summary.Duration,
-            Pasos = tramo.Properties.Segments
-                .SelectMany(s => s.Steps)
-                .Select(p => new PasoDto
-                {
-                    Instruccion = p.Instruction,
-                    Calle = p.Name is null or "-" ? "" : p.Name,
-                    DistanciaMetros = p.Distance,
-                    DuracionSegundos = p.Duration,
-                    Tipo = (TipoPaso)p.Type,
-                    SalidaRotonda = p.ExitNumber,
-                    PuntoInicio = p.WayPoints[0],
-                    PuntoFin = p.WayPoints[1]
-                })
-                .ToList()
+            vehicles = new[] { new { id = 1, profile = "driving-car", start = ALongLat(salida) } },
+            jobs = paradas.Select(parada => new { id = parada.IdPaquete, location = ALongLat(parada.Ubicacion) }).ToArray()
         };
+        var optimizador = UsaHeiGit ? "vroom/v0" : "optimization";
+        var respuesta = await EnviarAsync<OrsOptimizacion>(HttpMethod.Post, optimizador, peticion, token);
+        var orden = respuesta.Routes.SelectMany(ruta => ruta.Steps)
+            .Where(paso => paso.Type == "job")
+            .Select(paso => paso.Id)
+            .ToArray();
+
+        if (orden.Length != paradas.Count || !paradas.Select(parada => parada.IdPaquete).ToHashSet().SetEquals(orden))
+            throw new InvalidDataException("OpenRouteService no ha devuelto todas las paradas.");
+
+        return orden;
     }
 
-    // ---- Formato de las respuestas de OpenRouteService (solo lo que usamos) ----
-    private record OrsRespuesta([property: JsonPropertyName("features")] List<OrsFeature> Features);
-    private record OrsFeature(
-        [property: JsonPropertyName("geometry")] OrsGeometria Geometry,
-        [property: JsonPropertyName("properties")] OrsPropiedades Properties);
-    private record OrsGeometria([property: JsonPropertyName("coordinates")] List<double[]> Coordinates);
-    private record OrsPropiedades(
-        [property: JsonPropertyName("summary")] OrsResumen Summary,
-        [property: JsonPropertyName("segments")] List<OrsSegmento> Segments);
-    private record OrsResumen(
-        [property: JsonPropertyName("distance")] double Distance,
-        [property: JsonPropertyName("duration")] double Duration);
-    private record OrsSegmento([property: JsonPropertyName("steps")] List<OrsPaso> Steps);
-    private record OrsPaso(
-        [property: JsonPropertyName("distance")] double Distance,
-        [property: JsonPropertyName("duration")] double Duration,
-        [property: JsonPropertyName("type")] int Type,
-        [property: JsonPropertyName("instruction")] string Instruction,
-        [property: JsonPropertyName("name")] string? Name,
-        [property: JsonPropertyName("exit_number")] int? ExitNumber, // Solo en las rotondas
+    public async Task<CoordenadaDto[]> TrazarAsync(IEnumerable<CoordenadaDto> puntos, CancellationToken token)
+    {
+        var tramo = await PedirDireccionesAsync(puntos, false, token);
+        return tramo.Geometry.Coordinates.Select(DesdeLongLat).ToArray();
+    }
+
+    public async Task<RutaDto> CalcularRutaAsync(CoordenadaDto origen, CoordenadaDto destino, CancellationToken token)
+    {
+        var claveCache = ("instrucciones", Redondear(origen), Redondear(destino));
+        if (cache.TryGetValue<RutaDto>(claveCache, out var guardada) && guardada is not null)
+            return guardada;
+
+        var tramo = await PedirDireccionesAsync([origen, destino], true, token);
+        var puntos = tramo.Geometry.Coordinates.Select(punto => new[] { punto[1], punto[0] }).ToList();
+        var propiedades = tramo.Properties
+            ?? throw new InvalidDataException("OpenRouteService no ha devuelto los datos del trayecto.");
+        var ruta = new RutaDto
+        {
+            Puntos = puntos,
+            DistanciaMetros = propiedades.Summary.Distance,
+            DuracionSegundos = propiedades.Summary.Duration,
+            Pasos = propiedades.Segments
+                .SelectMany(segmento => segmento.Steps)
+                .Where(paso => paso.WayPoints is [>= 0, >= 0] && paso.WayPoints[0] < puntos.Count
+                    && paso.WayPoints[1] < puntos.Count)
+                .Select(paso => new PasoDto
+                {
+                    Instruccion = paso.Instruction,
+                    Calle = paso.Name is null or "-" ? "" : paso.Name,
+                    DistanciaMetros = paso.Distance,
+                    DuracionSegundos = paso.Duration,
+                    Tipo = (TipoPaso)paso.Type,
+                    SalidaRotonda = paso.ExitNumber,
+                    PuntoInicio = paso.WayPoints[0],
+                    PuntoFin = paso.WayPoints[1]
+                }).ToList()
+        };
+
+        cache.Set(claveCache, ruta, TimeSpan.FromMinutes(10));
+        return ruta;
+    }
+
+    private async Task<OrsFeature> PedirDireccionesAsync(
+        IEnumerable<CoordenadaDto> puntos, bool instrucciones, CancellationToken token)
+    {
+        var datos = new { coordinates = puntos.Select(ALongLat).ToArray(), instructions = instrucciones, language = "es", units = "m" };
+        var direcciones = UsaHeiGit ? "openrouteservice/v2/directions/driving-car/geojson" : "v2/directions/driving-car/geojson";
+        var respuesta = await EnviarAsync<OrsRespuesta>(HttpMethod.Post, direcciones, datos, token);
+        var tramo = respuesta.Features.FirstOrDefault();
+        if (tramo?.Geometry.Coordinates is not { Count: >= 2 } coordenadas || !coordenadas.All(CoordenadaValida))
+            throw new InvalidDataException("OpenRouteService no ha devuelto un trayecto válido.");
+
+        return tramo;
+    }
+
+    private async Task<T> EnviarAsync<T>(HttpMethod metodo, string ruta, object? datos, CancellationToken token)
+    {
+        using var peticion = new HttpRequestMessage(metodo, ruta);
+        // HeiGIT recibe la clave opaca como valor completo, sin esquema de autenticación.
+        if (_clave is not { Length: > 0 } || _clave.Any(c => c is <= ' ' or > '~')
+            || !peticion.Headers.TryAddWithoutValidation("Authorization", _clave))
+            throw new InvalidOperationException("La clave de OpenRouteService no tiene un formato válido.");
+        if (datos is not null)
+            peticion.Content = JsonContent.Create(datos);
+
+        using var respuesta = await http.SendAsync(peticion, token);
+        if (respuesta.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            throw new InvalidOperationException("OpenRouteService rechaza la clave. Revisa OpenRouteService:ApiKey.");
+        if (respuesta.StatusCode == HttpStatusCode.TooManyRequests)
+            throw new InvalidOperationException("Se ha agotado el cupo de OpenRouteService.");
+        respuesta.EnsureSuccessStatusCode();
+        return await respuesta.Content.ReadFromJsonAsync<T>(token)
+            ?? throw new InvalidDataException("OpenRouteService ha devuelto una respuesta vacía.");
+    }
+
+    public static bool CoordenadasValidas(double latitud, double longitud) =>
+        latitud is >= -85 and <= 85 && longitud is >= -180 and <= 180;
+
+    private static bool CoordenadaValida(double[] punto) =>
+        punto is [var lon, var lat, ..] && CoordenadasValidas(lat, lon);
+
+    private static CoordenadaDto DesdeLongLat(double[] punto) => new(punto[1], punto[0]);
+    private static double[] ALongLat(CoordenadaDto punto) => [punto.Longitud, punto.Latitud];
+    private static (double Latitud, double Longitud) Redondear(CoordenadaDto punto) =>
+        (Math.Round(punto.Latitud, 5), Math.Round(punto.Longitud, 5));
+
+    private record OrsRespuesta(List<OrsFeature> Features);
+    private record OrsFeature(OrsGeometria Geometry, OrsPropiedades? Properties);
+    private record OrsGeometria(List<double[]> Coordinates);
+    private record OrsPropiedades(OrsResumen Summary, List<OrsSegmento> Segments);
+    private record OrsResumen(double Distance, double Duration);
+    private record OrsSegmento(List<OrsPaso> Steps);
+    private record OrsPaso(double Distance, double Duration, int Type, string Instruction, string? Name,
+        [property: JsonPropertyName("exit_number")] int? ExitNumber,
         [property: JsonPropertyName("way_points")] int[] WayPoints);
 
-    private record OrsBusqueda([property: JsonPropertyName("features")] List<OrsLugar> Features);
-    private record OrsLugar(
-        [property: JsonPropertyName("geometry")] OrsPunto Geometry,
-        [property: JsonPropertyName("properties")] OrsLugarPropiedades Properties);
-    private record OrsPunto([property: JsonPropertyName("coordinates")] double[] Coordinates);
-    private record OrsLugarPropiedades([property: JsonPropertyName("confidence")] double Confidence);
+    private record OrsBusqueda(List<OrsLugar> Features);
+    private record OrsLugar(OrsPunto Geometry, OrsLugarPropiedades Properties);
+    private record OrsPunto(double[] Coordinates);
+    private record OrsLugarPropiedades(string? PostalCode, double Confidence, string? Layer, string? Accuracy,
+        [property: JsonPropertyName("match_type")] string? MatchType);
+
+    private record OrsOptimizacion(List<OrsRutaOptimizada> Routes);
+    private record OrsRutaOptimizada(List<OrsPasoOptimizado> Steps);
+    private record OrsPasoOptimizado(string Type, int Id);
 }
+
+public sealed record DestinoGeocodificado(CoordenadaDto Ubicacion, bool Exacto);

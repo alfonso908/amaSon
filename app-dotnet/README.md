@@ -182,7 +182,7 @@ dotnet user-secrets set "Jwt:Key" $clave --project src/AmaSonApi
 
 ### Usuarios de prueba
 
-Mientras no tengamos la base de datos, la API usa usuarios de prueba en memoria (`Repositories/RepartidorRepositoryFake.cs`). Son los mismos que los del archivo de datos de prueba de la BD (solo administrador y repartidores, que son los que entran en la app), más dos cortos para probar rápido. El login devuelve el rol de cada uno:
+En desarrollo, si `ConnectionStrings:AmaSonDb` está sin configurar, la API carga usuarios y rutas de prueba en memoria. Si configuras la conexión, tanto el login como las rutas se leen del esquema MySQL del proyecto. Los usuarios cortos solo existen en el modo de prueba en memoria. El login devuelve el rol de cada cuenta:
 
 | Email                        | Contraseña    | Rol           |
 | ---------------------------- | -------------- | ------------- |
@@ -194,23 +194,25 @@ Mientras no tengamos la base de datos, la API usa usuarios de prueba en memoria 
 
 Para probar el login sin la app, arranca la API y abre `src/AmaSonApi/AmaSonApi.http` en VS Code ("Send Request").
 
-### Clave de OpenRouteService (rutas por calles)
+Al usar el SQL de `bdTest`, las contraseñas de prueba con SHA-256 funcionan en el entorno `Development`. Las cuentas de un servidor real deben tener contraseñas guardadas con BCrypt.
 
-La API pide las rutas en coche y las indicaciones ("gire a la derecha...") a [OpenRouteService](https://openrouteservice.org). Es gratis (unas 2.000 rutas al día) y no pide tarjeta, pero necesita una clave:
+### Furgoneta, entregas y recorrido
 
-1. Regístrate en [https://openrouteservice.org/dev/#/signup](https://openrouteservice.org/dev/#/signup). Te lleva al panel de HeiGIT (`account.heigit.org`): copia la **Basic Key** con el botón de copiar (no pulses el de las flechas, que la cambia).
-2. Guárdala en la API con user-secrets (**nunca** en el código ni en la app):
+Entra con `ana.lopez@amason.com` para ver la furgoneta `1234LMN` y los dos paquetes de la ruta de prueba. Entra con `luis.sanchez@amason.com` para ver la furgoneta `5678KJH` con una ruta planificada sin paquetes. En modo de prueba en memoria, también puedes usar `repartidor@amason.es` con `1234` para probar dos entregas de ejemplo en Madrid.
+
+**Pedidos** muestra la matrícula y los paquetes pendientes del repartidor autenticado. **Mapa** abre la primera parada del recorrido. Toca otra entrega en **Pedidos** para navegar a esa dirección. En Android se usa el GPS para seguir el trayecto y recalcularlo si te desvías. En Windows, usa **Simular** para ver las indicaciones y el avance.
+
+En las rutas de demostración, **Confirmar entrega** comprueba el QR del paquete y el DNI o NIE del receptor. Para un punto de recogida, pide el QR del paquete y el QR del punto. Con `repartidor@amason.es`, el paquete `AMS-DEMO-000007` de Calle de Atocha usa el código de punto `AMS-PR-0001`. Puedes introducir los códigos a mano en Windows. Las confirmaciones de demostración aparecen en el mapa y se pierden al reiniciar la API.
+
+Para calcular el recorrido, crea una cuenta en [HeiGIT](https://account.heigit.org/), abre **API Key** y pulsa **Copiar** junto a **Basic Key**. El botón de las flechas regenera la clave. Guarda la clave y las coordenadas del almacén en los secretos locales de la API. Sustituye las coordenadas de ejemplo por las del almacén antes de usarlo con rutas reales.
 
 ```powershell
-dotnet user-secrets set "OpenRouteService:ApiKey" "TU_CLAVE" --project src/AmaSonApi
+dotnet user-secrets set "OpenRouteService:ApiKey" "<TU_CLAVE>" --project src/AmaSonApi
+dotnet user-secrets set "Rutas:Almacen:Latitud" "40.4168" --project src/AmaSonApi
+dotnet user-secrets set "Rutas:Almacen:Longitud" "-3.7038" --project src/AmaSonApi
 ```
 
-Cada uno puede usar su propia clave. Sin clave, todo lo demás funciona, pero el mapa muestra el aviso "Falta la clave de OpenRouteService".
-
-Con la clave, OpenRouteService se usa para dos cosas:
-
-- **Rutas en coche:** respetan el sentido de las calles, las direcciones prohibidas y los giros no permitidos. Las indicaciones vienen en español, y en las rotondas dicen qué salida tomar.
-- **Posición exacta del destino:** busca la dirección de la entrega (calle y número). Si no la encuentra, se usa la posición aproximada y la app pone "(aprox.)".
+Reinicia la API tras configurar los secretos. La clave anterior `Rutas:ApiKey` también funciona. La API envía al geocodificador la calle y el código postal. El mapa marca el destino como aproximado si el geocodificador ubica la calle o estima la posición del portal. Si alguna dirección impide ordenar el recorrido completo, puedes seguir abriendo desde **Pedidos** las entregas que sí se puedan ubicar.
 
 ---
 
@@ -256,13 +258,7 @@ Si prefieres hacerlo a mano: con la API arrancada (5.1), en otra terminal:
 dotnet run --project src/AmaSonReparto -p:EnWindows=true
 ```
 
-Se abrirá una ventana con la app. Al iniciar sesión se abre el mapa con la ruta hasta la siguiente entrega e indicaciones paso a paso, como un navegador (hace falta internet y la clave de OpenRouteService, sección 4). En el PC no hay GPS: pulsa **Simular** para ver la furgoneta recorrer la ruta; el simulador imita los pequeños errores del GPS.
-
-En el móvil, la posición sale del GPS cada segundo, con la máxima precisión:
-
-- La flecha se coloca encima de la carretera y el mapa gira según el sentido de la marcha.
-- Si el repartidor se sale de la ruta o va en sentido contrario, la ruta se recalcula desde donde está (como mucho una vez cada 30 s).
-- Hay que dar permiso de ubicación con la opción «precisa». Con la «aproximada», la app avisa y no guía. La cámara para el QR se tiene que probar en Android.
+Se abrirá una ventana con la app. Al iniciar sesión se abre el mapa (OpenStreetMap, centrado en Madrid; hace falta internet para descargarlo). Las funciones de móvil (GPS real, cámara para el QR) se tienen que probar en Android.
 
 ---
 
@@ -318,7 +314,8 @@ dotnet tool install --global dotnet-ef --version 9.0.23
 - [X] Solución y proyectos creados (API, app Android y librería compartida)
 - [X] Paquetes NuGet instalados y con versiones fijadas
 - [X] Login de repartidores (JWT) con usuarios de prueba en memoria
-- [ ] Login contra la tabla real de MySQL
+- [X] Login y lectura de la ruta asignada desde MySQL cuando se configura la conexión
 - [ ] Bloquear las demás pantallas de la app si no hay sesión iniciada
-- [ ] Endpoints de pedidos, ubicación GPS y confirmación por QR
-- [ ] App: login, lista y mapa de entregas, envío de GPS y escáner QR
+- [X] App: matrícula, paquetes pendientes y navegación paso a paso con GPS o simulador
+- [X] Confirmación de entrega por QR en rutas de demostración
+- [ ] Guardar confirmaciones de entrega en MySQL
