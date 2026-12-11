@@ -207,6 +207,11 @@ dotnet user-secrets set "OpenRouteService:ApiKey" "TU_CLAVE" --project src/AmaSo
 
 Cada uno puede usar su propia clave. Sin clave, todo lo demás funciona, pero el mapa muestra el aviso "Falta la clave de OpenRouteService".
 
+Con la clave, OpenRouteService se usa para dos cosas:
+
+- **Rutas en coche:** respetan el sentido de las calles, las direcciones prohibidas y los giros no permitidos. Las indicaciones vienen en español, y en las rotondas dicen qué salida tomar.
+- **Posición exacta del destino:** busca la dirección de la entrega (calle y número). Si no la encuentra, se usa la posición aproximada y la app pone "(aprox.)".
+
 ---
 
 ## 5. Ejecutar
@@ -251,7 +256,13 @@ Si prefieres hacerlo a mano: con la API arrancada (5.1), en otra terminal:
 dotnet run --project src/AmaSonReparto -p:EnWindows=true
 ```
 
-Se abrirá una ventana con la app. Al iniciar sesión se abre el mapa con la ruta hasta la siguiente entrega e indicaciones paso a paso, como un navegador (hace falta internet y la clave de OpenRouteService, sección 4). En el PC no hay GPS: pulsa **Simular** para ver la furgoneta recorrer la ruta. En el móvil la posición sale del GPS. La cámara para el QR se tiene que probar en Android.
+Se abrirá una ventana con la app. Al iniciar sesión se abre el mapa con la ruta hasta la siguiente entrega e indicaciones paso a paso, como un navegador (hace falta internet y la clave de OpenRouteService, sección 4). En el PC no hay GPS: pulsa **Simular** para ver la furgoneta recorrer la ruta; el simulador imita los pequeños errores del GPS.
+
+En el móvil, la posición sale del GPS cada segundo, con la máxima precisión:
+
+- La flecha se coloca encima de la carretera y el mapa gira según el sentido de la marcha.
+- Si el repartidor se sale de la ruta o va en sentido contrario, la ruta se recalcula desde donde está (como mucho una vez cada 30 s).
+- Hay que dar permiso de ubicación con la opción «precisa». Con la «aproximada», la app avisa y no guía. La cámara para el QR se tiene que probar en Android.
 
 ---
 

@@ -23,13 +23,20 @@
             </Border.StrokeShape>
 
             <Grid ColumnDefinitions="56,*" ColumnSpacing="14">
-                <!-- Flecha de la maniobra -->
-                <Label x:Name="FlechaLabel"
-                       Text="↑"
-                       FontSize="40"
-                       TextColor="{StaticResource Boton}"
-                       HorizontalOptions="Center"
-                       VerticalOptions="Center" />
+                <!-- Flecha de la maniobra y, en las rotondas, qué salida tomar -->
+                <VerticalStackLayout VerticalOptions="Center" Spacing="0">
+                    <Label x:Name="FlechaLabel"
+                           Text="↑"
+                           FontSize="40"
+                           TextColor="{StaticResource Boton}"
+                           HorizontalOptions="Center" />
+                    <Label x:Name="SalidaLabel"
+                           FontSize="12"
+                           FontFamily="BricolageBold"
+                           TextColor="{StaticResource Boton}"
+                           HorizontalOptions="Center"
+                           IsVisible="False" />
+                </VerticalStackLayout>
 
                 <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
                     <Label x:Name="DistanciaManiobraLabel"
@@ -68,6 +75,11 @@
                     <Label x:Name="DestinoLabel"
                            FontSize="14"
                            TextColor="{StaticResource TextoSuave}" />
+                    <!-- Avisos del GPS (sin permiso, apagado, poca precisión) -->
+                    <Label x:Name="GpsLabel"
+                           FontSize="13"
+                           TextColor="{StaticResource Aviso}"
+                           IsVisible="False" />
                 </VerticalStackLayout>
 
                 <!-- En el móvil la posición sale del GPS; en el PC se puede simular el trayecto -->

@@ -16,6 +16,9 @@ public class RutaDto
     // Nombre de quien recibe y dirección de la entrega
     public string Destino { get; set; } = "";
     public string DireccionDestino { get; set; } = "";
+
+    // true si la posición del destino es la exacta del portal (buscada por la dirección)
+    public bool DestinoExacto { get; set; }
 }
 
 // Una indicación de la ruta.
@@ -26,6 +29,7 @@ public class PasoDto
     public double DistanciaMetros { get; set; }     // Lo que dura este tramo
     public double DuracionSegundos { get; set; }
     public TipoPaso Tipo { get; set; }
+    public int? SalidaRotonda { get; set; }         // En las rotondas: qué salida tomar (1ª, 2ª...)
 
     // Este tramo va del punto PuntoInicio al PuntoFin de la lista Puntos de la ruta
     public int PuntoInicio { get; set; }

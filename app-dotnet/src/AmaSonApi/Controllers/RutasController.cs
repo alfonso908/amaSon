@@ -17,9 +17,11 @@ public class RutasController : ControllerBase
         _ors = ors;
     }
 
-    // GET api/rutas/mia → la ruta por calles hasta la siguiente entrega del repartidor.
+    // GET api/rutas/mia?lat=40.41&lon=-3.70
+    // La ruta por calles desde donde está el repartidor (su GPS) hasta la siguiente entrega.
+    // Sin lat/lon, sale de la última posición guardada de la furgoneta.
     [HttpGet("mia")]
-    public async Task<ActionResult<RutaDto>> Mia()
+    public async Task<ActionResult<RutaDto>> Mia(double? lat, double? lon)
     {
         if (!_ors.TieneClave)
         {
@@ -29,13 +31,21 @@ public class RutasController : ControllerBase
 
         // ---- DATOS DE EJEMPLO (del archivo de datos de prueba de la BD) ----
         // Cuando tengamos la BD, saldrán de las tablas ruta, paquete y posicion_vehiculo.
-        // Origen: última posición de la furgoneta 1234LMN (ruta 1).
-        // Destino: paquete AMS-PKG-000003, Avenida de América 40 (posición aproximada).
+        // Origen por defecto: última posición de la furgoneta 1234LMN (ruta 1).
+        // Destino: paquete AMS-PKG-000003 de Lucía Romero Vega.
+        const string direccion = "Avenida de América 40, 28028 Madrid";
+        (double Lat, double Lon) aproximada = (40.438700, -3.675300);
+
         try
         {
-            var ruta = await _ors.CalcularRutaAsync(40.411800, -3.709600, 40.438700, -3.675300);
+            // Posición exacta del portal a partir de la dirección; si no la encuentra, la aproximada
+            var exacta = await _ors.BuscarDireccionAsync(direccion);
+            var destino = exacta ?? aproximada;
+
+            var ruta = await _ors.CalcularRutaAsync(lat ?? 40.411800, lon ?? -3.709600, destino.Lat, destino.Lon);
             ruta.Destino = "Lucía Romero Vega";
             ruta.DireccionDestino = "Avenida de América 40, 1ºA";
+            ruta.DestinoExacto = exacta != null;
             return ruta;
         }
         catch (InvalidOperationException ex)

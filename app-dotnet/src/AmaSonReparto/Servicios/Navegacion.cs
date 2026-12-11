@@ -9,39 +9,70 @@ public record EstadoNavegacion(
     PasoDto? Luego,             // La indicación de después, para avisar con tiempo
     double MetrosRestantes,
     double SegundosRestantes,
-    double MetrosFueraDeRuta,   // Distancia de la furgoneta a la línea de la ruta
+    double Lat, double Lon,     // Dónde pintar la furgoneta: encima de la carretera si va por la ruta
+    double Rumbo,               // Hacia dónde va, en grados (0 = norte, 90 = este)
+    bool FueraDeRuta,           // Se ha salido de la ruta o va en sentido contrario
+    bool HayQueRecalcular,      // Lleva varias lecturas fuera: hay que pedir una ruta nueva
     bool HaLlegado);
 
 // Sigue el avance del repartidor por la ruta y decide qué indicación toca.
 // No sabe nada de la pantalla: solo hace cuentas con la ruta y la posición.
 public class Navegacion
 {
-    private const double MetrosParaLlegar = 25; // A menos de esto del final, ya ha llegado
+    private const double MetrosParaLlegar = 25;      // A menos de esto del final, ya ha llegado
+    private const double MetrosFueraDeRuta = 35;     // Más lejos de la línea = se ha salido
+    private const int LecturasParaRecalcular = 3;    // Para no recalcular por un fallo puntual del GPS
+    private const double VelocidadParaRumbo = 2;     // m/s: más despacio, el rumbo del GPS no es fiable
 
     private readonly RutaDto _ruta;
     private readonly double[] _acumulado; // Metros desde el inicio de la ruta hasta cada punto
+    private readonly double[] _rumbos;    // Rumbo de cada trozo de la línea (punto i → i+1)
+
+    private double _recorrido = -1; // Metros recorridos en la lectura anterior (-1 = aún ninguna)
+    private int _lecturasFuera;
 
     public Navegacion(RutaDto ruta)
     {
         _ruta = ruta;
-        _acumulado = new double[ruta.Puntos.Count];
-        for (var i = 1; i < ruta.Puntos.Count; i++)
+        var n = ruta.Puntos.Count;
+        _acumulado = new double[n];
+        _rumbos = new double[Math.Max(1, n - 1)];
+        for (var i = 1; i < n; i++)
+        {
             _acumulado[i] = _acumulado[i - 1] + Metros(ruta.Puntos[i - 1], ruta.Puntos[i]);
+            _rumbos[i - 1] = Rumbo(ruta.Puntos[i - 1], ruta.Puntos[i]);
+        }
     }
 
     public double LongitudTotal => _acumulado.Length == 0 ? 0 : _acumulado[^1];
 
     // Calcula qué indicación toca estando en (lat, lon).
-    public EstadoNavegacion Actualizar(double lat, double lon)
+    // rumbo y velocidad vienen del GPS (pueden ser null si no los da).
+    public EstadoNavegacion Actualizar(double lat, double lon, double? rumbo = null, double? velocidad = null)
     {
-        var (tramo, recorrido, fuera) = Proyectar(lat, lon);
+        // El rumbo del GPS solo vale si se está moviendo
+        var rumboGps = velocidad >= VelocidadParaRumbo ? rumbo : null;
+        var (tramo, recorrido, distancia, latRuta, lonRuta) = Ajustar(lat, lon, rumboGps);
+
+        // ¿Va por la ruta? Cerca de la línea y en el sentido de la ruta (no en contra)
+        var sentidoContrario = rumboGps != null && DiferenciaAngulo(rumboGps.Value, _rumbos[tramo]) > 120;
+        var fuera = distancia > MetrosFueraDeRuta || sentidoContrario;
+        _lecturasFuera = fuera ? _lecturasFuera + 1 : 0;
+
+        if (!fuera) _recorrido = recorrido; // Solo avanza cuando va por la ruta
+
+        // Si va por la ruta, la furgoneta se pinta encima de la carretera (el GPS siempre "baila" unos metros)
+        var (latPintar, lonPintar) = fuera ? (lat, lon) : (latRuta, lonRuta);
+        var rumboPintar = fuera ? (rumboGps ?? _rumbos[tramo]) : _rumbos[tramo];
+
         var restantes = Math.Max(0, LongitudTotal - recorrido);
         var segundos = LongitudTotal > 0 ? _ruta.DuracionSegundos * restantes / LongitudTotal : 0;
 
-        if (restantes <= MetrosParaLlegar)
-            return new EstadoNavegacion(_ruta.Pasos.LastOrDefault(), 0, null, 0, 0, fuera, true);
+        if (restantes <= MetrosParaLlegar && !fuera)
+            return new EstadoNavegacion(_ruta.Pasos.LastOrDefault(), 0, null, 0, 0,
+                latPintar, lonPintar, rumboPintar, false, false, true);
 
-        // Paso en el que estamos: el que contiene el tramo de la línea donde está la furgoneta.
+        // Paso en el que estamos: el que contiene el trozo de la línea donde está la furgoneta.
         // La maniobra que hay que anunciar es la del paso SIGUIENTE (al final del actual).
         var actual = _ruta.Pasos.FindIndex(p => tramo >= p.PuntoInicio && tramo < p.PuntoFin);
         if (actual < 0) actual = _ruta.Pasos.Count - 1;
@@ -52,31 +83,37 @@ public class Navegacion
             ? restantes
             : Math.Max(0, _acumulado[maniobra.PuntoInicio] - recorrido);
 
-        return new EstadoNavegacion(maniobra, hastaManiobra, luego, restantes, segundos, fuera, false);
+        return new EstadoNavegacion(maniobra, hastaManiobra, luego, restantes, segundos,
+            latPintar, lonPintar, rumboPintar, fuera, _lecturasFuera >= LecturasParaRecalcular, false);
     }
 
-    // Punto de la ruta a 'metros' del inicio (lo usa el simulador para mover la furgoneta).
-    public (double Lat, double Lon) PuntoA(double metros)
+    // Punto de la ruta a 'metros' del inicio y su rumbo (lo usa el simulador para mover la furgoneta).
+    public (double Lat, double Lon, double Rumbo) PuntoA(double metros)
     {
         var puntos = _ruta.Puntos;
-        if (metros <= 0) return (puntos[0][0], puntos[0][1]);
         for (var i = 1; i < puntos.Count; i++)
         {
             if (_acumulado[i] < metros) continue;
             var largo = _acumulado[i] - _acumulado[i - 1];
-            var t = largo > 0 ? (metros - _acumulado[i - 1]) / largo : 0;
+            var t = largo > 0 ? Math.Max(0, metros - _acumulado[i - 1]) / largo : 0;
             return (puntos[i - 1][0] + (puntos[i][0] - puntos[i - 1][0]) * t,
-                    puntos[i - 1][1] + (puntos[i][1] - puntos[i - 1][1]) * t);
+                    puntos[i - 1][1] + (puntos[i][1] - puntos[i - 1][1]) * t,
+                    _rumbos[i - 1]);
         }
-        return (puntos[^1][0], puntos[^1][1]);
+        return (puntos[^1][0], puntos[^1][1], _rumbos[^1]);
     }
 
-    // Busca el trozo de línea más cercano a la posición.
-    // Devuelve: índice del trozo, metros recorridos desde el inicio y distancia a la línea.
-    private (int Tramo, double Recorrido, double Fuera) Proyectar(double lat, double lon)
+    // Busca el trozo de la ruta donde está la furgoneta ("ajustar a la carretera").
+    // No basta con el trozo más cercano: en una rotonda, en una avenida con dos sentidos
+    // o en una calle por la que la ruta pasa dos veces, hay trozos casi en el mismo sitio.
+    // Por eso se tiene en cuenta también:
+    //  - el sentido de la marcha: un trozo que va al revés de como se mueve la furgoneta no vale;
+    //  - el avance: la furgoneta no salta hacia atrás ni muy adelante de golpe.
+    private (int Tramo, double Recorrido, double Distancia, double Lat, double Lon) Ajustar(double lat, double lon, double? rumbo)
     {
         var puntos = _ruta.Puntos;
-        var mejor = (Tramo: 0, Recorrido: 0.0, Fuera: double.MaxValue);
+        var mejor = (Tramo: 0, Recorrido: 0.0, Distancia: double.MaxValue, Lat: lat, Lon: lon);
+        var mejorPuntos = double.MaxValue; // Cuanto menos, mejor candidato
         var (px, py) = AMetros(lat, lon, lat);
 
         for (var i = 0; i < puntos.Count - 1; i++)
@@ -92,9 +129,25 @@ public class Navegacion
             var cx = ax + t * dx;
             var cy = ay + t * dy;
             var distancia = Math.Sqrt((px - cx) * (px - cx) + (py - cy) * (py - cy));
+            var recorrido = _acumulado[i] + t * (_acumulado[i + 1] - _acumulado[i]);
 
-            if (distancia < mejor.Fuera)
-                mejor = (i, _acumulado[i] + t * (_acumulado[i + 1] - _acumulado[i]), distancia);
+            // Puntuación: la distancia, más penalizaciones si no encaja con cómo se está moviendo
+            var puntosTramo = distancia;
+            if (rumbo != null)
+                puntosTramo += DiferenciaAngulo(rumbo.Value, _rumbos[i]) > 90 ? 100 : 0;
+            if (_recorrido >= 0 && recorrido < _recorrido - 30)
+                puntosTramo += 60;  // Hacia atrás
+            if (_recorrido >= 0 && recorrido > _recorrido + 500)
+                puntosTramo += 150; // Demasiado adelante: pesa más que ir en contra, para que
+                                    // ir al revés por una calle que la ruta usa luego se detecte
+
+            if (puntosTramo < mejorPuntos)
+            {
+                mejorPuntos = puntosTramo;
+                mejor = (i, recorrido, distancia,
+                    puntos[i][0] + (puntos[i + 1][0] - puntos[i][0]) * t,
+                    puntos[i][1] + (puntos[i + 1][1] - puntos[i][1]) * t);
+            }
         }
         return mejor;
     }
@@ -108,6 +161,21 @@ public class Navegacion
         var h = Math.Sin(dLat / 2) * Math.Sin(dLat / 2) +
                 Math.Cos(a[0] * Math.PI / 180) * Math.Cos(b[0] * Math.PI / 180) * Math.Sin(dLon / 2) * Math.Sin(dLon / 2);
         return 2 * radioTierra * Math.Asin(Math.Sqrt(h));
+    }
+
+    // Rumbo de a hacia b, en grados: 0 = norte, 90 = este, 180 = sur, 270 = oeste.
+    private static double Rumbo(double[] a, double[] b)
+    {
+        var (ax, ay) = AMetros(a[0], a[1], a[0]);
+        var (bx, by) = AMetros(b[0], b[1], a[0]);
+        return (Math.Atan2(bx - ax, by - ay) * 180 / Math.PI + 360) % 360;
+    }
+
+    // Cuántos grados hay entre dos rumbos (de 0 a 180).
+    private static double DiferenciaAngulo(double a, double b)
+    {
+        var d = Math.Abs(a - b) % 360;
+        return d > 180 ? 360 - d : d;
     }
 
     // Pasa (lat, lon) a metros en un plano, suficiente para distancias de una ciudad.
@@ -126,6 +194,10 @@ public class Navegacion
         var minutos = (int)Math.Ceiling(segundos / 60);
         return minutos >= 60 ? $"{minutos / 60} h {minutos % 60} min" : $"{minutos} min";
     }
+
+    // "2ª salida" para las rotondas; vacío para el resto de maniobras
+    public static string TextoSalida(PasoDto? paso) =>
+        paso?.SalidaRotonda is int salida and > 0 ? $"{salida}ª salida" : "";
 
     // Flecha para cada tipo de maniobra
     public static string Flecha(TipoPaso? tipo) => tipo switch
