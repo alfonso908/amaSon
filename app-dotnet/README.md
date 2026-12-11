@@ -251,7 +251,7 @@ Si prefieres hacerlo a mano: con la API arrancada (5.1), en otra terminal:
 dotnet run --project src/AmaSonReparto -p:EnWindows=true
 ```
 
-Se abrirá una ventana con la app. Al iniciar sesión se abre el mapa (OpenStreetMap, centrado en Madrid; hace falta internet para descargarlo). Las funciones de móvil (GPS real, cámara para el QR) se tienen que probar en Android.
+Se abrirá una ventana con la app. Al iniciar sesión se abre el mapa con la ruta hasta la siguiente entrega e indicaciones paso a paso, como un navegador (hace falta internet y la clave de OpenRouteService, sección 4). En el PC no hay GPS: pulsa **Simular** para ver la furgoneta recorrer la ruta. En el móvil la posición sale del GPS. La cámara para el QR se tiene que probar en Android.
 
 ---
 
