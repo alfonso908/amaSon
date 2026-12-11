@@ -200,15 +200,17 @@ Al usar el SQL de `bdTest`, las contraseñas de prueba con SHA-256 funcionan en 
 
 Entra con `ana.lopez@amason.com` para ver la furgoneta `1234LMN` y los dos paquetes de la ruta de prueba. Entra con `luis.sanchez@amason.com` para ver la furgoneta `5678KJH` con una ruta planificada sin paquetes. En modo de prueba en memoria, también puedes usar `repartidor@amason.es` con `1234` para probar dos entregas de ejemplo en Madrid.
 
-La pestaña **Pedidos** muestra los paquetes pendientes asignados al repartidor autenticado. Para ordenar las paradas y dibujar el recorrido por carretera en **Mapa**, configura una [clave de openrouteservice](https://openrouteservice.org/) y las coordenadas del almacén en los secretos de la API. Sustituye las coordenadas de ejemplo por las del almacén antes de usarlo con rutas reales.
+**Pedidos** muestra la matrícula y los paquetes pendientes del repartidor autenticado. **Mapa** abre la primera parada del recorrido. Toca otra entrega en **Pedidos** para navegar a esa dirección. En Android se usa el GPS para seguir el trayecto y recalcularlo si te desvías. En Windows, usa **Simular** para ver las indicaciones y el avance.
+
+Para calcular el recorrido, guarda una [clave de OpenRouteService](https://openrouteservice.org/) y las coordenadas del almacén en los secretos de la API. Sustituye las coordenadas de ejemplo por las del almacén antes de usarlo con rutas reales.
 
 ```powershell
-dotnet user-secrets set "Rutas:ApiKey" "<TU_CLAVE>" --project src/AmaSonApi
+dotnet user-secrets set "OpenRouteService:ApiKey" "<TU_CLAVE>" --project src/AmaSonApi
 dotnet user-secrets set "Rutas:Almacen:Latitud" "40.4168" --project src/AmaSonApi
 dotnet user-secrets set "Rutas:Almacen:Longitud" "-3.7038" --project src/AmaSonApi
 ```
 
-Reinicia la API tras configurar los secretos. La API envía la calle y el código postal al geocodificador. Después optimiza las paradas con una furgoneta y pide el trazado por carretera, con salida en el almacén y final en la última entrega. El plan se guarda temporalmente en memoria. Si no se puede calcular, **Pedidos** sigue mostrando los paquetes y la app indica el problema.
+Reinicia la API tras configurar los secretos. La clave anterior `Rutas:ApiKey` también funciona. La API envía al geocodificador la calle y el código postal. El mapa marca el destino como aproximado si el geocodificador ubica la calle o estima la posición del portal. Si alguna dirección impide ordenar el recorrido completo, puedes seguir abriendo desde **Pedidos** las entregas que sí se puedan ubicar.
 
 ---
 
@@ -312,5 +314,5 @@ dotnet tool install --global dotnet-ef --version 9.0.23
 - [X] Login de repartidores (JWT) con usuarios de prueba en memoria
 - [X] Login y lectura de la ruta asignada desde MySQL cuando se configura la conexión
 - [ ] Bloquear las demás pantallas de la app si no hay sesión iniciada
-- [X] App: matrícula, paquetes pendientes y recorrido por carretera con openrouteservice
-- [ ] Ubicación GPS y confirmación por QR
+- [X] App: matrícula, paquetes pendientes y navegación paso a paso con GPS o simulador
+- [ ] Confirmación de entrega por QR

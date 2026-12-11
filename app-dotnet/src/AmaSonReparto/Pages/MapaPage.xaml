@@ -1,17 +1,107 @@
 <?xml version="1.0" encoding="utf-8" ?>
-<!-- Pestaña "Mapa": mapa de OpenStreetMap (librería Mapsui). Es la primera pantalla tras iniciar sesión. -->
+<!-- Pestaña "Mapa": la ruta por calles y las indicaciones paso a paso, como un navegador.
+     Es la primera pantalla tras iniciar sesión. -->
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:mapsui="clr-namespace:Mapsui.UI.Maui;assembly=Mapsui.UI.Maui"
              x:Class="AmaSonReparto.Pages.MapaPage"
              Title="Mapa">
 
-    <Grid RowDefinitions="Auto,*">
-        <VerticalStackLayout Padding="16,12" Spacing="6">
-            <Label x:Name="EstadoMapa" FontFamily="BricolageSemiBold" />
-            <Button x:Name="Reintentar" Text="Volver a cargar" IsVisible="False"
-                    HorizontalOptions="Start" Clicked="OnReintentarClicked" />
-        </VerticalStackLayout>
-        <mapsui:MapControl x:Name="Mapa" Grid.Row="1" />
+    <Grid>
+        <!-- El mapa ocupa toda la pantalla; los paneles van encima -->
+        <mapsui:MapControl x:Name="Mapa" />
+
+        <!-- Panel de arriba: la siguiente indicación ("En 100 m, gire a la derecha...") -->
+        <Border x:Name="PanelIndicacion"
+                VerticalOptions="Start"
+                Margin="12"
+                Padding="16,14"
+                BackgroundColor="{StaticResource Marca}"
+                StrokeThickness="0">
+            <Border.StrokeShape>
+                <RoundRectangle CornerRadius="20" />
+            </Border.StrokeShape>
+
+            <Grid ColumnDefinitions="56,*" ColumnSpacing="14">
+                <!-- Flecha de la maniobra y, en las rotondas, qué salida tomar -->
+                <VerticalStackLayout VerticalOptions="Center" Spacing="0">
+                    <Label x:Name="FlechaLabel"
+                           Text="↑"
+                           FontSize="40"
+                           TextColor="{StaticResource Boton}"
+                           HorizontalOptions="Center" />
+                    <Label x:Name="SalidaLabel"
+                           FontSize="12"
+                           FontFamily="BricolageBold"
+                           TextColor="{StaticResource Boton}"
+                           HorizontalOptions="Center"
+                           IsVisible="False" />
+                </VerticalStackLayout>
+
+                <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                    <Label x:Name="DistanciaManiobraLabel"
+                           Text="Cargando ruta..."
+                           FontSize="26"
+                           FontFamily="BricolageBold"
+                           TextColor="{StaticResource Base}" />
+                    <Label x:Name="InstruccionLabel"
+                           FontSize="16"
+                           TextColor="{StaticResource Base}" />
+                    <Label x:Name="LuegoLabel"
+                           FontSize="13"
+                           TextColor="{StaticResource Boton}"
+                           IsVisible="False" />
+                </VerticalStackLayout>
+            </Grid>
+        </Border>
+
+        <!-- Tarjeta de abajo: lo que falta, adónde vamos y el botón para simular -->
+        <Border VerticalOptions="End"
+                Margin="12"
+                Padding="18,14"
+                BackgroundColor="{StaticResource Base}"
+                Stroke="{StaticResource Borde}"
+                StrokeThickness="1">
+            <Border.StrokeShape>
+                <RoundRectangle CornerRadius="20" />
+            </Border.StrokeShape>
+
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <VerticalStackLayout Spacing="2" VerticalOptions="Center">
+                    <Label x:Name="FurgonetaLabel"
+                           FontFamily="BricolageBold"
+                           TextColor="{StaticResource Marca}" />
+                    <Label x:Name="RestanteLabel"
+                           FontSize="20"
+                           FontFamily="BricolageBold"
+                           TextColor="{StaticResource Marca}" />
+                    <Label x:Name="DestinoLabel"
+                           FontSize="14"
+                           TextColor="{StaticResource TextoSuave}" />
+                    <!-- Avisos del GPS (sin permiso, apagado, poca precisión) -->
+                    <Label x:Name="GpsLabel"
+                           FontSize="13"
+                           TextColor="{StaticResource Aviso}"
+                           IsVisible="False" />
+                </VerticalStackLayout>
+
+                <!-- En el móvil la posición sale del GPS; en el PC se puede simular el trayecto -->
+                <VerticalStackLayout Grid.Column="1" VerticalOptions="Center">
+                    <Button x:Name="SimularButton"
+                            Text="Simular"
+                            Clicked="OnSimularClicked"
+                            IsEnabled="False"
+                            BackgroundColor="{StaticResource Boton}"
+                            TextColor="{StaticResource Marca}"
+                            FontFamily="BricolageBold"
+                            CornerRadius="22"
+                            HeightRequest="44"
+                            Padding="20,0" />
+                    <Button x:Name="ReintentarButton" Text="Reintentar"
+                            Clicked="OnReintentarClicked" IsVisible="False"
+                            IsEnabled="False" />
+                </VerticalStackLayout>
+            </Grid>
+        </Border>
     </Grid>
 </ContentPage>

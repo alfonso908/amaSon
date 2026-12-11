@@ -12,7 +12,7 @@ public sealed record EntregaDto(
 
 public sealed record CoordenadaDto(double Latitud, double Longitud);
 
-public sealed record ParadaDto(int IdPaquete, CoordenadaDto Ubicacion);
+public sealed record ParadaDto(int IdPaquete, CoordenadaDto Ubicacion, bool DestinoExacto);
 
 public sealed record PlanRutaDto(
     CoordenadaDto Salida, IReadOnlyList<ParadaDto> Paradas, IReadOnlyList<CoordenadaDto> Trazado);

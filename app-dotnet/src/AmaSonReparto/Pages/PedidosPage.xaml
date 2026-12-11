@@ -12,7 +12,8 @@
             <Button x:Name="Reintentar" Text="Volver a cargar" IsVisible="False"
                     HorizontalOptions="Start" Clicked="OnReintentarClicked" />
         </VerticalStackLayout>
-        <CollectionView x:Name="Entregas" Grid.Row="1" SelectionMode="None">
+        <CollectionView x:Name="Entregas" Grid.Row="1" SelectionMode="Single"
+                        SelectionChanged="OnEntregaSeleccionada">
             <CollectionView.ItemTemplate>
                 <DataTemplate x:DataType="dto:EntregaDto">
                     <VerticalStackLayout Padding="0,10" Spacing="4">

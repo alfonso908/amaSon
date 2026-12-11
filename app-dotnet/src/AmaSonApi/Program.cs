@@ -17,9 +17,11 @@ var jwtKey = builder.Configuration["Jwt:Key"]
 
 builder.Services.AddControllers();
 builder.Services.AddMemoryCache();
-builder.Services.AddHttpClient<PlanificadorRutas>(cliente =>
+builder.Services.AddTransient<PlanificadorRutas>();
+builder.Services.AddHttpClient<OpenRouteServiceCliente>(cliente =>
 {
-    var url = builder.Configuration["Rutas:Url"] ?? "https://api.openrouteservice.org/";
+    var url = builder.Configuration["OpenRouteService:Url"] ?? builder.Configuration["Rutas:Url"]
+        ?? "https://api.openrouteservice.org/";
     cliente.BaseAddress = new Uri(url.TrimEnd('/') + "/");
 }).RemoveAllLoggers(); // Las consultas de geocodificación incluyen direcciones de entrega.
 

@@ -29,3 +29,18 @@ Content-Type: application/json
   "email": "repartidor@amason.es",
   "password": "mal"
 }
+
+# 1. Haz el login de arriba y copia el "token" de la respuesta aquí:
+@token = PEGA_AQUI_EL_TOKEN
+
+### Furgoneta y entregas pendientes, con el orden planificado si está disponible
+GET {{api}}/api/reparto/ruta-actual
+Authorization: Bearer {{token}}
+
+### Navegación hasta la primera entrega del recorrido
+GET {{api}}/api/rutas/mia
+Authorization: Bearer {{token}}
+
+### Navegación a un paquete asignado desde una posición GPS (ejemplo con Ana)
+GET {{api}}/api/rutas/mia?idPaquete=3&lat=40.4168&lon=-3.7038
+Authorization: Bearer {{token}}

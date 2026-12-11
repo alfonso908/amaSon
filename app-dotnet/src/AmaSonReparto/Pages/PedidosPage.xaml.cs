@@ -1,3 +1,5 @@
+using AmaSon.Shared.Dtos;
+
 namespace AmaSonReparto.Pages;
 
 public partial class PedidosPage : ContentPage
@@ -23,6 +25,18 @@ public partial class PedidosPage : ContentPage
 
     private async void OnReintentarClicked(object? sender, EventArgs e) => await CargarAsync();
 
+    private async void OnEntregaSeleccionada(object? sender, SelectionChangedEventArgs e)
+    {
+        if (e.CurrentSelection.FirstOrDefault() is not EntregaDto entrega)
+            return;
+
+        Entregas.SelectedItem = null;
+        await Shell.Current.GoToAsync("//mapa", new ShellNavigationQueryParameters
+        {
+            ["paquete"] = entrega.IdPaquete
+        });
+    }
+
     private async Task CargarAsync()
     {
         _carga?.Cancel();
@@ -44,7 +58,9 @@ public partial class PedidosPage : ContentPage
             }
 
             MatriculaLabel.Text = $"Furgoneta {ruta.Matricula}";
-            EstadoLabel.Text = ruta.Entregas.Count == 0 ? "Sin entregas pendientes" : $"Entregas pendientes · {ruta.Entregas.Count}";
+            EstadoLabel.Text = ruta.Entregas.Count == 0
+                ? "Sin entregas pendientes"
+                : $"{ruta.Entregas.Count} entregas pendientes. Toca una para navegar.";
             if (ruta.AvisoPlan is not null)
                 EstadoLabel.Text += $"\n{ruta.AvisoPlan}";
 
