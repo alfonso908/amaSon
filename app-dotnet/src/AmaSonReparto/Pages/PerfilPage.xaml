@@ -1,28 +1,63 @@
 <?xml version="1.0" encoding="utf-8" ?>
-<!-- Pestaña "Perfil": saludo al repartidor y botón para cerrar sesión. -->
+<!-- Pestaña "Perfil": quién ha iniciado sesión, con qué rol, y el botón para cerrar sesión. -->
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              x:Class="AmaSonReparto.Pages.PerfilPage"
+             Shell.NavBarIsVisible="False"
              Title="Perfil">
 
-    <VerticalStackLayout Padding="24" Spacing="16">
+    <ScrollView>
+        <VerticalStackLayout Padding="16,24,16,24" Spacing="16">
 
-        <Label x:Name="SaludoLabel"
-               FontSize="32" FontFamily="BricolageBold"
-               TextColor="{StaticResource Marca}" />
+            <Label Text="Perfil" Style="{StaticResource Titulo}" Margin="4,0,0,0" />
 
-        <!-- Rol con el que ha entrado: Administrador o Repartidor -->
-        <Label x:Name="RolLabel"
-               FontSize="16"
-               TextColor="{StaticResource TextoSuave}" />
+            <!-- Cabecera verde: iniciales, nombre y rol -->
+            <Border Style="{StaticResource TarjetaMarca}" Padding="20,24">
+                <VerticalStackLayout Spacing="14">
+                    <Border Style="{StaticResource Avatar}"
+                            BackgroundColor="{StaticResource Boton}"
+                            WidthRequest="72" HeightRequest="72"
+                            StrokeShape="RoundRectangle 36"
+                            HorizontalOptions="Start">
+                        <Label x:Name="InicialesLabel"
+                               Style="{StaticResource TextoAvatar}"
+                               FontSize="28"
+                               TextColor="{StaticResource Marca}" />
+                    </Border>
+                    <VerticalStackLayout Spacing="6">
+                        <Label x:Name="NombreLabel"
+                               FontSize="26" FontFamily="BricolageBold"
+                               TextColor="{StaticResource Base}" />
+                        <!-- Rol con el que ha entrado: Administrador o Repartidor -->
+                        <Border Style="{StaticResource Chip}" BackgroundColor="{StaticResource Boton}">
+                            <Label x:Name="RolLabel" Style="{StaticResource TextoChip}" />
+                        </Border>
+                    </VerticalStackLayout>
+                </VerticalStackLayout>
+            </Border>
 
-        <!-- Botón verde de marca con texto blanco, como "Mi cuenta" del diseño -->
-        <Button Text="Cerrar sesión"
-                Clicked="OnCerrarSesionClicked"
-                BackgroundColor="{StaticResource Marca}"
-                TextColor="{StaticResource Base}"
-                FontFamily="BricolageBold"
-                CornerRadius="28"
-                HeightRequest="56" />
-    </VerticalStackLayout>
+            <!-- Datos de la cuenta -->
+            <Border Style="{StaticResource Tarjeta}">
+                <VerticalStackLayout Spacing="14">
+                    <Label Text="Cuenta" Style="{StaticResource Seccion}" />
+                    <VerticalStackLayout Spacing="2">
+                        <Label Text="Email" Style="{StaticResource Subtitulo}" FontSize="13" />
+                        <Label x:Name="EmailLabel" FontSize="16" FontFamily="BricolageSemiBold" />
+                    </VerticalStackLayout>
+                    <BoxView HeightRequest="1" Color="{StaticResource Borde}" />
+                    <VerticalStackLayout Spacing="2">
+                        <Label Text="Qué puedes hacer" Style="{StaticResource Subtitulo}" FontSize="13" />
+                        <Label x:Name="PermisosLabel" FontSize="15" />
+                    </VerticalStackLayout>
+                </VerticalStackLayout>
+            </Border>
+
+            <Button Text="Cerrar sesión"
+                    Style="{StaticResource BotonSecundario}"
+                    Clicked="OnCerrarSesionClicked"
+                    HeightRequest="52"
+                    CornerRadius="26"
+                    Margin="0,8,0,0" />
+        </VerticalStackLayout>
+    </ScrollView>
 </ContentPage>

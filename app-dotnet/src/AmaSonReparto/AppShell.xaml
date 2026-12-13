@@ -21,4 +21,12 @@
         <ShellContent Title="Perfil"   Icon="tab_perfil.png"   Route="perfil"  ContentTemplate="{DataTemplate pages:PerfilPage}" />
     </TabBar>
 
+    <!-- Barra del administrador: todas las rutas en un mapa y la gestión de repartidores.
+         Tras el login, la app va a una barra u otra según el rol que devuelve la API. -->
+    <TabBar Route="admin">
+        <ShellContent Title="Rutas"        Icon="tab_mapa.png"         Route="rutas"        ContentTemplate="{DataTemplate pages:AdminMapaPage}" />
+        <ShellContent Title="Repartidores" Icon="tab_repartidores.png" Route="repartidores" ContentTemplate="{DataTemplate pages:RepartidoresPage}" />
+        <ShellContent Title="Perfil"       Icon="tab_perfil.png"       Route="perfil-admin" ContentTemplate="{DataTemplate pages:PerfilPage}" />
+    </TabBar>
+
 </Shell>

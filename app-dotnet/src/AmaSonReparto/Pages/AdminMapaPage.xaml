@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Pestaña "Rutas" del administrador: las rutas actuales de todos los repartidores en un mapa,
+     cada una de un color, y abajo una tarjeta por repartidor (tócala para acercarte a su ruta). -->
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:mapsui="clr-namespace:Mapsui.UI.Maui;assembly=Mapsui.UI.Maui"
+             xmlns:pages="clr-namespace:AmaSonReparto.Pages"
+             x:Class="AmaSonReparto.Pages.AdminMapaPage"
+             Shell.NavBarIsVisible="False"
+             Title="Rutas">
+
+    <Grid>
+        <mapsui:MapControl x:Name="Mapa" />
+
+        <!-- Arriba: resumen del día y botón para recargar -->
+        <Border VerticalOptions="Start"
+                Margin="12"
+                Padding="20,16"
+                Style="{StaticResource TarjetaMarca}">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <VerticalStackLayout Spacing="4" VerticalOptions="Center">
+                    <Label Text="Rutas de hoy"
+                           FontSize="24" FontFamily="BricolageBold"
+                           TextColor="{StaticResource Base}" />
+                    <Label x:Name="ResumenLabel"
+                           Text="Cargando rutas…"
+                           FontSize="14"
+                           FontFamily="BricolageSemiBold"
+                           TextColor="{StaticResource Boton}" />
+                </VerticalStackLayout>
+                <Button x:Name="RecargarButton"
+                        Grid.Column="1"
+                        Text="↻  Recargar"
+                        Style="{StaticResource BotonPrincipal}"
+                        Clicked="OnRecargarClicked"
+                        FontSize="14"
+                        HeightRequest="44"
+                        CornerRadius="22"
+                        Padding="16,0"
+                        VerticalOptions="Center" />
+            </Grid>
+        </Border>
+
+        <!-- Abajo: una tarjeta por ruta, con el color de su línea en el mapa -->
+        <VerticalStackLayout VerticalOptions="End" Margin="0,0,0,12" Spacing="8">
+            <Button x:Name="VerTodasButton"
+                    Text="Ver todas las rutas"
+                    Style="{StaticResource BotonSecundario}"
+                    Clicked="OnVerTodasClicked"
+                    IsVisible="False"
+                    HorizontalOptions="Center"
+                    HeightRequest="40"
+                    CornerRadius="20"
+                    Padding="18,0">
+                <Button.Shadow>
+                    <Shadow />
+                </Button.Shadow>
+            </Button>
+
+            <CollectionView x:Name="Tarjetas"
+                            HeightRequest="160"
+                            SelectionMode="Single"
+                            SelectionChanged="OnTarjetaSeleccionada">
+                <CollectionView.ItemsLayout>
+                    <LinearItemsLayout Orientation="Horizontal" ItemSpacing="10" />
+                </CollectionView.ItemsLayout>
+                <CollectionView.Header>
+                    <BoxView WidthRequest="2" Color="Transparent" />
+                </CollectionView.Header>
+                <CollectionView.Footer>
+                    <BoxView WidthRequest="2" Color="Transparent" />
+                </CollectionView.Footer>
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="pages:TarjetaRuta">
+                        <!-- Margen para que se vea la sombra de la tarjeta -->
+                        <Grid Padding="0,4,0,12">
+                            <Border WidthRequest="260"
+                                    VerticalOptions="End"
+                                    Style="{StaticResource Tarjeta}"
+                                    Padding="16,14"
+                                    Stroke="{Binding ColorBorde}"
+                                    StrokeThickness="{Binding GrosorBorde}">
+                                <VerticalStackLayout Spacing="8">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                                        <!-- Punto del color de la ruta -->
+                                        <Ellipse Fill="{Binding Pincel}" WidthRequest="12" HeightRequest="12"
+                                                 VerticalOptions="Center" />
+                                        <Label Grid.Column="1"
+                                               Text="{Binding Repartidor}"
+                                               FontSize="16" FontFamily="BricolageBold"
+                                               LineBreakMode="TailTruncation"
+                                               VerticalOptions="Center" />
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                        <Label Text="{Binding Furgoneta}" Style="{StaticResource Subtitulo}" FontSize="13"
+                                               VerticalOptions="Center" />
+                                        <Border Grid.Column="1" Style="{StaticResource Chip}"
+                                                BackgroundColor="{Binding ColorEstado}">
+                                            <Label Text="{Binding Estado}" Style="{StaticResource TextoChip}"
+                                                   TextColor="{Binding ColorTextoEstado}" />
+                                        </Border>
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                        <ProgressBar Style="{StaticResource Progreso}"
+                                                     Progress="{Binding Avance}"
+                                                     ProgressColor="{Binding Color}"
+                                                     VerticalOptions="Center" />
+                                        <Label Grid.Column="1" Text="{Binding Progreso}"
+                                               FontSize="13" FontFamily="BricolageSemiBold" />
+                                    </Grid>
+                                    <Label Text="{Binding Aviso}"
+                                           IsVisible="{Binding HayAviso}"
+                                           FontSize="12"
+                                           MaxLines="2"
+                                           LineBreakMode="TailTruncation"
+                                           TextColor="{StaticResource Aviso}" />
+                                </VerticalStackLayout>
+                            </Border>
+                        </Grid>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+        </VerticalStackLayout>
+    </Grid>
+</ContentPage>

@@ -13,4 +13,7 @@ public class Repartidor
 
     // "Administrador" o "Repartidor" (ver AmaSon.Shared.Roles).
     public string Rol { get; set; } = "";
+
+    // false = dado de baja por el administrador: no puede iniciar sesión.
+    public bool Activo { get; set; } = true;
 }

@@ -1,0 +1,81 @@
+using System.Net;
+using System.Net.Http.Json;
+using AmaSon.Shared.Dtos;
+
+namespace AmaSonReparto;
+
+// Llamadas a la API que solo puede hacer el administrador (api/admin/...).
+// Usa el mismo HttpClient y el mismo token que RutaRepartoClient.
+internal static class AdminClient
+{
+    public static Task<List<RutaAdminDto>> ObtenerRutasAsync(CancellationToken cancellationToken) =>
+        ObtenerListaAsync<RutaAdminDto>("api/admin/rutas", cancellationToken);
+
+    public static Task<List<RepartidorDto>> ObtenerRepartidoresAsync(CancellationToken cancellationToken) =>
+        ObtenerListaAsync<RepartidorDto>("api/admin/repartidores", cancellationToken);
+
+    // Devuelve null si ha ido bien, o el mensaje de error para enseñarlo.
+    public static Task<string?> CrearRepartidorAsync(NuevoRepartidorRequest nuevo) =>
+        EnviarAsync(HttpMethod.Post, "api/admin/repartidores", nuevo, "No se pudo dar de alta al repartidor.");
+
+    public static Task<string?> CambiarActivoAsync(int idRepartidor, bool activo) =>
+        EnviarAsync(HttpMethod.Put, $"api/admin/repartidores/{idRepartidor}/activo",
+            new CambiarActivoRequest(activo), "No se pudo cambiar el estado del repartidor.");
+
+    public static string MensajeError(Exception error) => error switch
+    {
+        HttpRequestException { StatusCode: HttpStatusCode.Unauthorized } => "Vuelve a iniciar sesión.",
+        HttpRequestException { StatusCode: HttpStatusCode.Forbidden } => "Esta pantalla es solo para el administrador.",
+        HttpRequestException { StatusCode: HttpStatusCode.ServiceUnavailable } => error.Message,
+        _ => "No se pudieron cargar los datos. Comprueba la conexión e inténtalo de nuevo."
+    };
+
+    private static async Task<List<T>> ObtenerListaAsync<T>(string ruta, CancellationToken cancellationToken)
+    {
+        using var peticion = await RutaRepartoClient.CrearPeticionAsync(HttpMethod.Get, ruta);
+        using var respuesta = await RutaRepartoClient.Api.SendAsync(peticion, cancellationToken);
+        if (respuesta.StatusCode == HttpStatusCode.ServiceUnavailable)
+        {
+            // Por ejemplo, la API no puede conectar con MySQL: enseñamos su explicación.
+            var problema = await LeerProblemaAsync(respuesta, cancellationToken);
+            throw new HttpRequestException(problema ?? "El servidor no está disponible.", null, respuesta.StatusCode);
+        }
+        respuesta.EnsureSuccessStatusCode();
+        return await respuesta.Content.ReadFromJsonAsync<List<T>>(cancellationToken) ?? [];
+    }
+
+    private static async Task<string?> EnviarAsync<T>(HttpMethod metodo, string ruta, T cuerpo, string errorGenerico)
+    {
+        try
+        {
+            using var peticion = await RutaRepartoClient.CrearPeticionAsync(metodo, ruta);
+            peticion.Content = JsonContent.Create(cuerpo);
+            using var respuesta = await RutaRepartoClient.Api.SendAsync(peticion);
+            if (respuesta.IsSuccessStatusCode)
+                return null;
+
+            return respuesta.StatusCode switch
+            {
+                HttpStatusCode.Unauthorized => "Vuelve a iniciar sesión.",
+                HttpStatusCode.Forbidden => "Solo el administrador puede hacer esto.",
+                _ => await LeerProblemaAsync(respuesta, CancellationToken.None) ?? errorGenerico
+            };
+        }
+        catch (Exception error) when (error is HttpRequestException or OperationCanceledException)
+        {
+            return MensajeError(error);
+        }
+    }
+
+    private static async Task<string?> LeerProblemaAsync(HttpResponseMessage respuesta, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return (await respuesta.Content.ReadFromJsonAsync<RutaRepartoClient.Problema>(cancellationToken))?.Detail;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
+}

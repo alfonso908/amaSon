@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using AmaSon.Shared;
 using AmaSon.Shared.Dtos;
 
 namespace AmaSonReparto.Pages;
@@ -59,10 +60,12 @@ public partial class LoginPage : ContentPage
             await SecureStorage.SetAsync("token", datos!.Token);
             Preferences.Set("nombre", datos.Nombre);
             Preferences.Set("rol", datos.Rol); // "Administrador" o "Repartidor"
+            Preferences.Set("email", peticion.Email); // Para enseñarlo en el Perfil
 
-            // 6. Ir a la pestaña del mapa ("//" = sustituye la pantalla, no se puede volver atrás)
+            // 6. Ir a la primera pestaña de su rol ("//" = sustituye la pantalla, no se puede volver atrás):
+            //    el administrador, al mapa con todas las rutas; el repartidor, al mapa de la suya.
             PasswordEntry.Text = "";
-            await Shell.Current.GoToAsync("//mapa");
+            await Shell.Current.GoToAsync(datos.Rol == Roles.Administrador ? "//rutas" : "//mapa");
         }
         catch (HttpRequestException)
         {

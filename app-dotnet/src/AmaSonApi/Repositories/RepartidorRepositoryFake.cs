@@ -10,8 +10,13 @@ namespace AmaSonApi.Repositories;
 //
 // Además, dos usuarios cortos para probar rápido (contraseña 1234):
 //   repartidor@amason.es → Repartidor      admin@amason.es → Administrador
+//
+// Las altas y bajas que haga el administrador se guardan en memoria: se pierden al cerrar la API.
 public class RepartidorRepositoryFake : IRepartidorRepository
 {
+    private readonly Lock _cerrojo = new();
+    private int _siguienteId = 100;
+
     private readonly List<Repartidor> _repartidores =
     [
         // Del SQL (id = id_usuario de la tabla usuario)
@@ -33,12 +38,69 @@ public class RepartidorRepositoryFake : IRepartidorRepository
         Rol = rol
     };
 
+    // Copia, para que quien la reciba no cambie la lista sin pasar por el cerrojo.
+    private static Repartidor Copia(Repartidor r) => new()
+    {
+        Id = r.Id, Nombre = r.Nombre, Email = r.Email, PasswordHash = r.PasswordHash, Rol = r.Rol, Activo = r.Activo
+    };
+
     public Task<Repartidor?> BuscarPorEmailAsync(string email, CancellationToken cancellationToken)
     {
         // Quita espacios de los lados y busca sin distinguir mayúsculas/minúsculas.
-        // Si no existe, devuelve null.
+        // Si no existe o está dado de baja, devuelve null.
         email = email.Trim();
-        return Task.FromResult(_repartidores.FirstOrDefault(r =>
-            r.Email.Equals(email, StringComparison.OrdinalIgnoreCase)));
+        lock (_cerrojo)
+        {
+            var encontrado = _repartidores.FirstOrDefault(r =>
+                r.Activo && r.Email.Equals(email, StringComparison.OrdinalIgnoreCase));
+            return Task.FromResult(encontrado is null ? null : Copia(encontrado));
+        }
+    }
+
+    public Task<IReadOnlyList<Repartidor>> ListarRepartidoresAsync(CancellationToken cancellationToken)
+    {
+        lock (_cerrojo)
+        {
+            IReadOnlyList<Repartidor> lista = _repartidores
+                .Where(r => r.Rol == Roles.Repartidor)
+                .OrderBy(r => r.Nombre)
+                .Select(Copia)
+                .ToArray();
+            return Task.FromResult(lista);
+        }
+    }
+
+    public Task<Repartidor?> CrearRepartidorAsync(
+        string nombre, string apellidos, string email, string passwordHash, CancellationToken cancellationToken)
+    {
+        lock (_cerrojo)
+        {
+            if (_repartidores.Any(r => r.Email.Equals(email, StringComparison.OrdinalIgnoreCase)))
+                return Task.FromResult<Repartidor?>(null);
+
+            var nuevo = new Repartidor
+            {
+                Id = _siguienteId++,
+                Nombre = string.Join(' ', new[] { nombre, apellidos }.Where(texto => texto != "")),
+                Email = email,
+                PasswordHash = passwordHash,
+                Rol = Roles.Repartidor
+            };
+            _repartidores.Add(nuevo);
+            return Task.FromResult<Repartidor?>(Copia(nuevo));
+        }
+    }
+
+    public Task<bool> CambiarActivoAsync(int idRepartidor, bool activo, CancellationToken cancellationToken)
+    {
+        lock (_cerrojo)
+        {
+            var repartidor = _repartidores.FirstOrDefault(r => r.Id == idRepartidor && r.Rol == Roles.Repartidor);
+            if (repartidor is null)
+                return Task.FromResult(false);
+
+            repartidor.Activo = activo;
+            return Task.FromResult(true);
+        }
     }
 }

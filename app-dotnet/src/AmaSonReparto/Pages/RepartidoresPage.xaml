@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Pestaña "Repartidores" del administrador: la lista con el estado de cada ruta,
+     el alta de repartidores nuevos y la baja (o reactivación) de los que ya hay. -->
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:pages="clr-namespace:AmaSonReparto.Pages"
+             x:Class="AmaSonReparto.Pages.RepartidoresPage"
+             Shell.NavBarIsVisible="False"
+             Title="Repartidores">
+
+    <RefreshView x:Name="Refresco" Refreshing="OnRefrescando" RefreshColor="{StaticResource Marca}">
+        <CollectionView x:Name="Lista" SelectionMode="None">
+            <CollectionView.ItemsLayout>
+                <LinearItemsLayout Orientation="Vertical" ItemSpacing="2" />
+            </CollectionView.ItemsLayout>
+
+            <!-- Cabecera: título, botón de alta y las cifras del día (se desplaza con la lista) -->
+            <CollectionView.Header>
+                <VerticalStackLayout Padding="16,24,16,8" Spacing="16">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                        <VerticalStackLayout Spacing="2" VerticalOptions="Center">
+                            <Label Text="Repartidores" Style="{StaticResource Titulo}" />
+                            <Label x:Name="EstadoLabel" Style="{StaticResource Subtitulo}" />
+                        </VerticalStackLayout>
+                        <Button Grid.Column="1"
+                                Text="+  Nuevo"
+                                Style="{StaticResource BotonPrincipal}"
+                                Clicked="OnNuevoClicked"
+                                FontSize="15"
+                                HeightRequest="46"
+                                CornerRadius="23"
+                                Padding="20,0"
+                                VerticalOptions="Center">
+                            <Button.Shadow>
+                                <Shadow />
+                            </Button.Shadow>
+                        </Button>
+                    </Grid>
+
+                    <!-- Tres cifras: activos, con ruta hoy y de baja -->
+                    <Grid x:Name="Cifras" ColumnDefinitions="*,*,*" ColumnSpacing="10" IsVisible="False">
+                        <Border Style="{StaticResource TarjetaMarca}" Padding="14,12">
+                            <VerticalStackLayout Spacing="0">
+                                <Label x:Name="ActivosLabel" Style="{StaticResource Cifra}" TextColor="{StaticResource Boton}" />
+                                <Label Text="Activos" FontSize="13" TextColor="{StaticResource Base}" />
+                            </VerticalStackLayout>
+                        </Border>
+                        <Border Grid.Column="1" Style="{StaticResource Tarjeta}" Padding="14,12">
+                            <VerticalStackLayout Spacing="0">
+                                <Label x:Name="EnRutaLabel" Style="{StaticResource Cifra}" />
+                                <Label Text="Con ruta hoy" Style="{StaticResource Subtitulo}" FontSize="13" />
+                            </VerticalStackLayout>
+                        </Border>
+                        <Border Grid.Column="2" Style="{StaticResource Tarjeta}" Padding="14,12">
+                            <VerticalStackLayout Spacing="0">
+                                <Label x:Name="BajaLabel" Style="{StaticResource Cifra}" />
+                                <Label Text="De baja" Style="{StaticResource Subtitulo}" FontSize="13" />
+                            </VerticalStackLayout>
+                        </Border>
+                    </Grid>
+
+                    <Button x:Name="ReintentarButton"
+                            Text="Volver a cargar"
+                            Style="{StaticResource BotonMarca}"
+                            Clicked="OnReintentarClicked"
+                            IsVisible="False"
+                            HorizontalOptions="Start" />
+
+                    <Label Text="Equipo de reparto" Style="{StaticResource Seccion}" Margin="4,4,0,0" />
+                </VerticalStackLayout>
+            </CollectionView.Header>
+
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="pages:FilaRepartidor">
+                    <!-- Margen para que se vea la sombra de la tarjeta -->
+                    <Grid Padding="16,4,16,10">
+                        <Border Style="{StaticResource Tarjeta}" Opacity="{Binding Opacidad}">
+                            <VerticalStackLayout Spacing="14">
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                                    <!-- Iniciales: verde de marca si está activo, apagado si está de baja -->
+                                    <Border Style="{StaticResource Avatar}" BackgroundColor="{Binding ColorAvatar}">
+                                        <Label Text="{Binding Iniciales}" Style="{StaticResource TextoAvatar}"
+                                               TextColor="{Binding ColorTextoAvatar}" />
+                                    </Border>
+                                    <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                                        <Label Text="{Binding Nombre}"
+                                               FontSize="17" FontFamily="BricolageBold"
+                                               LineBreakMode="TailTruncation" />
+                                        <Label Text="{Binding Email}" Style="{StaticResource Subtitulo}" FontSize="13"
+                                               LineBreakMode="TailTruncation" />
+                                    </VerticalStackLayout>
+                                    <!-- Etiqueta "Activo" (lima) o "De baja" (aviso) -->
+                                    <Border Grid.Column="2" Style="{StaticResource Chip}" VerticalOptions="Start"
+                                            BackgroundColor="{Binding ColorEstado}">
+                                        <Label Text="{Binding TextoEstado}" Style="{StaticResource TextoChip}" />
+                                    </Border>
+                                </Grid>
+
+                                <!-- Su ruta de hoy: furgoneta, estado y barra de entregas -->
+                                <Border BackgroundColor="{StaticResource FondoSuave}" StrokeThickness="0"
+                                        StrokeShape="RoundRectangle 14" Padding="14,10">
+                                    <VerticalStackLayout Spacing="8">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                            <Label Text="{Binding Ruta}" FontSize="14" FontFamily="BricolageSemiBold"
+                                                   VerticalOptions="Center" />
+                                            <Label Grid.Column="1" Text="{Binding Progreso}" IsVisible="{Binding TienePaquetes}"
+                                                   FontSize="13" FontFamily="BricolageBold" VerticalOptions="Center" />
+                                        </Grid>
+                                        <ProgressBar Style="{StaticResource Progreso}" BackgroundColor="{StaticResource Base}"
+                                                     Progress="{Binding Avance}" IsVisible="{Binding TienePaquetes}" />
+                                    </VerticalStackLayout>
+                                </Border>
+
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                                    <Button Text="Ver ruta"
+                                            Style="{StaticResource BotonMarca}"
+                                            IsEnabled="{Binding TieneRuta}"
+                                            Clicked="OnVerRutaClicked"
+                                            CommandParameter="{Binding .}"
+                                            HeightRequest="42" />
+                                    <Button Grid.Column="1"
+                                            Text="{Binding TextoBoton}"
+                                            Style="{StaticResource BotonSuave}"
+                                            Clicked="OnCambiarActivoClicked"
+                                            CommandParameter="{Binding .}"
+                                            HeightRequest="42" />
+                                </Grid>
+                            </VerticalStackLayout>
+                        </Border>
+                    </Grid>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+            <CollectionView.Footer>
+                <BoxView HeightRequest="16" Color="Transparent" />
+            </CollectionView.Footer>
+        </CollectionView>
+    </RefreshView>
+</ContentPage>

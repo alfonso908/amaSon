@@ -25,18 +25,16 @@
                        VerticalOptions="Center" />
             </HorizontalStackLayout>
 
-            <!-- Tarjeta blanca con borde fino y el formulario -->
-            <Border BackgroundColor="{StaticResource Base}"
-                    Stroke="{StaticResource Borde}"
-                    StrokeThickness="1"
+            <!-- Tarjeta blanca con borde fino, sombra suave y el formulario -->
+            <Border Style="{StaticResource Tarjeta}"
                     StrokeShape="RoundRectangle 28"
                     Padding="24,32">
                 <VerticalStackLayout Spacing="16">
 
-                    <Label Text="Hola, repartidor"
+                    <Label Text="Hola de nuevo"
                            FontSize="32" FontFamily="BricolageBold"
                            TextColor="{StaticResource Marca}" />
-                    <Label Text="Inicia sesión para ver tus entregas de hoy."
+                    <Label Text="Inicia sesión para ver las rutas y entregas de hoy."
                            FontSize="16"
                            TextColor="{StaticResource TextoSuave}"
                            Margin="0,0,0,8" />
@@ -90,6 +88,7 @@
                     <!-- Ruedecita de "cargando" mientras esperamos a la API -->
                     <ActivityIndicator x:Name="Cargando"
                                        IsRunning="False"
+                                       IsVisible="{Binding IsRunning, Source={x:Reference Cargando}}"
                                        Color="{StaticResource Marca}" />
                 </VerticalStackLayout>
             </Border>

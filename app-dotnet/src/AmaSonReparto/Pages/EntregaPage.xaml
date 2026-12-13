@@ -9,11 +9,16 @@
 
     <Grid RowDefinitions="Auto,*,Auto" Padding="20" RowSpacing="16">
 
-        <VerticalStackLayout Spacing="4">
-            <Label x:Name="TipoLabel" FontSize="13" FontFamily="BricolageBold" TextColor="{StaticResource TextoSuave}" />
-            <Label x:Name="DestinoLabel" FontSize="24" FontFamily="BricolageBold" TextColor="{StaticResource Marca}" />
-            <Label x:Name="DireccionLabel" FontSize="15" TextColor="{StaticResource TextoSuave}" />
-        </VerticalStackLayout>
+        <!-- Cabecera verde: tipo de entrega, código y dirección -->
+        <Border Style="{StaticResource TarjetaMarca}">
+            <VerticalStackLayout Spacing="6">
+                <Border Style="{StaticResource Chip}" BackgroundColor="{StaticResource Boton}">
+                    <Label x:Name="TipoLabel" Style="{StaticResource TextoChip}" />
+                </Border>
+                <Label x:Name="DestinoLabel" FontSize="24" FontFamily="BricolageBold" TextColor="{StaticResource Base}" />
+                <Label x:Name="DireccionLabel" FontSize="15" TextColor="{StaticResource Boton}" />
+            </VerticalStackLayout>
+        </Border>
 
         <ScrollView Grid.Row="1">
             <VerticalStackLayout Spacing="14">

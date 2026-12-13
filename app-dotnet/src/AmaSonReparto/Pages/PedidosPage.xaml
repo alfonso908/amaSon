@@ -1,28 +1,81 @@
 <?xml version="1.0" encoding="utf-8" ?>
+<!-- Pestaña "Pedidos" del repartidor: su furgoneta y las entregas pendientes, en el orden del recorrido.
+     Al tocar una, el Mapa navega hasta esa dirección. -->
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-             xmlns:dto="clr-namespace:AmaSon.Shared.Dtos;assembly=AmaSon.Shared"
+             xmlns:pages="clr-namespace:AmaSonReparto.Pages"
              x:Class="AmaSonReparto.Pages.PedidosPage"
+             Shell.NavBarIsVisible="False"
              Title="Mis pedidos">
 
-    <Grid Padding="24" RowDefinitions="Auto,*" RowSpacing="16">
-        <VerticalStackLayout Spacing="8">
-            <Label x:Name="MatriculaLabel" FontSize="22" FontFamily="BricolageBold" />
-            <Label x:Name="EstadoLabel" TextColor="{StaticResource TextoSuave}" />
-            <Button x:Name="Reintentar" Text="Volver a cargar" IsVisible="False"
-                    HorizontalOptions="Start" Clicked="OnReintentarClicked" />
-        </VerticalStackLayout>
-        <CollectionView x:Name="Entregas" Grid.Row="1" SelectionMode="Single"
-                        SelectionChanged="OnEntregaSeleccionada">
-            <CollectionView.ItemTemplate>
-                <DataTemplate x:DataType="dto:EntregaDto">
-                    <VerticalStackLayout Padding="0,10" Spacing="4">
-                        <Label Text="{Binding Direccion}" FontSize="16" FontFamily="BricolageSemiBold" />
-                        <Label Text="{Binding CodigoPostal}" TextColor="{StaticResource TextoSuave}" />
-                        <Label Text="{Binding Codigo}" TextColor="{StaticResource TextoSuave}" />
-                    </VerticalStackLayout>
-                </DataTemplate>
-            </CollectionView.ItemTemplate>
-        </CollectionView>
-    </Grid>
+    <CollectionView x:Name="Entregas" SelectionMode="Single" SelectionChanged="OnEntregaSeleccionada">
+        <CollectionView.ItemsLayout>
+            <LinearItemsLayout Orientation="Vertical" ItemSpacing="0" />
+        </CollectionView.ItemsLayout>
+
+        <CollectionView.Header>
+            <VerticalStackLayout Padding="16,24,16,8" Spacing="16">
+                <Label Text="Mis pedidos" Style="{StaticResource Titulo}" Margin="4,0,0,0" />
+
+                <!-- Cabecera verde: furgoneta y cuántas entregas quedan -->
+                <Border Style="{StaticResource TarjetaMarca}">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+                        <Border Style="{StaticResource Avatar}" BackgroundColor="{StaticResource Boton}"
+                                WidthRequest="52" HeightRequest="52" StrokeShape="RoundRectangle 16">
+                            <Image Source="tab_pedidos.png" WidthRequest="26" HeightRequest="26" HorizontalOptions="Center" VerticalOptions="Center" />
+                        </Border>
+                        <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                            <Label x:Name="MatriculaLabel" Text="Tu ruta de hoy"
+                                   FontSize="22" FontFamily="BricolageBold" TextColor="{StaticResource Base}" />
+                            <Label x:Name="EstadoLabel" FontSize="14" FontFamily="BricolageSemiBold"
+                                   TextColor="{StaticResource Boton}" />
+                        </VerticalStackLayout>
+                    </Grid>
+                </Border>
+
+                <!-- Avisos del recorrido (por ejemplo, una dirección que no se encuentra) -->
+                <Border x:Name="AvisoBorder" IsVisible="False" BackgroundColor="{StaticResource Aviso}"
+                        StrokeThickness="0" StrokeShape="RoundRectangle 16" Padding="16,12">
+                    <Label x:Name="AvisoLabel" FontSize="14" />
+                </Border>
+
+                <Button x:Name="Reintentar" Text="Volver a cargar" IsVisible="False"
+                        Style="{StaticResource BotonMarca}"
+                        HorizontalOptions="Start" Clicked="OnReintentarClicked" />
+
+                <Label x:Name="SeccionLabel" Text="Entregas pendientes" Style="{StaticResource Seccion}"
+                       Margin="4,4,0,0" IsVisible="False" />
+            </VerticalStackLayout>
+        </CollectionView.Header>
+
+        <CollectionView.ItemTemplate>
+            <DataTemplate x:DataType="pages:FilaPedido">
+                <Grid Padding="16,4,16,10">
+                    <Border Style="{StaticResource Tarjeta}" Padding="16,14">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                            <!-- Número de parada en el recorrido -->
+                            <Border Style="{StaticResource Avatar}" WidthRequest="40" HeightRequest="40"
+                                    StrokeShape="RoundRectangle 20" VerticalOptions="Start">
+                                <Label Text="{Binding Numero}" Style="{StaticResource TextoAvatar}" FontSize="16" />
+                            </Border>
+                            <VerticalStackLayout Grid.Column="1" Spacing="4">
+                                <Label Text="{Binding Direccion}" FontSize="16" FontFamily="BricolageBold" />
+                                <Label Text="{Binding Detalle}" Style="{StaticResource Subtitulo}" FontSize="13" />
+                                <Border Style="{StaticResource Chip}" Margin="0,4,0,0"
+                                        BackgroundColor="{Binding ColorTipo}">
+                                    <Label Text="{Binding Tipo}" Style="{StaticResource TextoChip}" />
+                                </Border>
+                            </VerticalStackLayout>
+                            <Label Grid.Column="2" Text="→" FontSize="20" FontFamily="BricolageBold"
+                                   TextColor="{StaticResource TextoSuave}" VerticalOptions="Center" />
+                        </Grid>
+                    </Border>
+                </Grid>
+            </DataTemplate>
+        </CollectionView.ItemTemplate>
+
+        <CollectionView.Footer>
+            <BoxView HeightRequest="16" Color="Transparent" />
+        </CollectionView.Footer>
+    </CollectionView>
 </ContentPage>

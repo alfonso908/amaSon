@@ -225,6 +225,15 @@ dotnet user-secrets set "Rutas:Almacen:Longitud" "-4.456094" --project src/AmaSo
 
 Reinicia la API tras configurar los secretos. La clave anterior `Rutas:ApiKey` también funciona. La API envía al geocodificador la calle y el código postal. El mapa marca el destino como aproximado si el geocodificador ubica la calle o estima la posición del portal. Si alguna dirección impide ordenar el recorrido completo, puedes seguir abriendo desde **Pedidos** las entregas que sí se puedan ubicar.
 
+### Administrador
+
+Entra con `admin@amason.es` (`1234`) o `ernesto.cazzo@amason.com` para ver la barra del administrador:
+
+- **Rutas**: las rutas actuales de todos los repartidores en un mapa, cada una de un color, con el almacén y las paradas. Toca una tarjeta de abajo para acercarte a esa ruta (y otra vez, o **Ver todas las rutas**, para volver). Las líneas necesitan la clave de OpenRouteService, igual que el mapa del repartidor.
+- **Repartidores**: la lista con la furgoneta y el progreso de cada uno. **+ Nuevo** da de alta a un repartidor (la contraseña se guarda con BCrypt y debe tener al menos 8 caracteres). **Dar de baja** impide que vuelva a iniciar sesión, pero no borra sus rutas ni sus entregas; **Reactivar** lo deshace.
+
+La API protege todo esto con el rol del token: un repartidor recibe un 403 si llama a `api/admin/...`. Con los datos de prueba en memoria, las altas y bajas se pierden al reiniciar la API.
+
 ---
 
 ## 5. Ejecutar
@@ -330,3 +339,4 @@ dotnet tool install --global dotnet-ef --version 9.0.23
 - [X] App: matrícula, paquetes pendientes y navegación paso a paso con GPS o simulador
 - [X] Confirmación de entrega por QR en rutas de demostración
 - [ ] Guardar confirmaciones de entrega en MySQL
+- [X] Administrador: mapa con todas las rutas, lista de repartidores, altas y bajas

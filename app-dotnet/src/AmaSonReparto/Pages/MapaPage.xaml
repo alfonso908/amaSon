@@ -5,6 +5,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:mapsui="clr-namespace:Mapsui.UI.Maui;assembly=Mapsui.UI.Maui"
              x:Class="AmaSonReparto.Pages.MapaPage"
+             Shell.NavBarIsVisible="False"
              Title="Mapa">
 
     <Grid>
@@ -21,6 +22,9 @@
             <Border.StrokeShape>
                 <RoundRectangle CornerRadius="20" />
             </Border.StrokeShape>
+            <Border.Shadow>
+                <Shadow Opacity="0.25" Radius="20" Offset="0,8" />
+            </Border.Shadow>
 
             <Grid ColumnDefinitions="56,*" ColumnSpacing="14">
                 <!-- Flecha de la maniobra y, en las rotondas, qué salida tomar -->
@@ -65,12 +69,14 @@
             <Border.StrokeShape>
                 <RoundRectangle CornerRadius="20" />
             </Border.StrokeShape>
+            <Border.Shadow>
+                <Shadow Opacity="0.18" Radius="20" Offset="0,-2" />
+            </Border.Shadow>
 
             <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="8">
                 <VerticalStackLayout Spacing="2" VerticalOptions="Center">
                     <Label x:Name="FurgonetaLabel"
-                           FontFamily="BricolageBold"
-                           TextColor="{StaticResource Marca}" />
+                           Style="{StaticResource Seccion}" />
                     <Label x:Name="RestanteLabel"
                            FontSize="20"
                            FontFamily="BricolageBold"
@@ -85,11 +91,11 @@
                            IsVisible="False" />
                 </VerticalStackLayout>
 
-                <Button x:Name="EntregarButton" Text="Confirmar entrega"
+                <Button x:Name="EntregarButton" Text="✓  Confirmar entrega"
                         Grid.Row="1" Grid.ColumnSpan="2"
-                        Clicked="OnEntregarClicked" IsVisible="False"
-                        BackgroundColor="{StaticResource Marca}"
-                        TextColor="{StaticResource Base}" />
+                        Style="{StaticResource BotonMarca}"
+                        HeightRequest="50" CornerRadius="25"
+                        Clicked="OnEntregarClicked" IsVisible="False" />
 
                 <!-- En el móvil la posición sale del GPS; en el PC se puede simular el trayecto -->
                 <VerticalStackLayout Grid.Column="1" VerticalOptions="Center">
@@ -104,6 +110,8 @@
                             HeightRequest="44"
                             Padding="20,0" />
                     <Button x:Name="ReintentarButton" Text="Reintentar"
+                            Style="{StaticResource BotonMarca}"
+                            HeightRequest="44"
                             Clicked="OnReintentarClicked" IsVisible="False"
                             IsEnabled="False" />
                 </VerticalStackLayout>

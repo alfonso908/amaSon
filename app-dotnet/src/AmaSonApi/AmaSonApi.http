@@ -44,3 +44,35 @@ Authorization: Bearer {{token}}
 ### Navegación a un paquete asignado desde una posición GPS (ejemplo con Ana)
 GET {{api}}/api/rutas/mia?idPaquete=3&lat=36.7213&lon=-4.4214
 Authorization: Bearer {{token}}
+
+# ---- Administrador: haz el login de admin@amason.es y copia su token aquí ----
+@tokenAdmin = PEGA_AQUI_EL_TOKEN_DEL_ADMIN
+
+### Rutas actuales de todos los repartidores (un repartidor recibe 403)
+GET {{api}}/api/admin/rutas
+Authorization: Bearer {{tokenAdmin}}
+
+### Repartidores, también los dados de baja, con el resumen de su ruta
+GET {{api}}/api/admin/repartidores
+Authorization: Bearer {{tokenAdmin}}
+
+### Alta de un repartidor → 201 (409 si el email ya existe)
+POST {{api}}/api/admin/repartidores
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{
+  "nombre": "Eva",
+  "apellidos": "Ruiz Martín",
+  "email": "eva.ruiz@amason.com",
+  "password": "secreta123"
+}
+
+### Dar de baja a Luis (no podrá iniciar sesión) → 204. Con "activo": true se reactiva
+PUT {{api}}/api/admin/repartidores/7/activo
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{
+  "activo": false
+}

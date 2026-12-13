@@ -1,0 +1,104 @@
+using System.Net.Mail;
+using AmaSon.Shared;
+using AmaSon.Shared.Dtos;
+using AmaSonApi.Models;
+using AmaSonApi.Repositories;
+using AmaSonApi.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace AmaSonApi.Controllers;
+
+// Todo lo de aquí es solo para el administrador: el rol va dentro del token (JWT),
+// así que un repartidor no puede entrar aunque conozca la dirección (recibe un 403).
+[ApiController]
+[Route("api/admin")]
+[Authorize(Roles = Roles.Administrador)]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+public sealed class AdminController(
+    IRutaRepartoRepository rutas, IRepartidorRepository repartidores, PlanificadorRutas planificador) : ControllerBase
+{
+    private const int LongitudMinimaPassword = 8;
+
+    // GET api/admin/rutas
+    // Las rutas actuales de todos los repartidores, con el recorrido ordenado para pintarlo en el mapa.
+    [HttpGet("rutas")]
+    public async Task<IReadOnlyList<RutaAdminDto>> Rutas(CancellationToken cancellationToken)
+    {
+        var resultado = new List<RutaAdminDto>();
+        // Una detrás de otra (no a la vez) para no superar el límite de peticiones de OpenRouteService.
+        // El planificador guarda cada recorrido calculado, así que la segunda vez es inmediato.
+        foreach (var asignada in await rutas.ListarActualesAsync(cancellationToken))
+        {
+            var planificada = await planificador.PlanificarAsync(asignada.Ruta, cancellationToken);
+            resultado.Add(new(asignada.IdRepartidor, asignada.Repartidor, planificada, asignada.Entregadas));
+        }
+        return resultado;
+    }
+
+    // GET api/admin/repartidores
+    // Todos los repartidores (también los dados de baja) con un resumen de su ruta actual.
+    [HttpGet("repartidores")]
+    public async Task<IReadOnlyList<RepartidorDto>> Repartidores(CancellationToken cancellationToken)
+    {
+        var lista = await repartidores.ListarRepartidoresAsync(cancellationToken);
+        var actuales = (await rutas.ListarActualesAsync(cancellationToken)).ToDictionary(ruta => ruta.IdRepartidor);
+
+        return lista.Select(repartidor => actuales.TryGetValue(repartidor.Id, out var asignada)
+            ? ADto(repartidor) with
+            {
+                Matricula = asignada.Ruta.Matricula,
+                EstadoRuta = asignada.Ruta.Estado,
+                Pendientes = asignada.Ruta.Entregas.Count,
+                Entregadas = asignada.Entregadas
+            }
+            : ADto(repartidor)).ToArray();
+    }
+
+    // POST api/admin/repartidores   con un JSON: { "nombre", "apellidos", "email", "password" }
+    [HttpPost("repartidores")]
+    public async Task<ActionResult<RepartidorDto>> Crear(
+        NuevoRepartidorRequest peticion, CancellationToken cancellationToken)
+    {
+        var nombre = peticion.Nombre.Trim();
+        var apellidos = peticion.Apellidos.Trim();
+        var email = peticion.Email.Trim().ToLowerInvariant();
+
+        if (nombre == "")
+            return Problem(statusCode: 400, detail: "Escribe el nombre del repartidor.");
+        if (nombre.Length > 100 || apellidos.Length > 150)
+            return Problem(statusCode: 400, detail: "El nombre o los apellidos son demasiado largos.");
+        if (!EmailValido(email))
+            return Problem(statusCode: 400, detail: "Escribe un email válido.");
+        if (peticion.Password.Length < LongitudMinimaPassword)
+            return Problem(statusCode: 400, detail: $"La contraseña debe tener al menos {LongitudMinimaPassword} caracteres.");
+
+        // Como en el login: nunca se guarda la contraseña, solo su hash BCrypt.
+        var hash = BCrypt.Net.BCrypt.HashPassword(peticion.Password);
+        var nuevo = await repartidores.CrearRepartidorAsync(nombre, apellidos, email, hash, cancellationToken);
+        if (nuevo is null)
+            return Problem(statusCode: 409, detail: "Ya existe una cuenta con ese email.");
+
+        return Created($"api/admin/repartidores/{nuevo.Id}", ADto(nuevo));
+    }
+
+    // PUT api/admin/repartidores/7/activo   con un JSON: { "activo": false }
+    // Dar de baja no borra al repartidor (sus rutas y entregas se conservan): solo deja de poder entrar.
+    [HttpPut("repartidores/{id:int}/activo")]
+    public async Task<IActionResult> CambiarActivo(
+        int id, CambiarActivoRequest peticion, CancellationToken cancellationToken)
+    {
+        return await repartidores.CambiarActivoAsync(id, peticion.Activo, cancellationToken)
+            ? NoContent()
+            : Problem(statusCode: 404, detail: "No existe ese repartidor.");
+    }
+
+    private static RepartidorDto ADto(Repartidor repartidor) =>
+        new(repartidor.Id, repartidor.Nombre, repartidor.Email, repartidor.Activo);
+
+    private static bool EmailValido(string email) =>
+        email.Length <= 150
+        && MailAddress.TryCreate(email, out var direccion)
+        && direccion.Address == email
+        && direccion.Host.Contains('.');
+}

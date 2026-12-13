@@ -8,7 +8,7 @@ namespace AmaSonReparto;
 
 internal static class RutaRepartoClient
 {
-    private static readonly HttpClient Api = new()
+    internal static readonly HttpClient Api = new()
     {
         BaseAddress = new Uri(Constantes.UrlApi),
         Timeout = TimeSpan.FromSeconds(35)
@@ -71,7 +71,7 @@ internal static class RutaRepartoClient
         }
     }
 
-    private static async Task<HttpRequestMessage> CrearPeticionAsync(HttpMethod metodo, string ruta)
+    internal static async Task<HttpRequestMessage> CrearPeticionAsync(HttpMethod metodo, string ruta)
     {
         var token = await SecureStorage.GetAsync("token");
         if (string.IsNullOrEmpty(token))
@@ -90,5 +90,5 @@ internal static class RutaRepartoClient
         _ => "No se pudo cargar la ruta. Comprueba la conexión e inténtalo de nuevo."
     };
 
-    private sealed record Problema(string? Detail);
+    internal sealed record Problema(string? Detail);
 }

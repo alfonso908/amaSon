@@ -3,14 +3,35 @@ using AmaSonApi.Services;
 
 namespace AmaSonApi.Repositories;
 
-internal sealed class RutaRepartoRepositoryDemo(RepartoFake reparto) : IRutaRepartoRepository
+internal sealed class RutaRepartoRepositoryDemo(RepartoFake reparto, IRepartidorRepository repartidores)
+    : IRutaRepartoRepository
 {
     public Task<RutaRepartoDto?> BuscarActualAsync(int idRepartidor, CancellationToken cancellationToken)
     {
-        // Rutas de demostración en Málaga. Las direcciones y los códigos postales son reales
-        // (comprobados en OpenStreetMap): el geocodificador descarta los que no coinciden.
+        var ruta = Rutas(idRepartidor);
+        return Task.FromResult(ruta is null ? null : reparto.LeerPendientes(idRepartidor, ruta));
+    }
+
+    public async Task<IReadOnlyList<RutaAsignada>> ListarActualesAsync(CancellationToken cancellationToken)
+    {
+        var lista = new List<RutaAsignada>();
+        foreach (var repartidor in await repartidores.ListarRepartidoresAsync(cancellationToken))
+        {
+            if (Rutas(repartidor.Id) is not { } ruta)
+                continue;
+
+            var pendientes = reparto.LeerPendientes(repartidor.Id, ruta);
+            lista.Add(new(repartidor.Id, repartidor.Nombre, pendientes, pendientes.EntregasHechas.Count));
+        }
+        return lista;
+    }
+
+    // Rutas de demostración en Málaga. Las direcciones y los códigos postales son reales
+    // (comprobados en OpenStreetMap): el geocodificador descarta los que no coinciden.
+    private static RutaRepartoDto? Rutas(int idRepartidor)
+    {
         var fecha = new DateOnly(2026, 12, 14);
-        RutaRepartoDto? ruta = idRepartidor switch
+        return idRepartidor switch
         {
             6 => new(1, fecha, "en_curso", "1234LMN",
             [
@@ -25,6 +46,5 @@ internal sealed class RutaRepartoRepositoryDemo(RepartoFake reparto) : IRutaRepa
             ]),
             _ => null
         };
-        return Task.FromResult(ruta is null ? null : reparto.LeerPendientes(idRepartidor, ruta));
     }
 }
