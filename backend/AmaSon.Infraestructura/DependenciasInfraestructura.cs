@@ -1,6 +1,7 @@
 using AmaSon.Infraestructura.Correo;
 using AmaSon.Infraestructura.Datos;
 using AmaSon.Infraestructura.Geo;
+using AmaSon.Infraestructura.Pagos;
 using AmaSon.Infraestructura.Seguridad;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
@@ -34,6 +35,8 @@ public static class DependenciasInfraestructura
         servicios.AddSingleton<EnviadorSmtp>();
         servicios.AddSingleton<LectorImap>();
         servicios.AddSingleton<AlmacenAdjuntos>();
+        servicios.Configure<OpcionesRedsys>(config.GetSection("Redsys"));
+        servicios.AddHttpClient<ClienteRedsys>(c => c.Timeout = TimeSpan.FromSeconds(20));
         servicios.AddHttpClient<GeocodificadorNominatim>(c =>
         {
             c.BaseAddress = new Uri("https://nominatim.openstreetmap.org/");

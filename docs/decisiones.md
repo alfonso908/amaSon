@@ -71,3 +71,16 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **Errores de los triggers.** Desde la v10 los triggers devuelven una clave (`error.stock.insuficiente`) y no una frase. La API la cambia por su texto con `fn_texto`, en el idioma del usuario (`usuario.id_idioma`) o, si no tiene, en el de por defecto (español). Si la clave no tiene texto, se muestra un mensaje general y no la clave.
 - **Avisos.** Las alertas que crea la API (desvío de ruta) siguen guardando el texto en `mensaje`; `clave_texto` y `parametros` se quedan vacíos porque ese texto aún no tiene clave en la tabla `texto`.
 - **Textos de las pantallas y manual.** Las tablas de contenidos (`pantalla`, `texto`, `imagen`, `manual_seccion`…) ya están en el modelo, pero las pantallas siguen con sus textos en el código hasta decidir cómo se cargan y quién los edita.
+
+## Fase 5: tienda, carrito y pago
+
+- **Catálogo.** Solo productos de la empresa propia, activos y con precio. Los precios se guardan sin IVA y se muestran con IVA (`iva_porcentaje` de cada producto). Con 5 unidades o menos se avisa de que quedan pocas.
+- **Reseñas.** Solo valora quien ha recibido el producto en un pedido entregado. Una reseña por cliente y producto: si vuelve a valorar, se cambia la suya. Se muestra el nombre y la inicial del primer apellido.
+- **Carrito sin sesión.** Se guarda en el navegador y la API solo lo calcula (precios, stock e importes los pone siempre el servidor). Al iniciar sesión se suma al carrito guardado.
+- **Importes.** Envío de `coste_envio_domicilio` o `coste_envio_punto` (sin IVA), con el IVA de `iva_general`. Impuestos = IVA de cada línea + IVA del envío. Lo agotado no suma.
+- **Pedido.** Nace `pendiente` con su paquete `en_preparacion`, que guarda la entrega (el pedido no tiene columnas de dirección). La tarifa es la de paquete más pequeña en la que cabe el peso. El stock no se reserva: sale cuando un empleado confirma el pedido (trigger); al pedir se comprueba que hay bastante.
+- **Formas de pago.** Tarjeta por REDSYS. Efectivo: al recibirlo, el pago queda pendiente. Plazos: 2, 3 o 6 pagos mensuales con tarjeta, el primero al pedir. Fecha indicada: todo en la fecha elegida (entre mañana y 30 días), como transferencia. Fraccionado: la mitad con tarjeta al pedir y la otra mitad en efectivo al recibirlo. Las tres especiales solo si están en `cliente_forma_pago`.
+- **Número de pedido para REDSYS.** `ds_order` lleva la fecha (AAMMDD) y 5 cifras del id de la transacción: 11 caracteres, para que la devolución quepa en la misma columna (única) con una "D" al final.
+- **Respuesta de REDSYS.** En local REDSYS no puede avisar a la API, así que vale la vuelta del navegador (`/pedido/resultado`), que también va firmada. Si llega dos veces, la segunda no cambia nada.
+- **Cancelar.** El cliente solo cancela pedidos `pendiente`. Lo pagado con tarjeta se devuelve por REDSYS; si REDSYS no lo devuelve, el pedido no se cancela. Los pagos que nunca pasaron por REDSYS se borran; los que fallaron se quedan como fallidos. El paquete se cancela con un evento manual.
+- **Devoluciones** (de productos recibidos) quedan para la fase 8.

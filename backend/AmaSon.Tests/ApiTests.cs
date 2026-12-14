@@ -8,6 +8,8 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using AmaSon.Infraestructura.Correo;
+using AmaSon.Infraestructura.Pagos;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -43,12 +45,16 @@ public sealed class ApiAmason : WebApplicationFactory<Program>
             // Nada de Gmail en las pruebas: ni se revisa por IMAP ni se envía por SMTP (ver EnviadorFalso)
             ["Correo:RevisarImap"] = "false",
             ["Limites:SesionPorMinuto"] = "1000",
+            ["Redsys:CodigoComercio"] = "999008881",
+            ["Redsys:Clave"] = TiendaTests.ClavePrueba,
             ["Adjuntos:Carpeta"] = Path.Combine(Path.GetTempPath(), "amason-pruebas")
         }));
         builder.ConfigureTestServices(s =>
         {
             s.RemoveAll<EnviadorSmtp>();
             s.AddSingleton<EnviadorSmtp>(Smtp);
+            s.RemoveAll<ClienteRedsys>();
+            s.AddSingleton<ClienteRedsys>(sp => new RedsysFalso(sp.GetRequiredService<IOptions<OpcionesRedsys>>()));
         });
     }
 

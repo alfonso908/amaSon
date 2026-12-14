@@ -1,0 +1,409 @@
+using System.Security.Cryptography;
+using AmaSon.Aplicacion.Comun;
+using AmaSon.Dominio.Entidades;
+using AmaSon.Infraestructura.Datos;
+using AmaSon.Infraestructura.Pagos;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+
+namespace AmaSon.Aplicacion.Tienda;
+
+public sealed record DireccionNueva(string? Direccion, string? Ciudad, string? CodigoPostal, string? Provincia, bool Guardar = false);
+
+/// <param name="Entrega">domicilio o punto_recogida.</param>
+/// <param name="Plazos">Solo con forma de pago "plazos": 2, 3 o 6 meses.</param>
+/// <param name="FechaPago">Solo con "fecha_indicada": entre mañana y 30 días.</param>
+public sealed record PeticionPedido(
+    string? Entrega, int? IdDireccion, DireccionNueva? Direccion, int? IdPunto,
+    string? NombreDestinatario, string? Telefono, string? FormaPago, int? Plazos, DateOnly? FechaPago);
+
+/// <param name="Pago">Si hay que pagar ahora con tarjeta: el formulario que el navegador envía a REDSYS.</param>
+public sealed record PedidoCreado(int IdPedido, FormularioRedsys? Pago);
+
+public sealed record ResultadoPago(int IdPedido, bool Autorizado, string Mensaje);
+
+public sealed record DireccionCliente(int Id, string Direccion, string Ciudad, string CodigoPostal, string? Provincia, bool Principal);
+
+public sealed record OpcionesCompra(List<string> FormasPago, List<DireccionCliente> Direcciones, string Nombre, string? Telefono, bool PagoConTarjeta);
+
+public sealed record PedidoResumen(
+    int Id, DateTime Fecha, string Tipo, string Estado, string FormaPago, decimal Total, int Articulos,
+    string EstadoPago, bool PuedeCancelar, bool PuedePagar);
+
+public sealed record LineaPedidoVista(int IdProducto, string Nombre, int Cantidad, decimal PrecioConIva, decimal ImporteConIva);
+
+public sealed record PaqueteVista(string NumeroSeguimiento, string Estado, string TipoEntrega, string Destino, string? CodigoRecogida, DateTime? FechaEstimada);
+
+public sealed record PagoVista(int Id, decimal Importe, string Metodo, string Estado, int? NumeroPlazo, DateOnly? FechaPrevista, DateTime Fecha);
+
+public sealed record PedidoDetalle(
+    PedidoResumen Resumen, decimal Subtotal, decimal CosteEnvio, decimal Impuestos,
+    List<LineaPedidoVista> Lineas, List<PaqueteVista> Paquetes, List<PagoVista> Pagos, decimal? ImporteAPagar);
+
+/// <summary>
+/// Pedidos de la tienda. El pedido nace "pendiente" con su paquete "en preparación" (el paquete guarda la entrega);
+/// un empleado lo confirma después, y entonces sale el stock (trigger). Lo que se paga con tarjeta va por REDSYS.
+/// </summary>
+public sealed class ServicioPedidos(
+    AmasonContext bd, ServicioCarrito carrito, ServicioCatalogo catalogo, ClienteRedsys redsys, ILogger<ServicioPedidos> log)
+{
+    public static readonly string[] FormasEspeciales = ["plazos", "fecha_indicada", "fraccionado"];
+    public static readonly int[] PlazosPosibles = [2, 3, 6];
+
+    public async Task<OpcionesCompra> OpcionesAsync(int idUsuario, CancellationToken ct = default)
+    {
+        var c = await ClienteAsync(idUsuario, ct);
+        var especiales = await bd.ClienteFormaPago.Where(f => f.IdCliente == c.IdCliente).Select(f => f.FormaPago).ToListAsync(ct);
+        var direcciones = await bd.Direccion.AsNoTracking().Where(d => d.IdCliente == c.IdCliente)
+            .OrderByDescending(d => d.Principal).ThenBy(d => d.IdDireccion)
+            .Select(d => new DireccionCliente(d.IdDireccion, d.Direccion1, d.Ciudad, d.CodigoPostal, d.Provincia, d.Principal))
+            .ToListAsync(ct);
+        return new OpcionesCompra(["tarjeta", "efectivo", .. FormasEspeciales.Where(especiales.Contains)],
+            direcciones, c.Nombre, c.Telefono, redsys.Configurado);
+    }
+
+    public async Task<PedidoCreado> CrearAsync(int idUsuario, PeticionPedido p, CancellationToken ct = default)
+    {
+        var cliente = await ClienteAsync(idUsuario, ct);
+        var forma = p.FormaPago ?? "";
+        if (forma is not ("tarjeta" or "efectivo") && !FormasEspeciales.Contains(forma))
+            throw new ExcepcionNegocio(400, "Elige una forma de pago.");
+        if (FormasEspeciales.Contains(forma)
+            && !await bd.ClienteFormaPago.AnyAsync(f => f.IdCliente == cliente.IdCliente && f.FormaPago == forma, ct))
+            throw new ExcepcionNegocio(403, "Esa forma de pago no está autorizada para tu cuenta.");
+        if (forma == "plazos" && !PlazosPosibles.Contains(p.Plazos ?? 0))
+            throw new ExcepcionNegocio(400, "Elige en cuántos plazos quieres pagar: 2, 3 o 6.");
+        var hoy = DateOnly.FromDateTime(DateTime.Today);
+        if (forma == "fecha_indicada" && (p.FechaPago is null || p.FechaPago <= hoy || p.FechaPago > hoy.AddDays(30)))
+            throw new ExcepcionNegocio(400, "Elige una fecha de pago entre mañana y dentro de 30 días.");
+        var conTarjeta = forma is "tarjeta" or "plazos" or "fraccionado";
+        if (conTarjeta && !redsys.Configurado)
+            throw new ExcepcionNegocio(503, "El pago con tarjeta no está disponible ahora mismo. Elige otra forma de pago o inténtalo más tarde.");
+
+        // Lo que se compra: lo seleccionado en el carrito, con los precios y el stock de ahora
+        var carro = await carrito.CarritoAsync(idUsuario, crear: false, ct);
+        var seleccion = carro?.LineaCarrito.Where(l => l.Seleccionado != false).ToList() ?? [];
+        if (seleccion.Count == 0) throw new ExcepcionNegocio(400, "No hay nada seleccionado en el carrito.");
+        var ids = seleccion.Select(l => l.IdProducto).ToList();
+        var productos = await catalogo.DeLaTienda().Where(x => ids.Contains(x.IdProducto)).ToDictionaryAsync(x => x.IdProducto, ct);
+        var problemas = seleccion.Select(l => !productos.TryGetValue(l.IdProducto, out var pr) ? "un producto ya no se vende"
+                : (pr.Stock ?? 0) < l.Cantidad ? $"de «{pr.Nombre}» solo quedan {pr.Stock ?? 0}" : null)
+            .Where(x => x is not null).ToList();
+        if (problemas.Count > 0)
+            throw new ExcepcionNegocio(409, $"Revisa el carrito: {string.Join("; ", problemas)}.");
+
+        var destino = await DestinoAsync(cliente, p, ct);
+        var importes = await carrito.ImportesAsync(
+            seleccion.Select(l => (productos[l.IdProducto].Precio!.Value, productos[l.IdProducto].IvaPorcentaje, l.Cantidad)).ToList(),
+            destino.TipoEntrega, ct);
+        var peso = seleccion.Sum(l => productos[l.IdProducto].PesoKg * l.Cantidad);
+        var tarifa = await bd.Tarifa.Where(t => t.TipoEnvio == "paquete" && t.Activa != false && t.PesoMaxKg >= peso)
+                         .OrderBy(t => t.PesoMaxKg).Select(t => (int?)t.IdTarifa).FirstOrDefaultAsync(ct)
+                     ?? throw new ExcepcionNegocio(409, $"El pedido pesa {peso:0.##} kg y no cabe en un paquete. Divídelo en varios pedidos.");
+
+        await using var transaccion = bd.Database.CurrentTransaction is null ? await bd.Database.BeginTransactionAsync(ct) : null;
+        if (destino.Guardar is not null) bd.Direccion.Add(destino.Guardar);
+
+        var pedido = new Pedido
+        {
+            IdCliente = cliente.IdCliente, Tipo = "compra", Fecha = DateTime.Now, Canal = "web", Estado = "pendiente", FormaPago = forma,
+            Subtotal = importes.Subtotal, CosteEnvio = importes.CosteEnvio, Impuestos = importes.Impuestos, Total = importes.Total,
+        };
+        foreach (var l in seleccion)
+            pedido.LineaPedido.Add(new LineaPedido { IdProducto = l.IdProducto, Cantidad = l.Cantidad, PrecioUnitario = productos[l.IdProducto].Precio!.Value });
+        bd.Pedido.Add(pedido);
+        await bd.SaveChangesAsync(ct);
+
+        var diasEntrega = int.TryParse(await bd.Configuracion.Where(c => c.Clave == "dias_entrega").Select(c => c.Valor).FirstOrDefaultAsync(ct), out var d) ? d : 3;
+        bd.Paquete.Add(new Paquete
+        {
+            NumeroSeguimiento = await NuevoNumeroSeguimientoAsync(ct),
+            CodigoQr = Guid.NewGuid().ToString(),
+            CodigoRecogida = RandomNumberGenerator.GetInt32(0, 10000).ToString("D4"),
+            IdEmpresa = await bd.Empresa.Where(e => e.Tipo == "propia").Select(e => e.IdEmpresa).FirstAsync(ct),
+            IdPedido = pedido.IdPedido,
+            IdTarifa = tarifa,
+            TipoEntrega = destino.TipoEntrega,
+            IdPunto = destino.IdPunto,
+            NombreDestinatario = destino.Nombre,
+            DireccionDestino = destino.Direccion,
+            CpDestino = destino.CodigoPostal,
+            TelefonoDestino = destino.Telefono,
+            PesoKg = Math.Max(0.01m, peso),
+            Estado = "en_preparacion",
+            FechaEstimada = DateTime.Today.AddDays(diasEntrega),
+        });
+
+        var pagoAhora = CrearPagos(pedido, forma, p.Plazos, p.FechaPago, hoy);
+        bd.LineaCarrito.RemoveRange(seleccion);
+        await bd.SaveChangesAsync(ct);
+
+        FormularioRedsys? formulario = null;
+        if (pagoAhora is not null)
+            formulario = await IniciarPagoAsync(pagoAhora, pedido.IdPedido, ct);
+        if (transaccion is not null) await transaccion.CommitAsync(ct);
+        return new PedidoCreado(pedido.IdPedido, formulario);
+    }
+
+    /// <summary>Vuelve a intentar el pago con tarjeta pendiente que toca (el que falló o el plazo que ya vence).</summary>
+    public async Task<FormularioRedsys> PagarAsync(int idUsuario, int idPedido, CancellationToken ct = default)
+    {
+        var pedido = await MiPedidoAsync(idUsuario, idPedido, ct);
+        var pago = (pedido.Estado == "cancelado" ? null : PagoQueToca(pedido.Pago))
+            ?? throw new ExcepcionNegocio(409, "Este pedido no tiene ningún pago con tarjeta pendiente ahora.");
+        if (!redsys.Configurado)
+            throw new ExcepcionNegocio(503, "El pago con tarjeta no está disponible ahora mismo. Inténtalo más tarde.");
+        pago.Estado = "pendiente";
+        await bd.SaveChangesAsync(ct);
+        return await IniciarPagoAsync(pago, idPedido, ct);
+    }
+
+    /// <summary>
+    /// Respuesta de REDSYS (la vuelta del navegador o el aviso del servidor). Solo vale si la firma es buena;
+    /// si llega dos veces, la segunda no cambia nada.
+    /// </summary>
+    public async Task<ResultadoPago> RegistrarRespuestaAsync(string? version, string? parametros, string? firma, CancellationToken ct = default)
+    {
+        var r = redsys.Comprobar(version, parametros, firma)
+            ?? throw new ExcepcionNegocio(400, "La respuesta del pago no es válida.");
+        var t = await bd.TransaccionRedsys.Include(x => x.IdPagoNavigation)
+                    .FirstOrDefaultAsync(x => x.DsOrder == r.Orden && x.Tipo == "pago", ct)
+                ?? throw new ExcepcionNegocio(404, "No se ha encontrado ese pago.");
+        var idPedido = t.IdPagoNavigation.IdPedido ?? 0;
+        if (t.Estado == "iniciada")
+        {
+            t.Estado = r.Autorizada ? "autorizada" : "denegada";
+            t.CodigoRespuesta = r.CodigoRespuesta;
+            t.CodigoAutorizacion = r.CodigoAutorizacion;
+            t.DatosRespuesta = r.Json;
+            t.IdPagoNavigation.Estado = r.Autorizada ? "pagado" : "fallido";
+            t.IdPagoNavigation.ReferenciaRedsys = r.Orden;
+            t.IdPagoNavigation.Fecha = DateTime.Now;
+            await bd.SaveChangesAsync(ct);
+        }
+        return t.Estado == "autorizada"
+            ? new ResultadoPago(idPedido, true, "Pago hecho. Hemos recibido tu pedido.")
+            : new ResultadoPago(idPedido, false, "El banco no ha aceptado el pago. El pedido está guardado: puedes volver a intentarlo desde Mis pedidos.");
+    }
+
+    public async Task<List<PedidoResumen>> MisPedidosAsync(int idUsuario, CancellationToken ct = default)
+    {
+        var c = await ClienteAsync(idUsuario, ct);
+        var pedidos = await Pedidos().Where(x => x.IdCliente == c.IdCliente).OrderByDescending(x => x.Fecha).ToListAsync(ct);
+        return pedidos.Select(Resumen).ToList();
+    }
+
+    public async Task<PedidoDetalle> DetalleAsync(int idUsuario, int idPedido, CancellationToken ct = default)
+    {
+        var pedido = await MiPedidoAsync(idUsuario, idPedido, ct);
+        var paquetes = await bd.Paquete.AsNoTracking().Where(x => x.IdPedido == idPedido).Include(x => x.IdPuntoNavigation).ToListAsync(ct);
+        return new PedidoDetalle(Resumen(pedido), pedido.Subtotal, pedido.CosteEnvio, pedido.Impuestos,
+            pedido.LineaPedido.Select(l =>
+            {
+                var precio = ServicioCatalogo.ConIva(l.PrecioUnitario, l.IdProductoNavigation.IvaPorcentaje);
+                return new LineaPedidoVista(l.IdProducto, l.IdProductoNavigation.Nombre, l.Cantidad, precio, precio * l.Cantidad);
+            }).ToList(),
+            paquetes.Select(x => new PaqueteVista(x.NumeroSeguimiento, x.Estado, x.TipoEntrega,
+                x.IdPuntoNavigation is { } pt ? $"{pt.NombreComercial}, {pt.Direccion}, {pt.Ciudad}" : $"{x.DireccionDestino} ({x.CpDestino})",
+                x.Estado is "entregado" or "cancelado" or "devuelto" ? null : x.CodigoRecogida, x.FechaEstimada)).ToList(),
+            pedido.Pago.OrderBy(x => x.NumeroPlazo ?? 0).ThenBy(x => x.IdPago)
+                .Select(x => new PagoVista(x.IdPago, x.Importe, x.Metodo, x.Estado, x.NumeroPlazo, x.FechaPrevista, x.Fecha)).ToList(),
+            pedido.Estado == "cancelado" ? null : PagoQueToca(pedido.Pago)?.Importe);
+    }
+
+    /// <summary>
+    /// El cliente cancela un pedido que todavía no se ha preparado. Lo pagado con tarjeta se devuelve por REDSYS;
+    /// si REDSYS no lo devuelve, el pedido no se cancela.
+    /// </summary>
+    public async Task CancelarAsync(int idUsuario, int idPedido, CancellationToken ct = default)
+    {
+        var pedido = await MiPedidoAsync(idUsuario, idPedido, ct);
+        if (pedido.Estado != "pendiente")
+            throw new ExcepcionNegocio(409, pedido.Estado == "cancelado"
+                ? "Este pedido ya está cancelado."
+                : "Este pedido ya se está preparando y no se puede cancelar desde aquí. Si ya lo tienes, puedes pedir una devolución.");
+
+        await using var transaccion = bd.Database.CurrentTransaction is null ? await bd.Database.BeginTransactionAsync(ct) : null;
+        pedido.Estado = "cancelado";
+        foreach (var pago in pedido.Pago.Where(x => x.Estado is "pendiente" or "fallido").ToList())
+        {
+            // Lo que no se llegó a cobrar: si nunca pasó por REDSYS se borra; si pasó, queda como fallido
+            if (pago.TransaccionRedsys.Count == 0) bd.Pago.Remove(pago);
+            else pago.Estado = "fallido";
+        }
+        var idsPaquetes = await bd.Paquete.Where(x => x.IdPedido == idPedido && x.Estado != "cancelado").Select(x => x.IdPaquete).ToListAsync(ct);
+        foreach (var id in idsPaquetes)
+            bd.EventoSeguimiento.Add(new EventoSeguimiento { IdPaquete = id, Fecha = DateTime.Now, Estado = "cancelado", IdUsuario = idUsuario, Origen = "manual" });
+        await bd.SaveChangesAsync(ct);
+
+        // shortcut: si REDSYS devuelve el dinero y luego falla el guardado, queda devuelto sin cancelar; revisar a mano con la caja negra
+        foreach (var pago in pedido.Pago.Where(x => x.Estado == "pagado" && x.Metodo == "tarjeta" && x.ReferenciaRedsys is not null))
+        {
+            RespuestaRedsys r;
+            try
+            {
+                r = await redsys.DevolverAsync(pago.ReferenciaRedsys!, pago.Importe, ct);
+            }
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException)
+            {
+                log.LogError(e, "REDSYS no ha respondido a la devolución del pago {Pago}", pago.IdPago);
+                throw new ExcepcionNegocio(502, "No se ha podido devolver el pago con tarjeta, así que el pedido sigue activo. Inténtalo de nuevo en unos minutos.");
+            }
+            if (!r.Autorizada)
+                throw new ExcepcionNegocio(502, "El banco no ha aceptado la devolución del pago, así que el pedido sigue activo. Escríbenos y lo revisamos.");
+            bd.TransaccionRedsys.Add(new TransaccionRedsys
+            {
+                IdPago = pago.IdPago, Tipo = "devolucion", Importe = pago.Importe, Estado = "autorizada", Fecha = DateTime.Now,
+                // ds_order es único: la devolución lleva el número del pago con una "D" (a REDSYS se le envía el del pago)
+                DsOrder = pago.ReferenciaRedsys + "D",
+                CodigoRespuesta = r.CodigoRespuesta, CodigoAutorizacion = r.CodigoAutorizacion, DatosRespuesta = r.Json,
+            });
+            pago.Estado = "reembolsado";
+        }
+        await bd.SaveChangesAsync(ct);
+        if (transaccion is not null) await transaccion.CommitAsync(ct);
+    }
+
+    /// <summary>
+    /// Pagos del pedido según la forma elegida. Devuelve el que se cobra ahora con tarjeta, si lo hay.
+    /// Plazos: N pagos mensuales, el primero ahora. Fraccionado: la mitad ahora y la otra mitad en efectivo al recibirlo.
+    /// Fecha indicada: todo, por transferencia, en la fecha elegida. Efectivo: al recibirlo.
+    /// </summary>
+    private Pago? CrearPagos(Pedido pedido, string forma, int? plazos, DateOnly? fechaPago, DateOnly hoy)
+    {
+        Pago Nuevo(decimal importe, string metodo, int? plazo = null, DateOnly? fecha = null)
+        {
+            var pago = new Pago { IdPedido = pedido.IdPedido, Importe = importe, Metodo = metodo, Estado = "pendiente", Fecha = DateTime.Now,
+                                  NumeroPlazo = (sbyte?)plazo, FechaPrevista = fecha };
+            bd.Pago.Add(pago);
+            return pago;
+        }
+
+        switch (forma)
+        {
+            case "tarjeta":
+                return Nuevo(pedido.Total, "tarjeta");
+            case "efectivo":
+                Nuevo(pedido.Total, "efectivo");
+                return null;
+            case "fecha_indicada":
+                Nuevo(pedido.Total, "transferencia", fecha: fechaPago);
+                return null;
+            case "fraccionado":
+                var mitad = Math.Round(pedido.Total / 2, 2, MidpointRounding.AwayFromZero);
+                Nuevo(pedido.Total - mitad, "efectivo", 2);
+                return Nuevo(mitad, "tarjeta", 1, hoy);
+            default:   // plazos
+                var n = plazos!.Value;
+                var cuota = Math.Round(pedido.Total / n, 2, MidpointRounding.AwayFromZero);
+                Pago? primero = null;
+                for (var i = 1; i <= n; i++)
+                {
+                    var importe = i < n ? cuota : pedido.Total - cuota * (n - 1);   // el último se ajusta con los céntimos
+                    var pago = Nuevo(importe, "tarjeta", i, hoy.AddMonths(i - 1));
+                    primero ??= pago;
+                }
+                return primero;
+        }
+    }
+
+    private async Task<FormularioRedsys> IniciarPagoAsync(Pago pago, int idPedido, CancellationToken ct)
+    {
+        var t = new TransaccionRedsys
+        {
+            IdPago = pago.IdPago, Tipo = "pago", Importe = pago.Importe, Estado = "iniciada", Fecha = DateTime.Now,
+            DsOrder = "T" + Convert.ToHexString(RandomNumberGenerator.GetBytes(5)),   // provisional hasta tener el id
+        };
+        bd.TransaccionRedsys.Add(t);
+        await bd.SaveChangesAsync(ct);
+        // REDSYS pide de 4 a 12 caracteres, los 4 primeros números: fecha (AAMMDD) y el id de la transacción.
+        // 11 caracteres: así la devolución cabe en la misma columna con una "D" al final
+        t.DsOrder = $"{DateTime.Now:yyMMdd}{t.IdTransaccionRedsys % 100000:D5}";
+        await bd.SaveChangesAsync(ct);
+        var concepto = pago.NumeroPlazo is { } n && pago.Metodo == "tarjeta" ? $"Pedido {idPedido} (pago {n})" : $"Pedido {idPedido}";
+        return redsys.FormularioPago(t.DsOrder, pago.Importe, concepto);
+    }
+
+    /// <summary>El pago con tarjeta que se puede hacer ahora: el primero sin cobrar cuya fecha ya ha llegado.</summary>
+    private static Pago? PagoQueToca(IEnumerable<Pago> pagos)
+    {
+        var hoy = DateOnly.FromDateTime(DateTime.Today);
+        return pagos.Where(x => x.Metodo == "tarjeta" && x.Estado is "pendiente" or "fallido" && (x.FechaPrevista is null || x.FechaPrevista <= hoy))
+            .OrderBy(x => x.NumeroPlazo ?? 0).ThenBy(x => x.IdPago).FirstOrDefault();
+    }
+
+    private static PedidoResumen Resumen(Pedido x)
+    {
+        var pagos = x.Pago.ToList();
+        var estadoPago = pagos.Count == 0 ? "sin_pagos"
+            : pagos.All(pg => pg.Estado == "reembolsado") ? "reembolsado"
+            : pagos.All(pg => pg.Estado is "pagado" or "reembolsado") ? "pagado"
+            : pagos.Any(pg => pg.Estado == "fallido") && x.Estado != "cancelado" ? "fallido"
+            : pagos.Any(pg => pg.Estado == "pagado") ? "pagado_en_parte"
+            : "pendiente";
+        return new PedidoResumen(x.IdPedido, x.Fecha, x.Tipo, x.Estado, x.FormaPago, x.Total, x.LineaPedido.Sum(l => l.Cantidad), estadoPago,
+            x.Estado == "pendiente", x.Estado != "cancelado" && PagoQueToca(pagos) is not null);
+    }
+
+    private IQueryable<Pedido> Pedidos() =>
+        bd.Pedido.Include(x => x.LineaPedido).ThenInclude(l => l.IdProductoNavigation)
+            .Include(x => x.Pago).ThenInclude(pg => pg.TransaccionRedsys);
+
+    private async Task<Pedido> MiPedidoAsync(int idUsuario, int idPedido, CancellationToken ct)
+    {
+        var c = await ClienteAsync(idUsuario, ct);
+
+        return await Pedidos().FirstOrDefaultAsync(x => x.IdPedido == idPedido && x.IdCliente == c.IdCliente, ct)
+               ?? throw new ExcepcionNegocio(404, "No se ha encontrado ese pedido.");
+    }
+
+    private async Task<Cliente> ClienteAsync(int idUsuario, CancellationToken ct) =>
+        await bd.Cliente.FirstOrDefaultAsync(c => c.IdUsuario == idUsuario && c.Activo != false, ct)
+        ?? throw new ExcepcionNegocio(403, "Solo los clientes pueden comprar en la tienda.");
+
+    private sealed record Destino(string TipoEntrega, int? IdPunto, string Nombre, string Direccion, string CodigoPostal, string? Telefono, Direccion? Guardar);
+
+    private async Task<Destino> DestinoAsync(Cliente cliente, PeticionPedido p, CancellationToken ct)
+    {
+        var nombre = Validaciones.Limpio(p.NombreDestinatario) ?? cliente.Nombre;
+        var telefono = Validaciones.Limpio(p.Telefono) ?? cliente.Telefono;
+        if (nombre.Length > 150) throw new ExcepcionNegocio(400, "El nombre de quien recibe puede tener como mucho 150 caracteres.");
+        if (telefono?.Length > 20) throw new ExcepcionNegocio(400, "Revisa el teléfono.");
+
+        if (p.Entrega == "punto_recogida")
+        {
+            var punto = await bd.PuntoColaborador.AsNoTracking()
+                            .FirstOrDefaultAsync(x => x.IdUsuario == p.IdPunto && x.Estado == "aprobada" && x.Activo != false, ct)
+                        ?? throw new ExcepcionNegocio(400, "Elige un punto de recogida.");
+            return new Destino("punto_recogida", punto.IdUsuario, nombre, $"{punto.Direccion}, {punto.Ciudad}", punto.CodigoPostal, telefono, null);
+        }
+        if (p.Entrega != "domicilio") throw new ExcepcionNegocio(400, "Elige cómo quieres recibir el pedido.");
+
+        if (p.IdDireccion is { } id)
+        {
+            var d = await bd.Direccion.AsNoTracking().FirstOrDefaultAsync(x => x.IdDireccion == id && x.IdCliente == cliente.IdCliente, ct)
+                    ?? throw new ExcepcionNegocio(400, "Esa dirección no es tuya.");
+            return new Destino("domicilio", null, nombre, $"{d.Direccion1}, {d.Ciudad}", d.CodigoPostal, telefono, null);
+        }
+        var n = p.Direccion ?? throw new ExcepcionNegocio(400, "Elige o escribe la dirección de entrega.");
+        var calle = Validaciones.Limpio(n.Direccion);
+        var ciudad = Validaciones.Limpio(n.Ciudad);
+        if (calle is null || ciudad is null || !Validaciones.EsCodigoPostal(n.CodigoPostal))
+            throw new ExcepcionNegocio(400, "Escribe la dirección, la ciudad y un código postal de 5 cifras.");
+        if (calle.Length > 200 || ciudad.Length > 100) throw new ExcepcionNegocio(400, "La dirección es demasiado larga.");
+        var cp = n.CodigoPostal!.Trim();
+        var guardar = n.Guardar
+            ? new Direccion { IdCliente = cliente.IdCliente, Direccion1 = calle, Ciudad = ciudad, CodigoPostal = cp, Provincia = Validaciones.Limpio(n.Provincia) }
+            : null;
+        return new Destino("domicilio", null, nombre, $"{calle}, {ciudad}", cp, telefono, guardar);
+    }
+
+    /// <summary>AMS y 9 cifras, el siguiente al último. shortcut: dos pedidos a la vez pueden chocar (el índice único lo para con un 409); con mucho tráfico, usar una secuencia.</summary>
+    private async Task<string> NuevoNumeroSeguimientoAsync(CancellationToken ct)
+    {
+        var ultimo = await bd.Paquete.Where(x => x.NumeroSeguimiento.StartsWith("AMS")).OrderByDescending(x => x.NumeroSeguimiento)
+            .Select(x => x.NumeroSeguimiento).FirstOrDefaultAsync(ct);
+        var n = ultimo is not null && long.TryParse(ultimo[3..], out var v) ? v + 1 : 1;
+        return $"AMS{n:D9}";
+    }
+}

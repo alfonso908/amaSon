@@ -49,6 +49,18 @@ dotnet user-secrets set "ConnectionStrings:Amason" "Server=localhost;Port=3306;D
 dotnet user-secrets set "Jwt:Clave" "una-clave-aleatoria-de-al-menos-32-caracteres"
 ```
 
+Pago con tarjeta (REDSYS, entorno de pruebas). El código de comercio y la clave de pruebas los da REDSYS en su documentación para desarrolladores:
+
+```powershell
+dotnet user-secrets set "Redsys:CodigoComercio" "TU_CODIGO_DE_COMERCIO"
+```
+
+```powershell
+dotnet user-secrets set "Redsys:Clave" "TU_CLAVE_SHA256_EN_BASE64"
+```
+
+Sin estos dos datos la tienda funciona, pero solo deja pagar en efectivo o con las formas especiales que no cobran ahora.
+
 Las claves con las que se cifran las contraseñas de Gmail se crean solas la primera vez en `%LOCALAPPDATA%\amason\claves` (fuera del repositorio). Se puede cambiar la carpeta con `DataProtection:Carpeta`.
 
 ## 3. Arrancar la API
@@ -147,6 +159,15 @@ Todos tienen la contraseña **`Amason2026!`** (solo para desarrollo). Se entra c
 | POST, PUT, DELETE | `/api/correo/borradores`, `/api/correo/borradores/{id}`, `.../enviar`, `.../adjuntos` | Permiso `correo` (editar) |
 | GET | `/api/lista-confianza?estado=` | Permiso `lista_confianza` (leer) |
 | POST, PUT | `/api/lista-confianza`, `/api/lista-confianza/{id}/estado` | Permiso `lista_confianza` (editar) |
+| GET | `/api/tienda/categorias`, `/api/tienda/productos?q=&categoria=&precioMin=&precioMax=&soloDisponibles=&orden=&pagina=`, `/api/tienda/productos/{id}` | Cualquiera (solo productos de amaSón) |
+| PUT | `/api/tienda/productos/{id}/resena` | Clientes que han recibido el producto |
+| POST | `/api/tienda/carrito/calcular` | Cualquiera: precios e importes del carrito sin sesión |
+| GET, PUT, DELETE | `/api/tienda/carrito`, `/api/tienda/carrito/{idProducto}` | Clientes, solo su carrito |
+| POST | `/api/tienda/carrito/fusionar` | Clientes: suma el carrito del navegador al iniciar sesión |
+| GET | `/api/tienda/compra` | Clientes: formas de pago (las especiales solo si están autorizadas) y direcciones |
+| GET, POST | `/api/tienda/pedidos`, `/api/tienda/pedidos/{id}` | Clientes, solo sus pedidos |
+| POST | `/api/tienda/pedidos/{id}/pagar`, `.../cancelar` | Clientes, solo sus pedidos (cancelar: solo pendientes; lo pagado con tarjeta se devuelve) |
+| POST | `/api/tienda/redsys/respuesta`, `/api/tienda/redsys/notificacion` | REDSYS (solo vale con la firma buena) |
 
 ## Simulador de furgonetas
 
