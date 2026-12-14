@@ -144,3 +144,12 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **Incidencias.** "No se ha podido entregar" guarda una `incidencia_paquete` (el trigger avisa a logística). El paquete sigue en la ruta.
 - **Solicitudes.** Cualquier usuario con sesión puede escribir a la oficina y ver solo las suyas. El repartidor lo hace desde su pantalla; responderlas queda para la fase 9.
 - **Pruebas.** "Pruebas de entrega" se ha entendido como la pantalla de prueba de entrega (DNI, firma, historial), además de las pruebas automáticas de rutas y reparto.
+
+## Fase 8: empresas y puntos colaboradores
+
+- **Comisión.** El punto cobra su `porcentaje_comision` de la tarifa del paquete por cada entrega en el punto y por cada devolución que recibe, como en los datos de prueba (10 % de 4,50 = 0,45). Los puntos propios no cobran. La crea la aplicación, porque ningún trigger lo hace.
+- **Devoluciones en el punto.** El punto escanea un paquete ya entregado y escribe el motivo: se crea una devolución pendiente en su punto, sin cobrar nada al cliente allí. No hay plazo para devolver, porque `configuracion` no lo tiene.
+- **Etiquetas.** El QR lo dibuja Angular con la librería `qrcode` y lo imprime el navegador; solo sale la etiqueta.
+- **Aprobación.** Hace falta el porcentaje (de 0 a 100) salvo en los puntos propios. Si el punto no tiene coordenadas, se buscan en Nominatim para que salga en el mapa. Rechazar solo vale con solicitudes pendientes y sin paquetes de camino al punto; se deja vacío `aprobado_por`.
+- **Empresas.** El seguimiento sin código y la lista de paquetes ya estaban hechos (fase 5). El próximo cobro acumulado es el `dia_cobro` de este mes si aún no ha pasado, o el del mes siguiente (el último día si el mes es más corto).
+- **Solicitudes.** Repartidor, punto y empresa usan el mismo formulario; la empresa puede además pedir un presupuesto.

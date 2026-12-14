@@ -591,3 +591,44 @@ export interface Solicitud {
   respuesta: string | null;
   fechaRespuesta: string | null;
 }
+
+// Fase 8: puntos y empresas colaboradoras
+
+export interface ResumenPunto {
+  nombre: string;
+  porcentajeComision: number | null;
+  diasPlazo: number;
+  enEspera: { id: number; numero: string; codigoQr: string; destinatario: string; empresa: string; llegada: string | null; dias: number; fueraDePlazo: boolean }[];
+  devoluciones: { id: number; numero: string; codigoQr: string; destinatario: string; empresa: string; motivo: string | null; estado: string; fecha: string }[];
+  comisiones: { id: number; fecha: string; numero: string; importe: number; pagada: boolean }[];
+  comisionPendiente: number;
+  comisionPagada: number;
+}
+
+export interface FacturasEmpresa {
+  modalidad: 'inmediato' | 'acumulado';
+  diaCobro: number | null;
+  proximoCobro: string | null;
+  pendiente: number;
+  facturas: { id: number; numero: string; fecha: string; total: number; pagado: number; formaPago: string; vencimiento: string | null; estado: string }[];
+}
+
+export interface PuntoAlta {
+  id: number;
+  nombre: string;
+  cif: string;
+  email: string;
+  telefono: string | null;
+  direccion: string;
+  ciudad: string;
+  codigoPostal: string;
+  horario: string | null;
+  propio: boolean;
+  porcentajeComision: number | null;
+  estado: 'pendiente' | 'aprobada' | 'rechazada';
+  activo: boolean;
+  fechaSolicitud: string;
+  fechaAprobacion: string | null;
+  aprobadoPor: string | null;
+  enMapa: boolean;
+}

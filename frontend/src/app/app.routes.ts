@@ -37,6 +37,8 @@ export const routes: Routes = [
       { path: 'restablecer', title: 'titulo.restablecer', loadComponent: () => import('./paginas/acceso/recuperar').then((m) => m.Restablecer) },
 
       { path: 'cuenta', title: 'titulo.cuenta', canActivate: [conRol('cliente', 'puntorecogida')], loadComponent: () => import('./paginas/cuenta').then((m) => m.Cuenta) },
+      { path: 'cuenta/empresa', title: 'empresa.titulo', canActivate: [conRol('cliente')], loadComponent: () => import('./paginas/colaboradores').then((m) => m.EmpresaFacturas) },
+      { path: 'punto', title: 'punto.titulo', canActivate: [conRol('puntorecogida')], loadComponent: () => import('./paginas/punto/punto').then((m) => m.Punto) },
       { path: 'cuenta/pedidos', title: 'titulo.mis_pedidos', canActivate: [conRol('cliente')], loadComponent: () => compra().then((m) => m.MisPedidos) },
       { path: 'cuenta/pedidos/:id', title: 'titulo.mis_pedidos', canActivate: [conRol('cliente')], loadComponent: () => compra().then((m) => m.MisPedidos) },
 
@@ -55,6 +57,7 @@ export const routes: Routes = [
       { path: 'empleado', title: 'titulo.empleado', loadComponent: () => import('./paginas/cuenta').then((m) => m.EmpleadoInicio) },
       { path: 'logistica', title: 'mapa_logistica.titulo', canActivate: [conPermiso('rutas')], loadComponent: () => import('./paginas/logistica/mapa-logistica').then((m) => m.MapaLogistica) },
       { path: 'logistica/rutas', title: 'rutas.titulo', canActivate: [conPermiso('rutas')], loadComponent: () => import('./paginas/logistica/rutas-dia').then((m) => m.RutasDia) },
+      { path: 'logistica/puntos', title: 'altas.titulo', canActivate: [conPermiso('puntos')], loadComponent: () => import('./paginas/colaboradores').then((m) => m.AltaPuntos) },
       { path: 'logistica/pruebas-entrega', title: 'pruebas.titulo', canActivate: [conPermiso('paquetes')], loadComponent: () => import('./paginas/logistica/rutas-dia').then((m) => m.PruebasEntrega) },
       { path: 'correo', pathMatch: 'full', redirectTo: 'correo/entrada' },
       { path: 'correo/escribir', title: 'correo.escribir', canActivate: [conPermiso('correo')], loadComponent: () => import('./paginas/correo/escribir').then((m) => m.Escribir) },

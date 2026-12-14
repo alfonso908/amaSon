@@ -24,4 +24,5 @@ export const SECCIONES: Seccion[] = [
   { ruta: '/logistica', texto: 'mapa_logistica.titulo', permiso: 'rutas' },
   { ruta: '/logistica/rutas', texto: 'rutas.titulo', permiso: 'rutas' },
   { ruta: '/logistica/pruebas-entrega', texto: 'pruebas.titulo', permiso: 'paquetes' },
+  { ruta: '/logistica/puntos', texto: 'altas.titulo', permiso: 'puntos' },
 ];

@@ -150,7 +150,7 @@ public sealed class ServicioReparto(AmasonContext bd, ServicioMapa mapa, Almacen
             throw new ExcepcionNegocio(400, "El código de entrega no coincide. Pídeselo al destinatario: lo tiene en su seguimiento.");
         var dni = p.Dni?.Trim().ToUpperInvariant();
         if (!Validaciones.EsDniONie(dni)) throw new ExcepcionNegocio(400, "El DNI o NIE no es válido.");
-        var firma = Firma(p.Firma);
+        var firma = LeerFirma(p.Firma);
 
         var ruta = await almacen.GuardarAsync(new MemoryStream(firma), $"firma-{paquete.NumeroSeguimiento}.png", ct, "firmas");
         try
@@ -273,7 +273,7 @@ public sealed class ServicioReparto(AmasonContext bd, ServicioMapa mapa, Almacen
         : bd.PosicionVehiculo.AsNoTracking().Where(p => p.IdRuta == idRuta).OrderByDescending(p => p.FechaHora).ThenByDescending(p => p.IdPosicion).FirstOrDefaultAsync(ct);
 
     /// <summary>La firma tiene que ser un PNG de verdad y no muy grande. Nunca se guarda lo que no lo es.</summary>
-    private static byte[] Firma(string? dataUrl)
+    public static byte[] LeerFirma(string? dataUrl)
     {
         const string prefijo = "data:image/png;base64,";
         if (dataUrl is null || !dataUrl.StartsWith(prefijo, StringComparison.Ordinal))

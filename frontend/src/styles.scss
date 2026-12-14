@@ -154,3 +154,13 @@ legend { font-weight: 700; margin-bottom: 0.5rem; padding: 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+/* ---------------------------------------------------------------
+   Impresión de etiquetas con QR (ui/etiqueta-qr.ts): solo sale la etiqueta
+   --------------------------------------------------------------- */
+@media print {
+  body.imprimiendo-etiqueta * { visibility: hidden; }
+  body.imprimiendo-etiqueta .etiqueta-para-imprimir,
+  body.imprimiendo-etiqueta .etiqueta-para-imprimir * { visibility: visible; }
+  body.imprimiendo-etiqueta .etiqueta-para-imprimir { position: absolute; top: 0; left: 0; border: 1px solid #000; }
+}

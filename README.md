@@ -177,6 +177,11 @@ Todos tienen la contraseña **`Amason2026!`** (solo para desarrollo). Se entra c
 | GET | `/api/reparto/hoy` | Permiso `reparto` (leer): su ruta de hoy y avisos de cancelados |
 | POST | `/api/reparto/rutas/{id}/empezar`, `.../terminar`, `/api/reparto/escanear`, `/api/reparto/paquetes/{id}/entregar`, `.../incidencia`, `/api/reparto/devoluciones/{id}/recoger`, `/api/reparto/avisos/{id}/leido` | Permiso `reparto` (editar), solo su ruta de hoy |
 | GET, POST | `/api/solicitudes/mias`, `/api/solicitudes` | Con sesión, solo las suyas |
+| GET | `/api/punto` | Puntos de recogida aprobados: paquetes en espera, devoluciones y comisiones de su punto |
+| POST | `/api/punto/entregar`, `/api/punto/devoluciones` | Puntos aprobados, solo paquetes de su punto (entrega con código, DNI y firma) |
+| GET | `/api/empresa/facturas` | Empresas colaboradoras: sus facturas y el próximo cobro acumulado |
+| GET | `/api/logistica/puntos?estado=` | Permiso `puntos` (leer) |
+| POST | `/api/logistica/puntos/{id}/aprobar`, `.../rechazar` | Permiso `puntos` (editar) |
 | GET, POST | `/api/logistica/simulador` | Permiso `rutas` (leer para ver, editar para encender o parar) |
 | POST | `/api/logistica/simulador/rutas/{id}/desvio`, `.../reiniciar` | Permiso `rutas` (editar) |
 | GET | `/api/correo/estado`, `/api/correo/carpetas/{carpeta}`, `/api/correo/mensajes/{id}`, `/api/correo/pendientes/{id}`, `/api/correo/adjuntos/{id}` | Permiso `correo` (leer), solo su buzón |
@@ -224,3 +229,9 @@ Los datos de prueba tienen las rutas del 11/12/2026: para verlas moverse otro d�
 4. Con `elena`, **Pruebas de entrega** muestra el DNI, la hora, la firma y el historial de un paquete.
 
 La cámara para leer el QR usa `BarcodeDetector` (Chrome en Android) y necesita HTTPS o `localhost`; si no está, se escribe el número.
+
+## Empresas y puntos colaboradores
+
+- **Punto de recogida** (`estanco.plaza@gmail.com`): en **Mi cuenta**, **Abrir mi punto de recogida**. Entrega los paquetes que esperan (QR o número, código de 4 cifras, DNI y firma), recibe devoluciones de paquetes ya entregados, imprime sus etiquetas con QR y ve sus comisiones (un % de la tarifa por cada entrega y devolución). El paquete 7 llega a este punto cuando Pedro lo escanea en su ruta.
+- **Empresa** (`pedidos@modasur.es`): en **Mi cuenta**, **Facturas y solicitudes**: lo pendiente, el día del próximo cobro acumulado, las facturas y los mensajes a la oficina. El seguimiento de sus envíos, sin código de recogida, ya estaba en **Mi cuenta**.
+- **Altas de puntos** (`elena`): en **Altas de puntos de recogida** se aprueba (con su comisión) o se rechaza cada solicitud. Al aprobar, la cuenta se activa y la base de datos propone el correo del punto para la lista de confianza.

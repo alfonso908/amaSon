@@ -31,6 +31,9 @@ import { T, t } from '../core/textos';
           <nav class="accesos" [attr.aria-label]="'cuenta.accesos' | t">
             <a routerLink="/cuenta/pedidos" class="boton boton--oscuro">{{ 'mis_pedidos.titulo' | t }}</a>
             <a routerLink="/productos" class="boton">{{ 'cuenta.ir_tienda' | t }}</a>
+            @if (p.esEmpresa) {
+              <a routerLink="/cuenta/empresa" class="boton">{{ 'empresa.titulo' | t }}</a>
+            }
           </nav>
         }
 
@@ -50,6 +53,7 @@ import { T, t } from '../core/textos';
               <app-aviso tipo="exito" [titulo]="'cuenta.punto.activo' | t">
                 <p>{{ 'cuenta.punto.activo.texto' | t }}</p>
               </app-aviso>
+              <a routerLink="/punto" class="boton boton--principal ir-punto">{{ 'punto.abrir' | t }}</a>
             }
           }
         } @else {
