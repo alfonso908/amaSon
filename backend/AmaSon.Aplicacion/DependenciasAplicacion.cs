@@ -35,6 +35,12 @@ public static class DependenciasAplicacion
         servicios.AddScoped<Tienda.ServicioCatalogo>();
         servicios.AddScoped<Tienda.ServicioCarrito>();
         servicios.AddScoped<Tienda.ServicioPedidos>();
+        servicios.AddScoped<Comun.CorreoSistema>();
+        servicios.AddScoped<Administracion.ServicioPanel>();
+        servicios.AddScoped<Administracion.ServicioPedidosAdmin>();
+        servicios.AddScoped<Administracion.ServicioFacturas>();
+        servicios.AddScoped<Administracion.ServicioFichas>();
+        servicios.AddScoped<Administracion.ServicioProductosAdmin>();
         return servicios;
     }
 }

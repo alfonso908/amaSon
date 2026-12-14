@@ -10,4 +10,6 @@ public sealed class OpcionesCorreo
     public string CuentaSistema { get; set; } = "amason.empresa@gmail.com";
     /// <summary>Página del frontend que recibe el enlace de recuperación (se le añade ?token=...).</summary>
     public string UrlRestablecer { get; set; } = "http://localhost:4200/restablecer";
+    /// <summary>Dirección de la web, para los enlaces de los correos (por ejemplo, el enlace de pago).</summary>
+    public string UrlWeb { get; set; } = "http://localhost:4200";
 }
