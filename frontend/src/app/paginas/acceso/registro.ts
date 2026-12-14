@@ -89,7 +89,7 @@ const OPCIONES: { valor: TipoRegistro; titulo: string; texto: string }[] = [
             </app-campo>
             <label class="acepto">
               <input type="checkbox" formControlName="aceptaPrivacidad" [attr.aria-invalid]="enviado() && punto.controls.aceptaPrivacidad.invalid" />
-              <span>Acepto que amaSón guarde y use estos datos para gestionar la cuenta y los envíos (política de privacidad).</span>
+              <span>Acepto que amaSón guarde y use estos datos para gestionar la cuenta y los envíos (<a routerLink="/privacidad" target="_blank">política de privacidad<span class="solo-lectores"> (se abre en otra pestaña)</span></a>).</span>
             </label>
             @if (enviado() && punto.controls.aceptaPrivacidad.invalid) {
               <p class="error" role="alert">Para registrarte tienes que aceptar la política de privacidad.</p>
@@ -142,7 +142,7 @@ const OPCIONES: { valor: TipoRegistro; titulo: string; texto: string }[] = [
             </app-campo>
             <label class="acepto">
               <input type="checkbox" formControlName="aceptaPrivacidad" [attr.aria-invalid]="enviado() && cliente.controls.aceptaPrivacidad.invalid" />
-              <span>Acepto que amaSón guarde y use estos datos para gestionar la cuenta y los envíos (política de privacidad).</span>
+              <span>Acepto que amaSón guarde y use estos datos para gestionar la cuenta y los envíos (<a routerLink="/privacidad" target="_blank">política de privacidad<span class="solo-lectores"> (se abre en otra pestaña)</span></a>).</span>
             </label>
             @if (enviado() && cliente.controls.aceptaPrivacidad.invalid) {
               <p class="error" role="alert">Para registrarte tienes que aceptar la política de privacidad.</p>
