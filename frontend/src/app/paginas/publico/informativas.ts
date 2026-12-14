@@ -75,6 +75,7 @@ export class Contacto {
   }
 }
 
+/** Estructura básica: los textos de cada apartado los escribe otro grupo. */
 @Component({
   selector: 'app-sobre-nosotros',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -82,20 +83,31 @@ export class Contacto {
   template: `
     <div class="contenedor pagina">
       <h1>Sobre amaSón</h1>
-      <p class="entrada">Somos una empresa de paquetería con tienda propia. Llevamos lo que vendemos en nuestra tienda y los paquetes de las empresas que trabajan con nosotros.</p>
+      <p class="entrada">Texto pendiente: presentación breve de la empresa.</p>
 
       <section>
-        <h2>Cómo trabajamos</h2>
-        <dl class="lista">
-          <div><dt>Repartimos con flota propia</dt><dd>Nuestras furgonetas y nuestros repartidores. Cada ruta se planifica cada día y puedes ver por dónde va tu paquete.</dd></div>
-          <div><dt>Tiendas de barrio como puntos de recogida</dt><dd>Si no vas a estar en casa, elige un punto cercano. Las tiendas cobran una comisión por cada paquete que entregan.</dd></div>
-          <div><dt>Empresas colaboradoras</dt><dd>Otras empresas venden en nuestra tienda y nosotros nos encargamos del envío.</dd></div>
-        </dl>
+        <h2>Nuestra historia</h2>
+        <p>Texto pendiente: cómo y por qué nació amaSón.</p>
       </section>
 
       <section>
-        <h2>Trabaja con nosotros</h2>
-        <p>¿Tienes un comercio? <a routerLink="/registro" [queryParams]="{ tipo: 'punto' }">Hazte punto de recogida</a>. ¿Tienes una empresa y quieres que repartamos tus paquetes? <a routerLink="/contacto">Escríbenos</a>.</p>
+        <h2>Cómo trabajamos</h2>
+        <p>Texto pendiente: reparto, seguimiento y puntos de recogida.</p>
+      </section>
+
+      <section>
+        <h2>Nuestros valores</h2>
+        <p>Texto pendiente: qué es importante para la empresa.</p>
+      </section>
+
+      <section>
+        <h2>Nuestro equipo</h2>
+        <p>Texto pendiente: departamentos y a qué se dedica cada uno.</p>
+      </section>
+
+      <section>
+        <h2>Trabaje con nosotros</h2>
+        <p>¿Tiene un comercio? <a routerLink="/registro" [queryParams]="{ tipo: 'punto' }">Solicite ser punto de recogida</a>. ¿Quiere que repartamos los paquetes de su empresa? <a routerLink="/contacto">Escríbanos</a>.</p>
       </section>
     </div>
   `,
@@ -103,10 +115,6 @@ export class Contacto {
     .pagina { padding-block: 2.5rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem; max-width: 48rem; }
     h1, p { margin: 0; }
     .entrada { font-size: var(--t-xl); line-height: 1.4; color: var(--verde-oscuro); }
-    .lista { display: grid; gap: 1.25rem; margin: 0; }
-    .lista div { border-left: 4px solid var(--lima); padding-left: 1rem; }
-    .lista dt { font-weight: 700; font-size: var(--t-l); }
-    .lista dd { margin: 0.25rem 0 0; color: var(--texto-secundario); }
   `,
 })
 export class SobreNosotros {}
