@@ -31,7 +31,14 @@ public sealed record CambiarActivoRequest(bool Activo);
 // Rumbo en grados (0 = norte), si se conoce. Hora: cuándo se tomó, en UTC.
 public sealed record PosicionFurgonetaDto(
     int IdRepartidor, string Repartidor, string Matricula,
-    double Latitud, double Longitud, double? Rumbo, DateTimeOffset Hora);
+    double Latitud, double Longitud, double? Rumbo, DateTimeOffset Hora)
+{
+    // Metros hasta el recorrido planificado (null si no se conoce, por ejemplo sin clave de OpenRouteService)
+    public double? DistanciaRuta { get; init; }
+
+    // Desde cuándo va fuera de su ruta (en UTC); null si va por ella
+    public DateTimeOffset? DesviadoDesde { get; init; }
+}
 
 // Lo que manda el móvil del repartidor cada pocos segundos mientras sigue su ruta.
 public sealed record EnviarPosicionRequest(double Latitud, double Longitud, double? Rumbo);
