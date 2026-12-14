@@ -62,6 +62,99 @@ internal sealed class PuntoRecogidaRepositoryMySql(MySqlDataSource mysql) : IPun
             CodigoQr(idUsuario), paquetes);
     }
 
+    public async Task<IReadOnlyList<PuntoAdminDto>> ListarAsync(CancellationToken cancellationToken)
+    {
+        const string sql = """
+            SELECT pc.id_usuario, pc.nombre_comercial, u.email, pc.direccion, pc.codigo_postal, pc.ciudad,
+                   pc.horario, pc.telefono, pc.activo AND u.activo,
+                   COUNT(CASE WHEN p.estado IN ('registrado', 'en_reparto') THEN 1 END),
+                   COUNT(CASE WHEN p.estado = 'en_punto' THEN 1 END)
+            FROM punto_colaborador pc
+            JOIN usuario u ON u.id_usuario = pc.id_usuario
+            LEFT JOIN paquete p ON p.id_punto_recogida = pc.id_usuario
+            GROUP BY pc.id_usuario, pc.nombre_comercial, u.email, pc.direccion, pc.codigo_postal, pc.ciudad,
+                     pc.horario, pc.telefono, pc.activo, u.activo
+            ORDER BY pc.nombre_comercial
+            """;
+        await using var conexion = await mysql.OpenConnectionAsync(cancellationToken);
+        await using var comando = new MySqlCommand(sql, conexion);
+        await using var lector = await comando.ExecuteReaderAsync(cancellationToken);
+
+        var lista = new List<PuntoAdminDto>();
+        while (await lector.ReadAsync(cancellationToken))
+        {
+            var id = lector.GetInt32(0);
+            lista.Add(new PuntoAdminDto(id, lector.GetString(1), lector.IsDBNull(2) ? "" : lector.GetString(2),
+                lector.GetString(3), lector.GetString(4), lector.GetString(5),
+                lector.IsDBNull(6) ? null : lector.GetString(6), lector.IsDBNull(7) ? null : lector.GetString(7),
+                CodigoQr(id), Convert.ToBoolean(lector.GetValue(8)),
+                Convert.ToInt32(lector.GetValue(9)), Convert.ToInt32(lector.GetValue(10))));
+        }
+        return lista;
+    }
+
+    public async Task<PuntoAdminDto?> CrearAsync(NuevoPuntoRequest punto, string passwordHash, CancellationToken cancellationToken)
+    {
+        // 1. La cuenta para entrar en la app (el id del rol se busca por su nombre)
+        const string sqlUsuario = """
+            INSERT INTO usuario (email, tipo_email, password_hash, nombre, telefono, id_rol, activo, validado)
+            SELECT @email, 'personal', @hash, @nombre, @telefono, id_rol, TRUE, TRUE
+            FROM rol
+            WHERE nombre IN ('PuntoRecogida', 'punto_colaborador')
+            ORDER BY nombre = 'PuntoRecogida' DESC
+            LIMIT 1;
+            SELECT LAST_INSERT_ID();
+            """;
+        // 2. Los datos del punto. Lo da de alta el administrador, así que queda ya aprobado.
+        const string sqlPunto = """
+            INSERT INTO punto_colaborador
+                (id_usuario, nombre_comercial, cif, direccion, ciudad, codigo_postal, telefono, horario,
+                 activo, estado, fecha_aprobacion)
+            VALUES (@id, @nombre, @cif, @direccion, @ciudad, @cp, @telefono, @horario, TRUE, 'aprobada', NOW())
+            """;
+
+        await using var conexion = await mysql.OpenConnectionAsync(cancellationToken);
+        // Las dos cosas o ninguna: si falla el punto, no queda una cuenta suelta
+        await using var transaccion = await conexion.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            int id;
+            await using (var comando = new MySqlCommand(sqlUsuario, conexion, transaccion))
+            {
+                comando.Parameters.AddWithValue("@email", punto.Email);
+                comando.Parameters.AddWithValue("@hash", passwordHash);
+                comando.Parameters.AddWithValue("@nombre", punto.Nombre);
+                comando.Parameters.AddWithValue("@telefono", punto.Telefono == "" ? null : punto.Telefono);
+                id = Convert.ToInt32(await comando.ExecuteScalarAsync(cancellationToken));
+                if (id == 0)
+                    throw new InvalidOperationException("No existe el rol de punto de recogida en la base de datos.");
+            }
+
+            await using (var comando = new MySqlCommand(sqlPunto, conexion, transaccion))
+            {
+                comando.Parameters.AddWithValue("@id", id);
+                comando.Parameters.AddWithValue("@nombre", punto.Nombre);
+                comando.Parameters.AddWithValue("@cif", punto.Cif);
+                comando.Parameters.AddWithValue("@direccion", punto.Direccion);
+                comando.Parameters.AddWithValue("@ciudad", punto.Ciudad);
+                comando.Parameters.AddWithValue("@cp", punto.CodigoPostal);
+                comando.Parameters.AddWithValue("@telefono", punto.Telefono == "" ? null : punto.Telefono);
+                comando.Parameters.AddWithValue("@horario", punto.Horario == "" ? null : punto.Horario);
+                await comando.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            await transaccion.CommitAsync(cancellationToken);
+            return new PuntoAdminDto(id, punto.Nombre, punto.Email, punto.Direccion, punto.CodigoPostal, punto.Ciudad,
+                punto.Horario == "" ? null : punto.Horario, punto.Telefono == "" ? null : punto.Telefono,
+                CodigoQr(id), Activo: true, EnCamino: 0, EnElPunto: 0);
+        }
+        catch (MySqlException error) when (error.ErrorCode == MySqlErrorCode.DuplicateKeyEntry)
+        {
+            await transaccion.RollbackAsync(CancellationToken.None);
+            return null; // Ya hay una cuenta con ese email o un punto con ese CIF
+        }
+    }
+
     // El QR del punto lleva un código fijo a partir de su id: AMS-PR-0016
     public static string CodigoQr(int idUsuario) => $"AMS-PR-{idUsuario:D4}";
 }

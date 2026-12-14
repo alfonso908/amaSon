@@ -16,7 +16,8 @@ namespace AmaSonApi.Controllers;
 [Authorize(Roles = Roles.Administrador)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class AdminController(
-    IRutaRepartoRepository rutas, IRepartidorRepository repartidores, PlanificadorRutas planificador) : ControllerBase
+    IRutaRepartoRepository rutas, IRepartidorRepository repartidores, PlanificadorRutas planificador,
+    PosicionesFurgonetas posiciones) : ControllerBase
 {
     private const int LongitudMinimaPassword = 8;
 
@@ -32,6 +33,22 @@ public sealed class AdminController(
         {
             var planificada = await planificador.PlanificarAsync(asignada.Ruta, cancellationToken);
             resultado.Add(new(asignada.IdRepartidor, asignada.Repartidor, planificada, asignada.Entregadas));
+        }
+        return resultado;
+    }
+
+    // GET api/admin/posiciones
+    // Dónde está ahora cada furgoneta con ruta asignada. La app del administrador lo pide cada pocos
+    // segundos para moverlas por el mapa. Las que no han mandado posición hace rato no salen.
+    [HttpGet("posiciones")]
+    public async Task<IReadOnlyList<PosicionFurgonetaDto>> Posiciones(CancellationToken cancellationToken)
+    {
+        var resultado = new List<PosicionFurgonetaDto>();
+        foreach (var asignada in await rutas.ListarActualesAsync(cancellationToken))
+        {
+            if (posiciones.Buscar(asignada.IdRepartidor) is { } posicion)
+                resultado.Add(new(asignada.IdRepartidor, asignada.Repartidor, asignada.Ruta.Matricula,
+                    posicion.Latitud, posicion.Longitud, posicion.Rumbo, posicion.Hora));
         }
         return resultado;
     }

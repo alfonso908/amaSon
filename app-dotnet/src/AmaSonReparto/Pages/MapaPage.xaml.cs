@@ -29,6 +29,9 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     // Tiempo mínimo entre dos recálculos de ruta (para no gastar el cupo de OpenRouteService)
     private static readonly TimeSpan EsperaEntreRecalculos = TimeSpan.FromSeconds(30);
 
+    // Cada cuánto se manda la posición de la furgoneta a la API (para el mapa del administrador)
+    private static readonly TimeSpan EsperaEntreEnvios = TimeSpan.FromSeconds(5);
+
     private static readonly Random _azar = new();
     private readonly SemaphoreSlim _inicioGps = new(1);
     private readonly IDispatcherTimer _temporizador;
@@ -50,6 +53,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     private bool _gpsActivo;
     private bool _siguiendo;               // La cámara sigue a la furgoneta y gira con ella
     private DateTime _ultimoCalculo = DateTime.MinValue;
+    private DateTime _ultimoEnvio = DateTime.MinValue;
 
     public MapaPage()
     {
@@ -354,10 +358,22 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         Mapa.Map.RefreshGraphics();
 
         MostrarIndicacion(estado);
+        EnviarPosicion(estado);
 
         // Se ha salido de la ruta (o va en sentido contrario): pedir una ruta nueva desde donde está
         if (estado.HayQueRecalcular && !_simulando && DateTime.UtcNow - _ultimoCalculo > EsperaEntreRecalculos)
             _ = CargarRutaAsync(lat, lon);
+    }
+
+    // El administrador ve la furgoneta moverse en su mapa. No se manda la primera posición
+    // (el inicio de la ruta, antes de tener GPS) para no enseñar una furgoneta donde no está.
+    private void EnviarPosicion(EstadoNavegacion estado)
+    {
+        if ((!_gpsActivo && !_simulando) || DateTime.UtcNow - _ultimoEnvio < EsperaEntreEnvios)
+            return;
+
+        _ultimoEnvio = DateTime.UtcNow;
+        _ = RutaRepartoClient.EnviarPosicionAsync(estado.Lat, estado.Lon, estado.Rumbo);
     }
 
     private void MostrarIndicacion(EstadoNavegacion estado)

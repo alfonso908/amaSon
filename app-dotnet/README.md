@@ -242,8 +242,10 @@ Entra con `admin@amason.es` (`1234`) o `ernesto.cazzo@amason.com` para ver la ba
 
 - **Rutas**: las rutas actuales de todos los repartidores en un mapa, cada una de un color, con el almacén y las paradas. Toca una tarjeta de abajo para acercarte a esa ruta (y otra vez, o **Ver todas las rutas**, para volver). Las líneas necesitan la clave de OpenRouteService, igual que el mapa del repartidor.
 - **Repartidores**: la lista con la furgoneta y el progreso de cada uno. **+ Nuevo** da de alta a un repartidor (la contraseña se guarda con BCrypt y debe tener al menos 8 caracteres). **Dar de baja** impide que vuelva a iniciar sesión, pero no borra sus rutas ni sus entregas; **Reactivar** lo deshace.
+- **Pedidos**: los pedidos de los clientes, del más reciente al más antiguo, con buscador (cliente o número) y filtro por estado. Al tocar uno se ven sus productos (cantidad, precio e importe), los totales, el cliente, la forma de pago y los paquetes en los que se envía.
+- **Puntos**: los puntos de recogida con su dirección, su QR y cuántos paquetes tienen en el punto y en camino. **+ Nuevo** da de alta una tienda o kiosco: sus datos (nombre comercial, CIF, dirección, horario y teléfono) y el email y la contraseña con los que entrará en la app como punto de recogida.
 
-La API protege todo esto con el rol del token: un repartidor recibe un 403 si llama a `api/admin/...`. Con los datos de prueba en memoria, las altas y bajas se pierden al reiniciar la API.
+La API protege todo esto con el rol del token: un repartidor recibe un 403 si llama a `api/admin/...`. En MySQL, los pedidos salen de `pedido`, `linea_pedido`, `producto`, `categoria`, `cliente` y `paquete`; el alta de un punto crea, en una sola transacción, su fila en `usuario` (con el rol de punto de recogida) y la de `punto_colaborador`, ya aprobada. Con los datos de prueba en memoria, las altas y bajas se pierden al reiniciar la API.
 
 ### Punto de recogida
 
@@ -365,3 +367,4 @@ dotnet tool install --global dotnet-ef --version 9.0.23
 - [ ] Guardar confirmaciones de entrega en MySQL
 - [X] Administrador: mapa con todas las rutas, lista de repartidores, altas y bajas
 - [X] Punto de recogida: inicio de sesión, paquetes que le llegan y su código QR
+- [X] Administrador: pedidos con sus productos y alta de puntos de recogida

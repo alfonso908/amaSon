@@ -11,7 +11,7 @@
         <VerticalStackLayout Padding="16,24" Spacing="16">
             <Label Text="Mi QR" Style="{StaticResource Titulo}" Margin="4,0,0,0" />
 
-            <Border Style="{StaticResource Tarjeta}" Padding="24,28">
+            <Border Style="{StaticResource Tarjeta}" Padding="18,24">
                 <VerticalStackLayout Spacing="18">
                     <VerticalStackLayout Spacing="2" HorizontalOptions="Center">
                         <Label x:Name="NombreLabel" FontSize="22" FontFamily="BricolageBold"
@@ -26,10 +26,10 @@
                             BackgroundColor="{StaticResource Boton}"
                             StrokeThickness="0"
                             StrokeShape="RoundRectangle 24"
-                            Padding="14">
+                            Padding="10">
                         <Border BackgroundColor="{StaticResource Base}" StrokeThickness="0"
-                                StrokeShape="RoundRectangle 14" Padding="10">
-                            <ContentView x:Name="ContenedorQr" WidthRequest="240" HeightRequest="240" />
+                                StrokeShape="RoundRectangle 14" Padding="8">
+                            <ContentView x:Name="ContenedorQr" WidthRequest="220" HeightRequest="220" />
                         </Border>
                     </Border>
 

@@ -7,7 +7,7 @@
              BackgroundColor="{StaticResource FondoSuave}"
              Title="Entrega">
 
-    <Grid RowDefinitions="Auto,*,Auto" Padding="20" RowSpacing="16">
+    <Grid RowDefinitions="Auto,*,Auto" Padding="16" RowSpacing="14">
 
         <!-- Cabecera verde: tipo de entrega, código y dirección -->
         <Border Style="{StaticResource TarjetaMarca}">
@@ -52,11 +52,12 @@
             </VerticalStackLayout>
         </ScrollView>
 
-        <Grid Grid.Row="2" ColumnDefinitions="*,*" ColumnSpacing="12">
+        <!-- Cancelar solo ocupa lo que su texto; Confirmar, el resto (en el móvil no caben dos mitades) -->
+        <Grid Grid.Row="2" ColumnDefinitions="Auto,*" ColumnSpacing="10">
             <Button Text="Cancelar" Clicked="OnCancelarClicked"
                     BackgroundColor="{StaticResource Base}" TextColor="{StaticResource Marca}"
                     BorderColor="{StaticResource Borde}" BorderWidth="1"
-                    FontFamily="BricolageBold" CornerRadius="22" HeightRequest="48" />
+                    FontFamily="BricolageBold" CornerRadius="22" HeightRequest="48" Padding="20,0" />
             <Button x:Name="ConfirmarButton" Grid.Column="1" Text="Confirmar entrega" Clicked="OnConfirmarClicked"
                     IsEnabled="False"
                     BackgroundColor="{StaticResource Boton}" TextColor="{StaticResource Marca}"

@@ -54,8 +54,8 @@ public partial class QrPuntoPage : ContentPage
                 ForegroundColor = Color.FromArgb("#0F3D2E"),
                 BackgroundColor = Colors.White,
                 BarcodeMargin = 0,
-                WidthRequest = 240,
-                HeightRequest = 240
+                WidthRequest = 220,
+                HeightRequest = 220
             };
         }
         catch (HttpRequestException error) when (!carga.IsCancellationRequested && error.StatusCode == HttpStatusCode.Unauthorized)

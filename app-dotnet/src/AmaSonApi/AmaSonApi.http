@@ -77,6 +77,35 @@ Content-Type: application/json
   "activo": false
 }
 
+### Pedidos de los clientes, el más reciente primero
+GET {{api}}/api/admin/pedidos
+Authorization: Bearer {{tokenAdmin}}
+
+### Un pedido con sus productos, el cliente y los paquetes → 200 (404 si no existe)
+GET {{api}}/api/admin/pedidos/2
+Authorization: Bearer {{tokenAdmin}}
+
+### Puntos de recogida, con cuántos paquetes tienen en el punto y en camino
+GET {{api}}/api/admin/puntos
+Authorization: Bearer {{tokenAdmin}}
+
+### Alta de un punto de recogida → 201 (409 si el email o el CIF ya existen). Luego puede entrar en la app
+POST {{api}}/api/admin/puntos
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{
+  "nombre": "Papelería Soho",
+  "cif": "B29123456",
+  "direccion": "Calle Tomás Heredia 8",
+  "codigoPostal": "29001",
+  "ciudad": "Málaga",
+  "telefono": "952111222",
+  "horario": "L-V 10:00-20:00",
+  "email": "soho@papeleria.es",
+  "password": "soho12345"
+}
+
 # ---- Punto de recogida: haz el login de punto@amason.es (contraseña 1234) y copia su token aquí ----
 @tokenPunto = PEGA_AQUI_EL_TOKEN_DEL_PUNTO
 
