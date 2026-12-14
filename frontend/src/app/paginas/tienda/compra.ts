@@ -1,0 +1,656 @@
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { CurrencyPipe, DatePipe } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
+import { CarritoServicio } from '../../core/carrito';
+import { mensajeDeError } from '../../core/errores';
+import {
+  FormularioRedsys, OpcionesCompra, PedidoCreado, PedidoDetalle, PedidoResumen, PuntoRecogida, ResultadoPago as Resultado, TipoEntrega,
+} from '../../core/modelos';
+import { T, t } from '../../core/textos';
+import { Aviso } from '../../ui/aviso';
+import { Confirmacion } from '../../ui/confirmacion';
+import { EstadoVista } from '../../ui/estado-vista';
+import { EtiquetaEstado } from '../../ui/etiqueta-estado';
+import { Mapa, Marcador } from '../../ui/mapa';
+
+/** Formas de pago que cobran algo con tarjeta en el momento de hacer el pedido. */
+const PAGA_AHORA = ['tarjeta', 'plazos', 'fraccionado'];
+
+/** Lleva al navegador a la página de pago de REDSYS con el formulario firmado que da la API. */
+export function enviarARedsys(f: FormularioRedsys): void {
+  const form = document.createElement('form');
+  form.method = 'POST';
+  form.action = f.url;
+  const campos = { Ds_SignatureVersion: f.ds_SignatureVersion, Ds_MerchantParameters: f.ds_MerchantParameters, Ds_Signature: f.ds_Signature };
+  for (const [nombre, valor] of Object.entries(campos)) {
+    const campo = document.createElement('input');
+    campo.type = 'hidden';
+    campo.name = nombre;
+    campo.value = valor;
+    form.appendChild(campo);
+  }
+  document.body.appendChild(form);
+  form.submit();
+}
+
+/** Fecha local AAAA-MM-DD a n días de hoy. */
+const dentroDe = (dias: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() + dias);
+  return d.toLocaleDateString('sv-SE');
+};
+
+/**
+ * Finalizar el pedido: entrega a domicilio o en un punto, destinatario, forma de pago y resumen.
+ * La API vuelve a comprobar todo (stock, formas de pago permitidas, plazos y fechas) y calcula los importes.
+ */
+@Component({
+  selector: 'app-pedido',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [RouterLink, FormsModule, CurrencyPipe, T, Aviso, EstadoVista, Mapa],
+  template: `
+    <div class="contenedor pagina">
+      <h1>{{ 'pedido.titulo' | t }}</h1>
+      <app-estado-vista [cargando]="cargando()" [error]="error()" [vacio]="!hayAlgo()" [textoVacio]="'pedido.vacio' | t" (reintentar)="cargar()">
+        <a vacio routerLink="/carrito" class="boton">{{ 'pedido.volver_carrito' | t }}</a>
+        @if (opciones(); as o) {
+          <form class="rejilla" (ngSubmit)="confirmar()" novalidate>
+            <div class="pasos">
+              <fieldset class="paso">
+                <legend>{{ 'pedido.entrega' | t }}</legend>
+                <div class="opciones">
+                  @for (e of entregas; track e) {
+                    <label class="opcion">
+                      <input type="radio" name="entrega" [value]="e" [checked]="entrega() === e" (change)="elegirEntrega(e)" />
+                      {{ 'carrito.entrega.' + e | t }}
+                    </label>
+                  }
+                </div>
+
+                @if (entrega() === 'domicilio') {
+                  <div class="opciones">
+                    @for (d of o.direcciones; track d.id) {
+                      <label class="opcion opcion--bloque">
+                        <input type="radio" name="direccion" [value]="d.id" [(ngModel)]="idDireccion" />
+                        <span>{{ d.direccion }}, {{ d.codigoPostal }} {{ d.ciudad }}@if (d.principal) {<span class="secundario"> ({{ 'pedido.principal' | t }})</span>}</span>
+                      </label>
+                    }
+                    <label class="opcion">
+                      <input type="radio" name="direccion" [value]="0" [(ngModel)]="idDireccion" />
+                      {{ 'pedido.otra_direccion' | t }}
+                    </label>
+                  </div>
+                  @if (idDireccion === 0) {
+                    <div class="formulario">
+                      <label class="campo">{{ 'seguimiento.direccion' | t }}<input name="nueva-direccion" autocomplete="street-address" [(ngModel)]="nueva.direccion" required /></label>
+                      <div class="formulario__fila">
+                        <label class="campo">{{ 'campo.ciudad' | t }}<input name="nueva-ciudad" autocomplete="address-level2" [(ngModel)]="nueva.ciudad" required /></label>
+                        <label class="campo">{{ 'campo.codigo_postal' | t }}<input name="nueva-cp" inputmode="numeric" autocomplete="postal-code" [(ngModel)]="nueva.codigoPostal" required /></label>
+                        <label class="campo">{{ 'campo.provincia' | t }} <span class="secundario">{{ 'comun.campo.opcional' | t }}</span><input name="nueva-provincia" autocomplete="address-level1" [(ngModel)]="nueva.provincia" /></label>
+                      </div>
+                      <label class="opcion"><input type="checkbox" name="guardar" [(ngModel)]="nueva.guardar" />{{ 'pedido.guardar_direccion' | t }}</label>
+                    </div>
+                  }
+                } @else {
+                  <div class="buscar-punto">
+                    <label for="buscar-punto" class="solo-lectores">{{ 'puntos.buscar' | t }}</label>
+                    <input id="buscar-punto" name="buscar-punto" type="search" [(ngModel)]="buscarPunto" [placeholder]="'puntos.buscar' | t"
+                           (keydown.enter)="$event.preventDefault(); cargarPuntos()" />
+                    <button type="button" class="boton" (click)="cargarPuntos()">{{ 'comun.buscar' | t }}</button>
+                  </div>
+                  <app-estado-vista [cargando]="cargandoPuntos()" [error]="errorPuntos()" [vacio]="puntos().length === 0"
+                                    [textoVacio]="'pedido.sin_puntos' | t" (reintentar)="cargarPuntos()">
+                    <div class="puntos">
+                      <app-mapa class="puntos__mapa" [marcadores]="marcadores()" [seleccionado]="idPunto()" (elegir)="idPunto.set(+$event)"
+                                [etiqueta]="'comun.mapa' | t" />
+                      <div class="opciones puntos__lista">
+                        @for (p of puntos(); track p.id) {
+                          <label class="opcion opcion--bloque">
+                            <input type="radio" name="punto" [value]="p.id" [checked]="idPunto() === p.id" (change)="idPunto.set(p.id)" />
+                            <span><strong>{{ p.nombre }}</strong><br /><span class="pequeno">{{ p.direccion }}, {{ p.codigoPostal }} {{ p.ciudad }}</span>
+                              @if (p.horario) {<br /><span class="pequeno secundario">{{ p.horario }}</span>}</span>
+                          </label>
+                        }
+                      </div>
+                    </div>
+                  </app-estado-vista>
+                }
+              </fieldset>
+
+              <fieldset class="paso">
+                <legend>{{ 'pedido.destinatario' | t }}</legend>
+                <div class="formulario__fila">
+                  <label class="campo">{{ 'perfil.nombre' | t }}<input name="nombre" autocomplete="name" [(ngModel)]="nombre" required /></label>
+                  <label class="campo">{{ 'contacto.telefono' | t }} <span class="secundario">{{ 'comun.campo.opcional' | t }}</span><input name="telefono" type="tel" autocomplete="tel" [(ngModel)]="telefono" /></label>
+                </div>
+              </fieldset>
+
+              <fieldset class="paso">
+                <legend>{{ 'pedido.pago' | t }}</legend>
+                <div class="opciones">
+                  @for (f of o.formasPago; track f) {
+                    <label class="opcion opcion--bloque">
+                      <input type="radio" name="forma" [value]="f" [(ngModel)]="formaPago" [disabled]="!o.pagoConTarjeta && pagaAhora(f)" />
+                      <span><strong>{{ 'pedido.forma.' + f | t }}</strong><br /><span class="pequeno secundario">{{ 'pedido.forma.' + f + '.texto' | t }}</span></span>
+                    </label>
+                  }
+                </div>
+                @if (!o.pagoConTarjeta) {<p class="pequeno aviso">{{ 'pedido.sin_tarjeta' | t }}</p>}
+                @if (formaPago === 'plazos') {
+                  <label class="campo campo--corto">{{ 'pedido.plazos' | t }}
+                    <select name="plazos" [(ngModel)]="plazos">
+                      @for (n of [2, 3, 6]; track n) {<option [ngValue]="n">{{ 'pedido.plazos.n' | t: { n: n, importe: ((total() / n) | currency) } }}</option>}
+                    </select>
+                  </label>
+                }
+                @if (formaPago === 'fecha_indicada') {
+                  <label class="campo campo--corto">{{ 'pedido.fecha_pago' | t }}
+                    <input name="fecha" type="date" [min]="manana" [max]="limite" [(ngModel)]="fechaPago" required />
+                  </label>
+                }
+              </fieldset>
+            </div>
+
+            <aside class="resumen" [attr.aria-label]="'carrito.resumen' | t">
+              <h2>{{ 'pedido.resumen' | t }}</h2>
+              @if (carrito.vista(); as v) {
+                <ul class="lineas">
+                  @for (l of seleccion(); track l.idProducto) {
+                    <li><span>{{ l.cantidad }} × {{ l.nombre }}</span><span>{{ l.importeConIva | currency }}</span></li>
+                  }
+                </ul>
+                <dl class="importes">
+                  <div><dt>{{ 'carrito.subtotal' | t }}</dt><dd>{{ v.importes.subtotal | currency }}</dd></div>
+                  <div><dt>{{ 'carrito.envio' | t }}</dt><dd>{{ v.importes.costeEnvio | currency }}</dd></div>
+                  <div><dt>{{ 'carrito.iva' | t }}</dt><dd>{{ v.importes.impuestos | currency }}</dd></div>
+                  <div class="total"><dt>{{ 'carrito.total' | t }}</dt><dd>{{ v.importes.total | currency }}</dd></div>
+                </dl>
+                @if (formaPago && pagaAhora(formaPago)) {
+                  <p class="pequeno">{{ 'pedido.ahora' | t: { importe: (ahora() | currency) } }}</p>
+                }
+              }
+              @if (errorPedido(); as e) {<app-aviso tipo="error">{{ e }}</app-aviso>}
+              <button type="submit" class="boton boton--principal boton--ancho" [disabled]="enviando()">
+                {{ (enviando() ? 'comun.enviando' : formaPago && pagaAhora(formaPago) ? 'pedido.confirmar_pagar' : 'pedido.confirmar') | t }}
+              </button>
+              <p class="pequeno secundario">{{ 'pedido.acepto' | t }} <a routerLink="/terminos" target="_blank">{{ 'comun.pie.terminos' | t }}</a>.</p>
+            </aside>
+          </form>
+        }
+      </app-estado-vista>
+    </div>
+  `,
+  styles: `
+    .pagina { padding-block: 2.5rem; display: grid; gap: 1.5rem; }
+    h1 { margin: 0; }
+    .rejilla { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; gap: 2rem; align-items: start; }
+    .pasos { display: grid; gap: 2rem; }
+    .paso { border: 0; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
+    legend { font-size: var(--t-xl); font-weight: 700; padding: 0; margin-bottom: 0.75rem; }
+    .opciones { display: grid; gap: 0.5rem; }
+    .opcion { display: flex; gap: 0.625rem; align-items: center; min-height: 44px; cursor: pointer; }
+    .opcion--bloque { align-items: flex-start; padding: 0.75rem; border: 1px solid var(--borde); border-radius: var(--radio-control); }
+    .opcion--bloque:has(input:checked) { border: 2px solid var(--verde-oscuro); background: var(--verde-claro); padding: calc(0.75rem - 1px); }
+    .opcion--bloque input { margin-top: 0.2rem; flex: none; }
+    .opcion:has(input:disabled) { opacity: 0.55; cursor: not-allowed; }
+    .campo { display: grid; gap: 0.375rem; font-weight: 500; }
+    .campo--corto { max-width: 20rem; }
+    .buscar-punto { display: flex; gap: 0.5rem; }
+    .puntos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; }
+    .puntos__mapa { min-height: 20rem; }
+    .puntos__lista { max-height: 24rem; overflow: auto; align-content: start; }
+    .aviso { color: var(--error); font-weight: 500; margin: 0; }
+    .resumen { display: grid; gap: 1rem; padding: 1.25rem; background: var(--verde-claro); border-radius: var(--radio-panel); position: sticky; top: 1rem; }
+    .resumen h2 { margin: 0; font-size: var(--t-l); }
+    .resumen p { margin: 0; }
+    .lineas { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.375rem; font-size: var(--t-s); }
+    .lineas li, .importes div { display: flex; justify-content: space-between; gap: 1rem; }
+    .importes { margin: 0; display: grid; gap: 0.375rem; }
+    .importes dd { margin: 0; }
+    .importes .total { padding-top: 0.5rem; border-top: 1px solid var(--borde); font-size: var(--t-l); font-weight: 700; }
+    @media (max-width: 56rem) {
+      .rejilla, .puntos { grid-template-columns: 1fr; }
+      .resumen { position: static; }
+    }
+  `,
+})
+export class Pedido {
+  private readonly http = inject(HttpClient);
+  private readonly router = inject(Router);
+  protected readonly carrito = inject(CarritoServicio);
+  protected readonly entregas: TipoEntrega[] = ['domicilio', 'punto_recogida'];
+  protected readonly entrega = this.carrito.entrega;
+  protected readonly opciones = signal<OpcionesCompra | null>(null);
+  protected readonly cargando = signal(true);
+  protected readonly error = signal<string | null>(null);
+  protected readonly seleccion = computed(() => this.carrito.vista()?.lineas.filter((l) => l.seleccionado && !l.aviso) ?? []);
+  protected readonly hayAlgo = computed(() => this.seleccion().length > 0);
+  protected readonly total = computed(() => this.carrito.vista()?.importes.total ?? 0);
+
+  protected readonly puntos = signal<PuntoRecogida[]>([]);
+  protected readonly cargandoPuntos = signal(false);
+  protected readonly errorPuntos = signal<string | null>(null);
+  protected readonly idPunto = signal<number | null>(null);
+  protected readonly marcadores = computed<Marcador[]>(() =>
+    this.puntos().filter((p) => p.latitud !== null && p.longitud !== null)
+      .map((p) => ({ id: p.id, lat: p.latitud!, lng: p.longitud!, titulo: p.nombre })));
+  protected buscarPunto = '';
+
+  protected idDireccion: number | null = null;
+  protected nueva = { direccion: '', ciudad: '', codigoPostal: '', provincia: '', guardar: true };
+  protected nombre = '';
+  protected telefono = '';
+  protected formaPago: string | null = null;
+  protected plazos = 3;
+  protected fechaPago = '';
+  protected readonly manana = dentroDe(1);
+  protected readonly limite = dentroDe(30);
+  protected readonly enviando = signal(false);
+  protected readonly errorPedido = signal<string | null>(null);
+
+  constructor() {
+    void this.cargar();
+  }
+
+  protected pagaAhora(forma: string): boolean {
+    return PAGA_AHORA.includes(forma);
+  }
+
+  /** Lo que se cobra ahora con tarjeta, solo como aviso: el importe de verdad lo pone la API. */
+  protected ahora(): number {
+    const total = this.total();
+    if (this.formaPago === 'plazos') return Math.round((total / this.plazos) * 100) / 100;
+    if (this.formaPago === 'fraccionado') return Math.round((total / 2) * 100) / 100;
+    return total;
+  }
+
+  protected async cargar(): Promise<void> {
+    this.cargando.set(true);
+    this.error.set(null);
+    try {
+      const [o] = await Promise.all([firstValueFrom(this.http.get<OpcionesCompra>('/api/tienda/compra')), this.carrito.cargar()]);
+      this.opciones.set(o);
+      this.nombre ||= o.nombre;
+      this.telefono ||= o.telefono ?? '';
+      this.idDireccion ??= o.direcciones[0]?.id ?? 0;
+      this.formaPago ??= o.pagoConTarjeta ? 'tarjeta' : 'efectivo';
+      if (this.entrega() === 'punto_recogida') this.cargarPuntos();
+    } catch (e) {
+      this.error.set(mensajeDeError(e));
+    } finally {
+      this.cargando.set(false);
+    }
+  }
+
+  protected async elegirEntrega(e: TipoEntrega): Promise<void> {
+    this.entrega.set(e);
+    if (e === 'punto_recogida' && this.puntos().length === 0) this.cargarPuntos();
+    await this.carrito.cargar().catch(() => undefined);
+  }
+
+  protected cargarPuntos(): void {
+    let params = new HttpParams();
+    if (this.buscarPunto.trim()) params = params.set('buscar', this.buscarPunto.trim());
+    this.cargandoPuntos.set(true);
+    this.errorPuntos.set(null);
+    this.http.get<PuntoRecogida[]>('/api/publico/puntos', { params }).subscribe({
+      next: (p) => {
+        this.puntos.set(p);
+        if (!p.some((x) => x.id === this.idPunto())) this.idPunto.set(p[0]?.id ?? null);
+        this.cargandoPuntos.set(false);
+      },
+      error: (e) => {
+        this.errorPuntos.set(mensajeDeError(e));
+        this.cargandoPuntos.set(false);
+      },
+    });
+  }
+
+  protected async confirmar(): Promise<void> {
+    this.errorPedido.set(null);
+    const falta = this.comprobar();
+    if (falta) {
+      this.errorPedido.set(t(falta));
+      return;
+    }
+    const domicilio = this.entrega() === 'domicilio';
+    const peticion = {
+      entrega: this.entrega(),
+      idDireccion: domicilio && this.idDireccion ? this.idDireccion : null,
+      direccion: domicilio && !this.idDireccion ? { ...this.nueva, provincia: this.nueva.provincia || null } : null,
+      idPunto: domicilio ? null : this.idPunto(),
+      nombreDestinatario: this.nombre.trim(),
+      telefono: this.telefono.trim() || null,
+      formaPago: this.formaPago,
+      plazos: this.formaPago === 'plazos' ? this.plazos : null,
+      fechaPago: this.formaPago === 'fecha_indicada' ? this.fechaPago : null,
+    };
+    this.enviando.set(true);
+    try {
+      const r = await firstValueFrom(this.http.post<PedidoCreado>('/api/tienda/pedidos', peticion));
+      await this.carrito.recargar();
+      if (r.pago) enviarARedsys(r.pago);
+      else void this.router.navigate(['/cuenta/pedidos', r.idPedido], { queryParams: { nuevo: 1 } });
+    } catch (e) {
+      this.errorPedido.set(mensajeDeError(e));
+      this.enviando.set(false);
+    }
+  }
+
+  /** Lo que falta por rellenar (clave del texto) o null. Solo es una ayuda: la API lo vuelve a comprobar. */
+  private comprobar(): string | null {
+    if (this.entrega() === 'domicilio' && !this.idDireccion) {
+      const d = this.nueva;
+      if (!d.direccion.trim() || !d.ciudad.trim() || !/^\d{5}$/.test(d.codigoPostal.trim())) return 'pedido.falta.direccion';
+    }
+    if (this.entrega() === 'punto_recogida' && !this.idPunto()) return 'pedido.falta.punto';
+    if (!this.nombre.trim()) return 'pedido.falta.nombre';
+    if (!this.formaPago) return 'pedido.falta.pago';
+    if (this.formaPago === 'fecha_indicada' && (!this.fechaPago || this.fechaPago < this.manana || this.fechaPago > this.limite)) return 'pedido.falta.fecha';
+    return null;
+  }
+}
+
+/** Vuelta del navegador desde REDSYS: la API comprueba la firma y dice si el pago se ha hecho. */
+@Component({
+  selector: 'app-resultado-pago',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [RouterLink, T, Aviso, EstadoVista],
+  template: `
+    <section class="contenedor caja">
+      <h1>{{ 'pedido_resultado.titulo' | t }}</h1>
+      <app-estado-vista [cargando]="cargando()" [error]="error()" (reintentar)="comprobar()">
+        @if (resultado(); as r) {
+          @if (r.autorizado) {
+            <app-aviso tipo="exito" [titulo]="'pedido_resultado.ok' | t">{{ 'pedido_resultado.ok.texto' | t: { n: r.idPedido } }}</app-aviso>
+          } @else {
+            <app-aviso tipo="error" [titulo]="'pedido_resultado.ko' | t">{{ 'pedido_resultado.ko.texto' | t }}</app-aviso>
+          }
+          <div class="acciones">
+            <a [routerLink]="['/cuenta/pedidos', r.idPedido]" class="boton boton--principal">{{ 'pedido_resultado.ver' | t }}</a>
+            <a routerLink="/productos" class="boton">{{ 'pedido_resultado.seguir' | t }}</a>
+          </div>
+        }
+      </app-estado-vista>
+    </section>
+  `,
+  styles: `
+    .caja { max-width: 36rem; padding-block: 3rem; display: grid; gap: 1.25rem; }
+    h1 { margin: 0; }
+    .acciones { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 1rem; }
+  `,
+})
+export class ResultadoPago {
+  readonly Ds_SignatureVersion = input<string>();
+  readonly Ds_MerchantParameters = input<string>();
+  readonly Ds_Signature = input<string>();
+  private readonly http = inject(HttpClient);
+  private readonly carrito = inject(CarritoServicio);
+  protected readonly resultado = signal<Resultado | null>(null);
+  protected readonly cargando = signal(true);
+  protected readonly error = signal<string | null>(null);
+
+  constructor() {
+    effect(() => {
+      this.Ds_MerchantParameters();
+      untracked(() => void this.comprobar());
+    });
+  }
+
+  protected async comprobar(): Promise<void> {
+    this.cargando.set(true);
+    this.error.set(null);
+    try {
+      this.resultado.set(await firstValueFrom(this.http.post<Resultado>('/api/tienda/redsys/respuesta', {
+        ds_SignatureVersion: this.Ds_SignatureVersion() ?? null,
+        ds_MerchantParameters: this.Ds_MerchantParameters() ?? null,
+        ds_Signature: this.Ds_Signature() ?? null,
+      })));
+      await this.carrito.recargar();
+    } catch (e) {
+      this.error.set(mensajeDeError(e));
+    } finally {
+      this.cargando.set(false);
+    }
+  }
+}
+
+/** Mis pedidos: lista y detalle con sus envíos y pagos. Se puede pagar lo pendiente y cancelar antes del envío. */
+@Component({
+  selector: 'app-mis-pedidos',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [RouterLink, CurrencyPipe, DatePipe, T, Aviso, EstadoVista, EtiquetaEstado],
+  template: `
+    <div class="contenedor pagina">
+      <h1>{{ 'mis_pedidos.titulo' | t }}</h1>
+      @if (nuevo() && id() && !hecho()) {<app-aviso tipo="exito" [titulo]="'mis_pedidos.creado' | t" />}
+      @if (hecho(); as h) {<app-aviso tipo="exito" [titulo]="h" />}
+      @if (errorAccion(); as e) {<app-aviso tipo="error" [titulo]="'comun.no_se_ha_podido' | t">{{ e }}</app-aviso>}
+
+      <div class="rejilla" [class.rejilla--detalle]="id()">
+        <section class="lista" [attr.aria-label]="'mis_pedidos.lista' | t">
+          <app-estado-vista [cargando]="cargando()" [error]="error()" [vacio]="pedidos().length === 0"
+                            [textoVacio]="'mis_pedidos.vacio' | t" (reintentar)="cargar()">
+            <a vacio routerLink="/productos" class="boton boton--principal">{{ 'cuenta.ir_tienda' | t }}</a>
+            <ul>
+              @for (p of pedidos(); track p.id) {
+                <li>
+                  <a [routerLink]="['/cuenta/pedidos', p.id]" class="pedido" [class.pedido--abierto]="+(id() ?? 0) === p.id"
+                     [attr.aria-current]="+(id() ?? 0) === p.id ? 'true' : null">
+                    <span class="pedido__numero">{{ 'mis_pedidos.numero' | t: { n: p.id } }}</span>
+                    <span class="pedido__total">{{ p.total | currency }}</span>
+                    <span class="pequeno secundario">{{ p.fecha | date: ('formato.fecha' | t) }} · {{ (p.articulos === 1 ? 'mis_pedidos.articulo' : 'mis_pedidos.articulos') | t: { n: p.articulos } }}</span>
+                    <span class="pedido__estados"><app-etiqueta-estado [estado]="p.estado" /><app-etiqueta-estado [estado]="p.estadoPago" /></span>
+                  </a>
+                </li>
+              }
+            </ul>
+          </app-estado-vista>
+        </section>
+
+        <section class="detalle" [attr.aria-label]="'mis_pedidos.detalle' | t">
+          @if (id()) {
+            <a routerLink="/cuenta/pedidos" class="volver boton boton--texto">{{ 'mis_pedidos.volver' | t }}</a>
+            <app-estado-vista [cargando]="cargandoDetalle()" [error]="errorDetalle()" (reintentar)="abrir()">
+              @if (detalle(); as d) {
+                @let r = d.resumen;
+                <article>
+                  <header class="cabecera">
+                    <h2>{{ 'mis_pedidos.numero' | t: { n: r.id } }}</h2>
+                    <span class="secundario">{{ r.fecha | date: ('formato.fecha_larga_hora' | t) }}</span>
+                  </header>
+                  <p class="estados"><app-etiqueta-estado [estado]="r.estado" /><app-etiqueta-estado [estado]="r.estadoPago" />
+                    <span class="secundario">{{ 'pedido.forma.' + r.formaPago | t }}</span></p>
+
+                  @if (r.puedePagar || r.puedeCancelar) {
+                    <div class="acciones">
+                      @if (r.puedePagar) {
+                        <button type="button" class="boton boton--principal" [disabled]="ocupado()" (click)="pagar(r)">
+                          {{ (d.importeAPagar ? 'mis_pedidos.pagar_importe' : 'mis_pedidos.pagar') | t: { importe: (d.importeAPagar | currency) } }}
+                        </button>
+                      }
+                      @if (r.puedeCancelar) {
+                        <button type="button" class="boton boton--peligro" [disabled]="ocupado()" (click)="cancelar(r)">{{ 'mis_pedidos.cancelar' | t }}</button>
+                      }
+                    </div>
+                  }
+
+                  <h3>{{ 'mis_pedidos.productos' | t }}</h3>
+                  <div class="tabla-contenedor">
+                    <table class="tabla">
+                      <thead><tr><th scope="col">{{ 'titulo.producto' | t }}</th><th scope="col">{{ 'producto.cantidad' | t }}</th><th scope="col">{{ 'mis_pedidos.importe' | t }}</th></tr></thead>
+                      <tbody>
+                        @for (l of d.lineas; track l.idProducto) {
+                          <tr><td><a [routerLink]="['/productos', l.idProducto]">{{ l.nombre }}</a></td><td>{{ l.cantidad }}</td><td>{{ l.importeConIva | currency }}</td></tr>
+                        }
+                      </tbody>
+                    </table>
+                  </div>
+                  <dl class="importes">
+                    <div><dt>{{ 'carrito.subtotal' | t }}</dt><dd>{{ d.subtotal | currency }}</dd></div>
+                    <div><dt>{{ 'carrito.envio' | t }}</dt><dd>{{ d.costeEnvio | currency }}</dd></div>
+                    <div><dt>{{ 'carrito.iva' | t }}</dt><dd>{{ d.impuestos | currency }}</dd></div>
+                    <div class="total"><dt>{{ 'carrito.total' | t }}</dt><dd>{{ r.total | currency }}</dd></div>
+                  </dl>
+
+                  @if (d.paquetes.length) {
+                    <h3>{{ 'mis_pedidos.envio' | t }}</h3>
+                    @for (p of d.paquetes; track p.numeroSeguimiento) {
+                      <div class="paquete">
+                        <p><a [routerLink]="['/seguimiento', p.numeroSeguimiento]">{{ p.numeroSeguimiento }}</a> <app-etiqueta-estado [estado]="p.estado" /></p>
+                        <p class="pequeno">{{ 'carrito.entrega.' + p.tipoEntrega | t }}: {{ p.destino }}</p>
+                        @if (p.fechaEstimada) {<p class="pequeno">{{ 'cuenta.prevista' | t: { fecha: (p.fechaEstimada | date: ('formato.fecha' | t)) } }}</p>}
+                        @if (p.codigoRecogida) {<p class="pequeno">{{ 'mis_pedidos.codigo' | t }} <strong class="codigo">{{ p.codigoRecogida }}</strong></p>}
+                      </div>
+                    }
+                  }
+
+                  @if (d.pagos.length) {
+                    <h3>{{ 'mis_pedidos.pagos' | t }}</h3>
+                    <div class="tabla-contenedor">
+                      <table class="tabla">
+                        <thead><tr><th scope="col">{{ 'correo.fecha' | t }}</th><th scope="col">{{ 'mis_pedidos.importe' | t }}</th><th scope="col">{{ 'mis_pedidos.metodo' | t }}</th><th scope="col">{{ 'comun.estado' | t }}</th></tr></thead>
+                        <tbody>
+                          @for (g of d.pagos; track g.id) {
+                            <tr>
+                              <td>{{ (g.fechaPrevista ?? g.fecha) | date: ('formato.fecha' | t) }}@if (g.numeroPlazo) { <span class="secundario">({{ 'mis_pedidos.plazo' | t: { n: g.numeroPlazo } }})</span>}</td>
+                              <td>{{ g.importe | currency }}</td>
+                              <td>{{ 'mis_pedidos.metodo.' + g.metodo | t }}</td>
+                              <td><app-etiqueta-estado [estado]="g.estado" /></td>
+                            </tr>
+                          }
+                        </tbody>
+                      </table>
+                    </div>
+                  }
+                </article>
+              }
+            </app-estado-vista>
+          } @else {
+            <p class="nada secundario">{{ 'mis_pedidos.elige' | t }}</p>
+          }
+        </section>
+      </div>
+    </div>
+  `,
+  styles: `
+    .pagina { padding-block: 2.5rem; display: grid; gap: 1.25rem; }
+    h1 { margin: 0; }
+    .rejilla { display: grid; grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+    ul { list-style: none; margin: 0; padding: 0; }
+    .lista ul { border: 1px solid var(--borde); border-radius: var(--radio-panel); background: var(--blanco); overflow: hidden; }
+    .lista li + li { border-top: 1px solid var(--borde); }
+    .pedido { display: grid; grid-template-columns: 1fr auto; gap: 0.25rem 0.75rem; padding: 0.875rem 1rem; color: var(--texto); text-decoration: none; }
+    .pedido:hover { background: var(--verde-claro); }
+    .pedido--abierto { background: var(--verde-claro); box-shadow: inset 4px 0 0 var(--verde-oscuro); }
+    .pedido__numero, .pedido__total { font-weight: 700; }
+    .pedido > .pequeno, .pedido__estados { grid-column: 1 / -1; }
+    .pedido__estados, .estados { display: flex; flex-wrap: wrap; gap: 0.375rem; align-items: center; }
+    .detalle article { background: var(--blanco); border: 1px solid var(--borde); border-radius: var(--radio-panel); padding: 1.25rem; display: grid; gap: 1rem; }
+    .detalle p, .detalle h2, .detalle h3 { margin: 0; }
+    .cabecera { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.5rem; }
+    h3 { font-size: var(--t-l); padding-top: 0.5rem; border-top: 1px solid var(--borde); }
+    .acciones { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+    .importes { margin: 0; display: grid; gap: 0.25rem; max-width: 20rem; margin-left: auto; width: 100%; }
+    .importes div { display: flex; justify-content: space-between; gap: 1rem; }
+    .importes dd { margin: 0; }
+    .importes .total { font-weight: 700; font-size: var(--t-l); }
+    .paquete { display: grid; gap: 0.25rem; }
+    .codigo { font-size: var(--t-l); letter-spacing: 0.15em; }
+    .volver { display: none; }
+    .nada { padding: 2rem 1rem; border: 1px dashed var(--borde); border-radius: var(--radio-panel); text-align: center; }
+    @media (max-width: 56rem) {
+      .rejilla { grid-template-columns: 1fr; }
+      .rejilla--detalle .lista { display: none; }
+      .rejilla:not(.rejilla--detalle) .detalle { display: none; }
+      .volver { display: inline-flex; margin-bottom: 0.75rem; }
+    }
+  `,
+})
+export class MisPedidos {
+  readonly id = input<string>();
+  readonly nuevo = input<string>();
+  private readonly http = inject(HttpClient);
+  private readonly confirmacion = inject(Confirmacion);
+  protected readonly pedidos = signal<PedidoResumen[]>([]);
+  protected readonly cargando = signal(true);
+  protected readonly error = signal<string | null>(null);
+  protected readonly detalle = signal<PedidoDetalle | null>(null);
+  protected readonly cargandoDetalle = signal(false);
+  protected readonly errorDetalle = signal<string | null>(null);
+  protected readonly ocupado = signal(false);
+  protected readonly hecho = signal<string | null>(null);
+  protected readonly errorAccion = signal<string | null>(null);
+
+  constructor() {
+    void this.cargar();
+    effect(() => {
+      this.id();
+      untracked(() => void this.abrir());
+    });
+  }
+
+  protected async cargar(): Promise<void> {
+    this.cargando.set(true);
+    this.error.set(null);
+    try {
+      this.pedidos.set(await firstValueFrom(this.http.get<PedidoResumen[]>('/api/tienda/pedidos')));
+    } catch (e) {
+      this.error.set(mensajeDeError(e));
+    } finally {
+      this.cargando.set(false);
+    }
+  }
+
+  protected async abrir(): Promise<void> {
+    this.detalle.set(null);
+    const id = this.id();
+    if (!id) return;
+    this.cargandoDetalle.set(true);
+    this.errorDetalle.set(null);
+    try {
+      this.detalle.set(await firstValueFrom(this.http.get<PedidoDetalle>(`/api/tienda/pedidos/${id}`)));
+    } catch (e) {
+      this.errorDetalle.set(mensajeDeError(e));
+    } finally {
+      this.cargandoDetalle.set(false);
+    }
+  }
+
+  protected async pagar(r: PedidoResumen): Promise<void> {
+    await this.accion(async () => enviarARedsys(await firstValueFrom(this.http.post<FormularioRedsys>(`/api/tienda/pedidos/${r.id}/pagar`, {}))));
+  }
+
+  protected async cancelar(r: PedidoResumen): Promise<void> {
+    const pagado = r.estadoPago === 'pagado' || r.estadoPago === 'pagado_en_parte';
+    const si = await this.confirmacion.preguntar({
+      titulo: t('mis_pedidos.cancelar.titulo', { n: r.id }),
+      mensaje: t(pagado ? 'mis_pedidos.cancelar.devolucion' : 'mis_pedidos.cancelar.mensaje'),
+      confirmar: t('mis_pedidos.cancelar'),
+      volver: t('mis_pedidos.no_cancelar'),
+      peligro: true,
+    });
+    if (!si) return;
+    await this.accion(async () => {
+      await firstValueFrom(this.http.post(`/api/tienda/pedidos/${r.id}/cancelar`, {}));
+      this.hecho.set(t('mis_pedidos.cancelado', { n: r.id }));
+      await Promise.all([this.cargar(), this.abrir()]);
+    });
+  }
+
+  private async accion(hacer: () => Promise<void>): Promise<void> {
+    this.ocupado.set(true);
+    this.hecho.set(null);
+    this.errorAccion.set(null);
+    try {
+      await hacer();
+    } catch (e) {
+      this.errorAccion.set(mensajeDeError(e));
+    } finally {
+      this.ocupado.set(false);
+    }
+  }
+}
