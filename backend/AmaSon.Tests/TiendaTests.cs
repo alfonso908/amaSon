@@ -59,7 +59,8 @@ public sealed class ApiEnMemoria : WebApplicationFactory<Program>
         {
             ["Jwt:Clave"] = "clave-solo-para-las-pruebas-automaticas-0123456789",
             ["Simulador:EnSegundoPlano"] = "false",
-            ["Correo:RevisarImap"] = "false"
+            ["Correo:RevisarImap"] = "false",
+            ["Adjuntos:Carpeta"] = Path.Combine(Path.GetTempPath(), "amason-pruebas")
         }));
         builder.ConfigureTestServices(s =>
         {

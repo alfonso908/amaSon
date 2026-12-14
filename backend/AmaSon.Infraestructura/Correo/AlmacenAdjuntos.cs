@@ -3,8 +3,8 @@ using Microsoft.Extensions.Configuration;
 namespace AmaSon.Infraestructura.Correo;
 
 /// <summary>
-/// Guarda los adjuntos en disco, fuera del repositorio. En adjunto.ruta_fichero va la ruta relativa
-/// ("adjuntos/xxxx.pdf"); el nombre que eligió el usuario nunca forma parte de la ruta.
+/// Guarda los adjuntos y los documentos en disco, fuera del repositorio. En ruta_fichero va la ruta relativa
+/// ("adjuntos/xxxx.pdf", "documentos/xxxx.txt"); el nombre que eligió el usuario nunca forma parte de la ruta.
 /// </summary>
 public sealed class AlmacenAdjuntos(IConfiguration config)
 {
@@ -19,11 +19,11 @@ public sealed class AlmacenAdjuntos(IConfiguration config)
         }
     }
 
-    public async Task<string> GuardarAsync(Stream contenido, string nombre, CancellationToken ct = default)
+    public async Task<string> GuardarAsync(Stream contenido, string nombre, CancellationToken ct = default, string carpeta = "adjuntos")
     {
         var extension = Path.GetExtension(nombre);
         if (extension.Length > 10 || extension.Any(c => !char.IsLetterOrDigit(c) && c != '.')) extension = "";
-        var ruta = $"adjuntos/{Guid.NewGuid():N}{extension.ToLowerInvariant()}";
+        var ruta = $"{carpeta}/{Guid.NewGuid():N}{extension.ToLowerInvariant()}";
         var completa = RutaCompleta(ruta);
         Directory.CreateDirectory(Path.GetDirectoryName(completa)!);
         await using var fichero = File.Create(completa);

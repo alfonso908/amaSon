@@ -235,6 +235,7 @@ export class EmpleadoInicio {
     [
       { ruta: '/correo', texto: 'Correo', permiso: 'correo' },
       { ruta: '/lista-confianza', texto: 'Lista de confianza', permiso: 'lista_confianza' },
+      { ruta: '/reclamaciones', texto: 'Reclamaciones', permiso: 'reclamaciones' },
       { ruta: '/logistica', texto: 'Mapa de logística', permiso: 'rutas' },
     ].filter((s) => this.sesion.tienePermiso(s.permiso)),
   );

@@ -153,6 +153,9 @@ Todos tienen la contraseña **`Amason2026!`** (solo para desarrollo). Se entra c
 | POST | `/api/tienda/resumen` | Cualquiera: importes del carrito, sin guardar nada |
 | GET | `/api/tienda/datos-envio` | Cliente con sesión |
 | POST | `/api/tienda/pedidos` | Cliente con sesión: crea el pedido, su paquete y el pago pendiente |
+| GET | `/api/reclamaciones?buscar=`, `/api/reclamaciones/{id}/documento` | Permiso `reclamaciones` (leer) |
+| POST | `/api/reclamaciones` | Permiso `reclamaciones` (editar): la guarda unida al cliente y genera su documento |
+| GET | `/api/reclamaciones/clientes?buscar=`, `/api/reclamaciones/clientes/{id}/referencias`, `/api/reclamaciones/departamentos` | Permiso `reclamaciones` (editar) |
 | GET | `/api/logistica/mapa?fecha=` | Permiso `rutas` (leer) |
 | POST | `/api/logistica/rutas/{id}/iniciar` | Permiso `rutas` (editar) |
 | GET, POST | `/api/logistica/simulador` | Permiso `rutas` (leer para ver, editar para encender o parar) |

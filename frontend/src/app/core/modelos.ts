@@ -301,3 +301,44 @@ export interface PedidoCreado {
   total: number;
   fechaEstimada: string;
 }
+
+export interface ClienteEncontrado {
+  id: number;
+  nombre: string;
+  nifCif: string;
+  email: string;
+  telefono: string | null;
+}
+
+export interface ReferenciaCliente {
+  idPedido: number | null;
+  idPaquete: number | null;
+  numeroSeguimiento: string | null;
+  fecha: string | null;
+}
+
+export interface DepartamentoOpcion {
+  id: number;
+  nombre: string;
+}
+
+export interface Reclamacion {
+  id: number;
+  numero: string;
+  fecha: string;
+  fechaLimite: string | null;
+  idCliente: number;
+  cliente: string;
+  nifCif: string;
+  canal: string;
+  motivo: string;
+  asunto: string;
+  descripcion: string;
+  prioridad: string;
+  estado: string;
+  departamento: string;
+  idPedido: number | null;
+  numeroSeguimiento: string | null;
+  registradoPor: string | null;
+  tieneDocumento: boolean;
+}

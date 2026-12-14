@@ -47,6 +47,7 @@ export const routes: Routes = [
       { path: 'correo/:carpeta', title: 'Correo · amaSón', canActivate: [conPermiso('correo')], loadComponent: () => import('./paginas/correo/bandeja').then((m) => m.Bandeja) },
       { path: 'correo/:carpeta/:id', title: 'Correo · amaSón', canActivate: [conPermiso('correo')], loadComponent: () => import('./paginas/correo/bandeja').then((m) => m.Bandeja) },
       { path: 'lista-confianza', title: 'Lista de confianza · amaSón', canActivate: [conPermiso('lista_confianza')], loadComponent: () => import('./paginas/correo/lista-confianza').then((m) => m.ListaConfianza) },
+      { path: 'reclamaciones', title: 'Reclamaciones · amaSón', canActivate: [conPermiso('reclamaciones')], loadComponent: () => import('./paginas/reclamaciones').then((m) => m.Reclamaciones) },
       { path: 'reparto', title: 'Reparto · amaSón', canActivate: [conRol('repartidor')], ...proximamente('Mi ruta de hoy') },
     ],
   },
