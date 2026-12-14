@@ -56,6 +56,8 @@ public class ContactoExterno
     public string EmailNormalizado { get; set; } = "";
     public string? Nombre { get; set; }
     public EstadoContacto Estado { get; set; } = EstadoContacto.Pendiente;
+    public OrigenContacto Origen { get; set; } = OrigenContacto.Manual;
+    // Empleado que pidió añadirlo (Origen = SolicitudEmpleado) y por qué
     public int? SolicitadoPorId { get; set; }
     public Usuario? SolicitadoPor { get; set; }
     public int? ResueltoPorId { get; set; }

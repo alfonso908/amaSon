@@ -42,6 +42,7 @@ public class AmasonDbContext(DbContextOptions<AmasonDbContext> options)
         {
             e.HasIndex(c => c.EmailNormalizado).IsUnique();
             e.Property(c => c.Estado).HasConversion<string>();
+            e.Property(c => c.Origen).HasConversion<string>();
             e.HasOne(c => c.SolicitadoPor).WithMany().HasForeignKey(c => c.SolicitadoPorId)
                 .OnDelete(DeleteBehavior.Restrict);
             e.HasOne(c => c.ResueltoPor).WithMany().HasForeignKey(c => c.ResueltoPorId)

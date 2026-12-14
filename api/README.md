@@ -36,6 +36,16 @@ controlado por una lista de confianza.
     límite de peticiones por IP y responde lo mismo aunque el correo ya exista.
   - El admin los gestiona en `/api/admin/puntos` (`?estado=Pendiente`) con `/{id}/aceptar` y `/{id}/rechazar`.
   - Al aceptar uno, queda propuesto (pendiente) en la lista de confianza.
+- **Lista de confianza**:
+  - Administración la gestiona en `/api/admin/contactos` (filtros `?estado=` y `?origen=`):
+    - `POST` añade un contacto ya aprobado.
+    - `/{id}/aprobar`, `/{id}/rechazar` (solo pendientes) y `/{id}/revocar` (solo aprobados).
+    - Cada contacto guarda quién lo resolvió y cuándo, quién lo pidió y por qué.
+  - Los empleados con permiso de correo externo:
+    - ven los contactos aprobados en `GET /api/contactos` (`?buscar=` para el autocompletado),
+    - piden que se añada uno en `POST /api/contactos/solicitudes`,
+    - y ven solo las suyas en `GET /api/contactos/solicitudes`.
+  - Nunca pueden ser contacto las direcciones `@amason.com` ni el buzón de la empresa (con o sin etiqueta).
 - **Errores**:
   - 400 con `errors: { campo: [mensajes] }`, en español.
   - 409 con `detail` si choca con algo que ya existe.
@@ -89,7 +99,7 @@ Todos con la contraseña `Amason123!` (solo desarrollo):
 | punto.centro@example.com | PuntoRecogida (solicitud pendiente) | No | — |
 
 Contactos externos: cliente.aprobado@example.com (aprobado), desconocido@example.com (pendiente),
-revocado@example.com (revocado).
+revocado@example.com (revocado), proveedor@example.com (pendiente, lo pidió Juan).
 
 **Si cambia el modelo de datos, borrad `src/Amason.Api/amason.db`** y se volverá a crear al arrancar.
 
@@ -140,7 +150,8 @@ Así la cookie de sesión (`SameSite=Strict`) funciona sin configurar CORS.
 1. ~~Login con Identity (cookie + JWT) y cambio de contraseña obligatorio~~ ✔
 2. ~~Admin: alta de cuentas amaSón (rol, departamento, permiso externo), desactivar, restablecer
    contraseña; solicitudes de puntos de recogida~~ ✔
-3. Admin: lista de confianza (aprobar / rechazar / revocar clientes).
+3. ~~Admin: lista de confianza (aprobar / rechazar / revocar clientes); los empleados piden contactos~~ ✔
 4. Chat interno: enviar, bandeja, enviados, leer, responder, eliminar.
-5. Correo externo: enviar y `BackgroundService` de IMAP (entregar por etiqueta, retener el resto).
+5. Correo externo: enviar y `BackgroundService` de IMAP (entregar por etiqueta, retener el resto);
+   al aprobar un remitente, entregar sus retenidos; al rechazarlo, descartarlos.
 6. Cuando el modelo esté estable: cambiar `EnsureCreated` por migraciones de EF Core.

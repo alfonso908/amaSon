@@ -24,6 +24,16 @@ public enum EstadoContacto
     Revocado
 }
 
+// De dónde salió un contacto de la lista de confianza (como el campo origen de contacto_externo)
+public enum OrigenContacto
+{
+    Manual,             // lo añadió administración
+    SolicitudEmpleado,  // lo pidió un empleado
+    PuntoRecogida,      // un punto de recogida aceptado
+    CorreoRecibido,     // nos escribió alguien que no estaba en la lista (paso 5)
+    Cliente
+}
+
 // Solicitud de alta de un punto de recogida (como el campo estado de punto_colaborador)
 public enum EstadoSolicitudPunto
 {

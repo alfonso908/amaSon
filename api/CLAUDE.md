@@ -148,6 +148,25 @@ main                      ← rama del grupo. NUNCA trabajar ni hacer PR directa
   (no revela qué correos tienen cuenta). Crea `Usuario` (Personal, sin validar) + `PuntoColaborador`.
 - Aceptar un punto: `Validado = true` y su correo se propone (Pendiente) en la lista de confianza.
 
+## Lista de confianza (paso 3, hecho)
+
+- Reglas en `Correo/ListaConfianza` (las mismas que la BD):
+  - `ProblemaConEmail` rechaza las direcciones `@amason.com` y el buzón de la empresa, con o sin etiqueta.
+  - `PuedePasarA` define los cambios de estado permitidos:
+    - aprobar desde cualquier estado distinto de Aprobado;
+    - rechazar solo uno Pendiente;
+    - revocar solo uno Aprobado;
+    - nunca volver a Pendiente.
+- `/api/admin/contactos` (solo JefeAdministracion): listar (`?estado=`, `?origen=`), añadir (queda
+  Aprobado, `Origen = Manual`), aprobar, rechazar y revocar. Se guarda quién lo resolvió y cuándo.
+- `/api/contactos` (solo cuentas amaSón con `PuedeEnviarExterno`; si no, 403):
+  - `GET` contactos aprobados (solo correo y nombre, `?buscar=`).
+  - `POST /solicitudes` pide uno (Pendiente, `SolicitadoPorId` = usuario autenticado, motivo obligatorio).
+  - `GET /solicitudes` solo las suyas.
+- `ContactoExterno.Origen` (`OrigenContacto`) = campo `origen` de la BD.
+- Pendiente para el paso 5: en `ListaConfianza.CambiarEstadoAsync`, al aprobar, entregar los retenidos
+  del remitente; al rechazar, descartarlos.
+
 ## Estructura del código
 
 ```
@@ -157,8 +176,8 @@ src/Amason.Api/
                  SesionValida.cs, ErroresIdentityEs.cs, LimitesPeticiones.cs
   Controllers/   AuthController, WebmailController (GET /api/webmail/destinatario),
                  AdminCuentasController, AdminPuntosController, PuntosController (formulario público),
-                 RespuestasError
-  Correo/        NormalizadorEmail, DireccionesEmpresa (etiquetas), PoliticaCorreo,
+                 AdminContactosController, ContactosController, RespuestasError
+  Correo/        NormalizadorEmail, DireccionesEmpresa (etiquetas), PoliticaCorreo, ListaConfianza,
                  IEnvioCorreo / ILectorCorreo, EnvioCorreoSmtp
   Data/          AmasonDbContext, DatosPrueba (solo en Development)
   Domain/        Entidades (Usuario, PuntoColaborador, ContactoExterno, Mensaje, MensajeDestinatario,
@@ -167,7 +186,7 @@ src/Amason.Api/
 tests/Amason.Api.Tests/
   NormalizadorEmailTests, DireccionesEmpresaTests, EnvioCorreoSmtpTests,
   PoliticaCorreoTests (BD en memoria), AuthTests + WebmailTests + AdminCuentasTests +
-  PuntosRecogidaTests + FabricaApi (WebApplicationFactory con SQLite temporal; ayudas
+  PuntosRecogidaTests + ListaConfianzaTests + SolicitudesContactoTests + FabricaApi (WebApplicationFactory con SQLite temporal; ayudas
   ClienteWebAsync, ClienteAppAsync, ConBd; SolicitudesPorHora para probar el límite)
 ```
 
@@ -178,7 +197,8 @@ tests/Amason.Api.Tests/
   - ana@amason.com (Logistica, sin permiso externo), pedro@amason.com (Repartidor),
     nuevo@amason.com (tiene que cambiar la contraseña), antiguo@amason.com (dado de baja).
   - punto.norte@example.com (punto aceptado), punto.centro@example.com (solicitud pendiente).
-  - Contactos: cliente.aprobado@example.com, desconocido@example.com (pendiente), revocado@example.com.
+  - Contactos: cliente.aprobado@example.com, desconocido@example.com (pendiente), revocado@example.com,
+    proveedor@example.com (pendiente, lo pidió juan).
 
 ## Comandos
 
@@ -193,7 +213,7 @@ dotnet run --project src/Amason.Api --launch-profile https   # https://localhost
 
 - Hecho: esqueleto, normalizador, política de correo, envío SMTP por la cuenta de empresa con
   etiqueta, login con Identity y cambio de contraseña obligatorio, paso 2 (admin gestiona cuentas
-  y puntos de recogida; sesiones que se cierran al momento).
-- Siguiente: paso 3 (lista de confianza), luego 4 (correo interno) y 5 (correo externo e IMAP).
+  y puntos de recogida; sesiones que se cierran al momento), paso 3 (lista de confianza).
+- Siguiente: paso 4 (correo interno), luego 5 (correo externo, IMAP y retenidos).
 - Conexión con Angular: en desarrollo, usar un proxy de Angular (`proxy.conf.json` → `https://localhost:7001`)
   para que la cookie `SameSite=Strict` funcione sin CORS.

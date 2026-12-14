@@ -163,6 +163,56 @@ Content-Type: application/json
 GET {{host}}/api/admin/cuentas
 Authorization: Bearer {{login.response.body.$.token}}
 
+########## LISTA DE CONFIANZA: ADMINISTRACIÓN ##########
+
+### Todos los contactos (filtros: ?estado=Pendiente|Aprobado|Rechazado|Revocado  ?origen=SolicitudEmpleado|Manual|PuntoRecogida|CorreoRecibido)
+# @name contactos
+GET {{host}}/api/admin/contactos?estado=Pendiente
+Authorization: Bearer {{admin.response.body.$.token}}
+
+### Aprobar el primero pendiente (ya se le puede escribir)
+POST {{host}}/api/admin/contactos/{{contactos.response.body.$[0].id}}/aprobar
+Authorization: Bearer {{admin.response.body.$.token}}
+
+### Revocar (solo uno aprobado; ya no se le puede escribir)
+POST {{host}}/api/admin/contactos/{{contactos.response.body.$[0].id}}/revocar
+Authorization: Bearer {{admin.response.body.$.token}}
+
+### Rechazar (solo uno pendiente; uno aprobado se revoca) -> aquí 409
+POST {{host}}/api/admin/contactos/{{contactos.response.body.$[0].id}}/rechazar
+Authorization: Bearer {{admin.response.body.$.token}}
+
+### Añadir directamente (queda aprobado)
+POST {{host}}/api/admin/contactos
+Authorization: Bearer {{admin.response.body.$.token}}
+Content-Type: application/json
+
+{ "email": "transportes.sur@example.com", "nombre": "Transportes Sur" }
+
+### Una dirección @amason.com no puede ser contacto -> 400
+POST {{host}}/api/admin/contactos
+Authorization: Bearer {{admin.response.body.$.token}}
+Content-Type: application/json
+
+{ "email": "ana@amason.com" }
+
+########## LISTA DE CONFIANZA: EMPLEADO (Juan, que puede escribir fuera) ##########
+
+### Contactos aprobados (para autocompletar el "Para"); ?buscar= filtra
+GET {{host}}/api/contactos?buscar=cliente
+Authorization: Bearer {{login.response.body.$.token}}
+
+### Pedir que se añada un contacto (queda pendiente)
+POST {{host}}/api/contactos/solicitudes
+Authorization: Bearer {{login.response.body.$.token}}
+Content-Type: application/json
+
+{ "email": "almacen.bilbao@example.com", "nombre": "Almacén Bilbao", "motivo": "Nos lleva los envíos del norte" }
+
+### Mis solicitudes y cómo van
+GET {{host}}/api/contactos/solicitudes
+Authorization: Bearer {{login.response.body.$.token}}
+
 ########## PUNTOS DE RECOGIDA ##########
 
 ### Formulario público (sin token). Siempre responde 202, aunque el correo ya exista

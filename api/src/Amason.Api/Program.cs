@@ -124,6 +124,7 @@ builder.Services.AddRateLimiter(o =>
 // solo por user-secrets: dotnet user-secrets set "CuentaEmpresa:PasswordAplicacion" "..."
 builder.Services.Configure<OpcionesCuentaEmpresa>(builder.Configuration.GetSection("CuentaEmpresa"));
 builder.Services.AddScoped<PoliticaCorreo>();
+builder.Services.AddScoped<ListaConfianza>();
 builder.Services.Configure<OpcionesSmtp>(builder.Configuration.GetSection("Smtp"));
 builder.Services.AddScoped<IEnvioCorreo, EnvioCorreoSmtp>();
 

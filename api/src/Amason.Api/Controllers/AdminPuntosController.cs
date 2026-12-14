@@ -57,6 +57,7 @@ public class AdminPuntosController(AmasonDbContext db, UserManager<Usuario> usua
                 EmailNormalizado = usuario.EmailNormalizado,
                 Nombre = punto.NombreComercial,
                 Estado = EstadoContacto.Pendiente,
+                Origen = OrigenContacto.PuntoRecogida,
                 Motivo = "Punto de recogida aceptado"
             });
         }

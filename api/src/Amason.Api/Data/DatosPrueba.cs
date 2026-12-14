@@ -42,10 +42,19 @@ public static class DatosPrueba
         puntoNorte.Punto!.ResueltoPorId = jefaAdmin.Id;
         db.SaveChanges();
 
+        var solicitudJuan = Contacto("proveedor@example.com", "Proveedor Nuevo", EstadoContacto.Pendiente, null);
+        solicitudJuan.Origen = OrigenContacto.SolicitudEmpleado;
+        solicitudJuan.SolicitadoPorId = juan.Id;
+        solicitudJuan.Motivo = "Nos va a suministrar las cajas a partir de enero";
+
+        var desconocido = Contacto("desconocido@example.com", "Desconocido", EstadoContacto.Pendiente, null);
+        desconocido.Origen = OrigenContacto.CorreoRecibido;
+
         db.ContactosExternos.AddRange(
             Contacto("cliente.aprobado@example.com", "Cliente Aprobado", EstadoContacto.Aprobado, jefaAdmin.Id),
-            Contacto("desconocido@example.com", "Desconocido", EstadoContacto.Pendiente, null),
-            Contacto("revocado@example.com", "Cliente Revocado", EstadoContacto.Revocado, jefaAdmin.Id));
+            desconocido,
+            Contacto("revocado@example.com", "Cliente Revocado", EstadoContacto.Revocado, jefaAdmin.Id),
+            solicitudJuan);
 
         db.SaveChanges();
     }
