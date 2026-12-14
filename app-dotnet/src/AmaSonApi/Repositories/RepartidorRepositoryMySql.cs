@@ -10,11 +10,13 @@ internal sealed class RepartidorRepositoryMySql(MySqlDataSource mysql) : IRepart
         const string sql = """
             SELECT u.id_usuario, CONCAT_WS(' ', u.nombre, u.apellidos), u.email, u.password_hash,
                    CASE WHEN r.nombre IN ('punto_colaborador', 'PuntoRecogida') THEN 'PuntoRecogida'
+                        -- En la base real no hay rol "Administrador": Ceo y Logistica entran como tal.
+                        WHEN r.nombre IN ('Ceo', 'Logistica') THEN 'Administrador'
                         ELSE r.nombre END
             FROM usuario u
             JOIN rol r ON r.id_rol = u.id_rol
             WHERE u.email = @email AND u.activo = TRUE
-              AND r.nombre IN ('Administrador', 'Repartidor', 'PuntoRecogida', 'punto_colaborador')
+              AND r.nombre IN ('Administrador', 'Ceo', 'Logistica', 'Repartidor', 'PuntoRecogida', 'punto_colaborador')
             """;
         await using var conexion = await mysql.OpenConnectionAsync(cancellationToken);
         await using var comando = new MySqlCommand(sql, conexion);

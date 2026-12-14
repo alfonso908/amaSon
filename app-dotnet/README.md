@@ -157,8 +157,12 @@ dotnet build src/AmaSonReparto -f net10.0-android
 La cadena de conexión **no se sube a Git** porque lleva la contraseña de MySQL. Cada uno la guarda en su equipo con **user-secrets**:
 
 ```powershell
-dotnet user-secrets set "ConnectionStrings:AmaSonDb" "Server=HOST;Port=3306;Database=USERS_TEMP;User=USUARIO;Password=CLAVE;" --project src/AmaSonApi
+dotnet user-secrets set "ConnectionStrings:AmaSonDb" "Server=HOST;Port=3306;Database=NOMBRE_BD;User=USUARIO;Password=CLAVE;" --project src/AmaSonApi
 ```
+
+`NOMBRE_BD` es la base a la que tu usuario de MySQL tiene permiso (en el servidor de clase, `1DAM_alumnoXX`). Si la contraseña lleva `;`, `'` o `"`, escríbela entre comillas simples: `Password='mi;clave';` (y una `'` dentro se pone doble: `''`).
+
+En la base real no existe el rol `Administrador`: los usuarios con rol **Ceo** o **Logistica** entran en la app como administradores.
 
 Para ver qué tienes guardado:
 
