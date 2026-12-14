@@ -87,8 +87,9 @@ public class LogisticaTests(ApiAmason api) : IClassFixture<ApiAmason>
 
         var posiciones = await bd.PosicionVehiculo.Where(p => p.IdRuta == 1 && p.Simulada).OrderByDescending(p => p.IdPosicion).Take(3).ToListAsync();
         Assert.Equal(3, posiciones.Count);
-        var avisados = await bd.UsuarioPermiso.CountAsync(up => up.IdPermisoNavigation.Codigo == "rutas" && up.IdUsuarioNavigation.Activo != false);
-        Assert.Equal(alertasAntes + avisados, await bd.Alerta.CountAsync(a => a.Tipo == "desvio_ruta"));
+        var logistica = await bd.Departamento.Where(d => d.Nombre == "Logística").Select(d => d.IdDepartamento).FirstAsync();
+        Assert.Equal(alertasAntes + 1, await bd.Alerta.CountAsync(a => a.Tipo == "desvio_ruta"));   // un solo aviso, al departamento
+        Assert.Equal(logistica, (await bd.Alerta.Where(a => a.Tipo == "desvio_ruta").OrderByDescending(a => a.IdAlerta).FirstAsync()).IdDepartamento);
         Assert.Contains("1234LMN", (await bd.Alerta.Where(a => a.Tipo == "desvio_ruta").OrderByDescending(a => a.IdAlerta).FirstAsync()).Mensaje);
         var paquete = await bd.Paquete.AsNoTracking().FirstAsync(p => p.NumeroSeguimiento == "AMS000000007");
         Assert.NotEqual(new TimeOnly(12, 0), paquete.HoraEstimada);   // ya no es la hora de los datos de prueba

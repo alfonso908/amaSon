@@ -10,11 +10,11 @@ namespace AmaSon.Aplicacion.Registro;
 
 public sealed record PeticionRegistroCliente(
     string Tipo, string Nombre, string? Apellidos, string NifCif, string Email, string Password,
-    string? Telefono, string Direccion, string Ciudad, string CodigoPostal, string? Provincia);
+    string? Telefono, string Direccion, string Ciudad, string CodigoPostal, string? Provincia, bool AceptaPrivacidad = false);
 
 public sealed record PeticionRegistroPunto(
     string NombreComercial, string Cif, string Email, string Password, string Telefono,
-    string Direccion, string Ciudad, string CodigoPostal, string Horario);
+    string Direccion, string Ciudad, string CodigoPostal, string Horario, bool AceptaPrivacidad = false);
 
 /// <summary>
 /// Alta de clientes (particulares o empresas) y solicitudes de punto de recogida, siempre con correo personal.
@@ -45,6 +45,7 @@ public sealed class ServicioRegistro(AmasonContext bd, IPasswordHasher<Usuario> 
         if (tipo == "particular" && await bd.Usuario.AnyAsync(u => u.Dni == nif, ct))
             throw new ExcepcionNegocio(409, "Ya hay una cuenta con ese DNI o NIE.");
 
+        ExigirPrivacidad(p.AceptaPrivacidad);
         var usuario = NuevoUsuario(email, p.Password, nombre, apellidos, Validaciones.Limpio(p.Telefono), await IdRolAsync(RolCliente, ct));
         usuario.Dni = tipo == "particular" ? nif : null;
         var cliente = new Cliente
@@ -89,6 +90,7 @@ public sealed class ServicioRegistro(AmasonContext bd, IPasswordHasher<Usuario> 
             throw new ExcepcionNegocio(409, "Ya hay un punto de recogida con ese CIF.");
 
         var coordenadas = await geo.BuscarAsync(p.Direccion.Trim(), p.CodigoPostal.Trim(), p.Ciudad.Trim(), ct);
+        ExigirPrivacidad(p.AceptaPrivacidad);
         var usuario = NuevoUsuario(email, p.Password, nombre, null, telefono, await IdRolAsync(RolPunto, ct));
         bd.PuntoColaborador.Add(new PuntoColaborador
         {
@@ -123,6 +125,11 @@ public sealed class ServicioRegistro(AmasonContext bd, IPasswordHasher<Usuario> 
         return email!;
     }
 
+    private static void ExigirPrivacidad(bool acepta)
+    {
+        if (!acepta) throw new ExcepcionNegocio(400, "Para registrarte tienes que aceptar la política de privacidad.");
+    }
+
     private Usuario NuevoUsuario(string email, string password, string nombre, string? apellidos, string? telefono, int idRol)
     {
         var u = new Usuario
@@ -135,7 +142,8 @@ public sealed class ServicioRegistro(AmasonContext bd, IPasswordHasher<Usuario> 
             IdRol = idRol,
             Activo = true,
             Validado = false,
-            FechaAlta = DateTime.Now
+            FechaAlta = DateTime.Now,
+            FechaAceptacionPrivacidad = DateTime.Now
         };
         u.PasswordHash = hasher.HashPassword(u, password);
         return u;

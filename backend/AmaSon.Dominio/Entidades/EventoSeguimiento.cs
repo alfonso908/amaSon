@@ -21,6 +21,8 @@ public partial class EventoSeguimiento
 
     public int? IdUsuario { get; set; }
 
+    public string Origen { get; set; } = null!;
+
     public virtual Paquete IdPaqueteNavigation { get; set; } = null!;
 
     public virtual Usuario? IdUsuarioNavigation { get; set; }

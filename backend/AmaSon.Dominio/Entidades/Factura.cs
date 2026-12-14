@@ -31,5 +31,7 @@ public partial class Factura
 
     public virtual Cliente IdClienteNavigation { get; set; } = null!;
 
+    public virtual ICollection<LineaFactura> LineaFactura { get; set; } = new List<LineaFactura>();
+
     public virtual ICollection<Pago> Pago { get; set; } = new List<Pago>();
 }

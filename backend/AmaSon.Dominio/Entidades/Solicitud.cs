@@ -25,6 +25,8 @@ public partial class Solicitud
 
     public DateTime? FechaRespuesta { get; set; }
 
+    public virtual ICollection<Adjunto> Adjunto { get; set; } = new List<Adjunto>();
+
     public virtual Usuario IdUsuarioNavigation { get; set; } = null!;
 
     public virtual Empleado? RespondidoPorNavigation { get; set; }

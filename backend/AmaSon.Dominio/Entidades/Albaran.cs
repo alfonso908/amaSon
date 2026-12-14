@@ -18,4 +18,6 @@ public partial class Albaran
     public virtual Factura? Factura { get; set; }
 
     public virtual Pedido IdPedidoNavigation { get; set; } = null!;
+
+    public virtual ICollection<LineaAlbaran> LineaAlbaran { get; set; } = new List<LineaAlbaran>();
 }

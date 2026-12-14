@@ -91,6 +91,8 @@ public sealed class ServicioTokens(IOptions<OpcionesJwt> opciones)
         RoleClaimType = "role"
     };
 
+    public static string Hash(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
+
     public static string Sello(string passwordHash) =>
         Base64UrlEncoder.Encode(SHA256.HashData(Encoding.UTF8.GetBytes(passwordHash)))[..22];
 
@@ -102,7 +104,7 @@ public sealed class ServicioTokens(IOptions<OpcionesJwt> opciones)
             Issuer = O.Emisor,
             Audience = Audiencia(proposito),
             Expires = expira,
-            Claims = claims,
+            Claims = new Dictionary<string, object>(claims) { ["jti"] = Guid.NewGuid().ToString("N") },   // dos tokens del mismo segundo no coinciden (token_hash es único)
             SigningCredentials = new SigningCredentials(O.ClaveFirma(), SecurityAlgorithms.HmacSha256)
         });
         return new TokenEmitido(token, expira);

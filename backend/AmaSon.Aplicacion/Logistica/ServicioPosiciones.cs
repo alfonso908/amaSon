@@ -81,18 +81,21 @@ public sealed class ServicioPosiciones(AmasonContext bd, EstadoSeguimiento estad
         await bd.SaveChangesAsync(ct);
     }
 
-    /// <summary>Avisa a quien tiene el permiso de rutas (normalmente, logística).</summary>
+    /// <summary>Avisa al departamento de las alertas de reparto (configuracion "departamento_alertas_reparto"; logística).</summary>
     private async Task AvisarDesvioAsync(Ruta ruta, double distancia, CancellationToken ct)
     {
         var datos = await bd.Ruta.AsNoTracking().Where(r => r.IdRuta == ruta.IdRuta)
             .Select(r => new { r.IdVehiculoNavigation.Matricula, r.IdRepartidorNavigation.IdUsuarioNavigation.Nombre })
             .FirstAsync(ct);
-        var mensaje = $"La furgoneta {datos.Matricula} (ruta {ruta.IdRuta}, {datos.Nombre}) se ha salido {distancia.ToString("0.0", new CultureInfo("es-ES"))} km de su ruta.";
-        var destinatarios = await bd.UsuarioPermiso
-            .Where(up => up.IdPermisoNavigation.Codigo == "rutas" && up.IdUsuarioNavigation.Activo != false)
-            .Select(up => up.IdUsuario).Distinct().ToListAsync(ct);
-        foreach (var id in destinatarios)
-            bd.Alerta.Add(new Alerta { IdUsuario = id, Tipo = "desvio_ruta", Mensaje = mensaje, Fecha = DateTime.Now });
+        var departamento = await bd.Departamento
+            .Where(d => bd.Configuracion.Any(c => c.Clave == "departamento_alertas_reparto" && c.Valor == d.Nombre))
+            .Select(d => (int?)d.IdDepartamento).FirstOrDefaultAsync(ct);
+        if (departamento is null) return;
+        bd.Alerta.Add(new Alerta
+        {
+            IdDepartamento = departamento, Tipo = "desvio_ruta", Fecha = DateTime.Now,
+            Mensaje = $"La furgoneta {datos.Matricula} (ruta {ruta.IdRuta}, {datos.Nombre}) se ha salido {distancia.ToString("0.0", new CultureInfo("es-ES"))} km de su ruta.",
+        });
     }
 
     /// <summary>

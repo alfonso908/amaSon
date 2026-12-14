@@ -41,6 +41,8 @@ public partial class Paquete
 
     public string? TelefonoDestino { get; set; }
 
+    public string? EmailDestinatario { get; set; }
+
     public decimal PesoKg { get; set; }
 
     public string Estado { get; set; } = null!;
@@ -74,6 +76,10 @@ public partial class Paquete
     public virtual Ruta? IdRutaNavigation { get; set; }
 
     public virtual Tarifa IdTarifaNavigation { get; set; } = null!;
+
+    public virtual ICollection<IncidenciaPaquete> IncidenciaPaquete { get; set; } = new List<IncidenciaPaquete>();
+
+    public virtual ICollection<NotificacionEmail> NotificacionEmail { get; set; } = new List<NotificacionEmail>();
 
     public virtual ICollection<Reclamacion> Reclamacion { get; set; } = new List<Reclamacion>();
 }

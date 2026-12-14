@@ -87,6 +87,13 @@ const OPCIONES: { valor: TipoRegistro; titulo: string; texto: string }[] = [
             <app-campo etiqueta="Contraseña" ayuda="Al menos 8 caracteres, con letras y números." [control]="punto.controls.password" [enviado]="enviado()">
               <input type="password" formControlName="password" autocomplete="new-password" />
             </app-campo>
+            <label class="acepto">
+              <input type="checkbox" formControlName="aceptaPrivacidad" [attr.aria-invalid]="enviado() && punto.controls.aceptaPrivacidad.invalid" />
+              <span>Acepto que amaSón guarde y use estos datos para gestionar la cuenta y los envíos (política de privacidad).</span>
+            </label>
+            @if (enviado() && punto.controls.aceptaPrivacidad.invalid) {
+              <p class="error" role="alert">Para registrarte tienes que aceptar la política de privacidad.</p>
+            }
             <div class="formulario__acciones">
               <button type="submit" class="boton boton--principal" [disabled]="enviando()">
                 {{ enviando() ? 'Enviando…' : 'Enviar solicitud' }}
@@ -133,6 +140,13 @@ const OPCIONES: { valor: TipoRegistro; titulo: string; texto: string }[] = [
             <app-campo etiqueta="Contraseña" ayuda="Al menos 8 caracteres, con letras y números." [control]="cliente.controls.password" [enviado]="enviado()">
               <input type="password" formControlName="password" autocomplete="new-password" />
             </app-campo>
+            <label class="acepto">
+              <input type="checkbox" formControlName="aceptaPrivacidad" [attr.aria-invalid]="enviado() && cliente.controls.aceptaPrivacidad.invalid" />
+              <span>Acepto que amaSón guarde y use estos datos para gestionar la cuenta y los envíos (política de privacidad).</span>
+            </label>
+            @if (enviado() && cliente.controls.aceptaPrivacidad.invalid) {
+              <p class="error" role="alert">Para registrarte tienes que aceptar la política de privacidad.</p>
+            }
             <div class="formulario__acciones">
               <button type="submit" class="boton boton--principal" [disabled]="enviando()">
                 {{ enviando() ? 'Creando…' : 'Crear cuenta' }}
@@ -147,6 +161,9 @@ const OPCIONES: { valor: TipoRegistro; titulo: string; texto: string }[] = [
   styles: `
     .caja { max-width: 44rem; padding-block: 3rem; display: grid; gap: 1.5rem; }
     h1 { margin: 0; }
+    .acepto { display: flex; gap: 0.75rem; align-items: flex-start; min-height: 2.75rem; cursor: pointer; }
+    .acepto input { margin-top: 0.2rem; flex: none; }
+    .error { margin: 0; font-size: var(--t-s); color: var(--error); font-weight: 500; }
     .tipos { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); }
     .tipo {
       position: relative; display: grid; gap: 0.25rem; padding: 1rem 1rem 1rem 3rem; cursor: pointer;
@@ -183,6 +200,7 @@ export class Registro {
     codigoPostal: ['', [Validators.required, Validators.pattern(/^\d{5}$/)]],
     provincia: [''],
     password: ['', passwordSegura],
+    aceptaPrivacidad: [false, Validators.requiredTrue],
   });
 
   protected readonly punto = this.fb.group({
@@ -195,6 +213,7 @@ export class Registro {
     codigoPostal: ['', [Validators.required, Validators.pattern(/^\d{5}$/)]],
     horario: ['', Validators.required],
     password: ['', passwordSegura],
+    aceptaPrivacidad: [false, Validators.requiredTrue],
   });
 
   private readonly esEmpresa = computed(() => this.tipo() === 'empresa');

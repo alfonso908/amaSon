@@ -53,6 +53,9 @@ export class SesionServicio {
   }
 
   cerrar(irA = '/'): void {
+    const refresh = this.sesion()?.tokenRefresh;
+    // Que el token de refresco deje de valer también en el servidor; si falla, caduca solo
+    if (refresh) this.http.post('/api/auth/salir', { tokenRefresh: refresh }).subscribe({ error: () => undefined });
     this.sesion.set(null);
     localStorage.removeItem(CLAVE);
     void this.router.navigateByUrl(irA);

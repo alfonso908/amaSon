@@ -265,6 +265,9 @@ INSERT INTO vehiculo (id_vehiculo, matricula, tipo, capacidad_kg, kilometros, es
     (6, '6789STV', 'furgoneta', 800.00,  5100,   'disponible');
 
 -- Almacén de salida: Calle de Embajadores 200 (40.3925, -3.6950)
+INSERT INTO almacen (id_almacen, nombre, direccion, ciudad, codigo_postal, latitud, longitud) VALUES
+    (1, 'Almacén central', 'Calle de Embajadores 200', 'Madrid', '28053', 40.392500, -3.695000);
+
 INSERT INTO ruta (id_ruta, id_repartidor, id_vehiculo, fecha, estado, hora_inicio, hora_fin, distancia_km, recorrido_previsto, revisada_por) VALUES
     (1, 7, 1, '2026-12-11', 'en_curso',   '08:30:00', NULL,       9.80,
         '[[40.392500,-3.695000],[40.412500,-3.698500],[40.413000,-3.699000],[40.415500,-3.707400],[40.392500,-3.695000]]', 6),
@@ -307,54 +310,65 @@ INSERT INTO linea_pedido (id_pedido, id_producto, cantidad, precio_unitario) VAL
     (10, 5, 1,  24.90);
 
 INSERT INTO paquete (id_paquete, numero_seguimiento, codigo_qr, codigo_recogida, id_empresa, id_cliente, id_pedido, id_tarifa, id_ruta, orden_ruta, hora_estimada, tipo_entrega, id_punto, nombre_destinatario, dni_destinatario, direccion_destino, cp_destino, telefono_destino, peso_kg, estado, fecha_estimada, fecha_entrega, entregado_en, dni_receptor, firma_url) VALUES
-    (1,  'AMS000000001', 'QR-AMS000000001-7f3a9c', '4821', 1, NULL, 1,    3, 3,    1,    '10:00:00', 'domicilio',      NULL, 'Lucía Fernández Gil', '12345678Z', 'Calle de Alcalá 120, 3º B', '28009', '600111222', 0.70, 'entregado',      '2026-11-22 12:00:00', '2026-11-22 10:12:00', 'domicilio',      '12345678Z', 'firmas/paquete-1.png'),
-    (2,  'AMS000000002', 'QR-AMS000000002-2b81de', '3157', 1, NULL, 2,    3, 1,    1,    '10:30:00', 'domicilio',      NULL, 'David Romero Sáez',   '23456789D', 'Calle de Atocha 45, 1º A',  '28012', '600333444', 1.50, 'en_reparto',     '2026-12-11 14:00:00', NULL, NULL, NULL, NULL),
-    (3,  'AMS000000003', 'QR-AMS000000003-c40e11', '9043', 1, NULL, 3,    3, 4,    1,    '11:00:00', 'punto_recogida', 16,   'Sofía Martín Reyes',  '34567890V', 'Calle de Serrano 50, 2º',   '28001', '600555666', 1.20, 'entregado',      '2026-11-28 14:00:00', '2026-11-28 17:40:00', 'punto_recogida', '34567890V', 'firmas/paquete-3.png'),
-    (4,  'AMS000000004', 'QR-AMS000000004-91d5aa', '6620', 1, 1,    4,    4, 2,    1,    '11:30:00', 'domicilio',      NULL, 'Marina López Torres', '56789012B', 'Avenida de América 10, 5º C','28028', '600999000', 3.20, 'enviado',        '2026-12-12 14:00:00', NULL, NULL, NULL, NULL),
-    (5,  'AMS000000005', 'QR-AMS000000005-5e6f02', '2290', 1, NULL, 6,    3, 1,    2,    '11:15:00', 'domicilio',      NULL, 'David Romero Sáez',   '23456789D', 'Calle de Atocha 45, 1º A',  '28012', '600333444', 0.30, 'cancelado',      '2026-12-11 14:00:00', NULL, NULL, NULL, NULL),
-    (6,  'AMS000000006', 'QR-AMS000000006-a1c7b3', '5508', 2, NULL, 7,    4, 5,    1,    '10:45:00', 'domicilio',      NULL, 'Raúl Ortega Blanco',  '67890123B', 'Calle de Fuencarral 80',    '28004', '611222333', 2.80, 'entregado',      '2026-12-03 14:00:00', '2026-12-03 10:51:00', 'domicilio',      '67890123B', 'firmas/paquete-6.png'),
-    (7,  'AMS000000007', 'QR-AMS000000007-d9e4f8', '7312', 2, NULL, 8,    3, 1,    3,    '12:00:00', 'punto_recogida', 17,   'Carmen Ruiz Prado',   '78901234X', 'Calle Mayor 30',            '28013', '622333444', 1.10, 'en_reparto',     '2026-12-11 14:00:00', NULL, NULL, NULL, NULL),
+    (1,  'AMS000000001', 'QR-AMS000000001-7f3a9c', '4821', 1, NULL, 1,    3, 3,    1,    '10:00:00', 'domicilio',      NULL, 'Lucía Fernández Gil', '12345678Z', 'Calle de Alcalá 120, 3º B', '28009', '600111222', 0.70, 'en_preparacion', '2026-11-22 12:00:00', NULL, NULL, '12345678Z', 'firmas/paquete-1.png'),
+    (2,  'AMS000000002', 'QR-AMS000000002-2b81de', '3157', 1, NULL, 2,    3, 1,    1,    '10:30:00', 'domicilio',      NULL, 'David Romero Sáez',   '23456789D', 'Calle de Atocha 45, 1º A',  '28012', '600333444', 1.50, 'en_preparacion', '2026-12-11 14:00:00', NULL, NULL, NULL, NULL),
+    (3,  'AMS000000003', 'QR-AMS000000003-c40e11', '9043', 1, NULL, 3,    3, 4,    1,    '11:00:00', 'punto_recogida', 16,   'Sofía Martín Reyes',  '34567890V', 'Calle de Serrano 50, 2º',   '28001', '600555666', 1.20, 'en_preparacion', '2026-11-28 14:00:00', NULL, NULL, '34567890V', 'firmas/paquete-3.png'),
+    (4,  'AMS000000004', 'QR-AMS000000004-91d5aa', '6620', 1, 1,    4,    4, 2,    1,    '11:30:00', 'domicilio',      NULL, 'Marina López Torres', '56789012B', 'Avenida de América 10, 5º C','28028', '600999000', 3.20, 'en_preparacion', '2026-12-12 14:00:00', NULL, NULL, NULL, NULL),
+    (5,  'AMS000000005', 'QR-AMS000000005-5e6f02', '2290', 1, NULL, 6,    3, 1,    2,    '11:15:00', 'domicilio',      NULL, 'David Romero Sáez',   '23456789D', 'Calle de Atocha 45, 1º A',  '28012', '600333444', 0.30, 'en_preparacion', '2026-12-11 14:00:00', NULL, NULL, NULL, NULL),
+    (6,  'AMS000000006', 'QR-AMS000000006-a1c7b3', '5508', 2, NULL, 7,    4, 5,    1,    '10:45:00', 'domicilio',      NULL, 'Raúl Ortega Blanco',  '67890123B', 'Calle de Fuencarral 80',    '28004', '611222333', 2.80, 'en_preparacion', '2026-12-03 14:00:00', NULL, NULL, '67890123B', 'firmas/paquete-6.png'),
+    (7,  'AMS000000007', 'QR-AMS000000007-d9e4f8', '7312', 2, NULL, 8,    3, 1,    3,    '12:00:00', 'punto_recogida', 17,   'Carmen Ruiz Prado',   '78901234X', 'Calle Mayor 30',            '28013', '622333444', 1.10, 'en_preparacion', '2026-12-11 14:00:00', NULL, NULL, NULL, NULL),
     (8,  'AMS000000008', 'QR-AMS000000008-3fb2c6', '1846', 2, NULL, 8,    3, NULL, NULL, NULL,       'domicilio',      NULL, 'Pablo Sanz Rey',      NULL,        'Calle de Toledo 15',        '28005', '633444555', 0.90, 'en_preparacion', '2026-12-13 14:00:00', NULL, NULL, NULL, NULL),
-    (9,  'AMS000000009', 'QR-AMS000000009-6c0d5e', '6075', 3, NULL, 9,    3, 6,    1,    '11:20:00', 'punto_recogida', 17,   'Irene Gómez Peña',    '13579246T', 'Calle de Segovia 21',       '28005', '644555666', 0.80, 'entregado',      '2026-12-04 14:00:00', '2026-12-04 18:05:00', 'punto_recogida', '13579246T', 'firmas/paquete-9.png'),
-    (10, 'AMS000000010', 'QR-AMS000000010-e7a8b9', '3391', 1, NULL, 10,   3, 3,    2,    '11:00:00', 'domicilio',      NULL, 'Lucía Fernández Gil', '12345678Z', 'Calle de Alcalá 120, 3º B', '28009', '600111222', 1.50, 'devuelto',       '2026-11-22 14:00:00', '2026-11-22 11:04:00', 'domicilio',      '12345678Z', 'firmas/paquete-10.png'),
+    (9,  'AMS000000009', 'QR-AMS000000009-6c0d5e', '6075', 3, NULL, 9,    3, 6,    1,    '11:20:00', 'punto_recogida', 17,   'Irene Gómez Peña',    '13579246T', 'Calle de Segovia 21',       '28005', '644555666', 0.80, 'en_preparacion', '2026-12-04 14:00:00', NULL, NULL, '13579246T', 'firmas/paquete-9.png'),
+    (10, 'AMS000000010', 'QR-AMS000000010-e7a8b9', '3391', 1, NULL, 10,   3, 3,    2,    '11:00:00', 'domicilio',      NULL, 'Lucía Fernández Gil', '12345678Z', 'Calle de Alcalá 120, 3º B', '28009', '600111222', 1.50, 'en_preparacion', '2026-11-22 14:00:00', NULL, NULL, '12345678Z', 'firmas/paquete-10.png'),
     (11, 'AMS000000011', 'QR-AMS000000011-0b4c2d', '8264', 3, NULL, NULL, 3, NULL, NULL, NULL,       'domicilio',      NULL, 'Tomás Herrera Díaz',  NULL,        'Paseo de la Castellana 200','28046', '655666777', 0.60, 'en_preparacion', '2026-12-14 14:00:00', NULL, NULL, NULL, NULL);
 
-INSERT INTO evento_seguimiento (id_paquete, fecha, estado, ciudad, latitud, longitud, id_usuario) VALUES
-    (1,  '2026-11-20 10:05:00', 'en_preparacion', 'Madrid', 40.392500, -3.695000, NULL),
-    (1,  '2026-11-21 18:00:00', 'enviado',        'Madrid', 40.392500, -3.695000, 6),
-    (1,  '2026-11-22 08:35:00', 'en_reparto',     'Madrid', 40.392500, -3.695000, 7),
-    (1,  '2026-11-22 10:12:00', 'entregado',      'Madrid', 40.420500, -3.683500, 7),
-    (2,  '2026-12-10 09:25:00', 'en_preparacion', 'Madrid', 40.392500, -3.695000, NULL),
-    (2,  '2026-12-10 18:00:00', 'enviado',        'Madrid', 40.392500, -3.695000, 6),
-    (2,  '2026-12-11 08:35:00', 'en_reparto',     'Madrid', 40.392500, -3.695000, 7),
-    (3,  '2026-11-25 19:05:00', 'en_preparacion', 'Madrid', 40.392500, -3.695000, NULL),
-    (3,  '2026-11-27 18:00:00', 'enviado',        'Madrid', 40.392500, -3.695000, 6),
-    (3,  '2026-11-28 09:05:00', 'en_reparto',     'Madrid', 40.392500, -3.695000, 8),
-    (3,  '2026-11-28 17:40:00', 'entregado',      'Madrid', 40.416800, -3.703800, NULL),
-    (4,  '2026-12-10 12:05:00', 'en_preparacion', 'Madrid', 40.392500, -3.695000, NULL),
-    (4,  '2026-12-10 19:00:00', 'enviado',        'Madrid', 40.392500, -3.695000, 6),
-    (5,  '2026-12-10 09:45:00', 'en_preparacion', 'Madrid', 40.392500, -3.695000, NULL),
-    (5,  '2026-12-10 18:00:00', 'enviado',        'Madrid', 40.392500, -3.695000, 6),
-    (5,  '2026-12-11 08:35:00', 'en_reparto',     'Madrid', 40.392500, -3.695000, 7),
-    (5,  '2026-12-11 09:30:00', 'cancelado',      'Madrid', 40.405000, -3.696000, 12),
-    (6,  '2026-12-01 10:05:00', 'en_preparacion', 'Madrid', 40.392500, -3.695000, NULL),
-    (6,  '2026-12-02 18:00:00', 'enviado',        'Madrid', 40.392500, -3.695000, 6),
-    (6,  '2026-12-03 08:35:00', 'en_reparto',     'Madrid', 40.392500, -3.695000, 7),
-    (6,  '2026-12-03 10:51:00', 'entregado',      'Madrid', 40.425000, -3.701000, 7),
-    (7,  '2026-12-10 10:05:00', 'en_preparacion', 'Madrid', 40.392500, -3.695000, NULL),
-    (7,  '2026-12-10 18:00:00', 'enviado',        'Madrid', 40.392500, -3.695000, 6),
-    (7,  '2026-12-11 08:35:00', 'en_reparto',     'Madrid', 40.392500, -3.695000, 7),
-    (8,  '2026-12-10 10:05:00', 'en_preparacion', 'Madrid', 40.392500, -3.695000, NULL),
-    (9,  '2026-12-02 11:05:00', 'en_preparacion', 'Madrid', 40.392500, -3.695000, NULL),
-    (9,  '2026-12-03 18:00:00', 'enviado',        'Madrid', 40.392500, -3.695000, 6),
-    (9,  '2026-12-04 09:05:00', 'en_reparto',     'Madrid', 40.392500, -3.695000, 8),
-    (9,  '2026-12-04 18:05:00', 'entregado',      'Madrid', 40.415500, -3.707400, NULL),
-    (10, '2026-11-19 17:35:00', 'en_preparacion', 'Madrid', 40.392500, -3.695000, NULL),
-    (10, '2026-11-21 18:00:00', 'enviado',        'Madrid', 40.392500, -3.695000, 6),
-    (10, '2026-11-22 08:35:00', 'en_reparto',     'Madrid', 40.392500, -3.695000, 7),
-    (10, '2026-11-22 11:04:00', 'entregado',      'Madrid', 40.420500, -3.683500, 7),
-    (10, '2026-11-27 12:00:00', 'devuelto',       'Madrid', 40.392500, -3.695000, 7),
-    (11, '2026-12-11 08:00:00', 'en_preparacion', 'Madrid', 40.392500, -3.695000, NULL);
+
+-- v7: cada paquete nace "en preparación" (el trigger registra ese primer evento) y su estado solo avanza
+-- registrando eventos, como al escanear el QR. Fechas reales del primer evento:
+UPDATE evento_seguimiento e JOIN (
+    SELECT 1 AS id_paquete, '2026-11-20 10:05:00' AS fecha UNION ALL SELECT 2, '2026-12-10 09:25:00'
+    UNION ALL SELECT 3, '2026-11-25 19:05:00' UNION ALL SELECT 4, '2026-12-10 12:05:00'
+    UNION ALL SELECT 5, '2026-12-10 09:45:00' UNION ALL SELECT 6, '2026-12-01 10:05:00'
+    UNION ALL SELECT 7, '2026-12-10 10:05:00' UNION ALL SELECT 8, '2026-12-10 10:05:00'
+    UNION ALL SELECT 9, '2026-12-02 11:05:00' UNION ALL SELECT 10, '2026-11-19 17:35:00'
+    UNION ALL SELECT 11, '2026-12-11 08:00:00'
+) f ON f.id_paquete = e.id_paquete
+SET e.fecha = f.fecha, e.ciudad = 'Madrid', e.latitud = 40.392500, e.longitud = -3.695000;
+
+-- Uno a uno y en orden: cada evento cambia el estado del paquete
+INSERT INTO evento_seguimiento (id_paquete, fecha, estado, ciudad, latitud, longitud, id_usuario, origen) VALUES
+    (1,  '2026-11-21 18:00:00', 'enviado',           'Madrid', 40.392500, -3.695000, 6,    'escaneo_qr'),
+    (1,  '2026-11-22 08:35:00', 'en_reparto',        'Madrid', 40.392500, -3.695000, 7,    'escaneo_qr'),
+    (1,  '2026-11-22 10:12:00', 'entregado',         'Madrid', 40.420500, -3.683500, 7,    'escaneo_qr'),
+    (2,  '2026-12-10 18:00:00', 'enviado',           'Madrid', 40.392500, -3.695000, 6,    'escaneo_qr'),
+    (2,  '2026-12-11 08:35:00', 'en_reparto',        'Madrid', 40.392500, -3.695000, 7,    'escaneo_qr'),
+    (3,  '2026-11-27 18:00:00', 'enviado',           'Madrid', 40.392500, -3.695000, 6,    'escaneo_qr'),
+    (3,  '2026-11-28 09:05:00', 'en_reparto',        'Madrid', 40.392500, -3.695000, 8,    'escaneo_qr'),
+    (3,  '2026-11-28 11:10:00', 'en_punto_recogida', 'Madrid', 40.416800, -3.703800, 16,   'escaneo_qr'),
+    (3,  '2026-11-28 17:40:00', 'entregado',         'Madrid', 40.416800, -3.703800, 16,   'escaneo_qr'),
+    (4,  '2026-12-10 19:00:00', 'enviado',           'Madrid', 40.392500, -3.695000, 6,    'escaneo_qr'),
+    (5,  '2026-12-10 18:00:00', 'enviado',           'Madrid', 40.392500, -3.695000, 6,    'escaneo_qr'),
+    (5,  '2026-12-11 08:35:00', 'en_reparto',        'Madrid', 40.392500, -3.695000, 7,    'escaneo_qr'),
+    (5,  '2026-12-11 09:30:00', 'cancelado',         'Madrid', 40.405000, -3.696000, 12,   'manual'),
+    (6,  '2026-12-02 18:00:00', 'enviado',           'Madrid', 40.392500, -3.695000, 6,    'escaneo_qr'),
+    (6,  '2026-12-03 08:35:00', 'en_reparto',        'Madrid', 40.392500, -3.695000, 7,    'escaneo_qr'),
+    (6,  '2026-12-03 10:51:00', 'entregado',         'Madrid', 40.425000, -3.701000, 7,    'escaneo_qr'),
+    (7,  '2026-12-10 18:00:00', 'enviado',           'Madrid', 40.392500, -3.695000, 6,    'escaneo_qr'),
+    (7,  '2026-12-11 08:35:00', 'en_reparto',        'Madrid', 40.392500, -3.695000, 7,    'escaneo_qr'),
+    (9,  '2026-12-03 18:00:00', 'enviado',           'Madrid', 40.392500, -3.695000, 6,    'escaneo_qr'),
+    (9,  '2026-12-04 09:05:00', 'en_reparto',        'Madrid', 40.392500, -3.695000, 8,    'escaneo_qr'),
+    (9,  '2026-12-04 11:30:00', 'en_punto_recogida', 'Madrid', 40.415500, -3.707400, 17,   'escaneo_qr'),
+    (9,  '2026-12-04 18:05:00', 'entregado',         'Madrid', 40.415500, -3.707400, 17,   'escaneo_qr'),
+    (10, '2026-11-21 18:00:00', 'enviado',           'Madrid', 40.392500, -3.695000, 6,    'escaneo_qr'),
+    (10, '2026-11-22 08:35:00', 'en_reparto',        'Madrid', 40.392500, -3.695000, 7,    'escaneo_qr'),
+    (10, '2026-11-22 11:04:00', 'entregado',         'Madrid', 40.420500, -3.683500, 7,    'escaneo_qr'),
+    (10, '2026-11-27 12:00:00', 'devuelto',          'Madrid', 40.392500, -3.695000, 7,    'escaneo_qr');
+
+-- Los avisos que han generado estos eventos de ejemplo llevarían la fecha de hoy: fuera (los de prueba van en la sección 10)
+DELETE FROM alerta;
+DELETE FROM notificacion_email;
+
+UPDATE ruta SET id_almacen = 1;   -- todas salen del almacén central
 
 INSERT INTO posicion_vehiculo (id_vehiculo, id_ruta, fecha_hora, latitud, longitud, simulada) VALUES
     (1, 1, '2026-12-11 08:30:00', 40.392500, -3.695000, TRUE),
@@ -431,12 +445,23 @@ INSERT INTO documento (id_documento, nombre, tipo, ruta_fichero, id_departamento
     (9, 'Contrato Cartonajes Levante',        'otro',        'documentos/contrato-cartonajes.pdf',    4, 4, '2026-01-20 09:00:00', 1, FALSE),
     (10,'Tarifas 2026 (antiguo)',             'otro',        'documentos/tarifas-2026-v1.pdf',        2, 2, '2026-01-08 09:00:00', 1, TRUE);
 
-INSERT INTO reclamacion (id_reclamacion, id_cliente, id_pedido, id_paquete, canal, descripcion, fecha, estado, registrado_por, id_documento) VALUES
-    (1, 1, 10, 10,   'telefono', 'La báscula llegó y no enciende.',                          '2026-11-24 12:00:00', 'cerrada',  3, 3),
-    (2, 2, 6,  5,    'email',    'Cancelé el pedido y todavía no veo el reembolso.',          '2026-12-11 10:15:00', 'en_curso', 3, 4),
-    (3, 3, 3,  3,    'email',    'El paquete tardó un día más de lo previsto.',               '2026-12-01 09:00:00', 'cerrada',  3, 5),
-    (4, 4, 8,  8,    'telefono', 'Uno de los dos bultos sigue sin salir del almacén.',        '2026-12-11 10:30:00', 'abierta',  3, 6),
-    (5, 6, 5,  NULL, 'telefono', 'Quiere cambiar la dirección de entrega antes del envío.',   '2026-12-11 09:50:00', 'abierta',  3, 7);
+-- v9: toda reclamación nace abierta (el trigger calcula la fecha límite, avisa al departamento y abre el historial)
+INSERT INTO reclamacion (id_reclamacion, numero, id_cliente, id_pedido, id_paquete, id_producto, canal, motivo, asunto, descripcion, prioridad, id_departamento, asignado_a, fecha, registrado_por, id_documento) VALUES
+    (1, 'REC-2026-0001', 1, 10, 10,   5,    'telefono', 'producto_defectuoso', 'Báscula que no enciende',        'La báscula llegó y no enciende.',                        'media', 3, 3, '2026-11-24 12:00:00', 3, 3),
+    (2, 'REC-2026-0002', 2, 6,  5,    NULL, 'email',    'cobro_incorrecto',    'Reembolso de un pedido cancelado','Cancelé el pedido y todavía no veo el reembolso.',        'alta',  5, 5, '2026-12-11 10:15:00', 3, 4),
+    (3, 'REC-2026-0003', 3, 3,  3,    NULL, 'email',    'retraso',             'Entrega con un día de retraso',   'El paquete tardó un día más de lo previsto.',             'baja',  6, 6, '2026-12-01 09:00:00', 3, 5),
+    (4, 'REC-2026-0004', 4, 8,  8,    NULL, 'telefono', 'retraso',             'Bulto sin salir del almacén',     'Uno de los dos bultos sigue sin salir del almacén.',      'media', 6, NULL, '2026-12-11 10:30:00', 3, 6),
+    (5, 'REC-2026-0005', 6, 5,  NULL, NULL, 'telefono', 'otro',                'Cambio de dirección de entrega',  'Quiere cambiar la dirección de entrega antes del envío.', 'media', 3, 3, '2026-12-11 09:50:00', 3, 7);
+
+SET @id_usuario_app = 3;   -- quién hace los cambios, para el historial
+UPDATE reclamacion SET estado = 'resuelta', tipo_resolucion = 'reembolso', resolucion = 'Se devuelve el importe de la báscula.', fecha_resolucion = '2026-11-30 12:30:00' WHERE id_reclamacion = 1;
+UPDATE reclamacion SET estado = 'resuelta', tipo_resolucion = 'sin_accion', resolucion = 'Se explica el retraso por el volumen de la semana.', fecha_resolucion = '2026-12-02 10:00:00' WHERE id_reclamacion = 3;
+UPDATE reclamacion SET estado = 'en_curso' WHERE id_reclamacion = 2;
+SET @id_usuario_app = NULL;
+-- Fechas reales del historial y de los avisos que acaban de crear los triggers
+UPDATE reclamacion_seguimiento s JOIN reclamacion r ON r.id_reclamacion = s.id_reclamacion
+   SET s.fecha = IF(s.tipo = 'cambio_estado' AND s.estado_nuevo IN ('resuelta', 'rechazada'), r.fecha_resolucion, r.fecha);
+UPDATE alerta a JOIN reclamacion r ON r.id_reclamacion = a.id_reclamacion SET a.fecha = r.fecha, a.leida = r.estado <> 'abierta';
 
 -- ---------------------------------------------------------------------
 -- 9 · Correo: cuentas, lista de confianza, mensajes y retenidos

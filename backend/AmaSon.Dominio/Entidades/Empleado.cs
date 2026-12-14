@@ -17,6 +17,12 @@ public partial class Empleado
 
     public string? Disponibilidad { get; set; }
 
+    public virtual ICollection<AusenciaEmpleado> AusenciaEmpleadoIdUsuarioNavigation { get; set; } = new List<AusenciaEmpleado>();
+
+    public virtual ICollection<AusenciaEmpleado> AusenciaEmpleadoRegistradoPorNavigation { get; set; } = new List<AusenciaEmpleado>();
+
+    public virtual ICollection<Compra> Compra { get; set; } = new List<Compra>();
+
     public virtual ICollection<ContactoExterno> ContactoExterno { get; set; } = new List<ContactoExterno>();
 
     public virtual ICollection<Devolucion> Devolucion { get; set; } = new List<Devolucion>();
@@ -29,13 +35,19 @@ public partial class Empleado
 
     public virtual ICollection<Empleado> InverseIdResponsableNavigation { get; set; } = new List<Empleado>();
 
+    public virtual ICollection<MantenimientoVehiculo> MantenimientoVehiculo { get; set; } = new List<MantenimientoVehiculo>();
+
     public virtual ICollection<Pedido> PedidoRegistradoPorNavigation { get; set; } = new List<Pedido>();
 
     public virtual ICollection<Pedido> PedidoRevisadoPorNavigation { get; set; } = new List<Pedido>();
 
     public virtual ICollection<PuntoColaborador> PuntoColaborador { get; set; } = new List<PuntoColaborador>();
 
-    public virtual ICollection<Reclamacion> Reclamacion { get; set; } = new List<Reclamacion>();
+    public virtual ICollection<Reclamacion> ReclamacionAsignadoANavigation { get; set; } = new List<Reclamacion>();
+
+    public virtual ICollection<Reclamacion> ReclamacionRegistradoPorNavigation { get; set; } = new List<Reclamacion>();
+
+    public virtual ICollection<ReclamacionSeguimiento> ReclamacionSeguimiento { get; set; } = new List<ReclamacionSeguimiento>();
 
     public virtual ICollection<Ruta> RutaIdRepartidorNavigation { get; set; } = new List<Ruta>();
 

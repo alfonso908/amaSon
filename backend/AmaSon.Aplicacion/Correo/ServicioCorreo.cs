@@ -158,7 +158,7 @@ public sealed class ServicioCorreo(
         if (mensaje.Adjunto.Sum(a => a.TamanoBytes) + tamano > MaxBytesMensaje)
             throw new ExcepcionNegocio(400, "Los adjuntos de un correo pueden ocupar como mucho 20 MB en total.");
 
-        var adjunto = new Adjunto { IdMensaje = idBorrador, NombreFichero = nombre, TamanoBytes = tamano, RutaFichero = await almacen.GuardarAsync(contenido, nombre, ct) };
+        var adjunto = new Adjunto { IdMensaje = idBorrador, NombreFichero = nombre, TipoMime = MimeKit.MimeTypes.GetMimeType(nombre), TamanoBytes = tamano, RutaFichero = await almacen.GuardarAsync(contenido, nombre, ct) };
         bd.Adjunto.Add(adjunto);
         await bd.SaveChangesAsync(ct);
         return new AdjuntoVista(adjunto.IdAdjunto, adjunto.NombreFichero, adjunto.TamanoBytes);

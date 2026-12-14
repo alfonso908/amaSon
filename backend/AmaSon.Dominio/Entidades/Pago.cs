@@ -23,9 +23,15 @@ public partial class Pago
 
     public string? ReferenciaRedsys { get; set; }
 
+    public sbyte? NumeroPlazo { get; set; }
+
+    public DateOnly? FechaPrevista { get; set; }
+
     public virtual Devolucion? IdDevolucionNavigation { get; set; }
 
     public virtual Factura? IdFacturaNavigation { get; set; }
 
     public virtual Pedido? IdPedidoNavigation { get; set; }
+
+    public virtual ICollection<TransaccionRedsys> TransaccionRedsys { get; set; } = new List<TransaccionRedsys>();
 }

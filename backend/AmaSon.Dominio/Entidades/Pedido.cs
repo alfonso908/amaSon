@@ -37,6 +37,8 @@ public partial class Pedido
 
     public virtual ICollection<LineaPedido> LineaPedido { get; set; } = new List<LineaPedido>();
 
+    public virtual ICollection<MovimientoStock> MovimientoStock { get; set; } = new List<MovimientoStock>();
+
     public virtual ICollection<Pago> Pago { get; set; } = new List<Pago>();
 
     public virtual ICollection<Paquete> Paquete { get; set; } = new List<Paquete>();

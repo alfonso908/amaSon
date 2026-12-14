@@ -19,5 +19,7 @@ public partial class Proveedor
 
     public bool? Activo { get; set; }
 
+    public virtual ICollection<Compra> Compra { get; set; } = new List<Compra>();
+
     public virtual ICollection<Producto> Producto { get; set; } = new List<Producto>();
 }

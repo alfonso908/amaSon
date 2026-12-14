@@ -134,7 +134,7 @@ public sealed class ServicioRecepcion(
         {
             var nombre = Path.GetFileName(a.Nombre) is { Length: > 0 } n ? Recortar(n, 150) : "adjunto";
             using var contenido = new MemoryStream(a.Contenido);
-            anadir(new Adjunto { NombreFichero = nombre, TamanoBytes = a.Contenido.LongLength, RutaFichero = await almacen.GuardarAsync(contenido, nombre, ct) });
+            anadir(new Adjunto { NombreFichero = nombre, TipoMime = MimeKit.MimeTypes.GetMimeType(nombre), TamanoBytes = a.Contenido.LongLength, RutaFichero = await almacen.GuardarAsync(contenido, nombre, ct) });
         }
     }
 

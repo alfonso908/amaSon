@@ -28,6 +28,15 @@ public sealed class AuthController(ServicioAutenticacion auth) : ControllerBase
     public Task<RespuestaSesion> Refresh(PeticionRefresh peticion, CancellationToken ct) =>
         auth.RefrescarAsync(peticion, ct);
 
+    [HttpPost("salir")]
+    [AllowAnonymous]
+    [Accion("cerrar_sesion", "usuario")]
+    public async Task<IActionResult> Salir(PeticionRefresh peticion, CancellationToken ct)
+    {
+        await auth.CerrarSesionAsync(peticion, ct);
+        return NoContent();
+    }
+
     [HttpPost("recuperar")]
     [AllowAnonymous]
     [EnableRateLimiting(LimitesPeticiones.Sesion)]

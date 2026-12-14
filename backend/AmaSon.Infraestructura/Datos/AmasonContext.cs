@@ -18,6 +18,10 @@ public partial class AmasonContext : DbContext
 
     public virtual DbSet<Alerta> Alerta { get; set; }
 
+    public virtual DbSet<Almacen> Almacen { get; set; }
+
+    public virtual DbSet<AusenciaEmpleado> AusenciaEmpleado { get; set; }
+
     public virtual DbSet<Carrito> Carrito { get; set; }
 
     public virtual DbSet<Categoria> Categoria { get; set; }
@@ -27,6 +31,8 @@ public partial class AmasonContext : DbContext
     public virtual DbSet<ClienteFormaPago> ClienteFormaPago { get; set; }
 
     public virtual DbSet<Comision> Comision { get; set; }
+
+    public virtual DbSet<Compra> Compra { get; set; }
 
     public virtual DbSet<Configuracion> Configuracion { get; set; }
 
@@ -42,6 +48,10 @@ public partial class AmasonContext : DbContext
 
     public virtual DbSet<Documento> Documento { get; set; }
 
+    public virtual DbSet<DocumentoPermiso> DocumentoPermiso { get; set; }
+
+    public virtual DbSet<DocumentoVersion> DocumentoVersion { get; set; }
+
     public virtual DbSet<Empleado> Empleado { get; set; }
 
     public virtual DbSet<Empresa> Empresa { get; set; }
@@ -50,17 +60,33 @@ public partial class AmasonContext : DbContext
 
     public virtual DbSet<Factura> Factura { get; set; }
 
+    public virtual DbSet<ImagenProducto> ImagenProducto { get; set; }
+
+    public virtual DbSet<IncidenciaPaquete> IncidenciaPaquete { get; set; }
+
     public virtual DbSet<Informe> Informe { get; set; }
+
+    public virtual DbSet<LineaAlbaran> LineaAlbaran { get; set; }
 
     public virtual DbSet<LineaCarrito> LineaCarrito { get; set; }
 
+    public virtual DbSet<LineaCompra> LineaCompra { get; set; }
+
+    public virtual DbSet<LineaFactura> LineaFactura { get; set; }
+
     public virtual DbSet<LineaPedido> LineaPedido { get; set; }
+
+    public virtual DbSet<MantenimientoVehiculo> MantenimientoVehiculo { get; set; }
 
     public virtual DbSet<Mensaje> Mensaje { get; set; }
 
     public virtual DbSet<MensajeDestinatario> MensajeDestinatario { get; set; }
 
     public virtual DbSet<MensajeRetenido> MensajeRetenido { get; set; }
+
+    public virtual DbSet<MovimientoStock> MovimientoStock { get; set; }
+
+    public virtual DbSet<NotificacionEmail> NotificacionEmail { get; set; }
 
     public virtual DbSet<Pago> Pago { get; set; }
 
@@ -80,6 +106,8 @@ public partial class AmasonContext : DbContext
 
     public virtual DbSet<Reclamacion> Reclamacion { get; set; }
 
+    public virtual DbSet<ReclamacionSeguimiento> ReclamacionSeguimiento { get; set; }
+
     public virtual DbSet<RegistroActividad> RegistroActividad { get; set; }
 
     public virtual DbSet<Resena> Resena { get; set; }
@@ -93,6 +121,10 @@ public partial class AmasonContext : DbContext
     public virtual DbSet<Solicitud> Solicitud { get; set; }
 
     public virtual DbSet<Tarifa> Tarifa { get; set; }
+
+    public virtual DbSet<TokenUsuario> TokenUsuario { get; set; }
+
+    public virtual DbSet<TransaccionRedsys> TransaccionRedsys { get; set; }
 
     public virtual DbSet<Usuario> Usuario { get; set; }
 
@@ -116,9 +148,12 @@ public partial class AmasonContext : DbContext
 
             entity.HasIndex(e => e.IdMensajeRetenido, "fk_adjunto_retenido");
 
+            entity.HasIndex(e => e.IdSolicitud, "fk_adjunto_solicitud");
+
             entity.Property(e => e.IdAdjunto).HasColumnName("id_adjunto");
             entity.Property(e => e.IdMensaje).HasColumnName("id_mensaje");
             entity.Property(e => e.IdMensajeRetenido).HasColumnName("id_mensaje_retenido");
+            entity.Property(e => e.IdSolicitud).HasColumnName("id_solicitud");
             entity.Property(e => e.NombreFichero)
                 .HasMaxLength(150)
                 .HasColumnName("nombre_fichero");
@@ -126,6 +161,9 @@ public partial class AmasonContext : DbContext
                 .HasMaxLength(255)
                 .HasColumnName("ruta_fichero");
             entity.Property(e => e.TamanoBytes).HasColumnName("tamano_bytes");
+            entity.Property(e => e.TipoMime)
+                .HasMaxLength(100)
+                .HasColumnName("tipo_mime");
 
             entity.HasOne(d => d.IdMensajeNavigation).WithMany(p => p.Adjunto)
                 .HasForeignKey(d => d.IdMensaje)
@@ -134,6 +172,10 @@ public partial class AmasonContext : DbContext
             entity.HasOne(d => d.IdMensajeRetenidoNavigation).WithMany(p => p.Adjunto)
                 .HasForeignKey(d => d.IdMensajeRetenido)
                 .HasConstraintName("fk_adjunto_retenido");
+
+            entity.HasOne(d => d.IdSolicitudNavigation).WithMany(p => p.Adjunto)
+                .HasForeignKey(d => d.IdSolicitud)
+                .HasConstraintName("fk_adjunto_solicitud");
         });
 
         modelBuilder.Entity<Albaran>(entity =>
@@ -168,33 +210,111 @@ public partial class AmasonContext : DbContext
 
             entity.ToTable("alerta");
 
+            entity.HasIndex(e => e.IdDepartamento, "fk_alerta_departamento");
+
             entity.HasIndex(e => e.IdPaquete, "fk_alerta_paquete");
 
-            entity.HasIndex(e => e.IdUsuario, "fk_alerta_usuario");
+            entity.HasIndex(e => e.IdReclamacion, "fk_alerta_reclamacion");
+
+            entity.HasIndex(e => new { e.IdUsuario, e.Leida }, "idx_alerta_usuario_leida");
 
             entity.Property(e => e.IdAlerta).HasColumnName("id_alerta");
             entity.Property(e => e.Fecha)
                 .HasDefaultValueSql("CURRENT_TIMESTAMP")
                 .HasColumnType("datetime")
                 .HasColumnName("fecha");
+            entity.Property(e => e.IdDepartamento).HasColumnName("id_departamento");
             entity.Property(e => e.IdPaquete).HasColumnName("id_paquete");
+            entity.Property(e => e.IdReclamacion).HasColumnName("id_reclamacion");
             entity.Property(e => e.IdUsuario).HasColumnName("id_usuario");
             entity.Property(e => e.Leida).HasColumnName("leida");
             entity.Property(e => e.Mensaje)
                 .HasMaxLength(255)
                 .HasColumnName("mensaje");
             entity.Property(e => e.Tipo)
-                .HasColumnType("enum('stock_bajo','factura_pendiente','cambio_datos','desvio_ruta','cambio_estado_paquete','pedido_cancelado','respuesta_solicitud')")
+                .HasColumnType("enum('stock_bajo','factura_pendiente','cambio_datos','desvio_ruta','cambio_estado_paquete','pedido_cancelado','respuesta_solicitud','incidencia_paquete','paquete_sin_recoger','contacto_pendiente','reclamacion_nueva','reclamacion_vencida')")
                 .HasColumnName("tipo");
+
+            entity.HasOne(d => d.IdDepartamentoNavigation).WithMany(p => p.Alerta)
+                .HasForeignKey(d => d.IdDepartamento)
+                .HasConstraintName("fk_alerta_departamento");
 
             entity.HasOne(d => d.IdPaqueteNavigation).WithMany(p => p.Alerta)
                 .HasForeignKey(d => d.IdPaquete)
                 .HasConstraintName("fk_alerta_paquete");
 
+            entity.HasOne(d => d.IdReclamacionNavigation).WithMany(p => p.Alerta)
+                .HasForeignKey(d => d.IdReclamacion)
+                .HasConstraintName("fk_alerta_reclamacion");
+
             entity.HasOne(d => d.IdUsuarioNavigation).WithMany(p => p.Alerta)
                 .HasForeignKey(d => d.IdUsuario)
-                .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("fk_alerta_usuario");
+        });
+
+        modelBuilder.Entity<Almacen>(entity =>
+        {
+            entity.HasKey(e => e.IdAlmacen).HasName("PRIMARY");
+
+            entity.ToTable("almacen");
+
+            entity.HasIndex(e => e.Nombre, "nombre").IsUnique();
+
+            entity.Property(e => e.IdAlmacen).HasColumnName("id_almacen");
+            entity.Property(e => e.Activo)
+                .IsRequired()
+                .HasDefaultValueSql("'1'")
+                .HasColumnName("activo");
+            entity.Property(e => e.Ciudad)
+                .HasMaxLength(100)
+                .HasColumnName("ciudad");
+            entity.Property(e => e.CodigoPostal)
+                .HasMaxLength(5)
+                .HasColumnName("codigo_postal");
+            entity.Property(e => e.Direccion)
+                .HasMaxLength(255)
+                .HasColumnName("direccion");
+            entity.Property(e => e.Latitud)
+                .HasPrecision(9, 6)
+                .HasColumnName("latitud");
+            entity.Property(e => e.Longitud)
+                .HasPrecision(9, 6)
+                .HasColumnName("longitud");
+            entity.Property(e => e.Nombre)
+                .HasMaxLength(100)
+                .HasColumnName("nombre");
+        });
+
+        modelBuilder.Entity<AusenciaEmpleado>(entity =>
+        {
+            entity.HasKey(e => e.IdAusenciaEmpleado).HasName("PRIMARY");
+
+            entity.ToTable("ausencia_empleado");
+
+            entity.HasIndex(e => e.IdUsuario, "fk_ausencia_empleado");
+
+            entity.HasIndex(e => e.RegistradoPor, "fk_ausencia_registrado");
+
+            entity.Property(e => e.IdAusenciaEmpleado).HasColumnName("id_ausencia_empleado");
+            entity.Property(e => e.FechaFin).HasColumnName("fecha_fin");
+            entity.Property(e => e.FechaInicio).HasColumnName("fecha_inicio");
+            entity.Property(e => e.IdUsuario).HasColumnName("id_usuario");
+            entity.Property(e => e.Motivo)
+                .HasMaxLength(255)
+                .HasColumnName("motivo");
+            entity.Property(e => e.RegistradoPor).HasColumnName("registrado_por");
+            entity.Property(e => e.Tipo)
+                .HasColumnType("enum('baja','vacaciones','permiso')")
+                .HasColumnName("tipo");
+
+            entity.HasOne(d => d.IdUsuarioNavigation).WithMany(p => p.AusenciaEmpleadoIdUsuarioNavigation)
+                .HasForeignKey(d => d.IdUsuario)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("fk_ausencia_empleado");
+
+            entity.HasOne(d => d.RegistradoPorNavigation).WithMany(p => p.AusenciaEmpleadoRegistradoPorNavigation)
+                .HasForeignKey(d => d.RegistradoPor)
+                .HasConstraintName("fk_ausencia_registrado");
         });
 
         modelBuilder.Entity<Carrito>(entity =>
@@ -350,6 +470,60 @@ public partial class AmasonContext : DbContext
                 .HasConstraintName("fk_comision_punto");
         });
 
+        modelBuilder.Entity<Compra>(entity =>
+        {
+            entity.HasKey(e => e.IdCompra).HasName("PRIMARY");
+
+            entity.ToTable("compra");
+
+            entity.HasIndex(e => e.IdProveedor, "fk_compra_proveedor");
+
+            entity.HasIndex(e => e.RegistradoPor, "fk_compra_registrado");
+
+            entity.HasIndex(e => e.Numero, "numero").IsUnique();
+
+            entity.Property(e => e.IdCompra).HasColumnName("id_compra");
+            entity.Property(e => e.Estado)
+                .HasDefaultValueSql("'borrador'")
+                .HasColumnType("enum('borrador','enviada','recibida','cancelada')")
+                .HasColumnName("estado");
+            entity.Property(e => e.Fecha)
+                .HasDefaultValueSql("CURRENT_TIMESTAMP")
+                .HasColumnType("datetime")
+                .HasColumnName("fecha");
+            entity.Property(e => e.FechaPrevista).HasColumnName("fecha_prevista");
+            entity.Property(e => e.FechaRecepcion)
+                .HasColumnType("datetime")
+                .HasColumnName("fecha_recepcion");
+            entity.Property(e => e.IdProveedor).HasColumnName("id_proveedor");
+            entity.Property(e => e.Impuestos)
+                .HasPrecision(10, 2)
+                .HasColumnName("impuestos");
+            entity.Property(e => e.Numero)
+                .HasMaxLength(20)
+                .HasColumnName("numero");
+            entity.Property(e => e.Observaciones)
+                .HasColumnType("text")
+                .HasColumnName("observaciones");
+            entity.Property(e => e.RegistradoPor).HasColumnName("registrado_por");
+            entity.Property(e => e.Subtotal)
+                .HasPrecision(10, 2)
+                .HasColumnName("subtotal");
+            entity.Property(e => e.Total)
+                .HasPrecision(10, 2)
+                .HasColumnName("total");
+
+            entity.HasOne(d => d.IdProveedorNavigation).WithMany(p => p.Compra)
+                .HasForeignKey(d => d.IdProveedor)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("fk_compra_proveedor");
+
+            entity.HasOne(d => d.RegistradoPorNavigation).WithMany(p => p.Compra)
+                .HasForeignKey(d => d.RegistradoPor)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("fk_compra_registrado");
+        });
+
         modelBuilder.Entity<Configuracion>(entity =>
         {
             entity.HasKey(e => e.IdConfiguracion).HasName("PRIMARY");
@@ -503,6 +677,8 @@ public partial class AmasonContext : DbContext
 
             entity.HasIndex(e => e.ReembolsadoPor, "fk_devolucion_reembolsado");
 
+            entity.HasIndex(e => e.IdRuta, "fk_devolucion_ruta");
+
             entity.Property(e => e.IdDevolucion).HasColumnName("id_devolucion");
             entity.Property(e => e.Estado)
                 .HasDefaultValueSql("'pendiente'")
@@ -517,6 +693,7 @@ public partial class AmasonContext : DbContext
                 .HasColumnName("fecha_solicitud");
             entity.Property(e => e.IdPaquete).HasColumnName("id_paquete");
             entity.Property(e => e.IdPunto).HasColumnName("id_punto");
+            entity.Property(e => e.IdRuta).HasColumnName("id_ruta");
             entity.Property(e => e.Importe)
                 .HasPrecision(10, 2)
                 .HasColumnName("importe");
@@ -526,6 +703,7 @@ public partial class AmasonContext : DbContext
             entity.Property(e => e.Motivo)
                 .HasMaxLength(255)
                 .HasColumnName("motivo");
+            entity.Property(e => e.OrdenRuta).HasColumnName("orden_ruta");
             entity.Property(e => e.ReembolsadoPor).HasColumnName("reembolsado_por");
 
             entity.HasOne(d => d.IdPaqueteNavigation).WithMany(p => p.Devolucion)
@@ -536,6 +714,10 @@ public partial class AmasonContext : DbContext
             entity.HasOne(d => d.IdPuntoNavigation).WithMany(p => p.Devolucion)
                 .HasForeignKey(d => d.IdPunto)
                 .HasConstraintName("fk_devolucion_punto");
+
+            entity.HasOne(d => d.IdRutaNavigation).WithMany(p => p.Devolucion)
+                .HasForeignKey(d => d.IdRuta)
+                .HasConstraintName("fk_devolucion_ruta");
 
             entity.HasOne(d => d.ReembolsadoPorNavigation).WithMany(p => p.Devolucion)
                 .HasForeignKey(d => d.ReembolsadoPor)
@@ -612,6 +794,89 @@ public partial class AmasonContext : DbContext
                 .HasForeignKey(d => d.SubidoPor)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("fk_documento_usuario");
+        });
+
+        modelBuilder.Entity<DocumentoPermiso>(entity =>
+        {
+            entity.HasKey(e => e.IdDocumentoPermiso).HasName("PRIMARY");
+
+            entity.ToTable("documento_permiso");
+
+            entity.HasIndex(e => e.AsignadoPor, "fk_docpermiso_asignado");
+
+            entity.HasIndex(e => e.IdDepartamento, "fk_docpermiso_departamento");
+
+            entity.HasIndex(e => e.IdUsuario, "fk_docpermiso_usuario");
+
+            entity.HasIndex(e => new { e.IdDocumento, e.IdDepartamento, e.IdUsuario }, "uq_docpermiso").IsUnique();
+
+            entity.Property(e => e.IdDocumentoPermiso).HasColumnName("id_documento_permiso");
+            entity.Property(e => e.AsignadoPor).HasColumnName("asignado_por");
+            entity.Property(e => e.Fecha)
+                .HasDefaultValueSql("CURRENT_TIMESTAMP")
+                .HasColumnType("datetime")
+                .HasColumnName("fecha");
+            entity.Property(e => e.IdDepartamento).HasColumnName("id_departamento");
+            entity.Property(e => e.IdDocumento).HasColumnName("id_documento");
+            entity.Property(e => e.IdUsuario).HasColumnName("id_usuario");
+            entity.Property(e => e.Nivel)
+                .HasDefaultValueSql("'leer'")
+                .HasColumnType("enum('leer','editar','total')")
+                .HasColumnName("nivel");
+
+            entity.HasOne(d => d.AsignadoPorNavigation).WithMany(p => p.DocumentoPermisoAsignadoPorNavigation)
+                .HasForeignKey(d => d.AsignadoPor)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("fk_docpermiso_asignado");
+
+            entity.HasOne(d => d.IdDepartamentoNavigation).WithMany(p => p.DocumentoPermiso)
+                .HasForeignKey(d => d.IdDepartamento)
+                .HasConstraintName("fk_docpermiso_departamento");
+
+            entity.HasOne(d => d.IdDocumentoNavigation).WithMany(p => p.DocumentoPermiso)
+                .HasForeignKey(d => d.IdDocumento)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("fk_docpermiso_documento");
+
+            entity.HasOne(d => d.IdUsuarioNavigation).WithMany(p => p.DocumentoPermisoIdUsuarioNavigation)
+                .HasForeignKey(d => d.IdUsuario)
+                .HasConstraintName("fk_docpermiso_usuario");
+        });
+
+        modelBuilder.Entity<DocumentoVersion>(entity =>
+        {
+            entity.HasKey(e => e.IdDocumentoVersion).HasName("PRIMARY");
+
+            entity.ToTable("documento_version");
+
+            entity.HasIndex(e => e.SubidoPor, "fk_docversion_usuario");
+
+            entity.HasIndex(e => new { e.IdDocumento, e.Version }, "uq_documento_version").IsUnique();
+
+            entity.Property(e => e.IdDocumentoVersion).HasColumnName("id_documento_version");
+            entity.Property(e => e.Comentario)
+                .HasMaxLength(255)
+                .HasColumnName("comentario");
+            entity.Property(e => e.FechaSubida)
+                .HasDefaultValueSql("CURRENT_TIMESTAMP")
+                .HasColumnType("datetime")
+                .HasColumnName("fecha_subida");
+            entity.Property(e => e.IdDocumento).HasColumnName("id_documento");
+            entity.Property(e => e.RutaFichero)
+                .HasMaxLength(255)
+                .HasColumnName("ruta_fichero");
+            entity.Property(e => e.SubidoPor).HasColumnName("subido_por");
+            entity.Property(e => e.Version).HasColumnName("version");
+
+            entity.HasOne(d => d.IdDocumentoNavigation).WithMany(p => p.DocumentoVersion)
+                .HasForeignKey(d => d.IdDocumento)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("fk_docversion_documento");
+
+            entity.HasOne(d => d.SubidoPorNavigation).WithMany(p => p.DocumentoVersion)
+                .HasForeignKey(d => d.SubidoPor)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("fk_docversion_usuario");
         });
 
         modelBuilder.Entity<Empleado>(entity =>
@@ -704,7 +969,7 @@ public partial class AmasonContext : DbContext
                 .HasMaxLength(100)
                 .HasColumnName("ciudad");
             entity.Property(e => e.Estado)
-                .HasColumnType("enum('en_preparacion','enviado','en_reparto','entregado','cancelado','devuelto')")
+                .HasColumnType("enum('en_preparacion','enviado','en_reparto','en_punto_recogida','entregado','cancelado','devuelto')")
                 .HasColumnName("estado");
             entity.Property(e => e.Fecha)
                 .HasDefaultValueSql("CURRENT_TIMESTAMP")
@@ -718,6 +983,10 @@ public partial class AmasonContext : DbContext
             entity.Property(e => e.Longitud)
                 .HasPrecision(9, 6)
                 .HasColumnName("longitud");
+            entity.Property(e => e.Origen)
+                .HasDefaultValueSql("'escaneo_qr'")
+                .HasColumnType("enum('escaneo_qr','manual','sistema')")
+                .HasColumnName("origen");
 
             entity.HasOne(d => d.IdPaqueteNavigation).WithMany(p => p.EventoSeguimiento)
                 .HasForeignKey(d => d.IdPaquete)
@@ -777,6 +1046,76 @@ public partial class AmasonContext : DbContext
                 .HasConstraintName("fk_factura_cliente");
         });
 
+        modelBuilder.Entity<ImagenProducto>(entity =>
+        {
+            entity.HasKey(e => e.IdImagenProducto).HasName("PRIMARY");
+
+            entity.ToTable("imagen_producto");
+
+            entity.HasIndex(e => new { e.IdProducto, e.Orden }, "uq_imagen_producto_orden").IsUnique();
+
+            entity.Property(e => e.IdImagenProducto).HasColumnName("id_imagen_producto");
+            entity.Property(e => e.IdProducto).HasColumnName("id_producto");
+            entity.Property(e => e.Orden)
+                .HasDefaultValueSql("'1'")
+                .HasColumnName("orden");
+            entity.Property(e => e.TextoAlternativo)
+                .HasMaxLength(150)
+                .HasColumnName("texto_alternativo");
+            entity.Property(e => e.Url)
+                .HasMaxLength(255)
+                .HasColumnName("url");
+
+            entity.HasOne(d => d.IdProductoNavigation).WithMany(p => p.ImagenProducto)
+                .HasForeignKey(d => d.IdProducto)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("fk_imagen_producto");
+        });
+
+        modelBuilder.Entity<IncidenciaPaquete>(entity =>
+        {
+            entity.HasKey(e => e.IdIncidenciaPaquete).HasName("PRIMARY");
+
+            entity.ToTable("incidencia_paquete");
+
+            entity.HasIndex(e => e.IdPaquete, "fk_incidencia_paquete");
+
+            entity.HasIndex(e => e.IdUsuario, "fk_incidencia_usuario");
+
+            entity.Property(e => e.IdIncidenciaPaquete).HasColumnName("id_incidencia_paquete");
+            entity.Property(e => e.Descripcion)
+                .HasMaxLength(255)
+                .HasColumnName("descripcion");
+            entity.Property(e => e.Fecha)
+                .HasDefaultValueSql("CURRENT_TIMESTAMP")
+                .HasColumnType("datetime")
+                .HasColumnName("fecha");
+            entity.Property(e => e.FotoUrl)
+                .HasMaxLength(255)
+                .HasColumnName("foto_url");
+            entity.Property(e => e.IdPaquete).HasColumnName("id_paquete");
+            entity.Property(e => e.IdUsuario).HasColumnName("id_usuario");
+            entity.Property(e => e.Latitud)
+                .HasPrecision(9, 6)
+                .HasColumnName("latitud");
+            entity.Property(e => e.Longitud)
+                .HasPrecision(9, 6)
+                .HasColumnName("longitud");
+            entity.Property(e => e.Resuelta).HasColumnName("resuelta");
+            entity.Property(e => e.Tipo)
+                .HasColumnType("enum('ausente','direccion_incorrecta','rechazado','danado','perdido','otro')")
+                .HasColumnName("tipo");
+
+            entity.HasOne(d => d.IdPaqueteNavigation).WithMany(p => p.IncidenciaPaquete)
+                .HasForeignKey(d => d.IdPaquete)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("fk_incidencia_paquete");
+
+            entity.HasOne(d => d.IdUsuarioNavigation).WithMany(p => p.IncidenciaPaquete)
+                .HasForeignKey(d => d.IdUsuario)
+                .HasConstraintName("fk_incidencia_usuario");
+        });
+
         modelBuilder.Entity<Informe>(entity =>
         {
             entity.HasKey(e => e.IdInforme).HasName("PRIMARY");
@@ -810,6 +1149,31 @@ public partial class AmasonContext : DbContext
                 .HasConstraintName("fk_informe_usuario");
         });
 
+        modelBuilder.Entity<LineaAlbaran>(entity =>
+        {
+            entity.HasKey(e => new { e.IdAlbaran, e.IdProducto })
+                .HasName("PRIMARY")
+                .HasAnnotation("MySql:IndexPrefixLength", new[] { 0, 0 });
+
+            entity.ToTable("linea_albaran");
+
+            entity.HasIndex(e => e.IdProducto, "fk_lineaalbaran_producto");
+
+            entity.Property(e => e.IdAlbaran).HasColumnName("id_albaran");
+            entity.Property(e => e.IdProducto).HasColumnName("id_producto");
+            entity.Property(e => e.Cantidad).HasColumnName("cantidad");
+
+            entity.HasOne(d => d.IdAlbaranNavigation).WithMany(p => p.LineaAlbaran)
+                .HasForeignKey(d => d.IdAlbaran)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("fk_lineaalbaran_albaran");
+
+            entity.HasOne(d => d.IdProductoNavigation).WithMany(p => p.LineaAlbaran)
+                .HasForeignKey(d => d.IdProducto)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("fk_lineaalbaran_producto");
+        });
+
         modelBuilder.Entity<LineaCarrito>(entity =>
         {
             entity.HasKey(e => new { e.IdCarrito, e.IdProducto })
@@ -841,6 +1205,73 @@ public partial class AmasonContext : DbContext
                 .HasConstraintName("fk_lineacarrito_producto");
         });
 
+        modelBuilder.Entity<LineaCompra>(entity =>
+        {
+            entity.HasKey(e => new { e.IdCompra, e.IdProducto })
+                .HasName("PRIMARY")
+                .HasAnnotation("MySql:IndexPrefixLength", new[] { 0, 0 });
+
+            entity.ToTable("linea_compra");
+
+            entity.HasIndex(e => e.IdProducto, "fk_lineacompra_producto");
+
+            entity.Property(e => e.IdCompra).HasColumnName("id_compra");
+            entity.Property(e => e.IdProducto).HasColumnName("id_producto");
+            entity.Property(e => e.Cantidad).HasColumnName("cantidad");
+            entity.Property(e => e.PrecioUnitario)
+                .HasPrecision(10, 2)
+                .HasColumnName("precio_unitario");
+
+            entity.HasOne(d => d.IdCompraNavigation).WithMany(p => p.LineaCompra)
+                .HasForeignKey(d => d.IdCompra)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("fk_lineacompra_compra");
+
+            entity.HasOne(d => d.IdProductoNavigation).WithMany(p => p.LineaCompra)
+                .HasForeignKey(d => d.IdProducto)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("fk_lineacompra_producto");
+        });
+
+        modelBuilder.Entity<LineaFactura>(entity =>
+        {
+            entity.HasKey(e => e.IdLineaFactura).HasName("PRIMARY");
+
+            entity.ToTable("linea_factura");
+
+            entity.HasIndex(e => e.IdFactura, "fk_lineafactura_factura");
+
+            entity.HasIndex(e => e.IdProducto, "fk_lineafactura_producto");
+
+            entity.Property(e => e.IdLineaFactura).HasColumnName("id_linea_factura");
+            entity.Property(e => e.Cantidad)
+                .HasPrecision(10, 2)
+                .HasColumnName("cantidad");
+            entity.Property(e => e.Concepto)
+                .HasMaxLength(200)
+                .HasColumnName("concepto");
+            entity.Property(e => e.IdFactura).HasColumnName("id_factura");
+            entity.Property(e => e.IdProducto).HasColumnName("id_producto");
+            entity.Property(e => e.Importe)
+                .HasPrecision(10, 2)
+                .HasColumnName("importe");
+            entity.Property(e => e.IvaPorcentaje)
+                .HasPrecision(5, 2)
+                .HasColumnName("iva_porcentaje");
+            entity.Property(e => e.PrecioUnitario)
+                .HasPrecision(10, 2)
+                .HasColumnName("precio_unitario");
+
+            entity.HasOne(d => d.IdFacturaNavigation).WithMany(p => p.LineaFactura)
+                .HasForeignKey(d => d.IdFactura)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("fk_lineafactura_factura");
+
+            entity.HasOne(d => d.IdProductoNavigation).WithMany(p => p.LineaFactura)
+                .HasForeignKey(d => d.IdProducto)
+                .HasConstraintName("fk_lineafactura_producto");
+        });
+
         modelBuilder.Entity<LineaPedido>(entity =>
         {
             entity.HasKey(e => new { e.IdPedido, e.IdProducto })
@@ -867,6 +1298,39 @@ public partial class AmasonContext : DbContext
                 .HasForeignKey(d => d.IdProducto)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("fk_linea_producto");
+        });
+
+        modelBuilder.Entity<MantenimientoVehiculo>(entity =>
+        {
+            entity.HasKey(e => e.IdMantenimientoVehiculo).HasName("PRIMARY");
+
+            entity.ToTable("mantenimiento_vehiculo");
+
+            entity.HasIndex(e => e.RegistradoPor, "fk_mantenimiento_registrado");
+
+            entity.HasIndex(e => e.IdVehiculo, "fk_mantenimiento_vehiculo");
+
+            entity.Property(e => e.IdMantenimientoVehiculo).HasColumnName("id_mantenimiento_vehiculo");
+            entity.Property(e => e.Coste)
+                .HasPrecision(10, 2)
+                .HasColumnName("coste");
+            entity.Property(e => e.FechaEntrada).HasColumnName("fecha_entrada");
+            entity.Property(e => e.FechaSalida).HasColumnName("fecha_salida");
+            entity.Property(e => e.IdVehiculo).HasColumnName("id_vehiculo");
+            entity.Property(e => e.Kilometros).HasColumnName("kilometros");
+            entity.Property(e => e.Motivo)
+                .HasMaxLength(255)
+                .HasColumnName("motivo");
+            entity.Property(e => e.RegistradoPor).HasColumnName("registrado_por");
+
+            entity.HasOne(d => d.IdVehiculoNavigation).WithMany(p => p.MantenimientoVehiculo)
+                .HasForeignKey(d => d.IdVehiculo)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("fk_mantenimiento_vehiculo");
+
+            entity.HasOne(d => d.RegistradoPorNavigation).WithMany(p => p.MantenimientoVehiculo)
+                .HasForeignKey(d => d.RegistradoPor)
+                .HasConstraintName("fk_mantenimiento_registrado");
         });
 
         modelBuilder.Entity<Mensaje>(entity =>
@@ -997,6 +1461,97 @@ public partial class AmasonContext : DbContext
                 .HasConstraintName("fk_retenido_mensaje");
         });
 
+        modelBuilder.Entity<MovimientoStock>(entity =>
+        {
+            entity.HasKey(e => e.IdMovimientoStock).HasName("PRIMARY");
+
+            entity.ToTable("movimiento_stock");
+
+            entity.HasIndex(e => e.IdCompra, "fk_movimiento_compra");
+
+            entity.HasIndex(e => e.IdPedido, "fk_movimiento_pedido");
+
+            entity.HasIndex(e => e.IdUsuario, "fk_movimiento_usuario");
+
+            entity.HasIndex(e => new { e.IdProducto, e.Fecha }, "idx_movimiento_producto_fecha");
+
+            entity.Property(e => e.IdMovimientoStock).HasColumnName("id_movimiento_stock");
+            entity.Property(e => e.Cantidad).HasColumnName("cantidad");
+            entity.Property(e => e.Fecha)
+                .HasDefaultValueSql("CURRENT_TIMESTAMP")
+                .HasColumnType("datetime")
+                .HasColumnName("fecha");
+            entity.Property(e => e.IdCompra).HasColumnName("id_compra");
+            entity.Property(e => e.IdPedido).HasColumnName("id_pedido");
+            entity.Property(e => e.IdProducto).HasColumnName("id_producto");
+            entity.Property(e => e.IdUsuario).HasColumnName("id_usuario");
+            entity.Property(e => e.Motivo)
+                .HasMaxLength(255)
+                .HasColumnName("motivo");
+            entity.Property(e => e.Tipo)
+                .HasColumnType("enum('entrada','salida','ajuste')")
+                .HasColumnName("tipo");
+
+            entity.HasOne(d => d.IdCompraNavigation).WithMany(p => p.MovimientoStock)
+                .HasForeignKey(d => d.IdCompra)
+                .HasConstraintName("fk_movimiento_compra");
+
+            entity.HasOne(d => d.IdPedidoNavigation).WithMany(p => p.MovimientoStock)
+                .HasForeignKey(d => d.IdPedido)
+                .HasConstraintName("fk_movimiento_pedido");
+
+            entity.HasOne(d => d.IdProductoNavigation).WithMany(p => p.MovimientoStock)
+                .HasForeignKey(d => d.IdProducto)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("fk_movimiento_producto");
+
+            entity.HasOne(d => d.IdUsuarioNavigation).WithMany(p => p.MovimientoStock)
+                .HasForeignKey(d => d.IdUsuario)
+                .HasConstraintName("fk_movimiento_usuario");
+        });
+
+        modelBuilder.Entity<NotificacionEmail>(entity =>
+        {
+            entity.HasKey(e => e.IdNotificacionEmail).HasName("PRIMARY");
+
+            entity.ToTable("notificacion_email");
+
+            entity.HasIndex(e => e.IdPaquete, "fk_notificacion_paquete");
+
+            entity.HasIndex(e => e.Estado, "idx_notificacion_estado");
+
+            entity.Property(e => e.IdNotificacionEmail).HasColumnName("id_notificacion_email");
+            entity.Property(e => e.Asunto)
+                .HasMaxLength(200)
+                .HasColumnName("asunto");
+            entity.Property(e => e.Cuerpo)
+                .HasColumnType("text")
+                .HasColumnName("cuerpo");
+            entity.Property(e => e.EmailDestino)
+                .HasMaxLength(150)
+                .HasColumnName("email_destino");
+            entity.Property(e => e.Error)
+                .HasMaxLength(255)
+                .HasColumnName("error");
+            entity.Property(e => e.Estado)
+                .HasDefaultValueSql("'pendiente'")
+                .HasColumnType("enum('pendiente','enviada','error')")
+                .HasColumnName("estado");
+            entity.Property(e => e.FechaCreacion)
+                .HasDefaultValueSql("CURRENT_TIMESTAMP")
+                .HasColumnType("datetime")
+                .HasColumnName("fecha_creacion");
+            entity.Property(e => e.FechaEnvio)
+                .HasColumnType("datetime")
+                .HasColumnName("fecha_envio");
+            entity.Property(e => e.IdPaquete).HasColumnName("id_paquete");
+            entity.Property(e => e.Intentos).HasColumnName("intentos");
+
+            entity.HasOne(d => d.IdPaqueteNavigation).WithMany(p => p.NotificacionEmail)
+                .HasForeignKey(d => d.IdPaquete)
+                .HasConstraintName("fk_notificacion_paquete");
+        });
+
         modelBuilder.Entity<Pago>(entity =>
         {
             entity.HasKey(e => e.IdPago).HasName("PRIMARY");
@@ -1018,6 +1573,7 @@ public partial class AmasonContext : DbContext
                 .HasDefaultValueSql("CURRENT_TIMESTAMP")
                 .HasColumnType("datetime")
                 .HasColumnName("fecha");
+            entity.Property(e => e.FechaPrevista).HasColumnName("fecha_prevista");
             entity.Property(e => e.IdDevolucion).HasColumnName("id_devolucion");
             entity.Property(e => e.IdFactura).HasColumnName("id_factura");
             entity.Property(e => e.IdPedido).HasColumnName("id_pedido");
@@ -1027,6 +1583,7 @@ public partial class AmasonContext : DbContext
             entity.Property(e => e.Metodo)
                 .HasColumnType("enum('efectivo','tarjeta','transferencia')")
                 .HasColumnName("metodo");
+            entity.Property(e => e.NumeroPlazo).HasColumnName("numero_plazo");
             entity.Property(e => e.ReferenciaRedsys)
                 .HasMaxLength(50)
                 .HasColumnName("referencia_redsys");
@@ -1069,6 +1626,7 @@ public partial class AmasonContext : DbContext
             entity.Property(e => e.IdPaquete).HasColumnName("id_paquete");
             entity.Property(e => e.CodigoQr)
                 .HasMaxLength(64)
+                .HasDefaultValueSql("uuid()")
                 .HasColumnName("codigo_qr");
             entity.Property(e => e.CodigoRecogida)
                 .HasMaxLength(4)
@@ -1086,12 +1644,15 @@ public partial class AmasonContext : DbContext
             entity.Property(e => e.DniReceptor)
                 .HasMaxLength(9)
                 .HasColumnName("dni_receptor");
+            entity.Property(e => e.EmailDestinatario)
+                .HasMaxLength(150)
+                .HasColumnName("email_destinatario");
             entity.Property(e => e.EntregadoEn)
                 .HasColumnType("enum('domicilio','punto_recogida')")
                 .HasColumnName("entregado_en");
             entity.Property(e => e.Estado)
                 .HasDefaultValueSql("'en_preparacion'")
-                .HasColumnType("enum('en_preparacion','enviado','en_reparto','entregado','cancelado','devuelto')")
+                .HasColumnType("enum('en_preparacion','enviado','en_reparto','en_punto_recogida','entregado','cancelado','devuelto')")
                 .HasColumnName("estado");
             entity.Property(e => e.FechaEntrega)
                 .HasColumnType("datetime")
@@ -1305,6 +1866,10 @@ public partial class AmasonContext : DbContext
             entity.Property(e => e.ImagenUrl)
                 .HasMaxLength(255)
                 .HasColumnName("imagen_url");
+            entity.Property(e => e.IvaPorcentaje)
+                .HasPrecision(5, 2)
+                .HasDefaultValueSql("'21.00'")
+                .HasColumnName("iva_porcentaje");
             entity.Property(e => e.LargoCm)
                 .HasPrecision(6, 2)
                 .HasColumnName("largo_cm");
@@ -1444,6 +2009,8 @@ public partial class AmasonContext : DbContext
 
             entity.ToTable("reclamacion");
 
+            entity.HasIndex(e => e.AsignadoA, "fk_reclamacion_asignado");
+
             entity.HasIndex(e => e.IdCliente, "fk_reclamacion_cliente");
 
             entity.HasIndex(e => e.IdDocumento, "fk_reclamacion_documento");
@@ -1452,33 +2019,79 @@ public partial class AmasonContext : DbContext
 
             entity.HasIndex(e => e.IdPedido, "fk_reclamacion_pedido");
 
+            entity.HasIndex(e => e.IdProducto, "fk_reclamacion_producto");
+
             entity.HasIndex(e => e.RegistradoPor, "fk_reclamacion_registrado");
 
+            entity.HasIndex(e => new { e.IdDepartamento, e.Estado }, "idx_reclamacion_departamento");
+
+            entity.HasIndex(e => new { e.Estado, e.Prioridad }, "idx_reclamacion_estado");
+
+            entity.HasIndex(e => e.Numero, "numero").IsUnique();
+
             entity.Property(e => e.IdReclamacion).HasColumnName("id_reclamacion");
+            entity.Property(e => e.AsignadoA).HasColumnName("asignado_a");
+            entity.Property(e => e.Asunto)
+                .HasMaxLength(200)
+                .HasColumnName("asunto");
             entity.Property(e => e.Canal)
-                .HasColumnType("enum('telefono','email')")
+                .HasColumnType("enum('telefono','email','web','presencial')")
                 .HasColumnName("canal");
             entity.Property(e => e.Descripcion)
                 .HasColumnType("text")
                 .HasColumnName("descripcion");
             entity.Property(e => e.Estado)
                 .HasDefaultValueSql("'abierta'")
-                .HasColumnType("enum('abierta','en_curso','cerrada')")
+                .HasColumnType("enum('abierta','en_curso','resuelta','rechazada')")
                 .HasColumnName("estado");
             entity.Property(e => e.Fecha)
                 .HasDefaultValueSql("CURRENT_TIMESTAMP")
                 .HasColumnType("datetime")
                 .HasColumnName("fecha");
+            entity.Property(e => e.FechaLimite).HasColumnName("fecha_limite");
+            entity.Property(e => e.FechaResolucion)
+                .HasColumnType("datetime")
+                .HasColumnName("fecha_resolucion");
             entity.Property(e => e.IdCliente).HasColumnName("id_cliente");
+            entity.Property(e => e.IdDepartamento).HasColumnName("id_departamento");
             entity.Property(e => e.IdDocumento).HasColumnName("id_documento");
             entity.Property(e => e.IdPaquete).HasColumnName("id_paquete");
             entity.Property(e => e.IdPedido).HasColumnName("id_pedido");
+            entity.Property(e => e.IdProducto).HasColumnName("id_producto");
+            entity.Property(e => e.ImporteCompensacion)
+                .HasPrecision(10, 2)
+                .HasColumnName("importe_compensacion");
+            entity.Property(e => e.Motivo)
+                .HasColumnType("enum('retraso','paquete_danado','paquete_perdido','producto_defectuoso','producto_equivocado','cobro_incorrecto','atencion_recibida','otro')")
+                .HasColumnName("motivo");
+            entity.Property(e => e.Numero)
+                .HasMaxLength(20)
+                .HasColumnName("numero");
+            entity.Property(e => e.Prioridad)
+                .HasDefaultValueSql("'media'")
+                .HasColumnType("enum('baja','media','alta','urgente')")
+                .HasColumnName("prioridad");
             entity.Property(e => e.RegistradoPor).HasColumnName("registrado_por");
+            entity.Property(e => e.Resolucion)
+                .HasColumnType("text")
+                .HasColumnName("resolucion");
+            entity.Property(e => e.TipoResolucion)
+                .HasColumnType("enum('reembolso','reenvio','sustitucion','compensacion','sin_accion')")
+                .HasColumnName("tipo_resolucion");
+
+            entity.HasOne(d => d.AsignadoANavigation).WithMany(p => p.ReclamacionAsignadoANavigation)
+                .HasForeignKey(d => d.AsignadoA)
+                .HasConstraintName("fk_reclamacion_asignado");
 
             entity.HasOne(d => d.IdClienteNavigation).WithMany(p => p.Reclamacion)
                 .HasForeignKey(d => d.IdCliente)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("fk_reclamacion_cliente");
+
+            entity.HasOne(d => d.IdDepartamentoNavigation).WithMany(p => p.Reclamacion)
+                .HasForeignKey(d => d.IdDepartamento)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("fk_reclamacion_departamento");
 
             entity.HasOne(d => d.IdDocumentoNavigation).WithMany(p => p.Reclamacion)
                 .HasForeignKey(d => d.IdDocumento)
@@ -1492,9 +2105,68 @@ public partial class AmasonContext : DbContext
                 .HasForeignKey(d => d.IdPedido)
                 .HasConstraintName("fk_reclamacion_pedido");
 
-            entity.HasOne(d => d.RegistradoPorNavigation).WithMany(p => p.Reclamacion)
+            entity.HasOne(d => d.IdProductoNavigation).WithMany(p => p.Reclamacion)
+                .HasForeignKey(d => d.IdProducto)
+                .HasConstraintName("fk_reclamacion_producto");
+
+            entity.HasOne(d => d.RegistradoPorNavigation).WithMany(p => p.ReclamacionRegistradoPorNavigation)
                 .HasForeignKey(d => d.RegistradoPor)
                 .HasConstraintName("fk_reclamacion_registrado");
+        });
+
+        modelBuilder.Entity<ReclamacionSeguimiento>(entity =>
+        {
+            entity.HasKey(e => e.IdReclamacionSeguimiento).HasName("PRIMARY");
+
+            entity.ToTable("reclamacion_seguimiento");
+
+            entity.HasIndex(e => e.AsignadoA, "fk_recseg_asignado");
+
+            entity.HasIndex(e => e.IdDepartamento, "fk_recseg_departamento");
+
+            entity.HasIndex(e => e.IdUsuario, "fk_recseg_usuario");
+
+            entity.HasIndex(e => new { e.IdReclamacion, e.Fecha }, "idx_recseg_reclamacion");
+
+            entity.Property(e => e.IdReclamacionSeguimiento).HasColumnName("id_reclamacion_seguimiento");
+            entity.Property(e => e.AsignadoA).HasColumnName("asignado_a");
+            entity.Property(e => e.Comentario)
+                .HasColumnType("text")
+                .HasColumnName("comentario");
+            entity.Property(e => e.EstadoAnterior)
+                .HasColumnType("enum('abierta','en_curso','resuelta','rechazada')")
+                .HasColumnName("estado_anterior");
+            entity.Property(e => e.EstadoNuevo)
+                .HasColumnType("enum('abierta','en_curso','resuelta','rechazada')")
+                .HasColumnName("estado_nuevo");
+            entity.Property(e => e.Fecha)
+                .HasDefaultValueSql("CURRENT_TIMESTAMP")
+                .HasColumnType("datetime")
+                .HasColumnName("fecha");
+            entity.Property(e => e.IdDepartamento).HasColumnName("id_departamento");
+            entity.Property(e => e.IdReclamacion).HasColumnName("id_reclamacion");
+            entity.Property(e => e.IdUsuario).HasColumnName("id_usuario");
+            entity.Property(e => e.Tipo)
+                .HasColumnType("enum('comentario','cambio_estado','reasignacion','contacto_cliente')")
+                .HasColumnName("tipo");
+            entity.Property(e => e.VisibleCliente).HasColumnName("visible_cliente");
+
+            entity.HasOne(d => d.AsignadoANavigation).WithMany(p => p.ReclamacionSeguimiento)
+                .HasForeignKey(d => d.AsignadoA)
+                .HasConstraintName("fk_recseg_asignado");
+
+            entity.HasOne(d => d.IdDepartamentoNavigation).WithMany(p => p.ReclamacionSeguimiento)
+                .HasForeignKey(d => d.IdDepartamento)
+                .HasConstraintName("fk_recseg_departamento");
+
+            entity.HasOne(d => d.IdReclamacionNavigation).WithMany(p => p.ReclamacionSeguimiento)
+                .HasForeignKey(d => d.IdReclamacion)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("fk_recseg_reclamacion");
+
+            entity.HasOne(d => d.IdUsuarioNavigation).WithMany(p => p.ReclamacionSeguimiento)
+                .HasForeignKey(d => d.IdUsuario)
+                .HasConstraintName("fk_recseg_usuario");
         });
 
         modelBuilder.Entity<RegistroActividad>(entity =>
@@ -1625,11 +2297,15 @@ public partial class AmasonContext : DbContext
 
             entity.ToTable("ruta");
 
+            entity.HasIndex(e => e.IdAlmacen, "fk_ruta_almacen");
+
             entity.HasIndex(e => e.IdRepartidor, "fk_ruta_repartidor");
 
             entity.HasIndex(e => e.RevisadaPor, "fk_ruta_revisada");
 
             entity.HasIndex(e => e.IdVehiculo, "fk_ruta_vehiculo");
+
+            entity.HasIndex(e => e.Fecha, "idx_ruta_fecha");
 
             entity.Property(e => e.IdRuta).HasColumnName("id_ruta");
             entity.Property(e => e.DistanciaKm)
@@ -1646,12 +2322,17 @@ public partial class AmasonContext : DbContext
             entity.Property(e => e.HoraInicio)
                 .HasColumnType("time")
                 .HasColumnName("hora_inicio");
+            entity.Property(e => e.IdAlmacen).HasColumnName("id_almacen");
             entity.Property(e => e.IdRepartidor).HasColumnName("id_repartidor");
             entity.Property(e => e.IdVehiculo).HasColumnName("id_vehiculo");
             entity.Property(e => e.RecorridoPrevisto)
                 .HasColumnType("json")
                 .HasColumnName("recorrido_previsto");
             entity.Property(e => e.RevisadaPor).HasColumnName("revisada_por");
+
+            entity.HasOne(d => d.IdAlmacenNavigation).WithMany(p => p.Ruta)
+                .HasForeignKey(d => d.IdAlmacen)
+                .HasConstraintName("fk_ruta_almacen");
 
             entity.HasOne(d => d.IdRepartidorNavigation).WithMany(p => p.RutaIdRepartidorNavigation)
                 .HasForeignKey(d => d.IdRepartidor)
@@ -1743,6 +2424,89 @@ public partial class AmasonContext : DbContext
                 .HasColumnName("tipo_envio");
         });
 
+        modelBuilder.Entity<TokenUsuario>(entity =>
+        {
+            entity.HasKey(e => e.IdTokenUsuario).HasName("PRIMARY");
+
+            entity.ToTable("token_usuario");
+
+            entity.HasIndex(e => new { e.IdUsuario, e.Tipo }, "idx_token_usuario_tipo");
+
+            entity.HasIndex(e => e.TokenHash, "token_hash").IsUnique();
+
+            entity.Property(e => e.IdTokenUsuario).HasColumnName("id_token_usuario");
+            entity.Property(e => e.FechaCaducidad)
+                .HasColumnType("datetime")
+                .HasColumnName("fecha_caducidad");
+            entity.Property(e => e.FechaCreacion)
+                .HasDefaultValueSql("CURRENT_TIMESTAMP")
+                .HasColumnType("datetime")
+                .HasColumnName("fecha_creacion");
+            entity.Property(e => e.FechaUso)
+                .HasColumnType("datetime")
+                .HasColumnName("fecha_uso");
+            entity.Property(e => e.IdUsuario).HasColumnName("id_usuario");
+            entity.Property(e => e.Ip)
+                .HasMaxLength(45)
+                .HasColumnName("ip");
+            entity.Property(e => e.Revocado).HasColumnName("revocado");
+            entity.Property(e => e.Tipo)
+                .HasColumnType("enum('refresco','recuperacion_password')")
+                .HasColumnName("tipo");
+            entity.Property(e => e.TokenHash).HasColumnName("token_hash");
+
+            entity.HasOne(d => d.IdUsuarioNavigation).WithMany(p => p.TokenUsuario)
+                .HasForeignKey(d => d.IdUsuario)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("fk_token_usuario");
+        });
+
+        modelBuilder.Entity<TransaccionRedsys>(entity =>
+        {
+            entity.HasKey(e => e.IdTransaccionRedsys).HasName("PRIMARY");
+
+            entity.ToTable("transaccion_redsys");
+
+            entity.HasIndex(e => e.DsOrder, "ds_order").IsUnique();
+
+            entity.HasIndex(e => e.IdPago, "fk_transaccion_pago");
+
+            entity.Property(e => e.IdTransaccionRedsys).HasColumnName("id_transaccion_redsys");
+            entity.Property(e => e.CodigoAutorizacion)
+                .HasMaxLength(20)
+                .HasColumnName("codigo_autorizacion");
+            entity.Property(e => e.CodigoRespuesta)
+                .HasMaxLength(10)
+                .HasColumnName("codigo_respuesta");
+            entity.Property(e => e.DatosRespuesta)
+                .HasColumnType("json")
+                .HasColumnName("datos_respuesta");
+            entity.Property(e => e.DsOrder)
+                .HasMaxLength(12)
+                .HasColumnName("ds_order");
+            entity.Property(e => e.Estado)
+                .HasDefaultValueSql("'iniciada'")
+                .HasColumnType("enum('iniciada','autorizada','denegada','error')")
+                .HasColumnName("estado");
+            entity.Property(e => e.Fecha)
+                .HasDefaultValueSql("CURRENT_TIMESTAMP")
+                .HasColumnType("datetime")
+                .HasColumnName("fecha");
+            entity.Property(e => e.IdPago).HasColumnName("id_pago");
+            entity.Property(e => e.Importe)
+                .HasPrecision(10, 2)
+                .HasColumnName("importe");
+            entity.Property(e => e.Tipo)
+                .HasDefaultValueSql("'pago'")
+                .HasColumnType("enum('pago','devolucion')")
+                .HasColumnName("tipo");
+
+            entity.HasOne(d => d.IdPagoNavigation).WithMany(p => p.TransaccionRedsys)
+                .HasForeignKey(d => d.IdPago)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("fk_transaccion_pago");
+        });
+
         modelBuilder.Entity<Usuario>(entity =>
         {
             entity.HasKey(e => e.IdUsuario).HasName("PRIMARY");
@@ -1767,6 +2531,9 @@ public partial class AmasonContext : DbContext
             entity.Property(e => e.Apellidos)
                 .HasMaxLength(150)
                 .HasColumnName("apellidos");
+            entity.Property(e => e.BloqueadoHasta)
+                .HasColumnType("datetime")
+                .HasColumnName("bloqueado_hasta");
             entity.Property(e => e.Dni)
                 .HasMaxLength(9)
                 .HasColumnName("dni");
@@ -1777,11 +2544,15 @@ public partial class AmasonContext : DbContext
                 .HasMaxLength(150)
                 .HasComputedColumnSql("lower(concat(substring_index(substring_index(`email`,_latin1'@',1),_latin1'+',1),_latin1'@',substring_index(`email`,_latin1'@',-(1))))", true)
                 .HasColumnName("email_base");
+            entity.Property(e => e.FechaAceptacionPrivacidad)
+                .HasColumnType("datetime")
+                .HasColumnName("fecha_aceptacion_privacidad");
             entity.Property(e => e.FechaAlta)
                 .HasDefaultValueSql("CURRENT_TIMESTAMP")
                 .HasColumnType("datetime")
                 .HasColumnName("fecha_alta");
             entity.Property(e => e.IdRol).HasColumnName("id_rol");
+            entity.Property(e => e.IntentosFallidos).HasColumnName("intentos_fallidos");
             entity.Property(e => e.Nombre)
                 .HasMaxLength(100)
                 .HasColumnName("nombre");

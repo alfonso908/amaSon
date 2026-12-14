@@ -42,6 +42,7 @@ public sealed class ApiAmason : WebApplicationFactory<Program>
             ["Simulador:EnSegundoPlano"] = "false",
             // Nada de Gmail en las pruebas: ni se revisa por IMAP ni se envía por SMTP (ver EnviadorFalso)
             ["Correo:RevisarImap"] = "false",
+            ["Limites:SesionPorMinuto"] = "1000",
             ["Adjuntos:Carpeta"] = Path.Combine(Path.GetTempPath(), "amason-pruebas")
         }));
         builder.ConfigureTestServices(s =>
@@ -74,7 +75,8 @@ public class ApiTests(ApiAmason api) : IClassFixture<ApiAmason>
         var porEmail = await cliente.PostAsJsonAsync("/api/auth/login", new PeticionLogin("carlos.amason@gmail.com", ApiAmason.PasswordPrueba));
         var repartidor = await cliente.PostAsJsonAsync("/api/auth/login", new PeticionLogin("pedro.reparto", ApiAmason.PasswordPrueba));
 
-        Assert.Equal(HttpStatusCode.OK, porEmail.StatusCode);
+        Assert.True(porEmail.IsSuccessStatusCode, await porEmail.Content.ReadAsStringAsync());
+        Assert.True(repartidor.IsSuccessStatusCode, await repartidor.Content.ReadAsStringAsync());
         var sesion = await repartidor.Content.ReadFromJsonAsync<RespuestaSesion>();
         Assert.Equal("repartidor", sesion!.Perfil.Rol);
         Assert.Contains(sesion.Perfil.Permisos, p => p.Codigo == "reparto");
@@ -118,8 +120,38 @@ public class ApiTests(ApiAmason api) : IClassFixture<ApiAmason>
         var refresh = await api.CreateClient().PostAsJsonAsync("/api/auth/refresh", new PeticionRefresh(sesion!.TokenRefresh));
         var falso = await api.CreateClient().PostAsJsonAsync("/api/auth/refresh", new PeticionRefresh(sesion.TokenAcceso));
 
-        Assert.Equal(HttpStatusCode.OK, refresh.StatusCode);
+        Assert.True(refresh.IsSuccessStatusCode, await refresh.Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.Unauthorized, falso.StatusCode);
+
+        // Cada token de refresco vale una vez, y al cerrar sesión deja de valer
+        var otraVez = await api.CreateClient().PostAsJsonAsync("/api/auth/refresh", new PeticionRefresh(sesion.TokenRefresh));
+        Assert.Equal(HttpStatusCode.Unauthorized, otraVez.StatusCode);
+        var nueva = await refresh.Content.ReadFromJsonAsync<RespuestaSesion>();
+        await api.CreateClient().PostAsJsonAsync("/api/auth/salir", new PeticionRefresh(nueva!.TokenRefresh));
+        var trasSalir = await api.CreateClient().PostAsJsonAsync("/api/auth/refresh", new PeticionRefresh(nueva.TokenRefresh));
+        Assert.Equal(HttpStatusCode.Unauthorized, trasSalir.StatusCode);
+    }
+
+    [FactBd]
+    public async Task Demasiados_fallos_bloquean_la_cuenta_un_rato()
+    {
+        try
+        {
+            for (var i = 0; i < 4; i++)
+                Assert.Equal(HttpStatusCode.Unauthorized,
+                    (await api.CreateClient().PostAsJsonAsync("/api/auth/login", new PeticionLogin("sergio", "MalaClave1"))).StatusCode);
+            var quinto = await api.CreateClient().PostAsJsonAsync("/api/auth/login", new PeticionLogin("sergio", "MalaClave1"));
+            var buena = await api.CreateClient().PostAsJsonAsync("/api/auth/login", new PeticionLogin("sergio", ApiAmason.PasswordPrueba));
+
+            Assert.Equal(HttpStatusCode.TooManyRequests, quinto.StatusCode);
+            Assert.Equal(HttpStatusCode.TooManyRequests, buena.StatusCode);   // ni con la buena hasta que pase el bloqueo
+        }
+        finally
+        {
+            using var bd = api.Bd();
+            await bd.Usuario.Where(u => u.NombreUsuario == "sergio")
+                .ExecuteUpdateAsync(u => u.SetProperty(x => x.BloqueadoHasta, (DateTime?)null).SetProperty(x => x.IntentosFallidos, (sbyte)0));
+        }
     }
 
     [FactBd]

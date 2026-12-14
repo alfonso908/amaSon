@@ -46,7 +46,7 @@ import { Mapa, Marcador } from '../../ui/mapa';
                   {{ v.estado === 'cancelado' ? 'Este envío se canceló y no se va a entregar.' : 'Este envío se ha devuelto al remitente.' }}
                 </app-aviso>
               } @else {
-                <app-barra-fases [eventos]="v.eventos" />
+                <app-barra-fases [eventos]="v.eventos" [tipoEntrega]="v.tipoEntrega" />
               }
 
               <dl class="datos">
@@ -158,7 +158,8 @@ export class Seguimiento {
       case 'en_preparacion': return 'Estamos preparando el envío';
       case 'enviado': return v.ciudadActual ? `En camino, ahora en ${v.ciudadActual}` : 'En camino';
       case 'en_reparto': return v.tipoEntrega === 'punto_recogida' ? 'De camino al punto de recogida' : 'Llega hoy';
-      case 'entregado': return 'Entregado';
+      case 'en_punto_recogida': return 'Ya puedes recogerlo en el punto';
+      case 'entregado': return v.tipoEntrega === 'punto_recogida' ? 'Recogido' : 'Entregado';
       case 'cancelado': return 'Envío cancelado';
       case 'devuelto': return 'Envío devuelto';
       default: return '';

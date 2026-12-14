@@ -6,6 +6,7 @@ const TEXTOS: Record<string, string> = {
   en_preparacion: 'En preparación',
   enviado: 'Enviado',
   en_reparto: 'En reparto',
+  en_punto_recogida: 'En el punto de recogida',
   entregado: 'Entregado',
   cancelado: 'Cancelado',
   devuelto: 'Devuelto',
@@ -51,7 +52,7 @@ const TEXTOS: Record<string, string> = {
 const TONOS: Record<string, 'hecho' | 'marcha' | 'espera' | 'problema'> = {
   entregado: 'hecho', pagada: 'hecho', pagado: 'hecho', reembolsada: 'hecho', reembolsado: 'hecho',
   aprobada: 'hecho', aprobado: 'hecho', finalizada: 'hecho', respondida: 'hecho', cerrada: 'hecho', recibida: 'hecho',
-  enviado: 'marcha', en_reparto: 'marcha', en_curso: 'marcha', en_ruta: 'marcha', recogida: 'marcha',
+  enviado: 'marcha', en_reparto: 'marcha', en_punto_recogida: 'espera', en_curso: 'marcha', en_ruta: 'marcha', recogida: 'marcha',
   cancelado: 'problema', devuelto: 'problema', vencida: 'problema', anulada: 'problema', fallido: 'problema',
   rechazada: 'problema', rechazado: 'problema', revocado: 'problema', taller: 'problema', baja: 'problema',
 };
