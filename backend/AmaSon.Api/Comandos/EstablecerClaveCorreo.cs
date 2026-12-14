@@ -33,6 +33,7 @@ public static class EstablecerClaveCorreo
         }
 
         cuenta.PasswordAppCifrada = cifrado.Cifrar(password);
+        cuenta.UltimoUidImap = null;   // empieza a leer desde los dos últimos días
         await bd.SaveChangesAsync();
         Console.WriteLine("Guardada y cifrada.");
         return 0;

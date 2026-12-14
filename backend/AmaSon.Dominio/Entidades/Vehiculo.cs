@@ -17,6 +17,8 @@ public partial class Vehiculo
 
     public string Estado { get; set; } = null!;
 
+    public virtual ICollection<MantenimientoVehiculo> MantenimientoVehiculo { get; set; } = new List<MantenimientoVehiculo>();
+
     public virtual ICollection<PosicionVehiculo> PosicionVehiculo { get; set; } = new List<PosicionVehiculo>();
 
     public virtual ICollection<Ruta> Ruta { get; set; } = new List<Ruta>();

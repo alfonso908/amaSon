@@ -33,6 +33,12 @@ public partial class Usuario
 
     public DateTime? UltimoAcceso { get; set; }
 
+    public sbyte IntentosFallidos { get; set; }
+
+    public DateTime? BloqueadoHasta { get; set; }
+
+    public DateTime? FechaAceptacionPrivacidad { get; set; }
+
     public string? EmailBase { get; set; }
 
     public virtual ICollection<Alerta> Alerta { get; set; } = new List<Alerta>();
@@ -49,11 +55,19 @@ public partial class Usuario
 
     public virtual ICollection<Documento> Documento { get; set; } = new List<Documento>();
 
+    public virtual ICollection<DocumentoPermiso> DocumentoPermisoAsignadoPorNavigation { get; set; } = new List<DocumentoPermiso>();
+
+    public virtual ICollection<DocumentoPermiso> DocumentoPermisoIdUsuarioNavigation { get; set; } = new List<DocumentoPermiso>();
+
+    public virtual ICollection<DocumentoVersion> DocumentoVersion { get; set; } = new List<DocumentoVersion>();
+
     public virtual Empleado? Empleado { get; set; }
 
     public virtual ICollection<EventoSeguimiento> EventoSeguimiento { get; set; } = new List<EventoSeguimiento>();
 
     public virtual Rol IdRolNavigation { get; set; } = null!;
+
+    public virtual ICollection<IncidenciaPaquete> IncidenciaPaquete { get; set; } = new List<IncidenciaPaquete>();
 
     public virtual ICollection<Informe> Informe { get; set; } = new List<Informe>();
 
@@ -61,11 +75,17 @@ public partial class Usuario
 
     public virtual ICollection<MensajeDestinatario> MensajeDestinatario { get; set; } = new List<MensajeDestinatario>();
 
+    public virtual ICollection<MovimientoStock> MovimientoStock { get; set; } = new List<MovimientoStock>();
+
     public virtual PuntoColaborador? PuntoColaborador { get; set; }
+
+    public virtual ICollection<ReclamacionSeguimiento> ReclamacionSeguimiento { get; set; } = new List<ReclamacionSeguimiento>();
 
     public virtual ICollection<RegistroActividad> RegistroActividad { get; set; } = new List<RegistroActividad>();
 
     public virtual ICollection<Solicitud> Solicitud { get; set; } = new List<Solicitud>();
+
+    public virtual ICollection<TokenUsuario> TokenUsuario { get; set; } = new List<TokenUsuario>();
 
     public virtual ICollection<UsuarioPermiso> UsuarioPermisoAsignadoPorNavigation { get; set; } = new List<UsuarioPermiso>();
 

@@ -55,25 +55,54 @@ public sealed class ServicioAutenticacion(
             throw new ExcepcionNegocio(401, MensajeLoginIncorrecto);
         }
 
+        if (u.BloqueadoHasta > DateTime.Now)
+            throw new ExcepcionNegocio(429, BloqueoTexto(u.BloqueadoHasta.Value));
+
         var verificacion = hasher.VerifyHashedPassword(u, u.PasswordHash, p.Password);
         if (verificacion == PasswordVerificationResult.Failed || u.Activo == false)
-            throw new ExcepcionNegocio(401, MensajeLoginIncorrecto);
+        {
+            // Demasiados intentos seguidos: la cuenta se bloquea un rato (configuracion: intentos_login_maximos, minutos_bloqueo_login)
+            var maximos = await ConfiguracionAsync("intentos_login_maximos", 5, ct);
+            u.IntentosFallidos = (sbyte)Math.Min(u.IntentosFallidos + 1, sbyte.MaxValue);
+            if (u.IntentosFallidos >= maximos)
+            {
+                u.BloqueadoHasta = DateTime.Now.AddMinutes(await ConfiguracionAsync("minutos_bloqueo_login", 15, ct));
+                u.IntentosFallidos = 0;
+            }
+            await bd.SaveChangesAsync(ct);
+            throw new ExcepcionNegocio(u.BloqueadoHasta > DateTime.Now ? 429 : 401,
+                u.BloqueadoHasta > DateTime.Now ? BloqueoTexto(u.BloqueadoHasta.Value) : MensajeLoginIncorrecto);
+        }
 
         if (verificacion == PasswordVerificationResult.SuccessRehashNeeded)
             u.PasswordHash = hasher.HashPassword(u, p.Password);
         u.UltimoAcceso = DateTime.Now;
+        u.IntentosFallidos = 0;
+        u.BloqueadoHasta = null;
         await bd.SaveChangesAsync(ct);
 
         return await SesionAsync(u, ct);
     }
 
+    /// <summary>Cada token de refresco sirve una sola vez: se revoca y se da uno nuevo.</summary>
     public async Task<RespuestaSesion> RefrescarAsync(PeticionRefresh p, CancellationToken ct = default)
     {
         var validado = string.IsNullOrWhiteSpace(p.TokenRefresh) ? null : await tokens.ValidarAsync(p.TokenRefresh, PropositoToken.Refresh);
-        var u = validado is null ? null : await bd.Usuario.Include(x => x.IdRolNavigation).FirstOrDefaultAsync(x => x.IdUsuario == validado.IdUsuario, ct);
+        var guardado = validado is null ? null : await TokenGuardadoAsync(p.TokenRefresh, "refresco", ct);
+        var u = guardado is null ? null : await bd.Usuario.Include(x => x.IdRolNavigation).FirstOrDefaultAsync(x => x.IdUsuario == validado!.IdUsuario, ct);
         if (u is null || u.Activo == false || validado!.Sello != ServicioTokens.Sello(u.PasswordHash))
             throw new ExcepcionNegocio(401, "La sesión ha caducado. Vuelve a iniciar sesión.");
+        guardado!.Revocado = true;
         return await SesionAsync(u, ct);
+    }
+
+    /// <summary>Cierra la sesión en este dispositivo: su token de refresco deja de valer.</summary>
+    public async Task CerrarSesionAsync(PeticionRefresh p, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(p.TokenRefresh)) return;
+        var hash = ServicioTokens.Hash(p.TokenRefresh);
+        await bd.TokenUsuario.Where(t => t.TokenHash == hash && t.Tipo == "refresco")
+            .ExecuteUpdateAsync(t => t.SetProperty(x => x.Revocado, true), ct);
     }
 
     public async Task<PerfilUsuario> PerfilAsync(int idUsuario, CancellationToken ct = default)
@@ -98,6 +127,7 @@ public sealed class ServicioAutenticacion(
             return;
 
         var token = tokens.CrearRecuperacion(u.IdUsuario, u.PasswordHash);
+        await GuardarTokenAsync(u.IdUsuario, "recuperacion_password", token, ct);
         var enlace = $"{opcionesCorreo.Value.UrlRestablecer}?token={Uri.EscapeDataString(token.Token)}";
         try
         {
@@ -123,11 +153,18 @@ public sealed class ServicioAutenticacion(
     {
         ValidarPassword(p.Password);
         var validado = string.IsNullOrWhiteSpace(p.Token) ? null : await tokens.ValidarAsync(p.Token, PropositoToken.Recuperacion);
-        var u = validado is null ? null : await bd.Usuario.FirstOrDefaultAsync(x => x.IdUsuario == validado.IdUsuario, ct);
+        var guardado = validado is null ? null : await TokenGuardadoAsync(p.Token, "recuperacion_password", ct);
+        var u = guardado is null ? null : await bd.Usuario.FirstOrDefaultAsync(x => x.IdUsuario == validado!.IdUsuario, ct);
         if (u is null || u.Activo == false || validado!.Sello != ServicioTokens.Sello(u.PasswordHash))
             throw new ExcepcionNegocio(400, "El enlace no es válido o ha caducado. Pide uno nuevo.");
 
         u.PasswordHash = hasher.HashPassword(u, p.Password);
+        u.IntentosFallidos = 0;
+        u.BloqueadoHasta = null;
+        guardado!.FechaUso = DateTime.Now;
+        // Con la contraseña nueva, las sesiones abiertas con la antigua se cierran
+        await bd.TokenUsuario.Where(t => t.IdUsuario == u.IdUsuario && t.Tipo == "refresco" && !t.Revocado)
+            .ExecuteUpdateAsync(t => t.SetProperty(x => x.Revocado, true), ct);
         await bd.SaveChangesAsync(ct);
         return u.IdUsuario;
     }
@@ -155,8 +192,33 @@ public sealed class ServicioAutenticacion(
     {
         var acceso = tokens.CrearAcceso(u.IdUsuario, u.Nombre, u.IdRolNavigation.Nombre);
         var refresh = tokens.CrearRefresh(u.IdUsuario, u.PasswordHash);
+        await GuardarTokenAsync(u.IdUsuario, "refresco", refresh, ct);
         return new RespuestaSesion(acceso.Token, acceso.Expira, refresh.Token, await PerfilAsync(u, ct));
     }
+
+    /// <summary>token_usuario guarda solo el hash: con la base de datos no se puede usar ningún token.</summary>
+    private async Task GuardarTokenAsync(int idUsuario, string tipo, TokenEmitido token, CancellationToken ct)
+    {
+        bd.TokenUsuario.Add(new TokenUsuario
+        {
+            IdUsuario = idUsuario, Tipo = tipo, TokenHash = ServicioTokens.Hash(token.Token),
+            FechaCreacion = DateTime.Now, FechaCaducidad = token.Expira.ToLocalTime(),
+        });
+        await bd.SaveChangesAsync(ct);
+    }
+
+    private Task<TokenUsuario?> TokenGuardadoAsync(string token, string tipo, CancellationToken ct)
+    {
+        var hash = ServicioTokens.Hash(token);
+        return bd.TokenUsuario.FirstOrDefaultAsync(t => t.TokenHash == hash && t.Tipo == tipo && !t.Revocado
+                                                         && t.FechaUso == null && t.FechaCaducidad > DateTime.Now, ct);
+    }
+
+    private async Task<int> ConfiguracionAsync(string clave, int porDefecto, CancellationToken ct) =>
+        int.TryParse(await bd.Configuracion.Where(c => c.Clave == clave).Select(c => c.Valor).FirstOrDefaultAsync(ct), out var v) && v > 0 ? v : porDefecto;
+
+    private static string BloqueoTexto(DateTime hasta) =>
+        $"Has fallado la contraseña demasiadas veces. Vuelve a intentarlo a partir de las {hasta:HH:mm}.";
 
     private async Task<PerfilUsuario> PerfilAsync(Usuario u, CancellationToken ct)
     {

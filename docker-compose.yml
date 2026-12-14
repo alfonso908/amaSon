@@ -13,10 +13,12 @@ services:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_spanish_ci
       - --log-bin-trust-function-creators=1
+      - --event-scheduler=ON   # tareas automáticas diarias del esquema (v8)
     ports:
       - "3306:3306"
     volumes:
-      - ./database/amason_esquema_v6.sql:/docker-entrypoint-initdb.d/01_esquema.sql:ro
+      - ./database/amason_esquema_v9.sql:/amason/esquema.sql:ro
+      - ./database/01_esquema.sh:/docker-entrypoint-initdb.d/01_esquema.sh:ro
       - ./database/datos_prueba.sql:/docker-entrypoint-initdb.d/02_datos_prueba.sql:ro
       - mysql-datos:/var/lib/mysql
     healthcheck:

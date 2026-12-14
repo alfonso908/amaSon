@@ -7,6 +7,8 @@ public partial class Ruta
 {
     public int IdRuta { get; set; }
 
+    public int? IdAlmacen { get; set; }
+
     public int IdRepartidor { get; set; }
 
     public int IdVehiculo { get; set; }
@@ -24,6 +26,10 @@ public partial class Ruta
     public string? RecorridoPrevisto { get; set; }
 
     public int? RevisadaPor { get; set; }
+
+    public virtual ICollection<Devolucion> Devolucion { get; set; } = new List<Devolucion>();
+
+    public virtual Almacen? IdAlmacenNavigation { get; set; }
 
     public virtual Empleado IdRepartidorNavigation { get; set; } = null!;
 

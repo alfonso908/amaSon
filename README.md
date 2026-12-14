@@ -6,7 +6,7 @@ Aplicación de amaSón: paquetería y tienda web propia.
 |---|---|
 | `backend/` | API REST en ASP.NET Core (.NET 10) por capas: Api, Aplicación, Dominio e Infraestructura |
 | `frontend/` | Angular (pendiente, fase 2) |
-| `database/` | Esquema (`amason_esquema_v6.sql`) y datos de prueba (`datos_prueba.sql`) |
+| `database/` | Esquema (`amason_esquema_v9.sql`) y datos de prueba (`datos_prueba.sql`) |
 | `docs/` | Enunciado, esquema, paleta y [decisiones](docs/decisiones.md) |
 
 ## Requisitos
@@ -84,6 +84,8 @@ dotnet run --project backend/AmaSon.Api -- establecer-clave-correo amason.empres
 
 En los datos de prueba, las contraseñas de aplicación son bytes de relleno: hasta que no se guarde una real con este comando, esa cuenta no puede enviar ni recibir. La cuenta `amason.empresa@gmail.com` es también la que envía los correos de recuperar contraseña (`Correo:CuentaSistema`).
 
+La API revisa el correo nuevo de todas las cuentas cada `minutos_revision_imap` minutos (`configuracion`); en la bandeja también se puede pedir con "Revisar correo nuevo". Para no hacerlo en local, pon `Correo:RevisarImap` a `false`. Los adjuntos se guardan fuera del repositorio, en `Adjuntos:Carpeta` (por defecto, `%LOCALAPPDATA%\amason\adjuntos`).
+
 ## 5. Pruebas
 
 ```powershell
@@ -123,7 +125,8 @@ Todos tienen la contraseña **`Amason2026!`** (solo para desarrollo). Se entra c
 | Método | Ruta | Quién |
 |---|---|---|
 | POST | `/api/auth/login` | Cualquiera |
-| POST | `/api/auth/refresh` | Cualquiera con un token de refresco |
+| POST | `/api/auth/refresh` | Cualquiera con un token de refresco (cada token vale una vez) |
+| POST | `/api/auth/salir` | Cualquiera con un token de refresco (deja de valer) |
 | POST | `/api/auth/recuperar` | Cualquiera (clientes, empresas y puntos) |
 | POST | `/api/auth/restablecer` | Con el enlace del correo |
 | GET | `/api/auth/yo` | Con sesión |
@@ -136,6 +139,14 @@ Todos tienen la contraseña **`Amason2026!`** (solo para desarrollo). Se entra c
 | POST | `/api/logistica/rutas/{id}/iniciar` | Permiso `rutas` (editar) |
 | GET, POST | `/api/logistica/simulador` | Permiso `rutas` (leer para ver, editar para encender o parar) |
 | POST | `/api/logistica/simulador/rutas/{id}/desvio`, `.../reiniciar` | Permiso `rutas` (editar) |
+| GET | `/api/correo/estado`, `/api/correo/carpetas/{carpeta}`, `/api/correo/mensajes/{id}`, `/api/correo/pendientes/{id}`, `/api/correo/adjuntos/{id}` | Permiso `correo` (leer), solo su buzón |
+| PUT | `/api/correo/mensajes/{id}/carpeta` | Permiso `correo` (leer) |
+| POST | `/api/correo/revisar` | Permiso `correo` (leer): trae el correo nuevo por IMAP |
+| GET, POST | `/api/correo/destinatarios?q=`, `/api/correo/destinatarios/comprobar` | Permiso `correo` (editar) |
+| POST | `/api/correo/enviar` | Permiso `correo` (editar); fuera de la empresa solo a la lista de confianza |
+| POST, PUT, DELETE | `/api/correo/borradores`, `/api/correo/borradores/{id}`, `.../enviar`, `.../adjuntos` | Permiso `correo` (editar) |
+| GET | `/api/lista-confianza?estado=` | Permiso `lista_confianza` (leer) |
+| POST, PUT | `/api/lista-confianza`, `/api/lista-confianza/{id}/estado` | Permiso `lista_confianza` (editar) |
 
 ## Simulador de furgonetas
 

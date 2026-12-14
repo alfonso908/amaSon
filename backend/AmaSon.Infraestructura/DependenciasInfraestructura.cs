@@ -32,6 +32,8 @@ public static class DependenciasInfraestructura
         servicios.Configure<OpcionesCorreo>(config.GetSection("Correo"));
         servicios.AddSingleton<CifradoCorreo>();
         servicios.AddSingleton<EnviadorSmtp>();
+        servicios.AddSingleton<LectorImap>();
+        servicios.AddSingleton<AlmacenAdjuntos>();
         servicios.AddHttpClient<GeocodificadorNominatim>(c =>
         {
             c.BaseAddress = new Uri("https://nominatim.openstreetmap.org/");

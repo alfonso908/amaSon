@@ -23,6 +23,10 @@ public partial class Documento
 
     public bool Eliminado { get; set; }
 
+    public virtual ICollection<DocumentoPermiso> DocumentoPermiso { get; set; } = new List<DocumentoPermiso>();
+
+    public virtual ICollection<DocumentoVersion> DocumentoVersion { get; set; } = new List<DocumentoVersion>();
+
     public virtual Departamento IdDepartamentoNavigation { get; set; } = null!;
 
     public virtual ICollection<Reclamacion> Reclamacion { get; set; } = new List<Reclamacion>();

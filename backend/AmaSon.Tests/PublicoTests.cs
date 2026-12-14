@@ -102,14 +102,17 @@ public class PublicoTests(ApiAmason api) : IClassFixture<ApiAmason>
         var cliente = api.CreateClient();
 
         var mal = await cliente.PostAsJsonAsync("/api/registro/cliente", new PeticionRegistroCliente(
-            "particular", "Prueba", "Automática", "12345678A", email, "Prueba2026", null, "Calle Falsa 1", "Madrid", "28001", null));
-        var bien = await cliente.PostAsJsonAsync("/api/registro/cliente", new PeticionRegistroCliente(
+            "particular", "Prueba", "Automática", "12345678A", email, "Prueba2026", null, "Calle Falsa 1", "Madrid", "28001", null, true));
+        var sinPrivacidad = await cliente.PostAsJsonAsync("/api/registro/cliente", new PeticionRegistroCliente(
             "particular", "Prueba", "Automática", dni, email, "Prueba2026", null, "Calle Falsa 1", "Madrid", "28001", null));
+        var bien = await cliente.PostAsJsonAsync("/api/registro/cliente", new PeticionRegistroCliente(
+            "particular", "Prueba", "Automática", dni, email, "Prueba2026", null, "Calle Falsa 1", "Madrid", "28001", null, true));
         var repetido = await cliente.PostAsJsonAsync("/api/registro/cliente", new PeticionRegistroCliente(
-            "particular", "Otra", "Persona", dni, email.ToUpperInvariant(), "Prueba2026", null, "Calle Falsa 1", "Madrid", "28001", null));
+            "particular", "Otra", "Persona", dni, email.ToUpperInvariant(), "Prueba2026", null, "Calle Falsa 1", "Madrid", "28001", null, true));
         var login = await cliente.PostAsJsonAsync("/api/auth/login", new PeticionLogin(email, "Prueba2026"));
 
         Assert.Equal(HttpStatusCode.BadRequest, mal.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, sinPrivacidad.StatusCode);
         Assert.Equal(HttpStatusCode.Created, bien.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, repetido.StatusCode);
         var sesion = await login.Content.ReadFromJsonAsync<RespuestaSesion>();

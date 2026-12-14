@@ -1,6 +1,6 @@
 # Decisiones
 
-Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos. El esquema (`amason_esquema_v6.sql`) no se modifica.
+Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos. El esquema (`amason_esquema_v9.sql`) no se modifica.
 
 ## Aprobadas
 
@@ -12,7 +12,7 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 6. **Correo interno recibido por IMAP.** Un `mensaje` entrante exige un contacto externo, y un empleado no puede serlo. El correo entre empleados ya se guarda como saliente con sus destinatarios, así que el servicio IMAP lo salta por `message_id` o porque el remitente es un empleado.
 
 7. **Correo real, sin Mailpit.** El correo se envía por SMTP (`smtp.gmail.com:587`) y se recibe por IMAP (`imap.gmail.com:993`) con la contraseña de aplicación de cada cuenta de Gmail. Los correos de la aplicación (recuperar contraseña) salen de la cuenta del sistema, configurada en `Correo:CuentaSistema` (por defecto, `amason.empresa@gmail.com`).
-8. **Paquete esperando en un punto y paquete recogido.** El esquema v6 no los distingue. Se añadirán campos distintos en una nueva versión del esquema, que hará el equipo de base de datos; las pantallas de punto y repartidor esperan a esa versión.
+8. **Paquete esperando en un punto y paquete recogido.** Resuelto en el esquema v9 con el estado `en_punto_recogida` (antes de `entregado`).
 9. **EF Core 9 sobre .NET 10.** Pomelo (el proveedor de MySQL) solo tiene versión estable para EF Core 9, que funciona sobre .NET 10.
 10. **Capas.** Api → Aplicación → Infraestructura → Dominio. El dominio tiene las entidades generadas desde la base de datos; Infraestructura, el `DbContext`, el correo y el cifrado; Aplicación, los casos de uso.
 
@@ -23,7 +23,7 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **Contraseñas de aplicación de Gmail.** Se cifran con ASP.NET Data Protection; las claves se guardan fuera del repositorio.
 - **Caja negra.** Cada petición que modifica datos (POST, PUT, PATCH, DELETE) y cada acceso a un documento se guarda en `registro_actividad` con su resultado.
 - **Recuperar contraseña.** Solo clientes, empresas y puntos. Los trabajadores no leen su Gmail fuera de la aplicación, así que su contraseña la cambia el administrador.
-- **Inicio de sesión.** El mismo mensaje si el usuario no existe, la contraseña es incorrecta o la cuenta está desactivada. Máximo 10 intentos por minuto y dirección IP en login y recuperación.
+- **Inicio de sesión.** El mismo mensaje si el usuario no existe, la contraseña es incorrecta o la cuenta está desactivada. Máximo 10 intentos por minuto y dirección IP en login y recuperación (`Limites:SesionPorMinuto`; las pruebas lo suben). Tras `intentos_login_maximos` contraseñas mal seguidas, la cuenta se bloquea `minutos_bloqueo_login` minutos (429 con la hora a la que se puede volver a probar), aunque luego se escriba la buena.
 - **Permisos.** Se comprueban en cada petición contra `usuario_permiso`; un usuario desactivado pierde todos sus permisos al momento, aunque su token no haya caducado.
 - **Errores.** Todas las respuestas de error tienen el mismo formato (`ProblemDetails`, con el mensaje para el usuario en `title`).
 - **Rol "empresa colaboradora".** Es un usuario con rol `empresa` cuyo `cliente` está enlazado desde `empresa.id_cliente`.
@@ -39,7 +39,29 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 
 - **Simulador.** Un servicio en segundo plano de la API mueve cada pocos segundos las furgonetas de las rutas de hoy en curso por su recorrido previsto y guarda cada posición con `simulada = TRUE`. Se pone en marcha o se para desde el mapa de logística (clave `simulador_activo`). Velocidad, intervalo y aceleración están en `configuracion`, así que se cambian sin tocar código.
 - **Mismo camino que un dispositivo real.** Las posiciones simuladas pasan por el mismo servicio que usarán los móviles de los repartidores: aviso de desvío y hora estimada funcionan igual con datos reales.
-- **Desvío.** Se mide la distancia de la furgoneta a su `recorrido_previsto` (línea recta entre paradas). Si pasa de `desvio_max_km` (2 km por defecto: "un par de calles o km no es problema"), se crea una alerta `desvio_ruta` para cada usuario con el permiso `rutas`. Se avisa una vez por desvío; si vuelve a la ruta y se sale otra vez, se vuelve a avisar.
+- **Desvío.** Se mide la distancia de la furgoneta a su `recorrido_previsto` (línea recta entre paradas). Si pasa de `desvio_max_km` (2 km por defecto: "un par de calles o km no es problema"), se crea una alerta `desvio_ruta` para el departamento de `departamento_alertas_reparto` (Logística), como pide la v9; la ven todos sus miembros. Se avisa una vez por desvío; si vuelve a la ruta y se sale otra vez, se vuelve a avisar.
 - **Hora estimada.** Con cada posición se recalcula `paquete.hora_estimada` de los paquetes en reparto: km que faltan hasta su parada a `velocidad_media_kmh`, más `minutos_por_parada` por cada entrega anterior. La parada de un paquete es el punto `orden_ruta` del recorrido. El cliente la ve en el seguimiento, con o sin sesión (no revela la ubicación).
 - **Iniciar ruta.** Logística puede dar salida a una ruta planificada de hoy si su vehículo está disponible y el repartidor no está de baja ni de vacaciones. Cambiar los paquetes a "en reparto" y entregarlos es de la fase de reparto.
 - **Tiempo real.** El mapa pide las posiciones cada 5 segundos. Es suficiente para esta escala y evita añadir SignalR.
+
+## Fase 4: correo de la empresa
+
+- **Cada trabajador, su buzón.** La API solo devuelve los correos en los que el usuario es remitente o destinatario. Entre trabajadores el correo no sale de la base de datos; a fuera se envía por SMTP de Gmail con la cuenta del trabajador.
+- **Etiquetas de destinatario.** Pertenece (trabajador activo con cuenta de correo activa), En la lista (dirección de fuera aprobada en la lista de confianza; hace falta el permiso `correo_externo`) y No pertenece (no se puede enviar). Las decide la API; Angular solo las muestra.
+- **Direcciones parecidas.** Si una dirección de fuera se parece a la de un trabajador (por ejemplo `rn` por `m`, `0` por `o`, o una o dos letras cambiadas en el mismo dominio), se avisa al leer el correo, al escribirle y en la lista de confianza.
+- **Correo de remitentes no aprobados.** Se queda retenido en "Pendientes" de quien lo recibió, sin poder responder. Al aprobar la dirección pasa a su Entrada; al rechazarla se descarta, también lo que envíe después. Una dirección aprobada no se puede pasar a rechazada: se revoca.
+- **Confirmar antes de enviar fuera.** Siempre que algún destinatario es de fuera. El aviso es más fuerte si lleva adjuntos, mezcla gente de dentro y de fuera o es una respuesta a todos.
+- **Si Gmail falla.** No se pierde nada: el correo queda en Borradores y se avisa al usuario.
+- **Adjuntos.** Hasta 10 MB por fichero y 20 MB por correo. Se guardan en disco fuera del repositorio y se descargan siempre como fichero (`application/octet-stream`), nunca se abren en el navegador.
+- **Correo de fuera como texto.** Se guarda el texto del correo (si solo trae HTML, se le quitan las etiquetas) y se muestra con interpolación.
+- **Revisión del correo.** Cada `minutos_revision_imap` minutos, y a mano con "Revisar correo nuevo". La primera vez de una cuenta se leen los correos de los dos últimos días.
+- **Sin aviso al salir de un correo a medias.** Si se sale de "Escribir" sin guardar, se pierde lo escrito. Se puede añadir más adelante.
+
+## Base de datos v9
+
+- **Carga del esquema.** El esquema no lleva `SET NAMES` y el cliente de MySQL del contenedor lo leía como latin1, rompiendo las tildes de los datos que inserta (configuración, permisos). Docker lo carga ahora con `database/01_esquema.sh`, que usa `--default-character-set=utf8mb4`. El esquema no se toca.
+- **Paquetes en los datos de prueba.** Desde la v9 un paquete nace "en preparación" y su estado solo cambia con eventos de seguimiento. Los datos de prueba lo hacen así: insertan el paquete y después, en orden, sus eventos.
+- **Punto de recogida.** El paquete pasa por "en el punto de recogida" antes de "entregado". El seguimiento lo muestra como una fase más, solo en los envíos a un punto.
+- **Tokens.** Cada token de refresco y de recuperación se guarda en `token_usuario` como hash SHA-256, nunca el token. El de refresco sirve una sola vez (se cambia por uno nuevo), deja de valer al cerrar sesión y al cambiar la contraseña. El de recuperación se marca como usado.
+- **Privacidad.** Al registrarse hay que marcar la casilla de la política de privacidad; se guarda la fecha en `usuario.fecha_aceptacion_privacidad`. Falta el texto de la política: la casilla lo describe en una frase.
+- **Adjuntos.** `adjunto.tipo_mime` se rellena por la extensión del fichero, al adjuntar y al recibir.

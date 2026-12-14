@@ -9,6 +9,8 @@ export interface FaseHecha {
 }
 
 const FASES = ['en_preparacion', 'enviado', 'en_reparto', 'entregado'];
+// En un punto, el paquete espera allí hasta que lo recogen (v7: estado propio, distinto de entregado)
+const FASES_PUNTO = ['en_preparacion', 'enviado', 'en_reparto', 'en_punto_recogida', 'entregado'];
 
 /**
  * Barra de fases de un paquete, dibujada como una ruta con sus paradas (la misma idea que el logo).
@@ -34,7 +36,7 @@ const FASES = ['en_preparacion', 'enviado', 'en_reparto', 'entregado'];
     </ol>
   `,
   styles: `
-    .ruta { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); }
+    .ruta { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-columns: 1fr; grid-auto-flow: column; }
     .parada { position: relative; padding-top: 1.75rem; padding-right: 0.75rem; }
     /* El tramo de ruta que lleva a cada parada */
     .parada::before {
@@ -55,7 +57,7 @@ const FASES = ['en_preparacion', 'enviado', 'en_reparto', 'entregado'];
     .detalle { display: block; font-size: var(--t-s); color: var(--texto-secundario); }
 
     @media (max-width: 40rem) {
-      .ruta { grid-template-columns: 1fr; }
+      .ruta { grid-auto-flow: row; }
       .parada { padding: 0 0 1.25rem 2.5rem; min-height: 3.5rem; }
       .parada::before { top: 0.75rem; bottom: 0; left: 0.5625rem; right: auto; border-top: 0; border-left: 4px dashed var(--borde); }
       .parada:first-child::before { left: 0.5625rem; }
@@ -66,11 +68,13 @@ const FASES = ['en_preparacion', 'enviado', 'en_reparto', 'entregado'];
 })
 export class BarraFases {
   readonly eventos = input.required<FaseHecha[]>();
+  readonly tipoEntrega = input<string>('domicilio');
 
   protected readonly fases = computed(() => {
     const eventos = this.eventos();
-    const ultimaFase = Math.max(...eventos.map((e) => FASES.indexOf(e.estado)));
-    return FASES.map((estado, i) => {
+    const fases = this.tipoEntrega() === 'punto_recogida' ? FASES_PUNTO : FASES;
+    const ultimaFase = Math.max(...eventos.map((e) => fases.indexOf(e.estado)));
+    return fases.map((estado, i) => {
       const evento = [...eventos].reverse().find((e) => e.estado === estado);
       return {
         estado,

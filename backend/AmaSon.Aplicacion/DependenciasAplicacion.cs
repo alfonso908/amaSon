@@ -27,6 +27,10 @@ public static class DependenciasAplicacion
         servicios.AddScoped<Logistica.ServicioPosiciones>();
         servicios.AddScoped<Logistica.ServicioSimulador>();
         servicios.AddScoped<Logistica.ServicioMapa>();
+        servicios.AddScoped<Correo.ServicioDestinatarios>();
+        servicios.AddScoped<Correo.ServicioCorreo>();
+        servicios.AddScoped<Correo.ServicioListaConfianza>();
+        servicios.AddScoped<Correo.ServicioRecepcion>();
         return servicios;
     }
 }

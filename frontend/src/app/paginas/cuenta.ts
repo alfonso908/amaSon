@@ -184,7 +184,11 @@ export class EmpleadoInicio {
   protected readonly niveles = { leer: 'Consultar', editar: 'Consultar y editar', total: 'Total' };
   /** Las secciones ya hechas a las que tiene acceso. Se irán añadiendo en cada fase. */
   protected readonly secciones = computed(() =>
-    [{ ruta: '/logistica', texto: 'Mapa de logística', permiso: 'rutas' }].filter((s) => this.sesion.tienePermiso(s.permiso)),
+    [
+      { ruta: '/correo', texto: 'Correo', permiso: 'correo' },
+      { ruta: '/lista-confianza', texto: 'Lista de confianza', permiso: 'lista_confianza' },
+      { ruta: '/logistica', texto: 'Mapa de logística', permiso: 'rutas' },
+    ].filter((s) => this.sesion.tienePermiso(s.permiso)),
   );
   protected readonly permisos = computed(() =>
     [...(this.sesion.perfil()?.permisos ?? [])].sort((a, b) => a.modulo.localeCompare(b.modulo) || a.codigo.localeCompare(b.codigo)),

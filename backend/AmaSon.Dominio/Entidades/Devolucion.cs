@@ -25,9 +25,15 @@ public partial class Devolucion
 
     public int? ReembolsadoPor { get; set; }
 
+    public int? IdRuta { get; set; }
+
+    public short? OrdenRuta { get; set; }
+
     public virtual Paquete IdPaqueteNavigation { get; set; } = null!;
 
     public virtual PuntoColaborador? IdPuntoNavigation { get; set; }
+
+    public virtual Ruta? IdRutaNavigation { get; set; }
 
     public virtual ICollection<Pago> Pago { get; set; } = new List<Pago>();
 
