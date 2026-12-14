@@ -19,6 +19,8 @@ export const routes: Routes = [
       { path: 'puntos', title: 'Puntos de recogida · amaSón', loadComponent: () => import('./paginas/publico/puntos').then((m) => m.Puntos) },
       { path: 'contacto', title: 'Contacto · amaSón', loadComponent: () => import('./paginas/publico/informativas').then((m) => m.Contacto) },
       { path: 'sobre-nosotros', title: 'Sobre nosotros · amaSón', loadComponent: () => import('./paginas/publico/informativas').then((m) => m.SobreNosotros) },
+      { path: 'privacidad', title: 'Política de privacidad · amaSón', loadComponent: () => import('./paginas/publico/legales').then((m) => m.Privacidad) },
+      { path: 'terminos', title: 'Términos y condiciones · amaSón', loadComponent: () => import('./paginas/publico/legales').then((m) => m.Terminos) },
 
       { path: 'acceso', title: 'Iniciar sesión · amaSón', canActivate: [sinSesion], loadComponent: () => import('./paginas/acceso/acceso').then((m) => m.Acceso) },
       { path: 'registro', title: 'Crear cuenta · amaSón', canActivate: [sinSesion], loadComponent: () => import('./paginas/acceso/registro').then((m) => m.Registro) },
