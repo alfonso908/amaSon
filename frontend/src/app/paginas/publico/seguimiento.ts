@@ -11,31 +11,32 @@ import { EtiquetaEstado } from '../../ui/etiqueta-estado';
 import { EstadoVista } from '../../ui/estado-vista';
 import { Aviso } from '../../ui/aviso';
 import { Mapa, Marcador } from '../../ui/mapa';
+import { T, t } from '../../core/textos';
 
 /** Seguimiento de un envío. Lo que se ve lo decide la API según quién pregunta. */
 @Component({
   selector: 'app-seguimiento',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, DatePipe, BarraFases, EtiquetaEstado, EstadoVista, Aviso, Mapa],
+  imports: [FormsModule, RouterLink, DatePipe, BarraFases, EtiquetaEstado, EstadoVista, Aviso, Mapa, T],
   template: `
     <div class="contenedor pagina">
-      <h1>Seguimiento de envíos</h1>
+      <h1>{{ 'seguimiento.titulo' | t }}</h1>
       <form class="buscador" (ngSubmit)="buscar()" role="search">
-        <label for="numero-seguimiento">Número de seguimiento</label>
+        <label for="numero-seguimiento">{{ 'inicio.numero' | t }}</label>
         <div class="buscador__fila">
           <input id="numero-seguimiento" name="numero" [(ngModel)]="texto" placeholder="AMS000000001"
                  autocapitalize="characters" spellcheck="false" autocomplete="off" />
-          <button type="submit" class="boton boton--principal">Seguir envío</button>
+          <button type="submit" class="boton boton--principal">{{ 'inicio.seguir' | t }}</button>
         </div>
       </form>
 
       @if (numero()) {
-        <app-estado-vista [cargando]="cargando()" [error]="error()" textoCargando="Buscando el envío…" (reintentar)="cargar()">
+        <app-estado-vista [cargando]="cargando()" [error]="error()" [textoCargando]="'seguimiento.buscando' | t" (reintentar)="cargar()">
           @if (vista(); as v) {
             <article class="envio" aria-live="polite">
               <header class="envio__cabecera">
                 <div>
-                  <p class="secundario numero">Envío {{ v.numeroSeguimiento }}</p>
+                  <p class="secundario numero">{{ 'seguimiento.envio' | t: { numero: v.numeroSeguimiento } }}</p>
                   <h2>{{ titular() }}</h2>
                 </div>
                 <app-etiqueta-estado [estado]="v.estado" />
@@ -43,7 +44,7 @@ import { Mapa, Marcador } from '../../ui/mapa';
 
               @if (v.estado === 'cancelado' || v.estado === 'devuelto') {
                 <app-aviso tipo="alerta">
-                  {{ v.estado === 'cancelado' ? 'Este envío se canceló y no se va a entregar.' : 'Este envío se ha devuelto al remitente.' }}
+                  {{ (v.estado === 'cancelado' ? 'seguimiento.aviso.cancelado' : 'seguimiento.aviso.devuelto') | t }}
                 </app-aviso>
               } @else {
                 <app-barra-fases [eventos]="v.eventos" [tipoEntrega]="v.tipoEntrega" />
@@ -51,54 +52,54 @@ import { Mapa, Marcador } from '../../ui/mapa';
 
               <dl class="datos">
                 @if (v.ciudadActual) {
-                  <div><dt>Última ciudad</dt><dd>{{ v.ciudadActual }}</dd></div>
+                  <div><dt>{{ 'seguimiento.ultima_ciudad' | t }}</dt><dd>{{ v.ciudadActual }}</dd></div>
                 }
                 @if (v.fechaEntrega) {
-                  <div><dt>Entregado</dt><dd>{{ v.fechaEntrega | date: "EEEE d 'de' MMMM, HH:mm" }}@if (v.entregadoEn) { ({{ v.entregadoEn }}) }</dd></div>
+                  <div><dt>{{ 'estado.entregado' | t }}</dt><dd>{{ v.fechaEntrega | date: ('formato.dia_semana_hora' | t) }}@if (v.entregadoEn) { ({{ v.entregadoEn }}) }</dd></div>
                 } @else if (v.horaEstimada) {
-                  <div><dt>Llegada prevista</dt><dd>Hoy, hacia las {{ v.horaEstimada.slice(0, 5) }}</dd></div>
+                  <div><dt>{{ 'seguimiento.llegada' | t }}</dt><dd>{{ 'seguimiento.hoy_hacia' | t: { hora: v.horaEstimada.slice(0, 5) } }}</dd></div>
                 } @else if (v.fechaEstimada) {
-                  <div><dt>Entrega prevista</dt><dd>{{ v.fechaEstimada | date: "EEEE d 'de' MMMM" }}</dd></div>
+                  <div><dt>{{ 'seguimiento.entrega_prevista' | t }}</dt><dd>{{ v.fechaEstimada | date: ('formato.dia_semana' | t) }}</dd></div>
                 }
-                <div><dt>Entrega</dt><dd>{{ v.tipoEntrega === 'punto_recogida' ? 'En punto de recogida' : 'A domicilio' }}</dd></div>
+                <div><dt>{{ 'seguimiento.entrega' | t }}</dt><dd>{{ 'entrega.' + v.tipoEntrega | t }}</dd></div>
                 @if (v.nombreDestinatario) {
-                  <div><dt>Destinatario</dt><dd>{{ v.nombreDestinatario }}</dd></div>
+                  <div><dt>{{ 'seguimiento.destinatario' | t }}</dt><dd>{{ v.nombreDestinatario }}</dd></div>
                 }
                 @if (v.direccionDestino) {
-                  <div><dt>Dirección</dt><dd>{{ v.direccionDestino }}</dd></div>
+                  <div><dt>{{ 'seguimiento.direccion' | t }}</dt><dd>{{ v.direccionDestino }}</dd></div>
                 }
               </dl>
 
               @if (v.codigoRecogida && v.tipoEntrega === 'punto_recogida' && v.estado !== 'entregado') {
                 <div class="codigo">
-                  <p>Código de recogida</p>
+                  <p>{{ 'seguimiento.codigo' | t }}</p>
                   <p class="codigo__valor">{{ v.codigoRecogida }}</p>
-                  <p class="pequeno">Dalo en el punto junto con tu DNI. No lo compartas con nadie más.</p>
+                  <p class="pequeno">{{ 'seguimiento.codigo.ayuda' | t }}</p>
                 </div>
               }
 
               @if (v.punto; as p) {
                 <section class="punto" aria-labelledby="titulo-punto">
-                  <h3 id="titulo-punto">Punto de recogida</h3>
+                  <h3 id="titulo-punto">{{ 'seguimiento.punto' | t }}</h3>
                   <p><strong>{{ p.nombre }}</strong><br />{{ p.direccion }}, {{ p.codigoPostal }} {{ p.ciudad }}</p>
                   @if (p.horario) {
-                    <p class="secundario">Horario: {{ p.horario }}</p>
+                    <p class="secundario">{{ 'seguimiento.horario' | t: { horario: p.horario } }}</p>
                   }
                 </section>
               }
 
               @if (marcadores().length) {
-                <app-mapa [marcadores]="marcadores()" etiqueta="Mapa con la ubicación del envío" />
+                <app-mapa [marcadores]="marcadores()" [etiqueta]="'seguimiento.mapa' | t" />
               } @else if (v.acceso === 'publico' && !sesion.conSesion()) {
-                <p class="secundario">Si el envío es tuyo, <a routerLink="/acceso" [queryParams]="{ volver: '/seguimiento/' + v.numeroSeguimiento }">inicia sesión</a> para ver su ubicación exacta y el código de recogida.</p>
+                <p class="secundario">{{ 'seguimiento.inicia.antes' | t }} <a routerLink="/acceso" [queryParams]="{ volver: '/seguimiento/' + v.numeroSeguimiento }">{{ 'seguimiento.inicia.enlace' | t }}</a> {{ 'seguimiento.inicia.despues' | t }}</p>
               }
 
               <section aria-labelledby="titulo-historial">
-                <h3 id="titulo-historial">Historial</h3>
+                <h3 id="titulo-historial">{{ 'seguimiento.historial' | t }}</h3>
                 <ol class="historial">
                   @for (e of historial(); track $index) {
                     <li>
-                      <time [attr.datetime]="e.fecha">{{ e.fecha | date: "d MMM, HH:mm" }}</time>
+                      <time [attr.datetime]="e.fecha">{{ e.fecha | date: ('formato.dia_corto_hora' | t) }}</time>
                       <app-etiqueta-estado [estado]="e.estado" />
                       <span>{{ e.ciudad }}</span>
                     </li>
@@ -155,13 +156,13 @@ export class Seguimiento {
     const v = this.vista();
     if (!v) return '';
     switch (v.estado) {
-      case 'en_preparacion': return 'Estamos preparando el envío';
-      case 'enviado': return v.ciudadActual ? `En camino, ahora en ${v.ciudadActual}` : 'En camino';
-      case 'en_reparto': return v.tipoEntrega === 'punto_recogida' ? 'De camino al punto de recogida' : 'Llega hoy';
-      case 'en_punto_recogida': return 'Ya puedes recogerlo en el punto';
-      case 'entregado': return v.tipoEntrega === 'punto_recogida' ? 'Recogido' : 'Entregado';
-      case 'cancelado': return 'Envío cancelado';
-      case 'devuelto': return 'Envío devuelto';
+      case 'en_preparacion': return t('seguimiento.titular.en_preparacion');
+      case 'enviado': return v.ciudadActual ? t('seguimiento.titular.enviado_en', { ciudad: v.ciudadActual }) : t('seguimiento.titular.enviado');
+      case 'en_reparto': return t(v.tipoEntrega === 'punto_recogida' ? 'seguimiento.titular.al_punto' : 'seguimiento.titular.llega_hoy');
+      case 'en_punto_recogida': return t('seguimiento.titular.en_punto');
+      case 'entregado': return t(v.tipoEntrega === 'punto_recogida' ? 'seguimiento.titular.recogido' : 'estado.entregado');
+      case 'cancelado': return t('seguimiento.titular.cancelado');
+      case 'devuelto': return t('seguimiento.titular.devuelto');
       default: return '';
     }
   });
@@ -171,7 +172,7 @@ export class Seguimiento {
     if (!v) return [];
     const m: Marcador[] = [];
     if (v.latitud !== null && v.longitud !== null)
-      m.push({ id: 'envio', lat: v.latitud, lng: v.longitud, titulo: v.estado === 'en_reparto' ? 'Furgoneta de reparto' : 'Última ubicación', tipo: v.estado === 'en_reparto' ? 'vehiculo' : 'destacado' });
+      m.push({ id: 'envio', lat: v.latitud, lng: v.longitud, titulo: t(v.estado === 'en_reparto' ? 'seguimiento.furgoneta' : 'seguimiento.ultima_ubicacion'), tipo: v.estado === 'en_reparto' ? 'vehiculo' : 'destacado' });
     if (m.length && v.punto?.latitud && v.punto.longitud)
       m.push({ id: 'punto', lat: v.punto.latitud, lng: v.punto.longitud, titulo: v.punto.nombre });
     return m;

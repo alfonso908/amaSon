@@ -31,6 +31,7 @@ public static class DependenciasAplicacion
         servicios.AddScoped<Correo.ServicioCorreo>();
         servicios.AddScoped<Correo.ServicioListaConfianza>();
         servicios.AddScoped<Correo.ServicioRecepcion>();
+        servicios.AddScoped<Contenidos.ServicioTextos>();
         servicios.AddScoped<Tienda.ServicioCatalogo>();
         servicios.AddScoped<Tienda.ServicioCarrito>();
         servicios.AddScoped<Tienda.ServicioPedidos>();

@@ -187,3 +187,37 @@ public class ApiTests(ApiAmason api) : IClassFixture<ApiAmason>
         Assert.Equal((409, "error.correo.contacto_es_empleado"), TraductorErroresBd.Traducir(ex));
     }
 }
+
+/// <summary>Textos de la aplicación desde la base de datos (database/textos.sql) y el idioma de cada usuario.</summary>
+public class TextosTests(ApiAmason api) : IClassFixture<ApiAmason>
+{
+    [FactBd]
+    public async Task Los_textos_llegan_en_cada_idioma_y_si_no_existe_en_el_de_por_defecto()
+    {
+        var cliente = api.CreateClient();
+        var en = await cliente.GetFromJsonAsync<Dictionary<string, string>>("/api/textos?idioma=en");
+        var otro = await cliente.GetFromJsonAsync<Dictionary<string, string>>("/api/textos?idioma=xx");
+
+        Assert.Equal("Create an account", en!["registro.titulo"]);
+        Assert.Equal("Crear una cuenta", otro!["registro.titulo"]);
+        Assert.Equal("No hay stock suficiente de este producto", otro["error.stock.insuficiente"]);
+    }
+
+    [FactBd]
+    public async Task Cada_usuario_guarda_su_idioma_y_solo_puede_elegir_uno_que_exista()
+    {
+        var elena = await api.ClienteDeAsync("elena");
+        try
+        {
+            Assert.Equal(HttpStatusCode.NoContent, (await elena.PutAsJsonAsync("/api/textos/mi-idioma", new { codigo = "en" })).StatusCode);
+            Assert.Equal("en", (await elena.GetFromJsonAsync<PerfilUsuario>("/api/auth/yo"))!.Idioma);
+            Assert.Equal(HttpStatusCode.BadRequest, (await elena.PutAsJsonAsync("/api/textos/mi-idioma", new { codigo = "fr" })).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized,
+                (await api.CreateClient().PutAsJsonAsync("/api/textos/mi-idioma", new { codigo = "en" })).StatusCode);
+        }
+        finally
+        {
+            await elena.PutAsJsonAsync("/api/textos/mi-idioma", new { codigo = "es" });
+        }
+    }
+}

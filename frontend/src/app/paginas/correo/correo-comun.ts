@@ -2,22 +2,29 @@ import { HttpClient } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, Injectable, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { EstadoCorreo } from '../../core/modelos';
+import { T } from '../../core/textos';
 
+/** El nombre de cada carpeta es el texto correo.carpeta.<ruta>. */
 export const CARPETAS = [
-  { ruta: 'entrada', texto: 'Entrada' },
-  { ruta: 'pendientes', texto: 'Pendientes' },
-  { ruta: 'borradores', texto: 'Borradores' },
-  { ruta: 'enviados', texto: 'Enviados' },
-  { ruta: 'archivados', texto: 'Archivados' },
-  { ruta: 'papelera', texto: 'Papelera' },
+  { ruta: 'entrada', texto: 'correo.carpeta.entrada' },
+  { ruta: 'pendientes', texto: 'correo.carpeta.pendientes' },
+  { ruta: 'borradores', texto: 'correo.carpeta.borradores' },
+  { ruta: 'enviados', texto: 'correo.carpeta.enviados' },
+  { ruta: 'archivados', texto: 'correo.carpeta.archivados' },
+  { ruta: 'papelera', texto: 'correo.carpeta.papelera' },
 ] as const;
 
-export const ETIQUETA_DESTINATARIO = { pertenece: 'Pertenece', en_lista: 'En la lista', no_pertenece: 'No pertenece' } as const;
+/** Claves de texto de cada tipo de destinatario. */
+export const ETIQUETA_DESTINATARIO = {
+  pertenece: 'correo.destinatario.pertenece',
+  en_lista: 'correo.destinatario.en_lista',
+  no_pertenece: 'correo.destinatario.no_pertenece',
+} as const;
 
 /** "48 KB", "1,2 MB". */
 export function tamano(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  return `${(bytes / 1024 / 1024).toLocaleString('es-ES', { maximumFractionDigits: 1 })} MB`;
+  return `${(bytes / 1024 / 1024).toLocaleString(document.documentElement.lang || 'es', { maximumFractionDigits: 1 })} MB`;
 }
 
 /** Estado de la cuenta y contadores, compartido entre la bandeja y la pantalla de escribir. */
@@ -55,19 +62,19 @@ export class CorreoServicio {
 @Component({
   selector: 'app-carpetas-correo',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, RouterLinkActive],
+  imports: [RouterLink, RouterLinkActive, T],
   template: `
-    <nav aria-label="Carpetas del correo">
+    <nav [attr.aria-label]="'correo.carpetas' | t">
       @if (correo.estado()?.puedeEscribir) {
-        <a routerLink="/correo/escribir" class="boton boton--principal boton--ancho">Escribir correo</a>
+        <a routerLink="/correo/escribir" class="boton boton--principal boton--ancho">{{ 'correo.escribir' | t }}</a>
       }
       <ul>
         @for (c of carpetas; track c.ruta) {
           <li>
             <a [routerLink]="['/correo', c.ruta]" routerLinkActive="activa" ariaCurrentWhenActive="page">
-              <span>{{ c.texto }}</span>
+              <span>{{ c.texto | t }}</span>
               @if (contador(c.ruta); as n) {
-                <span class="contador">{{ n }}<span class="solo-lectores"> {{ c.ruta === 'entrada' ? 'sin leer' : '' }}</span></span>
+                <span class="contador">{{ n }}<span class="solo-lectores"> {{ c.ruta === 'entrada' ? ('correo.sin_leer' | t) : '' }}</span></span>
               }
             </a>
           </li>

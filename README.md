@@ -6,7 +6,7 @@ Aplicación de amaSón: paquetería y tienda web propia.
 |---|---|
 | `backend/` | API REST en ASP.NET Core (.NET 10) por capas: Api, Aplicación, Dominio e Infraestructura |
 | `frontend/` | Angular (pendiente, fase 2) |
-| `database/` | Esquema (`amason_esquema_v10.sql`) y datos de prueba (`datos_prueba.sql`) |
+| `database/` | Esquema (`amason_esquema_v10.sql`), datos de prueba (`datos_prueba.sql`) y textos de las pantallas en español e inglés (`textos.sql`) |
 | `docs/` | Enunciado, esquema, paleta y [decisiones](docs/decisiones.md) |
 
 ## Requisitos
@@ -168,6 +168,8 @@ Todos tienen la contraseña **`Amason2026!`** (solo para desarrollo). Se entra c
 | GET, POST | `/api/tienda/pedidos`, `/api/tienda/pedidos/{id}` | Clientes, solo sus pedidos |
 | POST | `/api/tienda/pedidos/{id}/pagar`, `.../cancelar` | Clientes, solo sus pedidos (cancelar: solo pendientes; lo pagado con tarjeta se devuelve) |
 | POST | `/api/tienda/redsys/respuesta`, `/api/tienda/redsys/notificacion` | REDSYS (solo vale con la firma buena) |
+| GET | `/api/textos?idioma=es`, `/api/textos/idiomas` | Público (textos de las pantallas) |
+| PUT | `/api/textos/mi-idioma` | Con sesión (guarda el idioma del usuario) |
 
 ## Simulador de furgonetas
 

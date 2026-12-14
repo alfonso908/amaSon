@@ -7,25 +7,26 @@ import { mensajeDeError } from '../../core/errores';
 import { PuntoRecogida } from '../../core/modelos';
 import { EstadoVista } from '../../ui/estado-vista';
 import { Mapa, Marcador } from '../../ui/mapa';
+import { T, t } from '../../core/textos';
 
 /** Buscador de puntos de recogida, con mapa y lista. La lista es la vista accesible; el mapa la acompaña. */
 @Component({
   selector: 'app-puntos',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, DecimalPipe, EstadoVista, Mapa],
+  imports: [FormsModule, RouterLink, DecimalPipe, EstadoVista, Mapa, T],
   template: `
     <div class="contenedor pagina">
-      <h1>Puntos de recogida</h1>
-      <p class="secundario">Tiendas donde puedes recoger tus paquetes con tu código y tu DNI, en su horario.</p>
+      <h1>{{ 'comun.menu.puntos' | t }}</h1>
+      <p class="secundario">{{ 'puntos.entrada' | t }}</p>
 
       <form class="buscador" (ngSubmit)="cargar()" role="search">
         <div class="buscador__campo">
-          <label for="buscar-punto">Ciudad o código postal</label>
-          <input id="buscar-punto" name="buscar" [(ngModel)]="buscar" autocomplete="postal-code" placeholder="Madrid o 28013" />
+          <label for="buscar-punto">{{ 'puntos.buscar' | t }}</label>
+          <input id="buscar-punto" name="buscar" [(ngModel)]="buscar" autocomplete="postal-code" [placeholder]="'puntos.buscar.ejemplo' | t" />
         </div>
-        <button type="submit" class="boton boton--principal">Buscar</button>
+        <button type="submit" class="boton boton--principal">{{ 'comun.buscar' | t }}</button>
         <button type="button" class="boton" (click)="cercaDeMi()" [disabled]="localizando()">
-          {{ localizando() ? 'Localizando…' : 'Cerca de mí' }}
+          {{ (localizando() ? 'puntos.localizando' : 'puntos.cerca') | t }}
         </button>
       </form>
       @if (avisoUbicacion()) {
@@ -33,10 +34,10 @@ import { Mapa, Marcador } from '../../ui/mapa';
       }
 
       <app-estado-vista [cargando]="cargando()" [error]="error()" [vacio]="puntos().length === 0"
-                        textoVacio="No hay puntos de recogida en esa zona. Prueba con otra ciudad o con un código postal cercano." (reintentar)="cargar()">
+                        [textoVacio]="'puntos.vacio' | t" (reintentar)="cargar()">
         <div class="resultado">
           <app-mapa class="resultado__mapa" [marcadores]="marcadores()" [seleccionado]="elegido()" (elegir)="elegido.set(+$event)"
-                    etiqueta="Mapa de puntos de recogida" />
+                    [etiqueta]="'puntos.mapa' | t" />
           <ul class="lista">
             @for (p of puntos(); track p.id) {
               <li class="punto" [class.elegido]="p.id === elegido()">
@@ -46,7 +47,7 @@ import { Mapa, Marcador } from '../../ui/mapa';
                   <span class="pequeno secundario">{{ p.horario }}</span>
                 }
                 @if (p.distanciaKm !== null) {
-                  <span class="pequeno distancia">A {{ p.distanciaKm | number: '1.1-1' }} km</span>
+                  <span class="pequeno distancia">{{ 'puntos.distancia' | t: { km: (p.distanciaKm | number: '1.1-1') } }}</span>
                 }
               </li>
             }
@@ -54,7 +55,7 @@ import { Mapa, Marcador } from '../../ui/mapa';
         </div>
       </app-estado-vista>
 
-      <p class="secundario">¿Tienes una tienda? <a routerLink="/registro" [queryParams]="{ tipo: 'punto' }">Hazte punto de recogida</a>.</p>
+      <p class="secundario">{{ 'puntos.tienda' | t }} <a routerLink="/registro" [queryParams]="{ tipo: 'punto' }">{{ 'puntos.hazte' | t }}</a></p>
     </div>
   `,
   styles: `
@@ -105,7 +106,7 @@ export class Puntos {
 
   protected cercaDeMi(): void {
     if (!navigator.geolocation) {
-      this.avisoUbicacion.set('Tu navegador no permite saber tu ubicación. Busca por ciudad o código postal.');
+      this.avisoUbicacion.set(t('puntos.sin_ubicacion'));
       return;
     }
     this.localizando.set(true);
@@ -119,7 +120,7 @@ export class Puntos {
       },
       () => {
         this.localizando.set(false);
-        this.avisoUbicacion.set('No hemos podido saber tu ubicación. Busca por ciudad o código postal.');
+        this.avisoUbicacion.set(t('puntos.ubicacion_fallo'));
       },
       { timeout: 10000 },
     );

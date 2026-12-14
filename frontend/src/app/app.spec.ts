@@ -15,10 +15,35 @@ import { textoEstado } from './ui/etiqueta-estado';
 import { BarraFases } from './ui/barra-fases';
 import { passwordSegura } from './paginas/acceso/recuperar';
 import { tamano } from './paginas/correo/correo-comun';
+import { rellenar, t, TextosServicio } from './core/textos';
+import { CarritoServicio } from './core/carrito';
+
+/** Los textos de verdad están en database/textos.sql; aquí solo los que usan estas pruebas. */
+const TEXTOS: Record<string, string> = {
+  'estado.en_preparacion': 'En preparación', 'estado.enviado': 'Enviado', 'estado.en_reparto': 'En reparto',
+  'estado.en_punto_recogida': 'En el punto de recogida', 'estado.entregado': 'Entregado', 'estado.pendiente': 'Pendiente',
+  'comun.error.accion': 'No se ha podido completar la acción. Inténtalo de nuevo.',
+  'comun.error.conexion': 'No hay conexión con el servidor. Comprueba tu conexión e inténtalo de nuevo.',
+  'comun.error.inesperado': 'Ha ocurrido un error inesperado. Inténtalo de nuevo más tarde.',
+  'comun.campo.este': 'Este campo', 'comun.campo.obligatorio': 'Rellena este campo.', 'comun.campo.minimo': 'Escribe al menos {n} caracteres.',
+  'comun.fases': 'Fases del envío: {resumen}', 'comun.fase.hecha': 'hecho', 'comun.fase.pendiente': 'pendiente', 'comun.fase.sin_fecha': 'Pendiente',
+  'acceso.password.letras_numeros': 'Usa letras y números.',
+};
+
+/** Carga los textos como la web: pidiéndolos a la API. Se quedan para el resto de pruebas. */
+async function cargarTextos(idioma: 'es' | 'en' = 'es', textos = TEXTOS): Promise<void> {
+  TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+  const cargando = TestBed.inject(TextosServicio).cargar(idioma);
+  TestBed.inject(HttpTestingController).expectOne((r) => r.url === '/api/textos' && r.params.get('idioma') === idioma).flush(textos);
+  await cargando;
+  TestBed.resetTestingModule();
+}
+
+beforeEach(async () => cargarTextos());
 
 const perfil = (cambios: Partial<Perfil> = {}): Perfil => ({
   id: 3, nombre: 'Carlos', apellidos: null, email: null, nombreUsuario: 'carlos', rol: 'ventas', esEmpleado: true,
-  departamento: 'Ventas', estadoPunto: null, idCliente: null, permisos: [{ codigo: 'pedidos', modulo: 'ventas', nivel: 'editar' }],
+  departamento: 'Ventas', estadoPunto: null, idCliente: null, permisos: [{ codigo: 'pedidos', modulo: 'ventas', nivel: 'editar' }], idioma: null,
   ...cambios,
 });
 
@@ -36,6 +61,19 @@ const ejecutar = (guard: ReturnType<typeof conRol>, url = '/x') =>
   TestBed.runInInjectionContext(() => guard({} as ActivatedRouteSnapshot, { url } as RouterStateSnapshot));
 
 describe('Textos', () => {
+  it('rellena los marcadores y, si falta una clave, muestra la clave', () => {
+    expect(rellenar('Quedan {n} de {total}', { n: 2 })).toBe('Quedan 2 de {total}');
+    expect(t('comun.campo.minimo', { n: 8 })).toBe('Escribe al menos 8 caracteres.');
+    expect(t('no.existe')).toBe('no.existe');
+  });
+
+  it('al cambiar de idioma se cambian los textos y se recuerda el idioma', async () => {
+    await cargarTextos('en', { 'estado.pendiente': 'Pending' });
+    expect(textoEstado('pendiente')).toBe('Pending');
+    expect(localStorage.getItem('amason.idioma')).toBe('en');
+    expect(document.documentElement.lang).toBe('en');
+  });
+
   it('cada estado se muestra con su texto', () => {
     expect(textoEstado('en_reparto')).toBe('En reparto');
     expect(textoEstado('pendiente')).toBe('Pendiente');
@@ -143,6 +181,27 @@ describe('BarraFases en un punto de recogida', () => {
     expect(paradas[3].textContent).toContain('En el punto de recogida');
     expect(paradas[3].classList).toContain('actual');
     expect(paradas[4].classList).not.toContain('hecha');
+  });
+});
+
+describe('Carrito sin sesión', () => {
+  it('se guarda en el navegador, suma al añadir y la API solo calcula los importes', async () => {
+    configurar(null);
+    const carrito = TestBed.inject(CarritoServicio);
+    const control = TestBed.inject(HttpTestingController);
+    const vacio = { lineas: [], articulos: 0, entrega: 'domicilio', importes: { subtotal: 0, costeEnvio: 0, impuestos: 0, total: 0 }, sePuedeComprar: false };
+
+    const primero = carrito.anadir(7, 1);
+    control.expectOne('/api/tienda/carrito/calcular').flush(vacio);
+    await primero;
+    const segundo = carrito.anadir(7, 2);
+    const calculo = control.expectOne('/api/tienda/carrito/calcular');
+    expect(calculo.request.body).toEqual({ lineas: [{ idProducto: 7, cantidad: 3, seleccionado: true }], entrega: 'domicilio' });
+    calculo.flush(vacio);
+    await segundo;
+
+    expect(carrito.articulos()).toBe(3);
+    expect(JSON.parse(localStorage.getItem('amason.carrito')!)).toEqual([{ idProducto: 7, cantidad: 3, seleccionado: true }]);
   });
 });
 

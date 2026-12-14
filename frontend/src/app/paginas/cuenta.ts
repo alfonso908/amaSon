@@ -10,49 +10,57 @@ import { EstadoVista } from '../ui/estado-vista';
 import { EtiquetaEstado } from '../ui/etiqueta-estado';
 import { Confirmacion } from '../ui/confirmacion';
 import { PerfilCuenta } from '../ui/perfil';
+import { T, t } from '../core/textos';
 
 /** Inicio de clientes, empresas colaboradoras y puntos de recogida. */
 @Component({
   selector: 'app-cuenta',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, DatePipe, Aviso, EstadoVista, EtiquetaEstado, PerfilCuenta],
+  imports: [RouterLink, DatePipe, Aviso, EstadoVista, EtiquetaEstado, PerfilCuenta, T],
   template: `
     @if (sesion.perfil(); as p) {
       <div class="contenedor pagina">
         <div class="cabecera">
-          <h1>Hola, {{ p.nombre }}</h1>
-          <button type="button" class="boton" (click)="salir()">Cerrar sesión</button>
+          <h1>{{ 'cuenta.hola' | t: { nombre: p.nombre } }}</h1>
+          <button type="button" class="boton" (click)="salir()">{{ 'comun.cerrar_sesion' | t }}</button>
         </div>
+
+        @if (p.idCliente) {
+          <nav class="accesos" [attr.aria-label]="'cuenta.accesos' | t">
+            <a routerLink="/cuenta/pedidos" class="boton boton--oscuro">{{ 'mis_pedidos.titulo' | t }}</a>
+            <a routerLink="/productos" class="boton">{{ 'cuenta.ir_tienda' | t }}</a>
+          </nav>
+        }
 
         @if (p.rol === 'punto_colaborador') {
           @switch (p.estadoPunto) {
             @case ('pendiente') {
-              <app-aviso tipo="info" titulo="Tu solicitud está pendiente">
-                <p>Logística está revisando tu solicitud para ser punto de recogida. Te avisaremos por correo cuando haya respuesta.</p>
+              <app-aviso tipo="info" [titulo]="'cuenta.punto.pendiente' | t">
+                <p>{{ 'cuenta.punto.pendiente.texto' | t }}</p>
               </app-aviso>
             }
             @case ('rechazada') {
-              <app-aviso tipo="alerta" titulo="Tu solicitud no se ha aprobado">
-                <p>Si quieres saber el motivo o volver a intentarlo, <a routerLink="/contacto">ponte en contacto con nosotros</a>.</p>
+              <app-aviso tipo="alerta" [titulo]="'cuenta.punto.rechazada' | t">
+                <p>{{ 'cuenta.punto.rechazada.texto' | t }} <a routerLink="/contacto">{{ 'cuenta.punto.rechazada.enlace' | t }}</a>.</p>
               </app-aviso>
             }
             @default {
-              <app-aviso tipo="exito" titulo="Tu punto de recogida está activo">
-                <p>La gestión de paquetes del punto estará disponible pronto en esta pantalla.</p>
+              <app-aviso tipo="exito" [titulo]="'cuenta.punto.activo' | t">
+                <p>{{ 'cuenta.punto.activo.texto' | t }}</p>
               </app-aviso>
             }
           }
         } @else {
           <section aria-labelledby="titulo-envios">
-            <h2 id="titulo-envios">{{ p.rol === 'empresa' ? 'Envíos' : 'Mis envíos' }}</h2>
+            <h2 id="titulo-envios">{{ (p.rol === 'empresa' ? 'cuenta.envios' : 'cuenta.mis_envios') | t }}</h2>
             <app-estado-vista [cargando]="cargando()" [error]="error()" [vacio]="paquetes().length === 0"
-                              textoVacio="Todavía no tienes envíos." (reintentar)="cargar()">
-              <a vacio routerLink="/productos" class="boton boton--principal">Ver la tienda</a>
+                              [textoVacio]="'cuenta.sin_envios' | t" (reintentar)="cargar()">
+              <a vacio routerLink="/productos" class="boton boton--principal">{{ 'cuenta.ir_tienda' | t }}</a>
               <div class="tabla-contenedor">
                 <table class="tabla">
-                  <caption class="solo-lectores">Envíos de tu cuenta</caption>
+                  <caption class="solo-lectores">{{ 'cuenta.envios.tabla' | t }}</caption>
                   <thead>
-                    <tr><th scope="col">Número</th><th scope="col">Destinatario</th><th scope="col">Estado</th><th scope="col">Entrega</th></tr>
+                    <tr><th scope="col">{{ 'cuenta.col.numero' | t }}</th><th scope="col">{{ 'seguimiento.destinatario' | t }}</th><th scope="col">{{ 'comun.estado' | t }}</th><th scope="col">{{ 'seguimiento.entrega' | t }}</th></tr>
                   </thead>
                   <tbody>
                     @for (x of paquetes(); track x.numeroSeguimiento) {
@@ -62,11 +70,11 @@ import { PerfilCuenta } from '../ui/perfil';
                         <td><app-etiqueta-estado [estado]="x.estado" /></td>
                         <td>
                           @if (x.fechaEntrega) {
-                            {{ x.fechaEntrega | date: 'dd/MM/yyyy' }}
+                            {{ x.fechaEntrega | date: ('formato.fecha' | t) }}
                           } @else if (x.fechaEstimada) {
-                            Prevista el {{ x.fechaEstimada | date: 'dd/MM/yyyy' }}
+                            {{ 'cuenta.prevista' | t: { fecha: (x.fechaEstimada | date: ('formato.fecha' | t)) } }}
                           } @else {
-                            Sin fecha
+                            {{ 'cuenta.sin_fecha' | t }}
                           }
                         </td>
                       </tr>
@@ -86,6 +94,7 @@ import { PerfilCuenta } from '../ui/perfil';
     .pagina { padding-block: 2.5rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
     .cabecera { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; }
     h1 { margin: 0; }
+    .accesos { display: flex; flex-wrap: wrap; gap: 0.75rem; }
   `,
 })
 export class Cuenta {
@@ -118,7 +127,7 @@ export class Cuenta {
   }
 
   protected async salir(): Promise<void> {
-    if (await this.confirmacion.preguntar({ titulo: 'Cerrar sesión', mensaje: '¿Quieres cerrar tu sesión en este dispositivo?', confirmar: 'Cerrar sesión' }))
+    if (await this.confirmacion.preguntar({ titulo: t('comun.cerrar_sesion'), mensaje: t('comun.cerrar_sesion.pregunta'), confirmar: t('comun.cerrar_sesion') }))
       this.sesion.cerrar();
   }
 }
@@ -127,41 +136,41 @@ export class Cuenta {
 @Component({
   selector: 'app-empleado-inicio',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, Aviso, PerfilCuenta],
+  imports: [RouterLink, Aviso, PerfilCuenta, T],
   template: `
     @if (sesion.perfil(); as p) {
-      <h1>Hola, {{ p.nombre }}</h1>
+      <h1>{{ 'cuenta.hola' | t: { nombre: p.nombre } }}</h1>
       <app-perfil [perfil]="p" />
       @if (secciones().length) {
         <nav class="secciones" aria-labelledby="titulo-secciones">
-          <h2 id="titulo-secciones">Tus secciones</h2>
+          <h2 id="titulo-secciones">{{ 'empleado.secciones' | t }}</h2>
           <ul>
             @for (s of secciones(); track s.ruta) {
-              <li><a [routerLink]="s.ruta" class="boton boton--oscuro">{{ s.texto }}</a></li>
+              <li><a [routerLink]="s.ruta" class="boton boton--oscuro">{{ s.texto | t }}</a></li>
             }
           </ul>
         </nav>
       }
       @if (sinPermiso()) {
-        <app-aviso tipo="alerta" titulo="No tienes acceso a esa sección">
-          <p>Necesitas el permiso «{{ sinPermiso() }}». Pídeselo a administración.</p>
+        <app-aviso tipo="alerta" [titulo]="'empleado.sin_acceso' | t">
+          <p>{{ 'empleado.sin_acceso.texto' | t: { permiso: sinPermiso() } }}</p>
         </app-aviso>
       }
       @if (p.permisos.length === 0) {
-        <app-aviso tipo="alerta" titulo="Todavía no tienes permisos">
-          <p>Administración tiene que asignarte los permisos de tu puesto. Hasta entonces no podrás usar ninguna sección.</p>
+        <app-aviso tipo="alerta" [titulo]="'empleado.sin_permisos' | t">
+          <p>{{ 'empleado.sin_permisos.texto' | t }}</p>
         </app-aviso>
       } @else {
         <section aria-labelledby="titulo-permisos">
-          <h2 id="titulo-permisos">Tus permisos</h2>
-          <p class="secundario">Las secciones de cada permiso se irán activando en esta pantalla.</p>
+          <h2 id="titulo-permisos">{{ 'empleado.permisos' | t }}</h2>
+          <p class="secundario">{{ 'empleado.permisos.texto' | t }}</p>
           <div class="tabla-contenedor">
             <table class="tabla">
-              <caption class="solo-lectores">Permisos de tu usuario</caption>
-              <thead><tr><th scope="col">Sección</th><th scope="col">Módulo</th><th scope="col">Nivel</th></tr></thead>
+              <caption class="solo-lectores">{{ 'empleado.permisos.tabla' | t }}</caption>
+              <thead><tr><th scope="col">{{ 'empleado.col.seccion' | t }}</th><th scope="col">{{ 'empleado.col.modulo' | t }}</th><th scope="col">{{ 'empleado.col.nivel' | t }}</th></tr></thead>
               <tbody>
                 @for (x of permisos(); track x.codigo) {
-                  <tr><td>{{ x.codigo }}</td><td>{{ x.modulo }}</td><td>{{ niveles[x.nivel] }}</td></tr>
+                  <tr><td>{{ x.codigo }}</td><td>{{ x.modulo }}</td><td>{{ 'nivel.' + x.nivel | t }}</td></tr>
                 }
               </tbody>
             </table>
@@ -181,13 +190,13 @@ export class EmpleadoInicio {
   /** Desde ?sinPermiso=, cuando un guard no le ha dejado entrar en una sección. */
   readonly sinPermiso = input<string>();
   protected readonly sesion = inject(SesionServicio);
-  protected readonly niveles = { leer: 'Consultar', editar: 'Consultar y editar', total: 'Total' };
+
   /** Las secciones ya hechas a las que tiene acceso. Se irán añadiendo en cada fase. */
   protected readonly secciones = computed(() =>
     [
-      { ruta: '/correo', texto: 'Correo', permiso: 'correo' },
-      { ruta: '/lista-confianza', texto: 'Lista de confianza', permiso: 'lista_confianza' },
-      { ruta: '/logistica', texto: 'Mapa de logística', permiso: 'rutas' },
+      { ruta: '/correo', texto: 'correo.titulo', permiso: 'correo' },
+      { ruta: '/lista-confianza', texto: 'lista_confianza.titulo', permiso: 'lista_confianza' },
+      { ruta: '/logistica', texto: 'mapa_logistica.titulo', permiso: 'rutas' },
     ].filter((s) => this.sesion.tienePermiso(s.permiso)),
   );
   protected readonly permisos = computed(() =>

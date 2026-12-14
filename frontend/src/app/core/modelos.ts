@@ -20,6 +20,7 @@ export interface Perfil {
   estadoPunto: 'pendiente' | 'aprobada' | 'rechazada' | null;
   idCliente: number | null;
   permisos: PermisoUsuario[];
+  idioma: string | null;
 }
 
 export interface Sesion {
@@ -252,4 +253,144 @@ export interface ContactoExterno {
   fechaRevision: string | null;
   parecidoA: string | null;
   retenidos: RetenidoContacto[];
+}
+
+// Tienda
+
+export interface ProductoTienda {
+  id: number;
+  nombre: string;
+  idCategoria: number | null;
+  categoria: string | null;
+  precio: number;
+  ivaPorcentaje: number;
+  precioConIva: number;
+  imagenUrl: string | null;
+  disponibilidad: 'disponible' | 'pocas' | 'agotado';
+  quedan: number | null;
+  valoracion: number | null;
+  resenas: number;
+}
+
+export interface PaginaProductos {
+  total: number;
+  pagina: number;
+  porPagina: number;
+  productos: ProductoTienda[];
+}
+
+export interface CategoriaTienda {
+  id: number;
+  nombre: string;
+  productos: number;
+}
+
+export interface ResenaVista {
+  autor: string;
+  puntuacion: number;
+  comentario: string | null;
+  fecha: string;
+  mia: boolean;
+}
+
+export interface FichaProducto {
+  producto: ProductoTienda;
+  sku: string;
+  descripcion: string | null;
+  pesoKg: number;
+  medidas: string | null;
+  fragil: boolean;
+  imagenes: { url: string; texto: string | null }[];
+  resenas: ResenaVista[];
+  similares: ProductoTienda[];
+  puedoValorar: boolean;
+}
+
+export type TipoEntrega = 'domicilio' | 'punto_recogida';
+
+export interface LineaCarritoVista {
+  idProducto: number;
+  nombre: string;
+  imagenUrl: string | null;
+  precioConIva: number;
+  cantidad: number;
+  seleccionado: boolean;
+  disponibilidad: string;
+  quedan: number | null;
+  importeConIva: number;
+  aviso: string | null;
+}
+
+export interface Importes {
+  subtotal: number;
+  costeEnvio: number;
+  impuestos: number;
+  total: number;
+}
+
+export interface CarritoVista {
+  lineas: LineaCarritoVista[];
+  articulos: number;
+  entrega: TipoEntrega;
+  importes: Importes;
+  sePuedeComprar: boolean;
+}
+
+export interface DireccionCliente {
+  id: number;
+  direccion: string;
+  ciudad: string;
+  codigoPostal: string;
+  provincia: string | null;
+  principal: boolean;
+}
+
+export interface OpcionesCompra {
+  formasPago: string[];
+  direcciones: DireccionCliente[];
+  nombre: string;
+  telefono: string | null;
+  pagoConTarjeta: boolean;
+}
+
+export interface FormularioRedsys {
+  url: string;
+  ds_SignatureVersion: string;
+  ds_MerchantParameters: string;
+  ds_Signature: string;
+}
+
+export interface PedidoCreado {
+  idPedido: number;
+  pago: FormularioRedsys | null;
+}
+
+export interface ResultadoPago {
+  idPedido: number;
+  autorizado: boolean;
+  mensaje: string;
+}
+
+export interface PedidoResumen {
+  id: number;
+  fecha: string;
+  tipo: string;
+  estado: string;
+  formaPago: string;
+  total: number;
+  articulos: number;
+  estadoPago: string;
+  puedeCancelar: boolean;
+  puedePagar: boolean;
+}
+
+export interface PedidoDetalle {
+  resumen: PedidoResumen;
+  subtotal: number;
+  costeEnvio: number;
+  impuestos: number;
+  lineas: { idProducto: number; nombre: string; cantidad: number; precioConIva: number; importeConIva: number }[];
+  paquetes: { numeroSeguimiento: string; estado: string; tipoEntrega: TipoEntrega; destino: string; codigoRecogida: string | null; fechaEstimada: string | null }[];
+  pagos: { id: number; importe: number; metodo: string; estado: string; numeroPlazo: number | null; fechaPrevista: string | null; fecha: string }[];
+  importeAPagar: number | null;
 }

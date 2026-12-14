@@ -3,20 +3,21 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AbstractControl } from '@angular/forms';
+import { T, t } from '../core/textos';
 
 let siguienteId = 0;
 
-/** Traduce los errores de validación de un campo a un mensaje en español. */
-export function mensajeError(control: AbstractControl | null, etiqueta = 'Este campo'): string | null {
+/** Traduce los errores de validación de un campo a un mensaje en el idioma elegido. */
+export function mensajeError(control: AbstractControl | null, etiqueta = t('comun.campo.este')): string | null {
   const e = control?.errors;
   if (!e) return null;
-  if (e['required']) return 'Rellena este campo.';
-  if (e['email']) return 'Escribe un correo válido, por ejemplo nombre@correo.es.';
-  if (e['minlength']) return `Escribe al menos ${e['minlength'].requiredLength} caracteres.`;
-  if (e['maxlength']) return `No puede tener más de ${e['maxlength'].requiredLength} caracteres.`;
-  if (e['pattern']) return `El formato de «${etiqueta.toLowerCase()}» no es correcto.`;
+  if (e['required']) return t('comun.campo.obligatorio');
+  if (e['email']) return t('comun.campo.email');
+  if (e['minlength']) return t('comun.campo.minimo', { n: e['minlength'].requiredLength });
+  if (e['maxlength']) return t('comun.campo.maximo', { n: e['maxlength'].requiredLength });
+  if (e['pattern']) return t('comun.campo.formato', { campo: etiqueta.toLowerCase() });
   if (e['mensaje']) return e['mensaje'];
-  return 'Revisa este campo.';
+  return t('comun.campo.revisar');
 }
 
 /**
@@ -30,8 +31,9 @@ export function mensajeError(control: AbstractControl | null, etiqueta = 'Este c
 @Component({
   selector: 'app-campo',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [T],
   template: `
-    <label [attr.for]="id">{{ etiqueta() }}@if (!obligatorio()) {<span class="opcional"> (opcional)</span>}</label>
+    <label [attr.for]="id">{{ etiqueta() }}@if (!obligatorio()) {<span class="opcional"> {{ 'comun.campo.opcional' | t }}</span>}</label>
     @if (ayuda()) {
       <p class="ayuda" [id]="id + '-ayuda'">{{ ayuda() }}</p>
     }

@@ -1,49 +1,40 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { Perfil } from '../core/modelos';
 import { textoEstado } from './etiqueta-estado';
+import { T, t } from '../core/textos';
 
-const ROLES: Record<string, string> = {
-  direccion: 'Dirección',
-  administrador: 'Administración',
-  ventas: 'Ventas',
-  compras: 'Compras',
-  contable: 'Contabilidad',
-  logistica: 'Logística',
-  repartidor: 'Repartidor',
-  cliente: 'Cliente',
-  empresa: 'Empresa colaboradora',
-  punto_colaborador: 'Punto de recogida',
-};
-
-/** Los roles los crea administración: si no está en la lista, se muestra su nombre. */
+/** Los roles los crea administración: si no tiene texto (claves rol.*), se muestra su nombre. */
 export function textoRol(rol: string): string {
-  return ROLES[rol] ?? rol.charAt(0).toUpperCase() + rol.slice(1).replaceAll('_', ' ');
+  const clave = `rol.${rol}`;
+  const texto = t(clave);
+  return texto === clave ? rol.charAt(0).toUpperCase() + rol.slice(1).replaceAll('_', ' ') : texto;
 }
 
 /** Datos de la cuenta con sesión: quién es, qué rol tiene y, si es trabajador, su departamento. */
 @Component({
   selector: 'app-perfil',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [T],
   template: `
     <section aria-labelledby="titulo-perfil">
-      <h2 id="titulo-perfil">Tu perfil</h2>
+      <h2 id="titulo-perfil">{{ 'perfil.titulo' | t }}</h2>
       <dl class="datos">
-        <div><dt>Nombre</dt><dd>{{ nombreCompleto() }}</dd></div>
-        <div><dt>Tipo de cuenta</dt><dd>{{ p().esEmpleado ? 'Trabajador de amaSón' : rol() }}</dd></div>
+        <div><dt>{{ 'perfil.nombre' | t }}</dt><dd>{{ nombreCompleto() }}</dd></div>
+        <div><dt>{{ 'perfil.tipo' | t }}</dt><dd>{{ p().esEmpleado ? ('perfil.trabajador' | t) : rol() }}</dd></div>
         @if (p().esEmpleado) {
-          <div><dt>Rol</dt><dd>{{ rol() }}</dd></div>
+          <div><dt>{{ 'perfil.rol' | t }}</dt><dd>{{ rol() }}</dd></div>
         }
         @if (p().departamento) {
-          <div><dt>Departamento</dt><dd>{{ p().departamento }}</dd></div>
+          <div><dt>{{ 'perfil.departamento' | t }}</dt><dd>{{ p().departamento }}</dd></div>
         }
         @if (p().nombreUsuario) {
-          <div><dt>Usuario</dt><dd>{{ p().nombreUsuario }}</dd></div>
+          <div><dt>{{ 'perfil.usuario' | t }}</dt><dd>{{ p().nombreUsuario }}</dd></div>
         }
         @if (p().email) {
-          <div><dt>Correo</dt><dd>{{ p().email }}</dd></div>
+          <div><dt>{{ 'perfil.correo' | t }}</dt><dd>{{ p().email }}</dd></div>
         }
         @if (p().estadoPunto) {
-          <div><dt>Solicitud de punto</dt><dd>{{ estadoPunto() }}</dd></div>
+          <div><dt>{{ 'perfil.solicitud_punto' | t }}</dt><dd>{{ estadoPunto() }}</dd></div>
         }
       </dl>
     </section>

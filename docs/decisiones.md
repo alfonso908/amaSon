@@ -70,7 +70,11 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 
 - **Errores de los triggers.** Desde la v10 los triggers devuelven una clave (`error.stock.insuficiente`) y no una frase. La API la cambia por su texto con `fn_texto`, en el idioma del usuario (`usuario.id_idioma`) o, si no tiene, en el de por defecto (español). Si la clave no tiene texto, se muestra un mensaje general y no la clave.
 - **Avisos.** Las alertas que crea la API (desvío de ruta) siguen guardando el texto en `mensaje`; `clave_texto` y `parametros` se quedan vacíos porque ese texto aún no tiene clave en la tabla `texto`.
-- **Textos de las pantallas y manual.** Las tablas de contenidos (`pantalla`, `texto`, `imagen`, `manual_seccion`…) ya están en el modelo, pero las pantallas siguen con sus textos en el código hasta decidir cómo se cargan y quién los edita.
+- **Textos de las pantallas (aprobado: "desde la BD ya").** Todas las pantallas usan claves (`registro.titulo`) cuyos textos en español e inglés están en `texto` y `texto_traduccion`. Se cargan con `database/textos.sql`, aparte del esquema y de los datos de prueba (Docker lo ejecuta en tercer lugar), con una fila de `pantalla` por pantalla. La web los pide todos de una vez (`GET /api/textos?idioma=`) antes de arrancar; si falta una clave se ve la clave, para encontrarla.
+- **Idioma.** Selector ES/EN en la cabecera. Se guarda en el navegador y, con sesión, en `usuario.id_idioma`; al entrar, manda el idioma guardado en la cuenta si tiene uno. Cambiar de idioma recarga la página (fechas, moneda y textos se rehacen solos).
+- **Formatos de fecha** también son textos (`formato.dia_hora`…), porque el orden cambia entre idiomas. Los títulos de las pestañas son claves de texto que traduce una `TitleStrategy`.
+- **Páginas legales.** Privacidad y términos son un texto cada una (`privacidad.contenido`, `terminos.contenido`) en HTML sencillo, que Angular sanea al mostrarlo con `[innerHTML]`. Es contenido de la empresa, no correo de fuera: los correos siguen mostrándose siempre como texto.
+- **Pendiente.** Los mensajes propios de la API (los que no vienen de un trigger) siguen en español; los de los triggers sí salen en el idioma del usuario. El manual (`manual_*`) y la edición de textos desde la web (`gestionar_contenidos`) quedan para la fase 9.
 
 ## Fase 5: tienda, carrito y pago
 
@@ -84,3 +88,6 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **Respuesta de REDSYS.** En local REDSYS no puede avisar a la API, así que vale la vuelta del navegador (`/pedido/resultado`), que también va firmada. Si llega dos veces, la segunda no cambia nada.
 - **Cancelar.** El cliente solo cancela pedidos `pendiente`. Lo pagado con tarjeta se devuelve por REDSYS; si REDSYS no lo devuelve, el pedido no se cancela. Los pagos que nunca pasaron por REDSYS se borran; los que fallaron se quedan como fallidos. El paquete se cancela con un evento manual.
 - **Devoluciones** (de productos recibidos) quedan para la fase 8.
+- **Pantallas.** `/productos` (filtros en la dirección, para poder compartirla), `/productos/:id`, `/carrito`, `/pedido`, `/pedido/resultado` y `/cuenta/pedidos`. Para tramitar el pedido hay que iniciar sesión con una cuenta de cliente; se vuelve a `/pedido` con el carrito ya sumado. Si REDSYS no está configurado, la tarjeta (y las formas que cobran con tarjeta al pedir) salen desactivadas con un aviso.
+- **Productos sin foto.** Se muestra un hueco con la inicial del producto; si la foto no carga, también.
+- **Corrección.** `GET /api/tienda/categorias` daba 500: EF no traducía el filtro hecho sobre el record. Se filtra antes de crearlo y hay una prueba.

@@ -1,0 +1,1110 @@
+-- amaSón · Textos de las pantallas (v10), en español e inglés
+-- Se carga después del esquema y de los datos de prueba. Los textos de errores y avisos de la base de datos
+-- ya vienen con el esquema; aquí van los de la web.
+SET NAMES utf8mb4;
+
+INSERT INTO pantalla (codigo, nombre, area, plataforma, ruta, orden) VALUES
+    ('comun',            'Partes comunes (menú, pie, avisos)', 'comun',     'web', NULL,                1),
+    ('inicio',           'Inicio',                     'publica',        'web', '/',                  2),
+    ('productos',        'Productos',                  'publica',        'web', '/productos',         3),
+    ('producto',         'Ficha de producto',          'publica',        'web', '/productos/:id',     4),
+    ('carrito',          'Carrito',                    'publica',        'web', '/carrito',           5),
+    ('pedido',           'Hacer el pedido',            'cliente',        'web', '/pedido',            6),
+    ('pedido_resultado', 'Resultado del pago',         'cliente',        'web', '/pedido/resultado',  7),
+    ('seguimiento',      'Seguimiento',                'publica',        'web', '/seguimiento',       8),
+    ('puntos',           'Puntos de recogida',         'publica',        'web', '/puntos',            9),
+    ('contacto',         'Contacto',                   'publica',        'web', '/contacto',         10),
+    ('sobre_nosotros',   'Sobre nosotros',             'publica',        'web', '/sobre-nosotros',   11),
+    ('privacidad',       'Política de privacidad',     'publica',        'web', '/privacidad',       12),
+    ('terminos',         'Términos y condiciones',     'publica',        'web', '/terminos',         13),
+    ('acceso',           'Iniciar sesión',             'publica',        'web', '/acceso',           14),
+    ('registro',         'Registro',                   'publica',        'web', '/registro',         15),
+    ('recuperar',        'Recuperar la contraseña',    'publica',        'web', '/recuperar',        16),
+    ('cuenta',           'Mi cuenta',                  'cliente',        'web', '/cuenta',           17),
+    ('mis_pedidos',      'Mis pedidos',                'cliente',        'web', '/cuenta/pedidos',   18),
+    ('empleado',         'Inicio del empleado',        'comun',          'web', '/empleado',         19),
+    ('mapa_logistica',   'Mapa de logística',          'logistica',      'web', '/logistica/mapa',   20),
+    ('correo',           'Correo de la empresa',       'comun',          'web', '/correo',           21),
+    ('correo_escribir',  'Escribir un correo',         'comun',          'web', '/correo/escribir',  22),
+    ('lista_confianza',  'Lista de confianza',         'administracion', 'web', '/lista-confianza',  23);
+
+-- Cada fila: clave, pantalla, tipo, texto en español, texto en inglés
+CREATE TEMPORARY TABLE t_texto (
+    clave    VARCHAR(150) NOT NULL PRIMARY KEY,
+    pantalla VARCHAR(60)  NULL,
+    tipo     VARCHAR(20)  NOT NULL,
+    es       TEXT         NOT NULL,
+    en       TEXT         NOT NULL
+);
+
+-- Estados de la base de datos (se usan en toda la aplicación)
+INSERT INTO t_texto VALUES
+    ('estado.en_preparacion',    'comun', 'estado', 'En preparación', 'Being prepared'),
+    ('estado.enviado',           'comun', 'estado', 'Enviado', 'Shipped'),
+    ('estado.en_reparto',        'comun', 'estado', 'En reparto', 'Out for delivery'),
+    ('estado.en_punto_recogida', 'comun', 'estado', 'En el punto de recogida', 'At the pickup point'),
+    ('estado.entregado',         'comun', 'estado', 'Entregado', 'Delivered'),
+    ('estado.cancelado',         'comun', 'estado', 'Cancelado', 'Cancelled'),
+    ('estado.devuelto',          'comun', 'estado', 'Devuelto', 'Returned'),
+    ('estado.pendiente',         'comun', 'estado', 'Pendiente', 'Pending'),
+    ('estado.en_curso',          'comun', 'estado', 'En curso', 'In progress'),
+    ('estado.pagada',            'comun', 'estado', 'Pagada', 'Paid'),
+    ('estado.vencida',           'comun', 'estado', 'Vencida', 'Overdue'),
+    ('estado.anulada',           'comun', 'estado', 'Anulada', 'Voided'),
+    ('estado.pagado',            'comun', 'estado', 'Pagado', 'Paid'),
+    ('estado.pagado_en_parte',   'comun', 'estado', 'Pagado en parte', 'Partly paid'),
+    ('estado.sin_pagos',         'comun', 'estado', 'Sin pagos', 'No payments'),
+    ('estado.fallido',           'comun', 'estado', 'Fallido', 'Failed'),
+    ('estado.reembolsado',       'comun', 'estado', 'Reembolsado', 'Refunded'),
+    ('estado.recogida',          'comun', 'estado', 'Recogida', 'Collected'),
+    ('estado.recibida',          'comun', 'estado', 'Recibida', 'Received'),
+    ('estado.reembolsada',       'comun', 'estado', 'Reembolsada', 'Refunded'),
+    ('estado.aprobada',          'comun', 'estado', 'Aprobada', 'Approved'),
+    ('estado.rechazada',         'comun', 'estado', 'Rechazada', 'Rejected'),
+    ('estado.aprobado',          'comun', 'estado', 'Aprobado', 'Approved'),
+    ('estado.rechazado',         'comun', 'estado', 'Rechazado', 'Rejected'),
+    ('estado.revocado',          'comun', 'estado', 'Revocado', 'Revoked'),
+    ('estado.planificada',       'comun', 'estado', 'Planificada', 'Planned'),
+    ('estado.finalizada',        'comun', 'estado', 'Finalizada', 'Finished'),
+    ('estado.enviada',           'comun', 'estado', 'Enviada', 'Sent'),
+    ('estado.respondida',        'comun', 'estado', 'Respondida', 'Answered'),
+    ('estado.disponible',        'comun', 'estado', 'Disponible', 'Available'),
+    ('estado.pocas',             'comun', 'estado', 'Quedan pocas', 'Few left'),
+    ('estado.agotado',           'comun', 'estado', 'Agotado', 'Out of stock'),
+    ('estado.en_ruta',           'comun', 'estado', 'En ruta', 'On the road'),
+    ('estado.taller',            'comun', 'estado', 'En el taller', 'In the garage'),
+    ('estado.baja',              'comun', 'estado', 'De baja', 'Out of service'),
+    ('estado.vacaciones',        'comun', 'estado', 'De vacaciones', 'On holiday'),
+    ('estado.abierta',           'comun', 'estado', 'Abierta', 'Open'),
+    ('estado.cerrada',           'comun', 'estado', 'Cerrada', 'Closed'),
+    ('estado.resuelta',          'comun', 'estado', 'Resuelta', 'Resolved');
+
+-- Partes comunes
+INSERT INTO t_texto VALUES
+    ('comun.cargando',       'comun', 'mensaje', 'Cargando…', 'Loading…'),
+    ('comun.error_cargar',   'comun', 'error',   'No se ha podido cargar', 'Could not load'),
+    ('comun.reintentar',     'comun', 'boton',   'Volver a intentarlo', 'Try again'),
+    ('comun.vacio',          'comun', 'mensaje', 'No hay nada que mostrar.', 'There is nothing to show.'),
+    ('comun.volver',         'comun', 'boton',   'Volver', 'Go back'),
+    ('comun.idioma',         'comun', 'etiqueta','Idioma', 'Language'),
+    ('comun.idioma.es',      'comun', 'etiqueta','Español', 'Spanish'),
+    ('comun.idioma.en',      'comun', 'etiqueta','Inglés', 'English'),
+    ('comun.error.accion',   'comun', 'error',   'No se ha podido completar la acción. Inténtalo de nuevo.', 'The action could not be completed. Please try again.'),
+    ('comun.error.conexion', 'comun', 'error',   'No hay conexión con el servidor. Comprueba tu conexión e inténtalo de nuevo.', 'Cannot reach the server. Check your connection and try again.'),
+    ('comun.error.inesperado','comun','error',   'Ha ocurrido un error inesperado. Inténtalo de nuevo más tarde.', 'Something unexpected went wrong. Please try again later.'),
+    ('comun.campo.este',     'comun', 'error',   'Este campo', 'This field'),
+    ('comun.campo.obligatorio','comun','error',  'Rellena este campo.', 'Fill in this field.'),
+    ('comun.campo.email',    'comun', 'error',   'Escribe un correo válido, por ejemplo nombre@correo.es.', 'Enter a valid email, for example name@mail.com.'),
+    ('comun.campo.minimo',   'comun', 'error',   'Escribe al menos {n} caracteres.', 'Enter at least {n} characters.'),
+    ('comun.campo.maximo',   'comun', 'error',   'No puede tener más de {n} caracteres.', 'It cannot be longer than {n} characters.'),
+    ('comun.campo.formato',  'comun', 'error',   'El formato de «{campo}» no es correcto.', 'The format of “{campo}” is not valid.'),
+    ('comun.campo.revisar',  'comun', 'error',   'Revisa este campo.', 'Check this field.'),
+    ('comun.fases',          'comun', 'etiqueta','Fases del envío: {resumen}', 'Shipment stages: {resumen}'),
+    ('comun.fase.hecha',     'comun', 'estado',  'hecho', 'done'),
+    ('comun.fase.pendiente', 'comun', 'estado',  'pendiente', 'pending'),
+    ('comun.fase.sin_fecha', 'comun', 'estado',  'Pendiente', 'Pending'),
+    ('comun.mapa',           'comun', 'etiqueta','Mapa', 'Map'),
+    ('formato.dia_hora',     'comun', 'otro',    'd ''de'' MMMM, HH:mm', 'MMMM d, HH:mm'),
+    ('formato.dia',          'comun', 'otro',    'd ''de'' MMMM', 'MMMM d'),
+    ('formato.dia_semana',   'comun', 'otro',    'EEEE d ''de'' MMMM', 'EEEE, MMMM d'),
+    ('formato.dia_semana_hora','comun','otro',   'EEEE d ''de'' MMMM, HH:mm', 'EEEE, MMMM d, HH:mm'),
+    ('formato.fecha_larga',  'comun', 'otro',    'd ''de'' MMMM ''de'' y', 'MMMM d, y'),
+    ('formato.fecha_larga_hora','comun','otro',  'd ''de'' MMMM ''de'' y, HH:mm', 'MMMM d, y, HH:mm'),
+    ('formato.dia_corto_hora','comun','otro',    'd MMM, HH:mm', 'MMM d, HH:mm'),
+    ('formato.dia_corto',    'comun', 'otro',    'd MMM', 'MMM d'),
+    ('formato.fecha',        'comun', 'otro',    'dd/MM/yyyy', 'dd/MM/yyyy');
+
+-- Roles y perfil
+INSERT INTO t_texto VALUES
+    ('rol.direccion',         'comun', 'etiqueta', 'Dirección', 'Management'),
+    ('rol.administrador',     'comun', 'etiqueta', 'Administración', 'Administration'),
+    ('rol.ventas',            'comun', 'etiqueta', 'Ventas', 'Sales'),
+    ('rol.compras',           'comun', 'etiqueta', 'Compras', 'Purchasing'),
+    ('rol.contable',          'comun', 'etiqueta', 'Contabilidad', 'Accounting'),
+    ('rol.logistica',         'comun', 'etiqueta', 'Logística', 'Logistics'),
+    ('rol.repartidor',        'comun', 'etiqueta', 'Repartidor', 'Delivery driver'),
+    ('rol.cliente',           'comun', 'etiqueta', 'Cliente', 'Customer'),
+    ('rol.empresa',           'comun', 'etiqueta', 'Empresa colaboradora', 'Partner company'),
+    ('rol.punto_colaborador', 'comun', 'etiqueta', 'Punto de recogida', 'Pickup point'),
+    ('perfil.titulo',         'cuenta', 'titulo',   'Tu perfil', 'Your profile'),
+    ('perfil.nombre',         'cuenta', 'etiqueta', 'Nombre', 'Name'),
+    ('perfil.tipo',           'cuenta', 'etiqueta', 'Tipo de cuenta', 'Account type'),
+    ('perfil.trabajador',     'cuenta', 'etiqueta', 'Trabajador de amaSón', 'amaSón employee'),
+    ('perfil.rol',            'cuenta', 'etiqueta', 'Rol', 'Role'),
+    ('perfil.departamento',   'cuenta', 'etiqueta', 'Departamento', 'Department'),
+    ('perfil.usuario',        'cuenta', 'etiqueta', 'Usuario', 'Username'),
+    ('perfil.correo',         'cuenta', 'etiqueta', 'Correo', 'Email'),
+    ('perfil.solicitud_punto','cuenta', 'etiqueta', 'Solicitud de punto', 'Pickup point application');
+
+-- Marcos de página (cabecera, menú y pie)
+INSERT INTO t_texto VALUES
+    ('comun.saltar',               'comun', 'enlace', 'Saltar al contenido', 'Skip to content'),
+    ('comun.ir_inicio',            'comun', 'enlace', 'amaSón, ir al inicio', 'amaSón, go to home page'),
+    ('comun.ir_inicio_area',       'comun', 'enlace', 'Ir al inicio de mi área', 'Go to my area'),
+    ('comun.cerrar_sesion',        'comun', 'boton',  'Cerrar sesión', 'Sign out'),
+    ('comun.cerrar_sesion.pregunta','comun','mensaje','¿Quieres cerrar tu sesión en este dispositivo?', 'Do you want to sign out on this device?'),
+    ('comun.menu',                 'comun', 'boton',  'Menú', 'Menu'),
+    ('comun.menu.cerrar',          'comun', 'boton',  'Cerrar', 'Close'),
+    ('comun.menu.principal',       'comun', 'menu',   'Principal', 'Main'),
+    ('comun.menu.inicio',          'comun', 'menu',   'Inicio', 'Home'),
+    ('comun.menu.productos',       'comun', 'menu',   'Productos', 'Products'),
+    ('comun.menu.seguimiento',     'comun', 'menu',   'Seguimiento', 'Tracking'),
+    ('comun.menu.puntos',          'comun', 'menu',   'Puntos de recogida', 'Pickup points'),
+    ('comun.menu.contacto',        'comun', 'menu',   'Contacto', 'Contact'),
+    ('comun.menu.sobre_nosotros',  'comun', 'menu',   'Sobre nosotros', 'About us'),
+    ('comun.menu.carrito',         'comun', 'menu',   'Carrito', 'Cart'),
+    ('comun.menu.articulos',       'comun', 'menu',   'artículos', 'items'),
+    ('comun.menu.mi_area',         'comun', 'menu',   'Mi área', 'My area'),
+    ('comun.menu.mi_cuenta',       'comun', 'menu',   'Mi cuenta', 'My account'),
+    ('comun.pie.seguir',           'comun', 'enlace', 'Seguir un envío', 'Track a parcel'),
+    ('comun.pie.ser_punto',        'comun', 'enlace', 'Quiero ser punto de recogida', 'Become a pickup point'),
+    ('comun.pie.privacidad',       'comun', 'enlace', 'Política de privacidad', 'Privacy policy'),
+    ('comun.pie.terminos',         'comun', 'enlace', 'Términos y condiciones', 'Terms and conditions'),
+    ('comun.pie.lema',             'comun', 'parrafo','amaSón · Paquetería y tienda', 'amaSón · Parcels and shop');
+
+-- Inicio
+INSERT INTO t_texto VALUES
+    ('inicio.titulo',          'inicio', 'titulo',   '¿Dónde está tu paquete?', 'Where is your parcel?'),
+    ('inicio.entrada',         'inicio', 'parrafo',  'Escribe el número de seguimiento que aparece en la confirmación de tu pedido.', 'Enter the tracking number shown in your order confirmation.'),
+    ('inicio.numero',          'inicio', 'etiqueta', 'Número de seguimiento', 'Tracking number'),
+    ('inicio.seguir',          'inicio', 'boton',    'Seguir envío', 'Track parcel'),
+    ('inicio.falta_numero',    'inicio', 'error',    'Escribe el número de seguimiento.', 'Enter the tracking number.'),
+    ('inicio.fases',           'inicio', 'etiqueta', 'Las cuatro fases de un envío: en preparación, enviado, en reparto y entregado', 'The four stages of a shipment: being prepared, shipped, out for delivery and delivered'),
+    ('inicio.accesos',         'inicio', 'titulo',   'Qué puedes hacer', 'What you can do'),
+    ('inicio.punto.titulo',    'inicio', 'titulo',   'Recoger en un punto', 'Collect at a pickup point'),
+    ('inicio.punto.texto',     'inicio', 'parrafo',  'Elige una tienda cercana y recoge cuando te venga bien con tu código.', 'Choose a shop near you and collect your parcel with your code whenever it suits you.'),
+    ('inicio.tienda.titulo',   'inicio', 'titulo',   'Comprar en la tienda', 'Shop with us'),
+    ('inicio.tienda.texto',    'inicio', 'parrafo',  'Cajas, sobres y todo lo necesario para enviar, con el envío incluido en el seguimiento.', 'Boxes, envelopes and everything you need to ship, with delivery included in tracking.'),
+    ('inicio.empresas.titulo', 'inicio', 'titulo',   'Para empresas', 'For businesses'),
+    ('inicio.empresas.texto',  'inicio', 'parrafo',  'Crea una cuenta de empresa y consulta el estado de todos tus paquetes.', 'Create a business account and check the status of all your parcels.'),
+    ('inicio.destacados',      'inicio', 'titulo',   'Lo más vendido', 'Best sellers'),
+    ('inicio.ver_productos',   'inicio', 'enlace',   'Ver todos los productos', 'See all products'),
+    ('inicio.sin_productos',   'inicio', 'mensaje',  'Todavía no hay productos a la venta.', 'There are no products for sale yet.'),
+    ('producto.valoracion',    'producto', 'etiqueta', '{nota} de 5 en las reseñas', 'Rated {nota} out of 5'),
+    ('producto.sin_resenas',   'producto', 'etiqueta', 'Sin reseñas todavía', 'No reviews yet');
+
+-- Seguimiento
+INSERT INTO t_texto VALUES
+    ('entrega.domicilio',             'comun', 'etiqueta', 'A domicilio', 'Home delivery'),
+    ('entrega.punto_recogida',        'comun', 'etiqueta', 'En punto de recogida', 'At a pickup point'),
+    ('seguimiento.titulo',            'seguimiento', 'titulo',  'Seguimiento de envíos', 'Parcel tracking'),
+    ('seguimiento.buscando',          'seguimiento', 'mensaje', 'Buscando el envío…', 'Looking for the parcel…'),
+    ('seguimiento.envio',             'seguimiento', 'etiqueta','Envío {numero}', 'Parcel {numero}'),
+    ('seguimiento.aviso.cancelado',   'seguimiento', 'aviso',   'Este envío se canceló y no se va a entregar.', 'This parcel was cancelled and will not be delivered.'),
+    ('seguimiento.aviso.devuelto',    'seguimiento', 'aviso',   'Este envío se ha devuelto al remitente.', 'This parcel has been returned to the sender.'),
+    ('seguimiento.ultima_ciudad',     'seguimiento', 'etiqueta','Última ciudad', 'Last city'),
+    ('seguimiento.llegada',           'seguimiento', 'etiqueta','Llegada prevista', 'Expected arrival'),
+    ('seguimiento.hoy_hacia',         'seguimiento', 'etiqueta','Hoy, hacia las {hora}', 'Today, around {hora}'),
+    ('seguimiento.entrega_prevista',  'seguimiento', 'etiqueta','Entrega prevista', 'Expected delivery'),
+    ('seguimiento.entrega',           'seguimiento', 'etiqueta','Entrega', 'Delivery'),
+    ('seguimiento.destinatario',      'seguimiento', 'etiqueta','Destinatario', 'Recipient'),
+    ('seguimiento.direccion',         'seguimiento', 'etiqueta','Dirección', 'Address'),
+    ('seguimiento.codigo',            'seguimiento', 'etiqueta','Código de recogida', 'Collection code'),
+    ('seguimiento.codigo.ayuda',      'seguimiento', 'ayuda',   'Dalo en el punto junto con tu DNI. No lo compartas con nadie más.', 'Show it at the pickup point together with your ID. Do not share it with anyone else.'),
+    ('seguimiento.punto',             'seguimiento', 'titulo',  'Punto de recogida', 'Pickup point'),
+    ('seguimiento.horario',           'seguimiento', 'etiqueta','Horario: {horario}', 'Opening hours: {horario}'),
+    ('seguimiento.mapa',              'seguimiento', 'etiqueta','Mapa con la ubicación del envío', 'Map with the parcel location'),
+    ('seguimiento.inicia.antes',      'seguimiento', 'parrafo', 'Si el envío es tuyo,', 'If this parcel is yours,'),
+    ('seguimiento.inicia.enlace',     'seguimiento', 'enlace',  'inicia sesión', 'sign in'),
+    ('seguimiento.inicia.despues',    'seguimiento', 'parrafo', 'para ver su ubicación exacta y el código de recogida.', 'to see its exact location and the collection code.'),
+    ('seguimiento.historial',         'seguimiento', 'titulo',  'Historial', 'History'),
+    ('seguimiento.titular.en_preparacion','seguimiento','titulo','Estamos preparando el envío', 'We are preparing your parcel'),
+    ('seguimiento.titular.enviado',   'seguimiento', 'titulo',  'En camino', 'On its way'),
+    ('seguimiento.titular.enviado_en','seguimiento', 'titulo',  'En camino, ahora en {ciudad}', 'On its way, now in {ciudad}'),
+    ('seguimiento.titular.al_punto',  'seguimiento', 'titulo',  'De camino al punto de recogida', 'On its way to the pickup point'),
+    ('seguimiento.titular.llega_hoy', 'seguimiento', 'titulo',  'Llega hoy', 'Arriving today'),
+    ('seguimiento.titular.en_punto',  'seguimiento', 'titulo',  'Ya puedes recogerlo en el punto', 'Ready to collect at the pickup point'),
+    ('seguimiento.titular.recogido',  'seguimiento', 'titulo',  'Recogido', 'Collected'),
+    ('seguimiento.titular.cancelado', 'seguimiento', 'titulo',  'Envío cancelado', 'Parcel cancelled'),
+    ('seguimiento.titular.devuelto',  'seguimiento', 'titulo',  'Envío devuelto', 'Parcel returned'),
+    ('seguimiento.furgoneta',         'seguimiento', 'etiqueta','Furgoneta de reparto', 'Delivery van'),
+    ('seguimiento.ultima_ubicacion',  'seguimiento', 'etiqueta','Última ubicación', 'Last location');
+
+-- Puntos de recogida
+INSERT INTO t_texto VALUES
+    ('comun.buscar',            'comun',  'boton',    'Buscar', 'Search'),
+    ('puntos.entrada',          'puntos', 'parrafo',  'Tiendas donde puedes recoger tus paquetes con tu código y tu DNI, en su horario.', 'Shops where you can collect your parcels with your code and ID, during their opening hours.'),
+    ('puntos.buscar',           'puntos', 'etiqueta', 'Ciudad o código postal', 'City or postcode'),
+    ('puntos.buscar.ejemplo',   'puntos', 'ayuda',    'Madrid o 28013', 'Madrid or 28013'),
+    ('puntos.localizando',      'puntos', 'mensaje',  'Localizando…', 'Locating…'),
+    ('puntos.cerca',            'puntos', 'boton',    'Cerca de mí', 'Near me'),
+    ('puntos.vacio',            'puntos', 'mensaje',  'No hay puntos de recogida en esa zona. Prueba con otra ciudad o con un código postal cercano.', 'There are no pickup points in that area. Try another city or a nearby postcode.'),
+    ('puntos.mapa',             'puntos', 'etiqueta', 'Mapa de puntos de recogida', 'Map of pickup points'),
+    ('puntos.distancia',        'puntos', 'etiqueta', 'A {km} km', '{km} km away'),
+    ('puntos.tienda',           'puntos', 'parrafo',  '¿Tienes una tienda?', 'Do you have a shop?'),
+    ('puntos.hazte',            'puntos', 'enlace',   'Hazte punto de recogida', 'Become a pickup point'),
+    ('puntos.sin_ubicacion',    'puntos', 'aviso',    'Tu navegador no permite saber tu ubicación. Busca por ciudad o código postal.', 'Your browser cannot share your location. Search by city or postcode.'),
+    ('puntos.ubicacion_fallo',  'puntos', 'aviso',    'No hemos podido saber tu ubicación. Busca por ciudad o código postal.', 'We could not get your location. Search by city or postcode.');
+
+-- Contacto, sobre nosotros y páginas de aviso
+INSERT INTO t_texto VALUES
+    ('contacto.telefono',              'contacto', 'etiqueta', 'Teléfono', 'Phone'),
+    ('contacto.oficinas',              'contacto', 'etiqueta', 'Oficinas', 'Offices'),
+    ('contacto.antes',                 'contacto', 'titulo',   'Antes de escribirnos', 'Before you write to us'),
+    ('contacto.ayuda.seguimiento.antes','contacto','parrafo',  'Para saber dónde está un paquete, usa el', 'To find out where a parcel is, use'),
+    ('contacto.ayuda.seguimiento.enlace','contacto','enlace',  'seguimiento de envíos', 'parcel tracking'),
+    ('contacto.ayuda.seguimiento.despues','contacto','parrafo',': es más rápido.', ': it is quicker.'),
+    ('contacto.ayuda.pedido.antes',    'contacto', 'parrafo',  'Si tienes un problema con un pedido, entra en', 'If you have a problem with an order, go to'),
+    ('contacto.ayuda.pedido.enlace',   'contacto', 'enlace',   'tu cuenta', 'your account'),
+    ('contacto.ayuda.pedido.despues',  'contacto', 'parrafo',  'y abre una reclamación desde el pedido.', 'and open a claim from the order.'),
+    ('contacto.ayuda.punto.antes',     'contacto', 'parrafo',  'Si quieres que tu tienda sea punto de recogida,', 'If you want your shop to be a pickup point,'),
+    ('contacto.ayuda.punto.enlace',    'contacto', 'enlace',   'envía la solicitud', 'send an application'),
+    ('sobre.titulo',                   'sobre_nosotros', 'titulo',  'Sobre amaSón', 'About amaSón'),
+    ('sobre.entrada',                  'sobre_nosotros', 'parrafo', 'Texto pendiente: presentación breve de la empresa.', 'Text pending: a short introduction to the company.'),
+    ('sobre.historia.titulo',          'sobre_nosotros', 'titulo',  'Nuestra historia', 'Our story'),
+    ('sobre.historia.texto',           'sobre_nosotros', 'parrafo', 'Texto pendiente: cómo y por qué nació amaSón.', 'Text pending: how and why amaSón started.'),
+    ('sobre.como.titulo',              'sobre_nosotros', 'titulo',  'Cómo trabajamos', 'How we work'),
+    ('sobre.como.texto',               'sobre_nosotros', 'parrafo', 'Texto pendiente: reparto, seguimiento y puntos de recogida.', 'Text pending: delivery, tracking and pickup points.'),
+    ('sobre.valores.titulo',           'sobre_nosotros', 'titulo',  'Nuestros valores', 'Our values'),
+    ('sobre.valores.texto',            'sobre_nosotros', 'parrafo', 'Texto pendiente: qué es importante para la empresa.', 'Text pending: what matters to the company.'),
+    ('sobre.equipo.titulo',            'sobre_nosotros', 'titulo',  'Nuestro equipo', 'Our team'),
+    ('sobre.equipo.texto',             'sobre_nosotros', 'parrafo', 'Texto pendiente: departamentos y a qué se dedica cada uno.', 'Text pending: departments and what each one does.'),
+    ('sobre.trabaja.titulo',           'sobre_nosotros', 'titulo',  'Trabaje con nosotros', 'Work with us'),
+    ('sobre.trabaja.comercio',         'sobre_nosotros', 'parrafo', '¿Tiene un comercio?', 'Do you have a shop?'),
+    ('sobre.trabaja.punto',            'sobre_nosotros', 'enlace',  'Solicite ser punto de recogida', 'Apply to be a pickup point'),
+    ('sobre.trabaja.empresa',          'sobre_nosotros', 'parrafo', '¿Quiere que repartamos los paquetes de su empresa?', 'Would you like us to deliver your company''s parcels?'),
+    ('sobre.trabaja.escribenos',       'sobre_nosotros', 'enlace',  'Escríbanos', 'Write to us'),
+    ('proximamente.titulo',            'comun', 'titulo',  'Próximamente', 'Coming soon'),
+    ('proximamente.texto',             'comun', 'parrafo', 'Esta sección todavía no está disponible.', 'This section is not available yet.'),
+    ('proximamente.reparto',           'comun', 'titulo',  'Mi ruta de hoy', 'My route today'),
+    ('comun.volver_inicio',            'comun', 'boton',   'Volver al inicio', 'Back to home page'),
+    ('comun.ir_inicio.boton',          'comun', 'boton',   'Ir al inicio', 'Go to home page'),
+    ('no_encontrada.titulo',           'comun', 'titulo',  'No encontramos esta página', 'We cannot find this page'),
+    ('no_encontrada.texto',            'comun', 'parrafo', 'Puede que el enlace esté mal escrito o que la página ya no exista.', 'The link may be wrong or the page may no longer exist.');
+
+-- Páginas legales: cada una es un texto en HTML sencillo (se muestra saneado por Angular)
+INSERT INTO t_texto VALUES
+    ('privacidad.contenido', 'privacidad', 'parrafo', '<h1>Política de privacidad</h1>
+<p class="secundario">Última actualización: [fecha]. amaSón es una empresa ficticia creada para un proyecto académico.</p>
+
+<h2>1. Responsable</h2>
+<p>[Razón social], NIF [NIF], con domicilio en [domicilio]. Correo: [correo]. Teléfono: [teléfono].</p>
+
+<h2>2. A quién se aplica</h2>
+<p>A visitantes, clientes, empresas colaboradoras, puntos de recogida y destinatarios. El personal dispone de un aviso propio.</p>
+
+<h2>3. Qué datos tratamos</h2>
+<ul>
+  <li><strong>Cuenta:</strong> nombre, apellidos, DNI, NIE o CIF, correo, teléfono, direcciones y contraseña, que se guarda cifrada de forma irreversible.</li>
+  <li><strong>Compras:</strong> productos, importes, forma y estado del pago, facturas, devoluciones y reseñas.</li>
+  <li><strong>Entregas:</strong> nombre, dirección y teléfono del destinatario, seguimiento, DNI de quien recibe y firma.</li>
+  <li><strong>Puntos de recogida:</strong> nombre comercial, CIF, contacto, dirección, horario y comisiones.</li>
+  <li><strong>Comunicaciones:</strong> correos, peticiones y reclamaciones.</li>
+  <li><strong>Uso y seguridad:</strong> accesos, acciones realizadas, errores y dirección IP.</li>
+  <li><strong>Ubicación:</strong> solo si pulsa «Cerca de mí» y lo autoriza. Sirve para ordenar los puntos por cercanía y no se guarda en su cuenta.</li>
+</ul>
+<p><strong>No almacenamos los datos de su tarjeta.</strong> Los introduce en la pasarela de Redsys y nosotros conservamos la referencia y el resultado del pago.</p>
+
+<h2>4. De dónde proceden</h2>
+<p>De usted o de la empresa que le envía un paquete. En ese caso, recibimos los datos necesarios para entregarlo.</p>
+
+<h2>5. Para qué los usamos y con qué base legal</h2>
+<div class="tabla-contenedor">
+  <table class="tabla">
+    <thead><tr><th scope="col">Finalidad</th><th scope="col">Base legal</th></tr></thead>
+    <tbody>
+      <tr><td>Gestionar cuentas, pedidos, pagos, entregas y devoluciones</td><td>Ejecución del contrato</td></tr>
+      <tr><td>Entregar paquetes de empresas colaboradoras</td><td>Interés legítimo en completar el envío, o encargo de la empresa remitente</td></tr>
+      <tr><td>Comprobar la identidad y acreditar la entrega</td><td>Interés legítimo en evitar fraudes y entregas erróneas</td></tr>
+      <tr><td>Emitir facturas y atender obligaciones fiscales y de consumo</td><td>Obligación legal</td></tr>
+      <tr><td>Tramitar solicitudes de puntos de recogida</td><td>Medidas precontractuales y contrato</td></tr>
+      <tr><td>Proteger la aplicación y registrar la actividad</td><td>Interés legítimo en la seguridad</td></tr>
+      <tr><td>Mostrar puntos cercanos</td><td>Consentimiento</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>No enviamos publicidad, no elaboramos perfiles comerciales ni tomamos decisiones exclusivamente automatizadas que le afecten de forma significativa.</p>
+<p>Los datos obligatorios están indicados en los formularios. Sin ellos no podremos crear la cuenta o realizar la entrega.</p>
+
+<h2>6. Quién puede recibirlos</h2>
+<ul>
+  <li><strong>Puntos de recogida</strong>, para entregar paquetes y recibir devoluciones.</li>
+  <li><strong>Empresas remitentes</strong>, para conocer el estado de sus envíos. No ven el código de recogida.</li>
+  <li><strong>Redsys y entidades bancarias</strong>, para gestionar los pagos.</li>
+  <li><strong>Google (Gmail)</strong>, para enviar y recibir correos.</li>
+  <li><strong>OpenStreetMap</strong>, para mostrar mapas y localizar direcciones mediante Nominatim. Al abrir un mapa, recibe su dirección IP.</li>
+  <li><strong>Administraciones, juzgados y fuerzas de seguridad</strong>, cuando la ley lo exija.</li>
+</ul>
+<p>No vendemos sus datos. La base de datos se aloja en servidores propios.</p>
+
+<h2>7. Transferencias internacionales</h2>
+<p>Google y OpenStreetMap pueden tratar datos fuera del Espacio Económico Europeo. En ese caso, se aplicarán decisiones de adecuación, cláusulas contractuales tipo u otra garantía legal.</p>
+
+<h2>8. Cuánto tiempo los conservamos</h2>
+<div class="tabla-contenedor">
+  <table class="tabla">
+    <thead><tr><th scope="col">Datos</th><th scope="col">Plazo orientativo</th></tr></thead>
+    <tbody>
+      <tr><td>Cuenta</td><td>Mientras esté activa; después, bloqueados hasta que prescriban las responsabilidades</td></tr>
+      <tr><td>Pedidos y reclamaciones</td><td>[5 años]</td></tr>
+      <tr><td>Facturas y contabilidad</td><td>[6 años]</td></tr>
+      <tr><td>DNI del receptor y firma</td><td>[1 año desde la entrega]</td></tr>
+      <tr><td>Posiciones de vehículos</td><td>[30 días]</td></tr>
+      <tr><td>Registros de actividad</td><td>[1 año]</td></tr>
+      <tr><td>Solicitudes de punto rechazadas</td><td>[1 año]</td></tr>
+      <tr><td>Correos retenidos de remitentes no aprobados</td><td>[3 meses]</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2>9. Sus derechos</h2>
+<p>Puede solicitar el acceso, rectificación, supresión, oposición, limitación y portabilidad de sus datos, y retirar su consentimiento en cualquier momento.</p>
+<p>Escriba a [correo] indicando qué derecho desea ejercer. Solo pediremos información adicional si hay dudas sobre su identidad. Responderemos en un mes, ampliable en dos más si la solicitud es compleja. También puede reclamar ante la <a href="https://www.aepd.es">Agencia Española de Protección de Datos</a>.</p>
+
+<h2>10. Cookies y almacenamiento</h2>
+<p>No usamos cookies de analítica ni publicidad. Guardamos en su navegador solo lo necesario para mantener la sesión, el carrito y el idioma. Los datos de sesión se borran de su navegador al cerrarla.</p>
+
+<h2>11. Seguridad</h2>
+<p>Aplicamos permisos por usuario, contraseñas protegidas, límites de intentos de acceso y registros de actividad. Si una brecha supone un alto riesgo para usted, se lo comunicaremos.</p>
+
+<h2>12. Menores</h2>
+<p>Para crear una cuenta debe tener al menos 18 años.</p>
+
+<h2>13. Cambios</h2>
+<p>Publicaremos aquí cualquier cambio y le avisaremos si es importante.</p>', '<h1>Privacy policy</h1>
+<p class="secundario">Last updated: [date]. amaSón is a fictitious company created for an academic project.</p>
+
+<h2>1. Data controller</h2>
+<p>[Company name], tax ID [tax ID], registered office at [address]. Email: [email]. Phone: [phone].</p>
+
+<h2>2. Who this applies to</h2>
+<p>Visitors, customers, partner companies, pickup points and recipients. Staff have their own notice.</p>
+
+<h2>3. What data we process</h2>
+<ul>
+  <li><strong>Account:</strong> first name, surnames, ID or tax number, email, phone, addresses and password, which is stored with irreversible encryption.</li>
+  <li><strong>Purchases:</strong> products, amounts, payment method and status, invoices, returns and reviews.</li>
+  <li><strong>Deliveries:</strong> recipient name, address and phone, tracking, ID of the person receiving the parcel and signature.</li>
+  <li><strong>Pickup points:</strong> trading name, tax ID, contact details, address, opening hours and commissions.</li>
+  <li><strong>Communications:</strong> emails, requests and claims.</li>
+  <li><strong>Use and security:</strong> sign-ins, actions taken, errors and IP address.</li>
+  <li><strong>Location:</strong> only if you press “Near me” and allow it. It is used to sort pickup points by distance and is not stored in your account.</li>
+</ul>
+<p><strong>We do not store your card details.</strong> You enter them in the Redsys payment gateway, and we keep the payment reference and result.</p>
+
+<h2>4. Where the data comes from</h2>
+<p>From you, or from the company sending you a parcel. In that case we receive the data needed to deliver it.</p>
+
+<h2>5. What we use it for and on what legal basis</h2>
+<div class="tabla-contenedor">
+  <table class="tabla">
+    <thead><tr><th scope="col">Purpose</th><th scope="col">Legal basis</th></tr></thead>
+    <tbody>
+      <tr><td>Managing accounts, orders, payments, deliveries and returns</td><td>Performance of the contract</td></tr>
+      <tr><td>Delivering parcels from partner companies</td><td>Legitimate interest in completing the delivery, or instructions from the sending company</td></tr>
+      <tr><td>Checking identity and proving delivery</td><td>Legitimate interest in preventing fraud and wrong deliveries</td></tr>
+      <tr><td>Issuing invoices and meeting tax and consumer obligations</td><td>Legal obligation</td></tr>
+      <tr><td>Processing pickup point applications</td><td>Pre-contractual steps and contract</td></tr>
+      <tr><td>Protecting the application and logging activity</td><td>Legitimate interest in security</td></tr>
+      <tr><td>Showing nearby pickup points</td><td>Consent</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>We do not send advertising, build marketing profiles or make solely automated decisions that significantly affect you.</p>
+<p>Required data is marked in the forms. Without it we cannot create the account or make the delivery.</p>
+
+<h2>6. Who may receive it</h2>
+<ul>
+  <li><strong>Pickup points</strong>, to hand over parcels and receive returns.</li>
+  <li><strong>Sending companies</strong>, to know the status of their parcels. They do not see the collection code.</li>
+  <li><strong>Redsys and banks</strong>, to process payments.</li>
+  <li><strong>Google (Gmail)</strong>, to send and receive emails.</li>
+  <li><strong>OpenStreetMap</strong>, to show maps and find addresses through Nominatim. When you open a map, it receives your IP address.</li>
+  <li><strong>Public authorities, courts and law enforcement</strong>, when required by law.</li>
+</ul>
+<p>We do not sell your data. The database is hosted on our own servers.</p>
+
+<h2>7. International transfers</h2>
+<p>Google and OpenStreetMap may process data outside the European Economic Area. In that case, adequacy decisions, standard contractual clauses or another legal safeguard will apply.</p>
+
+<h2>8. How long we keep it</h2>
+<div class="tabla-contenedor">
+  <table class="tabla">
+    <thead><tr><th scope="col">Data</th><th scope="col">Approximate period</th></tr></thead>
+    <tbody>
+      <tr><td>Account</td><td>While it is active; afterwards, blocked until any liabilities expire</td></tr>
+      <tr><td>Orders and claims</td><td>[5 years]</td></tr>
+      <tr><td>Invoices and accounting</td><td>[6 years]</td></tr>
+      <tr><td>Recipient ID and signature</td><td>[1 year from delivery]</td></tr>
+      <tr><td>Vehicle positions</td><td>[30 days]</td></tr>
+      <tr><td>Activity logs</td><td>[1 year]</td></tr>
+      <tr><td>Rejected pickup point applications</td><td>[1 year]</td></tr>
+      <tr><td>Held emails from unapproved senders</td><td>[3 months]</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2>9. Your rights</h2>
+<p>You can request access to, rectification, erasure, objection, restriction and portability of your data, and withdraw your consent at any time.</p>
+<p>Write to [email] stating which right you want to exercise. We will only ask for more information if there is doubt about your identity. We will reply within one month, which may be extended by two more if the request is complex. You can also complain to the <a href="https://www.aepd.es">Spanish Data Protection Agency</a>.</p>
+
+<h2>10. Cookies and storage</h2>
+<p>We do not use analytics or advertising cookies. We only store in your browser what is needed to keep your session, your cart and your language. Session data is deleted from your browser when you sign out.</p>
+
+<h2>11. Security</h2>
+<p>We apply per-user permissions, protected passwords, limits on sign-in attempts and activity logs. If a breach poses a high risk to you, we will tell you.</p>
+
+<h2>12. Minors</h2>
+<p>You must be at least 18 years old to create an account.</p>
+
+<h2>13. Changes</h2>
+<p>We will publish any changes here and let you know if they are important.</p>'),
+    ('terminos.contenido', 'terminos', 'parrafo', '<h1>Términos y condiciones</h1>
+<p class="secundario">Última actualización: [fecha]. amaSón es una empresa ficticia creada para un proyecto académico.</p>
+
+<h2>A. Condiciones generales</h2>
+<h3>1. Titular</h3>
+<p>[Razón social], NIF [NIF], [domicilio], [datos registrales], [correo], [teléfono].</p>
+<h3>2. Aceptación</h3>
+<p>Estas condiciones regulan el uso de la web, la tienda, el reparto y los puntos de recogida. Se aplicará la versión vigente en el momento de cada pedido. El uso de sus datos se explica en la <a href="/privacidad">política de privacidad</a>.</p>
+<h3>3. Cuentas</h3>
+<p>Debe ser mayor de 18 años y facilitar datos correctos. Custodie su contraseña y avísenos si sospecha de un uso no autorizado. Las cuentas de empresas colaboradoras las crea nuestra oficina.</p>
+<h3>4. Uso correcto</h3>
+<p>No está permitido suplantar a otras personas, acceder a datos ajenos, alterar el servicio ni publicar reseñas falsas u ofensivas. Podemos suspender una cuenta por incumplimiento grave, informando del motivo siempre que sea posible.</p>
+
+<h2>B. Clientes de la tienda</h2>
+<h3>5. Productos y precios</h3>
+<p>En la tienda se venden productos propios de amaSón. Antes de pagar verá el precio, los gastos de envío, los impuestos y el total.</p>
+<h3>6. Pedidos</h3>
+<p>Seleccione los productos, elija la entrega y el pago, revise el resumen y confirme. Recibirá un acuse de recibo. El contrato se formaliza cuando nuestra oficina confirma el pedido. Si no podemos aceptarlo, le devolveremos lo pagado.</p>
+<h3>7. Pago</h3>
+<p>Puede pagar con tarjeta mediante Redsys o en efectivo cuando se ofrezca esa opción. El pago a plazos, en fecha indicada o fraccionado requiere autorización previa. Si el pago falla, el pedido no se considerará pagado.</p>
+<h3>8. Factura</h3>
+<p>Se emite tras la entrega. Puede solicitar una copia en [correo].</p>
+<h3>9. Entrega</h3>
+<ul>
+  <li>Zona de reparto: [Comunidad de Madrid].</li>
+  <li>Plazo orientativo: [3 días] desde la confirmación. El máximo legal es de 30 días, salvo acuerdo distinto.</li>
+  <li>La hora mostrada es una estimación.</li>
+  <li>Haremos hasta [2] intentos de entrega.</li>
+  <li>En un punto de recogida, dispondrá de [7 días naturales] para retirar el paquete.</li>
+  <li>Si no se entrega o recoge, volverá al almacén y contactaremos con usted.</li>
+</ul>
+<h3>10. Identificación</h3>
+<p>Para recibir un paquete deberá facilitar el código de cuatro cifras y el número de DNI, y firmar. No comparta el código con nadie que no vaya a recogerlo. Si los datos no coinciden, no se entregará.</p>
+<h3>11. Cancelación</h3>
+<p>Puede cancelar sin coste antes de la entrega. Le devolveremos lo pagado por el mismo medio.</p>
+<h3>12. Desistimiento</h3>
+<p>Si es consumidor, dispone de <strong>14 días naturales desde la recepción</strong> para devolver el producto sin dar explicaciones. Puede hacerlo desde su cuenta, por correo o con el formulario del anexo.</p>
+<ul>
+  <li>Deberá enviarlo en los 14 días siguientes a su comunicación.</li>
+  <li><strong>El coste de la devolución corre por su cuenta</strong>, y se lo mostraremos antes de confirmarla.</li>
+  <li>Le reembolsaremos el producto y el envío estándar inicial en un máximo de 14 días. Podemos esperar hasta recibir el producto o una prueba de su envío.</li>
+  <li>Puede probar el producto como en una tienda. Un uso mayor puede reducir el reembolso.</li>
+  <li>No se aplica a las excepciones legales, como los productos personalizados.</li>
+</ul>
+<h3>13. Productos defectuosos o equivocados</h3>
+<p>Asumiremos los costes de devolución. Los productos nuevos tienen una garantía legal de <strong>tres años</strong>. Puede pedir la reparación o sustitución y, cuando proceda, una rebaja o el reembolso.</p>
+<h3>14. Pérdida o daños</h3>
+<p>En las compras de nuestra tienda respondemos hasta que usted reciba el producto. Si se pierde o llega dañado, lo sustituiremos o le devolveremos el dinero. Avísenos cuanto antes, si es posible con fotografías.</p>
+<h3>15. Reseñas</h3>
+<p>Solo puede valorar un producto quien lo haya comprado.</p>
+
+<h2>C. Empresas colaboradoras</h2>
+<h3>16. Servicio</h3>
+<p>Repartimos los paquetes entregados por la empresa según las tarifas acordadas. La empresa debe facilitar datos correctos, embalar adecuadamente e informar a los destinatarios del uso de sus datos para la entrega.</p>
+<h3>17. Límites</h3>
+<p>Peso máximo de [30 kg] y medidas máximas de [medidas] por paquete.</p>
+<h3>18. Objetos prohibidos</h3>
+<p>Mercancías peligrosas, explosivos, armas, drogas, productos ilegales, animales, restos humanos, dinero, joyas y alimentos que requieran frío.</p>
+<h3>19. Facturación</h3>
+<p>Los servicios se pagan por envío o acumulados hasta el día del mes acordado. El impago puede suspender nuevos envíos, previo aviso.</p>
+<h3>20. Responsabilidad</h3>
+<p>Los daños visibles deben comunicarse en la entrega y los ocultos, en los 7 días naturales siguientes. Salvo pacto o declaración de valor, se aplicarán los límites de la Ley 15/2009, del contrato de transporte terrestre. No se aplicarán cuando la ley los excluya, como en caso de dolo.</p>
+
+<h2>D. Puntos de recogida</h2>
+<h3>21. Alta</h3>
+<p>La solicitud queda pendiente hasta que Logística la apruebe o rechace. Enviarla no garantiza la aprobación.</p>
+<h3>22. Obligaciones</h3>
+<p>El punto debe:</p>
+<ul>
+  <li>cumplir el horario publicado y custodiar los paquetes;</li>
+  <li>comprobar el código y el DNI, y recoger la firma;</li>
+  <li>no abrir paquetes ni usar los datos para otros fines;</li>
+  <li>aceptar devoluciones y avisar de cualquier incidencia.</li>
+</ul>
+<h3>23. Comisión</h3>
+<p>Será el porcentaje acordado al aprobar el alta: [porcentaje y base de cálculo]. Se pagará [periodicidad] y podrá consultarse en la cuenta.</p>
+<h3>24. Baja</h3>
+<p>Cualquiera de las partes puede terminar la colaboración avisando con [30 días]. Antes deberán entregarse los paquetes y liquidarse las comisiones pendientes.</p>
+
+<h2>E. Disposiciones finales</h2>
+<h3>25. Disponibilidad</h3>
+<p>Procuramos que la web funcione siempre, pero puede haber interrupciones por mantenimiento o causas ajenas.</p>
+<h3>26. Responsabilidad</h3>
+<p>Nada en estas condiciones limita los derechos de los consumidores ni las responsabilidades que la ley no permite excluir.</p>
+<h3>27. Propiedad intelectual</h3>
+<p>La marca, los textos, el diseño y el software pertenecen a amaSón o a sus licenciantes.</p>
+<h3>28. Cambios</h3>
+<p>Las modificaciones no afectarán a los pedidos ya realizados.</p>
+<h3>29. Reclamaciones</h3>
+<p>Puede reclamar en [correo] o [teléfono]. También puede solicitar una hoja de reclamaciones o acudir a los servicios de consumo.</p>
+<h3>30. Ley y tribunales</h3>
+<p>Se aplica la ley española. Los consumidores pueden acudir a los tribunales de su domicilio. Para empresas y puntos serán competentes los de [Madrid].</p>
+
+<h2>Anexo: formulario de desistimiento</h2>
+<div class="formulario-desistimiento">
+  <p>A la atención de [razón social], [domicilio], [correo]:</p>
+  <p>Le comunico que desisto del contrato de venta del siguiente producto: ______</p>
+  <p>Pedido n.º ______, recibido el ______</p>
+  <p>Nombre y dirección: ______</p>
+  <p>Fecha y firma (solo si se presenta en papel): ______</p>
+</div>', '<h1>Terms and conditions</h1>
+<p class="secundario">Last updated: [date]. amaSón is a fictitious company created for an academic project.</p>
+
+<h2>A. General terms</h2>
+<h3>1. Owner</h3>
+<p>[Company name], tax ID [tax ID], [address], [registry details], [email], [phone].</p>
+<h3>2. Acceptance</h3>
+<p>These terms govern the use of the website, the shop, delivery and pickup points. The version in force at the time of each order applies. How we use your data is explained in the <a href="/privacidad">privacy policy</a>.</p>
+<h3>3. Accounts</h3>
+<p>You must be over 18 and provide accurate details. Keep your password safe and tell us if you suspect unauthorised use. Partner company accounts are created by our office.</p>
+<h3>4. Proper use</h3>
+<p>You may not impersonate other people, access other people''s data, disrupt the service or post false or offensive reviews. We may suspend an account for a serious breach, explaining why whenever possible.</p>
+
+<h2>B. Shop customers</h2>
+<h3>5. Products and prices</h3>
+<p>The shop sells amaSón''s own products. Before paying you will see the price, delivery costs, taxes and the total.</p>
+<h3>6. Orders</h3>
+<p>Choose your products, delivery and payment, check the summary and confirm. You will receive an acknowledgement. The contract is formed when our office confirms the order. If we cannot accept it, we will refund what you paid.</p>
+<h3>7. Payment</h3>
+<p>You can pay by card through Redsys, or in cash when that option is offered. Paying in instalments, on a chosen date or in two parts requires prior authorisation. If the payment fails, the order will not be considered paid.</p>
+<h3>8. Invoice</h3>
+<p>It is issued after delivery. You can ask for a copy at [email].</p>
+<h3>9. Delivery</h3>
+<ul>
+  <li>Delivery area: [Community of Madrid].</li>
+  <li>Approximate time: [3 days] from confirmation. The legal maximum is 30 days unless otherwise agreed.</li>
+  <li>The time shown is an estimate.</li>
+  <li>We will make up to [2] delivery attempts.</li>
+  <li>At a pickup point, you will have [7 calendar days] to collect the parcel.</li>
+  <li>If it is not delivered or collected, it will go back to the warehouse and we will contact you.</li>
+</ul>
+<h3>10. Identification</h3>
+<p>To receive a parcel you must give the four-digit code and your ID number, and sign. Do not share the code with anyone who is not collecting it. If the details do not match, the parcel will not be handed over.</p>
+<h3>11. Cancellation</h3>
+<p>You can cancel free of charge before delivery. We will refund what you paid using the same method.</p>
+<h3>12. Withdrawal</h3>
+<p>If you are a consumer, you have <strong>14 calendar days from receipt</strong> to return the product without giving a reason. You can do it from your account, by email or with the form in the annex.</p>
+<ul>
+  <li>You must send it within 14 days of telling us.</li>
+  <li><strong>You pay the cost of the return</strong>, and we will show it to you before you confirm.</li>
+  <li>We will refund the product and the original standard delivery within 14 days. We may wait until we receive the product or proof that you sent it.</li>
+  <li>You may try the product as you would in a shop. Greater use may reduce the refund.</li>
+  <li>This does not apply to legal exceptions, such as personalised products.</li>
+</ul>
+<h3>13. Faulty or wrong products</h3>
+<p>We will pay the return costs. New products have a legal guarantee of <strong>three years</strong>. You can ask for repair or replacement and, where appropriate, a price reduction or a refund.</p>
+<h3>14. Loss or damage</h3>
+<p>For purchases from our shop we are responsible until you receive the product. If it is lost or arrives damaged, we will replace it or refund you. Let us know as soon as possible, with photos if you can.</p>
+<h3>15. Reviews</h3>
+<p>Only people who bought a product can review it.</p>
+
+<h2>C. Partner companies</h2>
+<h3>16. Service</h3>
+<p>We deliver the parcels the company hands over to us at the agreed rates. The company must provide accurate details, package items properly and tell recipients how their data is used for the delivery.</p>
+<h3>17. Limits</h3>
+<p>Maximum weight of [30 kg] and maximum size of [dimensions] per parcel.</p>
+<h3>18. Prohibited items</h3>
+<p>Dangerous goods, explosives, weapons, drugs, illegal products, animals, human remains, money, jewellery and food that needs refrigeration.</p>
+<h3>19. Billing</h3>
+<p>Services are paid per shipment or accumulated until the agreed day of the month. Non-payment may suspend new shipments, after notice.</p>
+<h3>20. Liability</h3>
+<p>Visible damage must be reported on delivery and hidden damage within the following 7 calendar days. Unless agreed otherwise or a value is declared, the limits of Spanish Law 15/2009 on land transport contracts apply. They do not apply where the law excludes them, such as in cases of wilful misconduct.</p>
+
+<h2>D. Pickup points</h2>
+<h3>21. Joining</h3>
+<p>An application stays pending until Logistics approves or rejects it. Sending it does not guarantee approval.</p>
+<h3>22. Obligations</h3>
+<p>The pickup point must:</p>
+<ul>
+  <li>keep to its published opening hours and look after the parcels;</li>
+  <li>check the code and the ID, and collect the signature;</li>
+  <li>not open parcels or use the data for any other purpose;</li>
+  <li>accept returns and report any incident.</li>
+</ul>
+<h3>23. Commission</h3>
+<p>It will be the percentage agreed on approval: [percentage and calculation basis]. It will be paid [frequency] and can be checked in the account.</p>
+<h3>24. Leaving</h3>
+<p>Either party can end the partnership with [30 days''] notice. Before that, parcels must be handed over and pending commissions settled.</p>
+
+<h2>E. Final provisions</h2>
+<h3>25. Availability</h3>
+<p>We try to keep the website running at all times, but there may be interruptions for maintenance or reasons beyond our control.</p>
+<h3>26. Liability</h3>
+<p>Nothing in these terms limits consumer rights or liabilities that the law does not allow to be excluded.</p>
+<h3>27. Intellectual property</h3>
+<p>The brand, texts, design and software belong to amaSón or its licensors.</p>
+<h3>28. Changes</h3>
+<p>Changes will not affect orders already placed.</p>
+<h3>29. Complaints</h3>
+<p>You can complain at [email] or [phone]. You can also ask for a complaint form or go to the consumer services.</p>
+<h3>30. Law and courts</h3>
+<p>Spanish law applies. Consumers may go to the courts where they live. For companies and pickup points, the courts of [Madrid] have jurisdiction.</p>
+
+<h2>Annex: withdrawal form</h2>
+<div class="formulario-desistimiento">
+  <p>To [company name], [address], [email]:</p>
+  <p>I hereby give notice that I withdraw from the contract of sale of the following product: ______</p>
+  <p>Order no. ______, received on ______</p>
+  <p>Name and address: ______</p>
+  <p>Date and signature (only if submitted on paper): ______</p>
+</div>');
+
+-- Iniciar sesión y recuperar la contraseña
+INSERT INTO t_texto VALUES
+    ('comun.enviando',               'comun',  'mensaje',  'Enviando…', 'Sending…'),
+    ('comun.guardando',              'comun',  'mensaje',  'Guardando…', 'Saving…'),
+    ('acceso.titulo',                'acceso', 'titulo',   'Iniciar sesión', 'Sign in'),
+    ('acceso.entrada',               'acceso', 'parrafo',  'Con tu correo o tu nombre de usuario. Al entrar irás a tu área según el tipo de cuenta.', 'With your email or username. After signing in you will go to your area, depending on your account type.'),
+    ('acceso.usuario',               'acceso', 'etiqueta', 'Correo o nombre de usuario', 'Email or username'),
+    ('acceso.password',              'acceso', 'etiqueta', 'Contraseña', 'Password'),
+    ('acceso.entrando',              'acceso', 'mensaje',  'Entrando…', 'Signing in…'),
+    ('acceso.entrar',                'acceso', 'boton',    'Entrar', 'Sign in'),
+    ('acceso.olvidada',              'acceso', 'enlace',   'He olvidado mi contraseña', 'I forgot my password'),
+    ('acceso.sin_cuenta',            'acceso', 'parrafo',  '¿No tienes cuenta?', 'No account yet?'),
+    ('acceso.crear_cuenta',          'acceso', 'enlace',   'Crea una', 'Create one'),
+    ('acceso.password.letras_numeros','acceso','error',    'Usa letras y números.', 'Use letters and numbers.'),
+    ('recuperar.titulo',             'recuperar', 'titulo',  'Recuperar la contraseña', 'Recover your password'),
+    ('recuperar.revisa',             'recuperar', 'titulo',  'Revisa tu correo', 'Check your email'),
+    ('recuperar.enviado',            'recuperar', 'parrafo', 'Si hay una cuenta con ese correo, te hemos enviado un enlace para crear una contraseña nueva. Caduca en una hora.', 'If there is an account with that email, we have sent you a link to create a new password. It expires in one hour.'),
+    ('recuperar.volver',             'recuperar', 'enlace',  'Volver a iniciar sesión', 'Back to sign in'),
+    ('recuperar.entrada',            'recuperar', 'parrafo', 'Escribe el correo con el que te registraste y te enviaremos un enlace.', 'Enter the email you signed up with and we will send you a link.'),
+    ('recuperar.enviar',             'recuperar', 'boton',   'Enviar enlace', 'Send link'),
+    ('recuperar.empleados',          'recuperar', 'ayuda',   'Si eres empleado de amaSón, pide una contraseña nueva a administración.', 'If you work at amaSón, ask administration for a new password.'),
+    ('restablecer.titulo',           'recuperar', 'titulo',  'Crear una contraseña nueva', 'Create a new password'),
+    ('restablecer.hecho',            'recuperar', 'titulo',  'Contraseña cambiada', 'Password changed'),
+    ('restablecer.hecho.texto',      'recuperar', 'parrafo', 'Ya puedes entrar con tu contraseña nueva.', 'You can now sign in with your new password.'),
+    ('restablecer.no_valido',        'recuperar', 'error',   'El enlace no es válido. Pide uno nuevo desde', 'The link is not valid. Ask for a new one from'),
+    ('restablecer.no_valido.enlace', 'recuperar', 'enlace',  'recuperar la contraseña', 'recover your password'),
+    ('restablecer.password',         'recuperar', 'etiqueta','Contraseña nueva', 'New password'),
+    ('restablecer.guardar',          'recuperar', 'boton',   'Guardar contraseña', 'Save password');
+
+-- Registro
+INSERT INTO t_texto VALUES
+    ('comun.otra_pestana',         'comun',    'etiqueta', '(se abre en otra pestaña)', '(opens in a new tab)'),
+    ('campo.ciudad',               'comun',    'etiqueta', 'Ciudad', 'City'),
+    ('campo.codigo_postal',        'comun',    'etiqueta', 'Código postal', 'Postcode'),
+    ('campo.provincia',            'comun',    'etiqueta', 'Provincia', 'Province'),
+    ('campo.cif',                  'comun',    'etiqueta', 'CIF', 'Tax ID (CIF)'),
+    ('registro.titulo',            'registro', 'titulo',   'Crear una cuenta', 'Create an account'),
+    ('registro.listo',             'registro', 'titulo',   'Listo', 'Done'),
+    ('registro.que_tipo',          'registro', 'etiqueta', '¿Qué tipo de cuenta necesitas?', 'What kind of account do you need?'),
+    ('registro.tipo.particular',   'registro', 'etiqueta', 'Particular', 'Individual'),
+    ('registro.tipo.particular.texto','registro','ayuda',  'Compra en la tienda y sigue tus pedidos.', 'Shop with us and track your orders.'),
+    ('registro.tipo.empresa',      'registro', 'etiqueta', 'Empresa', 'Business'),
+    ('registro.tipo.empresa.texto','registro', 'ayuda',    'Compras y envíos con factura a tu empresa.', 'Purchases and shipments invoiced to your company.'),
+    ('registro.tipo.punto',        'registro', 'etiqueta', 'Punto de recogida', 'Pickup point'),
+    ('registro.tipo.punto.texto',  'registro', 'ayuda',    'Tu tienda guarda paquetes y cobra comisión.', 'Your shop keeps parcels and earns a commission.'),
+    ('registro.punto.aviso',       'registro', 'aviso',    'Logística revisará tu solicitud. Mientras tanto podrás entrar y ver en qué estado está.', 'Logistics will review your application. Meanwhile you can sign in and check its status.'),
+    ('registro.nombre_comercio',   'registro', 'etiqueta', 'Nombre del comercio', 'Shop name'),
+    ('registro.direccion_comercio','registro', 'etiqueta', 'Dirección del comercio', 'Shop address'),
+    ('registro.horario',           'registro', 'etiqueta', 'Horario', 'Opening hours'),
+    ('registro.horario.ayuda',     'registro', 'ayuda',    'Por ejemplo: L-V 9:00-14:00 y 17:00-20:00', 'For example: Mon-Fri 9:00-14:00 and 17:00-20:00'),
+    ('registro.password.ayuda',    'registro', 'ayuda',    'Al menos 8 caracteres, con letras y números.', 'At least 8 characters, with letters and numbers.'),
+    ('registro.acepto',            'registro', 'etiqueta', 'Acepto que amaSón guarde y use estos datos para gestionar la cuenta y los envíos', 'I agree that amaSón may store and use this data to manage my account and deliveries'),
+    ('registro.acepto.falta',      'registro', 'error',    'Para registrarte tienes que aceptar la política de privacidad.', 'To sign up you must accept the privacy policy.'),
+    ('registro.enviar_solicitud',  'registro', 'boton',    'Enviar solicitud', 'Send application'),
+    ('registro.razon_social',      'registro', 'etiqueta', 'Razón social', 'Company name'),
+    ('registro.apellidos',         'registro', 'etiqueta', 'Apellidos', 'Surnames'),
+    ('registro.dni',               'registro', 'etiqueta', 'DNI o NIE', 'ID number (DNI or NIE)'),
+    ('registro.direccion.ayuda',   'registro', 'ayuda',    'Será tu dirección de envío principal.', 'This will be your main delivery address.'),
+    ('registro.creando',           'registro', 'mensaje',  'Creando…', 'Creating…'),
+    ('registro.crear',             'registro', 'boton',    'Crear cuenta', 'Create account'),
+    ('registro.ya_tienes',         'registro', 'parrafo',  '¿Ya tienes cuenta?', 'Already have an account?'),
+    ('registro.inicia',            'registro', 'enlace',   'Inicia sesión', 'Sign in');
+
+-- Mi cuenta e inicio del empleado
+INSERT INTO t_texto VALUES
+    ('comun.estado',                 'comun',   'etiqueta', 'Estado', 'Status'),
+    ('cuenta.hola',                  'cuenta',  'titulo',   'Hola, {nombre}', 'Hello, {nombre}'),
+    ('cuenta.accesos',               'cuenta',  'etiqueta', 'Accesos de tu cuenta', 'Account shortcuts'),
+    ('cuenta.ir_tienda',             'cuenta',  'enlace',   'Ver la tienda', 'Go to the shop'),
+    ('cuenta.punto.pendiente',       'cuenta',  'titulo',   'Tu solicitud está pendiente', 'Your application is pending'),
+    ('cuenta.punto.pendiente.texto', 'cuenta',  'parrafo',  'Logística está revisando tu solicitud para ser punto de recogida. Te avisaremos por correo cuando haya respuesta.', 'Logistics is reviewing your pickup point application. We will email you when there is an answer.'),
+    ('cuenta.punto.rechazada',       'cuenta',  'titulo',   'Tu solicitud no se ha aprobado', 'Your application has not been approved'),
+    ('cuenta.punto.rechazada.texto', 'cuenta',  'parrafo',  'Si quieres saber el motivo o volver a intentarlo,', 'If you want to know why or try again,'),
+    ('cuenta.punto.rechazada.enlace','cuenta',  'enlace',   'ponte en contacto con nosotros', 'get in touch with us'),
+    ('cuenta.punto.activo',          'cuenta',  'titulo',   'Tu punto de recogida está activo', 'Your pickup point is active'),
+    ('cuenta.punto.activo.texto',    'cuenta',  'parrafo',  'La gestión de paquetes del punto estará disponible pronto en esta pantalla.', 'Parcel management for your pickup point will be available on this screen soon.'),
+    ('cuenta.envios',                'cuenta',  'titulo',   'Envíos', 'Parcels'),
+    ('cuenta.mis_envios',            'cuenta',  'titulo',   'Mis envíos', 'My parcels'),
+    ('cuenta.sin_envios',            'cuenta',  'mensaje',  'Todavía no tienes envíos.', 'You have no parcels yet.'),
+    ('cuenta.envios.tabla',          'cuenta',  'etiqueta', 'Envíos de tu cuenta', 'Parcels in your account'),
+    ('cuenta.col.numero',            'cuenta',  'etiqueta', 'Número', 'Number'),
+    ('cuenta.prevista',              'cuenta',  'etiqueta', 'Prevista el {fecha}', 'Expected on {fecha}'),
+    ('cuenta.sin_fecha',             'cuenta',  'etiqueta', 'Sin fecha', 'No date'),
+    ('empleado.secciones',           'empleado','titulo',   'Tus secciones', 'Your sections'),
+    ('empleado.sin_acceso',          'empleado','titulo',   'No tienes acceso a esa sección', 'You do not have access to that section'),
+    ('empleado.sin_acceso.texto',    'empleado','parrafo',  'Necesitas el permiso «{permiso}». Pídeselo a administración.', 'You need the “{permiso}” permission. Ask administration for it.'),
+    ('empleado.sin_permisos',        'empleado','titulo',   'Todavía no tienes permisos', 'You have no permissions yet'),
+    ('empleado.sin_permisos.texto',  'empleado','parrafo',  'Administración tiene que asignarte los permisos de tu puesto. Hasta entonces no podrás usar ninguna sección.', 'Administration has to give you the permissions for your job. Until then you cannot use any section.'),
+    ('empleado.permisos',            'empleado','titulo',   'Tus permisos', 'Your permissions'),
+    ('empleado.permisos.texto',      'empleado','parrafo',  'Las secciones de cada permiso se irán activando en esta pantalla.', 'The sections for each permission will be enabled on this screen over time.'),
+    ('empleado.permisos.tabla',      'empleado','etiqueta', 'Permisos de tu usuario', 'Your user permissions'),
+    ('empleado.col.seccion',         'empleado','etiqueta', 'Sección', 'Section'),
+    ('empleado.col.modulo',          'empleado','etiqueta', 'Módulo', 'Module'),
+    ('empleado.col.nivel',           'empleado','etiqueta', 'Nivel', 'Level'),
+    ('nivel.leer',                   'comun',   'etiqueta', 'Consultar', 'View'),
+    ('nivel.editar',                 'comun',   'etiqueta', 'Consultar y editar', 'View and edit'),
+    ('nivel.total',                  'comun',   'etiqueta', 'Total', 'Full'),
+    ('correo.titulo',                'correo',  'titulo',   'Correo', 'Email'),
+    ('lista_confianza.titulo',       'lista_confianza', 'titulo', 'Lista de confianza', 'Trusted list'),
+    ('mapa_logistica.titulo',        'mapa_logistica',  'titulo', 'Mapa de logística', 'Logistics map');
+
+-- Mapa de logística
+INSERT INTO t_texto VALUES
+    ('mapa_logistica.dia',                'mapa_logistica', 'etiqueta', 'Día', 'Day'),
+    ('mapa_logistica.simulador',          'mapa_logistica', 'titulo',   'Simulador de furgonetas', 'Van simulator'),
+    ('mapa_logistica.simulador.texto',    'mapa_logistica', 'parrafo',  '{estado}. Mueve las rutas de hoy en curso a {velocidad} km/h, {veces} veces más rápido que la realidad. Avisa si una furgoneta se aleja más de {km} km de su ruta.', '{estado}. It moves today''s routes in progress at {velocidad} km/h, {veces} times faster than real life. It warns if a van goes more than {km} km off its route.'),
+    ('mapa_logistica.simulador.en_marcha','mapa_logistica', 'estado',   'En marcha', 'Running'),
+    ('mapa_logistica.simulador.parado',   'mapa_logistica', 'estado',   'Parado', 'Stopped'),
+    ('mapa_logistica.simulador.parar',    'mapa_logistica', 'boton',    'Parar el simulador', 'Stop the simulator'),
+    ('mapa_logistica.simulador.arrancar', 'mapa_logistica', 'boton',    'Poner en marcha el simulador', 'Start the simulator'),
+    ('mapa_logistica.mapa',               'mapa_logistica', 'etiqueta', 'Mapa con las furgonetas y sus rutas', 'Map with the vans and their routes'),
+    ('mapa_logistica.sin_rutas',          'mapa_logistica', 'mensaje',  'No hay rutas este día.', 'There are no routes on this day.'),
+    ('mapa_logistica.ruta',               'mapa_logistica', 'etiqueta', 'Ruta {id}', 'Route {id}'),
+    ('mapa_logistica.fuera',              'mapa_logistica', 'titulo',   'Fuera de ruta', 'Off route'),
+    ('mapa_logistica.fuera.texto',        'mapa_logistica', 'aviso',    'Está a {km} km del recorrido previsto. Logística ya tiene el aviso.', 'It is {km} km from the planned route. Logistics has already been alerted.'),
+    ('mapa_logistica.salio',              'mapa_logistica', 'etiqueta', 'Salió a las {hora}.', 'Left at {hora}.'),
+    ('mapa_logistica.volvio',             'mapa_logistica', 'etiqueta', 'Volvió a las {hora}.', 'Returned at {hora}.'),
+    ('mapa_logistica.recorrido',          'mapa_logistica', 'etiqueta', 'Recorrido de {km} km.', 'Route of {km} km.'),
+    ('mapa_logistica.ultima',             'mapa_logistica', 'etiqueta', 'Última posición a las {hora}.', 'Last position at {hora}.'),
+    ('mapa_logistica.ultima.simulada',    'mapa_logistica', 'etiqueta', 'Última posición a las {hora} (simulada).', 'Last position at {hora} (simulated).'),
+    ('mapa_logistica.de',                 'mapa_logistica', 'etiqueta', 'De {empresa}', 'From {empresa}'),
+    ('mapa_logistica.llegada',            'mapa_logistica', 'etiqueta', 'Llegada prevista hacia las {hora}', 'Expected around {hora}'),
+    ('mapa_logistica.iniciar',            'mapa_logistica', 'boton',    'Iniciar ruta', 'Start route'),
+    ('mapa_logistica.iniciar.titulo',     'mapa_logistica', 'titulo',   'Iniciar la ruta {id}', 'Start route {id}'),
+    ('mapa_logistica.iniciar.mensaje',    'mapa_logistica', 'mensaje',  'La furgoneta {matricula} sale ahora con {repartidor}. La ruta pasa a estar en curso.', 'Van {matricula} leaves now with {repartidor}. The route will be in progress.'),
+    ('mapa_logistica.simular_desvio',     'mapa_logistica', 'boton',    'Simular un desvío', 'Simulate a detour'),
+    ('mapa_logistica.reiniciar',          'mapa_logistica', 'boton',    'Volver a la salida', 'Back to the start'),
+    ('mapa_logistica.vehiculos',          'mapa_logistica', 'titulo',   'Vehículos', 'Vehicles'),
+    ('mapa_logistica.vehiculos.tabla',    'mapa_logistica', 'etiqueta', 'Estado de los vehículos', 'Vehicle status'),
+    ('mapa_logistica.col.matricula',      'mapa_logistica', 'etiqueta', 'Matrícula', 'Number plate'),
+    ('mapa_logistica.col.tipo',           'mapa_logistica', 'etiqueta', 'Tipo', 'Type'),
+    ('mapa_logistica.col.capacidad',      'mapa_logistica', 'etiqueta', 'Capacidad', 'Capacity'),
+    ('mapa_logistica.marcador',           'mapa_logistica', 'etiqueta', 'Ruta {id}: {matricula}, {repartidor}', 'Route {id}: {matricula}, {repartidor}'),
+    ('mapa_logistica.marcador.fuera',     'mapa_logistica', 'etiqueta', 'Ruta {id}: {matricula}, {repartidor} (fuera de ruta)', 'Route {id}: {matricula}, {repartidor} (off route)');
+
+-- Correo: bandeja, escribir y lista de confianza
+INSERT INTO t_texto VALUES
+    ('comun.campo.opcional',       'comun',  'etiqueta', '(opcional)', '(optional)'),
+    ('comun.no_se_ha_podido',      'comun',  'titulo',   'No se ha podido hacer', 'It could not be done'),
+    ('formato.hora',               'comun',  'otro',     'HH:mm', 'HH:mm'),
+    ('correo.carpetas',            'correo', 'etiqueta', 'Carpetas del correo', 'Mail folders'),
+    ('correo.carpeta.entrada',     'correo', 'menu',     'Entrada', 'Inbox'),
+    ('correo.carpeta.pendientes',  'correo', 'menu',     'Pendientes', 'Held'),
+    ('correo.carpeta.borradores',  'correo', 'menu',     'Borradores', 'Drafts'),
+    ('correo.carpeta.enviados',    'correo', 'menu',     'Enviados', 'Sent'),
+    ('correo.carpeta.archivados',  'correo', 'menu',     'Archivados', 'Archived'),
+    ('correo.carpeta.papelera',    'correo', 'menu',     'Papelera', 'Bin'),
+    ('correo.destinatario.pertenece',    'correo', 'etiqueta', 'Pertenece', 'Internal'),
+    ('correo.destinatario.en_lista',     'correo', 'etiqueta', 'En la lista', 'On the list'),
+    ('correo.destinatario.no_pertenece', 'correo', 'etiqueta', 'No pertenece', 'Not allowed'),
+    ('correo.escribir',            'correo', 'boton',    'Escribir correo', 'Write email'),
+    ('correo.sin_leer',            'correo', 'etiqueta', 'sin leer', 'unread'),
+    ('correo.no_leido',            'correo', 'estado',   'Sin leer', 'Unread'),
+    ('correo.sin_cuenta',          'correo', 'mensaje',  'Sin cuenta de correo', 'No email account'),
+    ('correo.revisando',           'correo', 'mensaje',  'Revisando…', 'Checking…'),
+    ('correo.revisar',             'correo', 'boton',    'Revisar correo nuevo', 'Check for new email'),
+    ('correo.inactiva',            'correo', 'titulo',   'Tu cuenta de correo no está activa', 'Your email account is not active'),
+    ('correo.inactiva.texto',      'correo', 'aviso',    'Pide a Administración que la active para poder leer y enviar correos.', 'Ask Administration to activate it so you can read and send email.'),
+    ('correo.lista',               'correo', 'etiqueta', 'Correos de {carpeta}', 'Emails in {carpeta}'),
+    ('correo.vacia',               'correo', 'mensaje',  'No hay correos en {carpeta}.', 'There are no emails in {carpeta}.'),
+    ('correo.para_lista',          'correo', 'etiqueta', 'Para: {nombres}', 'To: {nombres}'),
+    ('correo.sin_asunto',          'correo', 'etiqueta', '(Sin asunto)', '(No subject)'),
+    ('correo.de_fuera',            'correo', 'etiqueta', 'De fuera', 'External'),
+    ('correo.de_fuera_amason',     'correo', 'etiqueta', 'De fuera de amaSón', 'From outside amaSón'),
+    ('correo.adjunto',             'correo', 'etiqueta', '1 adjunto', '1 attachment'),
+    ('correo.adjuntos.n',          'correo', 'etiqueta', '{n} adjuntos', '{n} attachments'),
+    ('correo.adjuntos',            'correo', 'titulo',   'Adjuntos', 'Attachments'),
+    ('correo.abierto',             'correo', 'etiqueta', 'Correo abierto', 'Open email'),
+    ('correo.volver_a',            'correo', 'enlace',   'Volver a {carpeta}', 'Back to {carpeta}'),
+    ('correo.de',                  'correo', 'etiqueta', 'De', 'From'),
+    ('correo.para',                'correo', 'etiqueta', 'Para', 'To'),
+    ('correo.fecha',               'correo', 'etiqueta', 'Fecha', 'Date'),
+    ('correo.parecido',            'correo', 'titulo',   'Cuidado: la dirección se parece a la de un compañero', 'Careful: the address looks like a colleague''s'),
+    ('correo.parecido.texto',      'correo', 'aviso',    '{email} se parece a {parecido}, que es de amaSón, pero no es la misma. Puede ser un engaño: no respondas con datos ni abras los adjuntos sin confirmarlo antes por otra vía.', '{email} looks like {parecido}, which belongs to amaSón, but it is not the same. It may be a scam: do not reply with data or open attachments until you have checked another way.'),
+    ('correo.externo',             'correo', 'titulo',   'Correo de fuera de amaSón', 'Email from outside amaSón'),
+    ('correo.externo.texto',       'correo', 'aviso',    'No abras adjuntos ni enlaces que no esperabas.', 'Do not open attachments or links you were not expecting.'),
+    ('correo.retenido',            'correo', 'titulo',   'Correo retenido', 'Email held'),
+    ('correo.retenido.texto',      'correo', 'aviso',    'El remitente no está aprobado en la lista de confianza (estado: {estado}). Si lo aprueban, el correo pasará a tu Entrada y podrás responder.', 'The sender is not approved on the trusted list (status: {estado}). If they are approved, the email will move to your Inbox and you will be able to reply.'),
+    ('correo.descargar',           'correo', 'boton',    'Descargar {nombre}', 'Download {nombre}'),
+    ('correo.responder',           'correo', 'boton',    'Responder', 'Reply'),
+    ('correo.responder_todos',     'correo', 'boton',    'Responder a todos', 'Reply all'),
+    ('correo.archivar',            'correo', 'boton',    'Archivar', 'Archive'),
+    ('correo.a_entrada',           'correo', 'boton',    'Mover a la entrada', 'Move to inbox'),
+    ('correo.a_papelera',          'correo', 'boton',    'Mover a la papelera', 'Move to bin'),
+    ('correo.elige',               'correo', 'mensaje',  'Elige un correo de la lista para leerlo.', 'Choose an email from the list to read it.'),
+    ('correo.error.carpeta',       'correo', 'error',    'No se ha podido cargar la carpeta.', 'The folder could not be loaded.'),
+    ('correo.error.abrir',         'correo', 'error',    'No se ha podido abrir el correo.', 'The email could not be opened.'),
+    ('correo.error.adjunto',       'correo', 'error',    'No se ha podido descargar el adjunto.', 'The attachment could not be downloaded.'),
+    ('correo.nuevos',              'correo', 'mensaje',  'Han llegado {n} correos nuevos.', '{n} new emails have arrived.'),
+    ('correo.sin_nuevos',          'correo', 'mensaje',  'No hay correo nuevo.', 'No new email.'),
+    ('correo.movido',              'correo', 'mensaje',  'Correo movido a {carpeta}.', 'Email moved to {carpeta}.'),
+    ('correo.sin_destinatarios',   'correo', 'etiqueta', '(sin destinatarios)', '(no recipients)'),
+    ('correo_escribir.no_puedes',        'correo_escribir', 'titulo',   'No puedes escribir correos', 'You cannot write emails'),
+    ('correo_escribir.no_puedes.texto',  'correo_escribir', 'aviso',    'Tu cuenta solo permite leer el correo. Si lo necesitas, pide el permiso a tu responsable.', 'Your account can only read email. If you need to write, ask your manager for permission.'),
+    ('correo_escribir.descartados',      'correo_escribir', 'titulo',   'Algunos destinatarios no se han guardado en el borrador', 'Some recipients were not saved in the draft'),
+    ('correo_escribir.no_se_puede',      'correo_escribir', 'aviso',    '{emails}: no se les puede escribir.', '{emails}: you cannot write to them.'),
+    ('correo_escribir.para.ayuda',       'correo_escribir', 'ayuda',    'Escribe el correo o el nombre y pulsa Intro. Puedes poner varios.', 'Type the email or the name and press Enter. You can add several.'),
+    ('correo_escribir.destinatarios',    'correo_escribir', 'etiqueta', 'Destinatarios', 'Recipients'),
+    ('correo_escribir.quitar',           'correo_escribir', 'boton',    'Quitar', 'Remove'),
+    ('correo_escribir.quitar_a',         'correo_escribir', 'etiqueta', 'Quitar {nombre}', 'Remove {nombre}'),
+    ('correo_escribir.quitar_adjunto',   'correo_escribir', 'etiqueta', 'Quitar el adjunto {nombre}', 'Remove attachment {nombre}'),
+    ('correo_escribir.parecido',         'correo_escribir', 'aviso',    'Se parece a {parecido}, de amaSón. Comprueba que es la dirección correcta.', 'It looks like {parecido}, from amaSón. Check it is the right address.'),
+    ('correo_escribir.sugerencias',      'correo_escribir', 'etiqueta', 'Sugerencias', 'Suggestions'),
+    ('correo_escribir.asunto',           'correo_escribir', 'etiqueta', 'Asunto', 'Subject'),
+    ('correo_escribir.adjuntos.ayuda',   'correo_escribir', 'ayuda',    'Hasta 10 MB por fichero y 20 MB en total.', 'Up to 10 MB per file and 20 MB in total.'),
+    ('correo_escribir.subiendo',         'correo_escribir', 'mensaje',  'Subiendo…', 'Uploading…'),
+    ('correo_escribir.enviar',           'correo_escribir', 'boton',    'Enviar', 'Send'),
+    ('correo_escribir.guardar',          'correo_escribir', 'boton',    'Guardar borrador', 'Save draft'),
+    ('correo_escribir.borrar',           'correo_escribir', 'boton',    'Borrar borrador', 'Delete draft'),
+    ('correo_escribir.borrador',         'correo_escribir', 'titulo',   'Borrador', 'Draft'),
+    ('correo_escribir.cita',             'correo_escribir', 'otro',     'El {fecha}, {nombre} escribió:', 'On {fecha}, {nombre} wrote:'),
+    ('correo_escribir.guardado',         'correo_escribir', 'mensaje',  'Borrador guardado.', 'Draft saved.'),
+    ('correo_escribir.enviado',          'correo_escribir', 'mensaje',  'Correo enviado.', 'Email sent.'),
+    ('correo_escribir.borrado',          'correo_escribir', 'mensaje',  'Borrador borrado.', 'Draft deleted.'),
+    ('correo_escribir.error.comprobar',  'correo_escribir', 'error',    'No se han podido comprobar los destinatarios.', 'The recipients could not be checked.'),
+    ('correo_escribir.error.guardar',    'correo_escribir', 'error',    'No se ha podido guardar el borrador.', 'The draft could not be saved.'),
+    ('correo_escribir.error.grande',     'correo_escribir', 'error',    '{nombres}: cada fichero puede tener como mucho 10 MB.', '{nombres}: each file can be 10 MB at most.'),
+    ('correo_escribir.error.adjuntar',   'correo_escribir', 'error',    'No se ha podido adjuntar el fichero.', 'The file could not be attached.'),
+    ('correo_escribir.error.quitar_adjunto','correo_escribir','error',  'No se ha podido quitar el adjunto.', 'The attachment could not be removed.'),
+    ('correo_escribir.error.sin_destinatarios','correo_escribir','error','Pon al menos un destinatario.', 'Add at least one recipient.'),
+    ('correo_escribir.error.quita',      'correo_escribir', 'error',    'Quita a {emails}: no se les puede escribir.', 'Remove {emails}: you cannot write to them.'),
+    ('correo_escribir.error.sin_asunto', 'correo_escribir', 'error',    'Escribe un asunto.', 'Write a subject.'),
+    ('correo_escribir.error.enviar',     'correo_escribir', 'error',    'No se ha podido enviar el correo.', 'The email could not be sent.'),
+    ('correo_escribir.error.borrar',     'correo_escribir', 'error',    'No se ha podido borrar el borrador.', 'The draft could not be deleted.'),
+    ('correo_escribir.riesgo.adjunto',   'correo_escribir', 'aviso',    'Lleva un adjunto.', 'It has an attachment.'),
+    ('correo_escribir.riesgo.adjuntos',  'correo_escribir', 'aviso',    'Lleva {n} adjuntos.', 'It has {n} attachments.'),
+    ('correo_escribir.riesgo.persona',   'correo_escribir', 'aviso',    'También va a una persona de amaSón, que verá las direcciones de fuera.', 'It also goes to one person at amaSón, who will see the external addresses.'),
+    ('correo_escribir.riesgo.personas',  'correo_escribir', 'aviso',    'También va a {n} personas de amaSón, que verán las direcciones de fuera.', 'It also goes to {n} people at amaSón, who will see the external addresses.'),
+    ('correo_escribir.riesgo.todos',     'correo_escribir', 'aviso',    'Es una respuesta a todos.', 'It is a reply to all.'),
+    ('correo_escribir.fuera.titulo',     'correo_escribir', 'titulo',   'Este correo sale de amaSón', 'This email leaves amaSón'),
+    ('correo_escribir.fuera.mensaje',    'correo_escribir', 'mensaje',  'Revisa que estas direcciones de fuera son las correctas. Una vez enviado no se puede recuperar.', 'Check these external addresses are correct. Once sent, it cannot be recalled.'),
+    ('correo_escribir.fuera.confirmar',  'correo_escribir', 'boton',    'Enviar fuera', 'Send outside'),
+    ('correo_escribir.fuera.revisar',    'correo_escribir', 'boton',    'Revisar', 'Review'),
+    ('correo_escribir.borrar.titulo',    'correo_escribir', 'titulo',   'Borrar el borrador', 'Delete the draft'),
+    ('correo_escribir.borrar.mensaje',   'correo_escribir', 'mensaje',  'Se borra el borrador con sus adjuntos. No se puede deshacer.', 'The draft and its attachments will be deleted. This cannot be undone.'),
+    ('lista_confianza.entrada',          'lista_confianza', 'parrafo',  'Direcciones de fuera de amaSón. Solo se puede escribir a las aprobadas, y solo sus correos llegan a la Entrada; los de las pendientes se quedan retenidos hasta que alguien las revisa.', 'Addresses outside amaSón. You can only write to approved ones, and only their emails reach the Inbox; emails from pending ones are held until someone reviews them.'),
+    ('lista_confianza.mostrar',          'lista_confianza', 'etiqueta', 'Mostrar', 'Show'),
+    ('lista_confianza.filtro.pendiente', 'lista_confianza', 'etiqueta', 'Pendientes de revisar', 'Waiting for review'),
+    ('lista_confianza.filtro.aprobado',  'lista_confianza', 'etiqueta', 'Aprobadas', 'Approved'),
+    ('lista_confianza.filtro.rechazado', 'lista_confianza', 'etiqueta', 'Rechazadas', 'Rejected'),
+    ('lista_confianza.filtro.revocado',  'lista_confianza', 'etiqueta', 'Revocadas', 'Revoked'),
+    ('lista_confianza.filtro.todas',     'lista_confianza', 'etiqueta', 'Todas', 'All'),
+    ('lista_confianza.nueva',            'lista_confianza', 'titulo',   'Añadir una dirección', 'Add an address'),
+    ('lista_confianza.anadir',           'lista_confianza', 'boton',    'Añadir y aprobar', 'Add and approve'),
+    ('lista_confianza.vacia',            'lista_confianza', 'mensaje',  'No hay direcciones en este estado.', 'There are no addresses with this status.'),
+    ('lista_confianza.origen',           'lista_confianza', 'etiqueta', '{origen}, desde el {fecha}.', '{origen}, since {fecha}.'),
+    ('lista_confianza.origen.correo_recibido','lista_confianza','etiqueta','Escribió a la empresa', 'Wrote to the company'),
+    ('lista_confianza.origen.punto_recogida', 'lista_confianza','etiqueta','Punto de recogida', 'Pickup point'),
+    ('lista_confianza.origen.cliente',   'lista_confianza', 'etiqueta', 'Cliente', 'Customer'),
+    ('lista_confianza.origen.manual',    'lista_confianza', 'etiqueta', 'Añadido a mano', 'Added by hand'),
+    ('lista_confianza.revisado',         'lista_confianza', 'etiqueta', 'Revisado por {quien} el {fecha}.', 'Reviewed by {quien} on {fecha}.'),
+    ('lista_confianza.parecido',         'lista_confianza', 'titulo',   'Se parece a una dirección de amaSón', 'It looks like an amaSón address'),
+    ('lista_confianza.parecido.texto',   'lista_confianza', 'aviso',    '{email} se parece a {parecido}, pero no es la misma. Antes de aprobarla, confirma quién es.', '{email} looks like {parecido}, but it is not the same. Before approving it, check who it is.'),
+    ('lista_confianza.ver_retenido',     'lista_confianza', 'boton',    'Ver el correo retenido', 'See the held email'),
+    ('lista_confianza.ver_retenidos',    'lista_confianza', 'boton',    'Ver los {n} correos retenidos', 'See the {n} held emails'),
+    ('lista_confianza.retenido.para',    'lista_confianza', 'etiqueta', 'Para {para}, {fecha}', 'To {para}, {fecha}'),
+    ('lista_confianza.aprobado',         'lista_confianza', 'boton',    'Aprobar', 'Approve'),
+    ('lista_confianza.rechazado',        'lista_confianza', 'boton',    'Rechazar', 'Reject'),
+    ('lista_confianza.revocado',         'lista_confianza', 'boton',    'Revocar', 'Revoke'),
+    ('lista_confianza.aprobado.titulo',  'lista_confianza', 'titulo',   'Aprobar {email}', 'Approve {email}'),
+    ('lista_confianza.rechazado.titulo', 'lista_confianza', 'titulo',   'Rechazar {email}', 'Reject {email}'),
+    ('lista_confianza.revocado.titulo',  'lista_confianza', 'titulo',   'Revocar {email}', 'Revoke {email}'),
+    ('lista_confianza.aprobado.mensaje', 'lista_confianza', 'mensaje',  'Se podrá escribir a esta dirección y sus correos llegarán a la Entrada.', 'You will be able to write to this address and its emails will reach the Inbox.'),
+    ('lista_confianza.aprobado.mensaje.uno','lista_confianza','mensaje', 'Se podrá escribir a esta dirección y su correo retenido llegará ahora a la Entrada de quien lo recibió.', 'You will be able to write to this address and its held email will now reach the Inbox of whoever received it.'),
+    ('lista_confianza.aprobado.mensaje.varios','lista_confianza','mensaje','Se podrá escribir a esta dirección y sus {n} correos retenidos llegarán ahora a la Entrada de quien los recibió.', 'You will be able to write to this address and its {n} held emails will now reach the Inbox of whoever received them.'),
+    ('lista_confianza.rechazado.mensaje','lista_confianza', 'mensaje',  'Los correos que envíe se descartarán y no se le podrá escribir.', 'Emails it sends will be discarded and you will not be able to write to it.'),
+    ('lista_confianza.rechazado.mensaje.uno','lista_confianza','mensaje','Su correo retenido se descarta y no llegará a nadie. Los correos que envíe después también se descartarán.', 'Its held email is discarded and will not reach anyone. Emails it sends later will also be discarded.'),
+    ('lista_confianza.rechazado.mensaje.varios','lista_confianza','mensaje','Sus {n} correos retenidos se descartan y no llegarán a nadie. Los correos que envíe después también se descartarán.', 'Its {n} held emails are discarded and will not reach anyone. Emails it sends later will also be discarded.'),
+    ('lista_confianza.revocado.mensaje', 'lista_confianza', 'mensaje',  'Ya no se le podrá escribir y sus correos nuevos se quedarán retenidos.', 'You will no longer be able to write to it and its new emails will be held.'),
+    ('lista_confianza.aprobado.hecho',   'lista_confianza', 'mensaje',  '{email}: aprobada.', '{email}: approved.'),
+    ('lista_confianza.rechazado.hecho',  'lista_confianza', 'mensaje',  '{email}: rechazada.', '{email}: rejected.'),
+    ('lista_confianza.revocado.hecho',   'lista_confianza', 'mensaje',  '{email}: revocada.', '{email}: revoked.'),
+    ('lista_confianza.anadida',          'lista_confianza', 'mensaje',  '{email}: añadida y aprobada.', '{email}: added and approved.'),
+    ('lista_confianza.error.cargar',     'lista_confianza', 'error',    'No se ha podido cargar la lista.', 'The list could not be loaded.'),
+    ('lista_confianza.error.sin_email',  'lista_confianza', 'error',    'Escribe el correo que quieres añadir.', 'Type the email you want to add.');
+
+-- Títulos de las páginas (pestaña del navegador)
+INSERT INTO t_texto VALUES
+    ('titulo.seguimiento',      'seguimiento',     'titulo', 'Seguimiento', 'Tracking'),
+    ('titulo.puntos',           'puntos',          'titulo', 'Puntos de recogida', 'Pickup points'),
+    ('titulo.contacto',         'contacto',        'titulo', 'Contacto', 'Contact'),
+    ('titulo.sobre_nosotros',   'sobre_nosotros',  'titulo', 'Sobre nosotros', 'About us'),
+    ('titulo.privacidad',       'privacidad',      'titulo', 'Política de privacidad', 'Privacy policy'),
+    ('titulo.terminos',         'terminos',        'titulo', 'Términos y condiciones', 'Terms and conditions'),
+    ('titulo.acceso',           'acceso',          'titulo', 'Iniciar sesión', 'Sign in'),
+    ('titulo.registro',         'registro',        'titulo', 'Crear cuenta', 'Create account'),
+    ('titulo.recuperar',        'recuperar',       'titulo', 'Recuperar contraseña', 'Recover password'),
+    ('titulo.restablecer',      'recuperar',       'titulo', 'Nueva contraseña', 'New password'),
+    ('titulo.cuenta',           'cuenta',          'titulo', 'Mi cuenta', 'My account'),
+    ('titulo.mis_pedidos',      'mis_pedidos',     'titulo', 'Mis pedidos', 'My orders'),
+    ('titulo.productos',        'productos',       'titulo', 'Productos', 'Products'),
+    ('titulo.producto',         'producto',        'titulo', 'Producto', 'Product'),
+    ('titulo.carrito',          'carrito',         'titulo', 'Carrito', 'Cart'),
+    ('titulo.pedido',           'pedido',          'titulo', 'Finalizar pedido', 'Checkout'),
+    ('titulo.pedido_resultado', 'pedido_resultado','titulo', 'Resultado del pago', 'Payment result'),
+    ('titulo.empleado',         'empleado',        'titulo', 'Área de empleado', 'Staff area'),
+    ('titulo.reparto',          'empleado',        'titulo', 'Reparto', 'Delivery');
+
+-- Tienda: catálogo, ficha y carrito
+INSERT INTO t_texto VALUES
+    ('contacto.mensaje',             'contacto',  'etiqueta', 'Mensaje', 'Message'),
+    ('productos.titulo',             'productos', 'titulo',   'Tienda', 'Shop'),
+    ('productos.buscar',             'productos', 'etiqueta', 'Buscar productos', 'Search products'),
+    ('productos.filtros',            'productos', 'etiqueta', 'Filtros', 'Filters'),
+    ('productos.categorias',         'productos', 'titulo',   'Categorías', 'Categories'),
+    ('productos.todas',              'productos', 'menu',     'Todas', 'All'),
+    ('productos.precio',             'productos', 'etiqueta', 'Precio con IVA (€)', 'Price incl. VAT (€)'),
+    ('productos.desde',              'productos', 'etiqueta', 'Desde', 'From'),
+    ('productos.hasta',              'productos', 'etiqueta', 'Hasta', 'To'),
+    ('productos.aplicar',            'productos', 'boton',    'Aplicar precio', 'Apply price'),
+    ('productos.solo_disponibles',   'productos', 'etiqueta', 'Solo con stock', 'In stock only'),
+    ('productos.uno',                'productos', 'mensaje',  '1 producto', '1 product'),
+    ('productos.total',              'productos', 'mensaje',  '{n} productos', '{n} products'),
+    ('productos.ordenar',            'productos', 'etiqueta', 'Ordenar por', 'Sort by'),
+    ('productos.orden.nombre',       'productos', 'etiqueta', 'Nombre', 'Name'),
+    ('productos.orden.precio_asc',   'productos', 'etiqueta', 'Precio: de menor a mayor', 'Price: low to high'),
+    ('productos.orden.precio_desc',  'productos', 'etiqueta', 'Precio: de mayor a menor', 'Price: high to low'),
+    ('productos.orden.valoracion',   'productos', 'etiqueta', 'Mejor valorados', 'Top rated'),
+    ('productos.orden.vendidos',     'productos', 'etiqueta', 'Más vendidos', 'Best sellers'),
+    ('productos.vacio',              'productos', 'mensaje',  'No hay productos con estos filtros.', 'No products match these filters.'),
+    ('productos.quitar_filtros',     'productos', 'boton',    'Quitar los filtros', 'Clear filters'),
+    ('productos.paginas',            'productos', 'etiqueta', 'Páginas de resultados', 'Result pages'),
+    ('productos.anterior',           'productos', 'boton',    'Anterior', 'Previous'),
+    ('productos.siguiente',          'productos', 'boton',    'Siguiente', 'Next'),
+    ('productos.pagina',             'productos', 'etiqueta', 'Página {n} de {total}', 'Page {n} of {total}'),
+    ('producto.resena',              'producto',  'etiqueta', '1 reseña', '1 review'),
+    ('producto.resenas',             'producto',  'etiqueta', '{n} reseñas', '{n} reviews'),
+    ('producto.anadir',              'producto',  'boton',    'Añadir al carrito', 'Add to cart'),
+    ('producto.anadiendo',           'producto',  'mensaje',  'Añadiendo…', 'Adding…'),
+    ('producto.anadido',             'producto',  'mensaje',  'Añadido al carrito', 'Added to cart'),
+    ('producto.ir_carrito',          'producto',  'enlace',   'Ver el carrito', 'View cart'),
+    ('producto.volver',              'producto',  'enlace',   'Volver a la tienda', 'Back to the shop'),
+    ('producto.fotos',               'producto',  'etiqueta', 'Fotos del producto', 'Product photos'),
+    ('producto.foto',                'producto',  'etiqueta', 'Ver la foto {n}', 'See photo {n}'),
+    ('producto.iva_incluido',        'producto',  'etiqueta', 'IVA incluido', 'VAT included'),
+    ('producto.quedan',              'producto',  'aviso',    'Quedan {n} unidades.', '{n} left in stock.'),
+    ('producto.cantidad',            'producto',  'etiqueta', 'Cantidad', 'Quantity'),
+    ('producto.referencia',          'producto',  'etiqueta', 'Referencia', 'Reference'),
+    ('producto.peso',                'producto',  'etiqueta', 'Peso', 'Weight'),
+    ('producto.medidas',             'producto',  'etiqueta', 'Medidas', 'Dimensions'),
+    ('producto.fragil',              'producto',  'etiqueta', 'Frágil', 'Fragile'),
+    ('producto.fragil.si',           'producto',  'etiqueta', 'Sí, se envía con cuidado', 'Yes, it is shipped with care'),
+    ('producto.resenas.titulo',      'producto',  'titulo',   'Reseñas', 'Reviews'),
+    ('producto.tu_resena',           'producto',  'etiqueta', 'Tu reseña', 'Your review'),
+    ('producto.cambiar_resena',      'producto',  'etiqueta', 'Cambiar tu reseña', 'Change your review'),
+    ('producto.puntos',              'producto',  'etiqueta', '{n} de 5', '{n} out of 5'),
+    ('producto.comentario',          'producto',  'etiqueta', 'Comentario', 'Comment'),
+    ('producto.publicar',            'producto',  'boton',    'Publicar reseña', 'Post review'),
+    ('producto.resena.sesion',       'producto',  'ayuda',    'Para valorar un producto, inicia sesión cuando lo hayas recibido.', 'To review a product, sign in once you have received it.'),
+    ('producto.tuya',                'producto',  'etiqueta', 'la tuya', 'yours'),
+    ('producto.sin_resenas.largo',   'producto',  'mensaje',  'Todavía nadie ha valorado este producto.', 'Nobody has reviewed this product yet.'),
+    ('producto.similares',           'producto',  'titulo',   'Productos parecidos', 'Similar products'),
+    ('carrito.titulo',               'carrito',   'titulo',   'Carrito', 'Cart'),
+    ('carrito.vacio',                'carrito',   'mensaje',  'Tu carrito está vacío.', 'Your cart is empty.'),
+    ('carrito.lineas',               'carrito',   'etiqueta', 'Productos del carrito', 'Products in the cart'),
+    ('carrito.precio_unidad',        'carrito',   'etiqueta', '{precio} la unidad', '{precio} each'),
+    ('carrito.comprar_ahora',        'carrito',   'etiqueta', 'Comprar ahora', 'Buy now'),
+    ('carrito.menos',                'carrito',   'etiqueta', 'Una unidad menos de {nombre}', 'One less {nombre}'),
+    ('carrito.mas',                  'carrito',   'etiqueta', 'Una unidad más de {nombre}', 'One more {nombre}'),
+    ('carrito.unidades',             'carrito',   'etiqueta', '{n} unidades', '{n} units'),
+    ('carrito.quitar',               'carrito',   'boton',    'Quitar', 'Remove'),
+    ('carrito.aviso.no_se_vende',    'carrito',   'aviso',    'Este producto ya no se vende.', 'This product is no longer sold.'),
+    ('carrito.aviso.agotado',        'carrito',   'aviso',    'Agotado: quítalo o deja de marcarlo para comprar lo demás.', 'Out of stock: remove it or untick it to buy the rest.'),
+    ('carrito.aviso.faltan',         'carrito',   'aviso',    'Solo quedan {n} unidades.', 'Only {n} left.'),
+    ('carrito.resumen',              'carrito',   'etiqueta', 'Resumen del pedido', 'Order summary'),
+    ('carrito.entrega',              'carrito',   'etiqueta', 'Entrega', 'Delivery'),
+    ('carrito.entrega.domicilio',    'carrito',   'etiqueta', 'A domicilio', 'Home delivery'),
+    ('carrito.entrega.punto_recogida','carrito',  'etiqueta', 'En un punto de recogida', 'At a pickup point'),
+    ('carrito.subtotal',             'carrito',   'etiqueta', 'Productos (sin IVA)', 'Products (excl. VAT)'),
+    ('carrito.envio',                'carrito',   'etiqueta', 'Envío (sin IVA)', 'Delivery (excl. VAT)'),
+    ('carrito.iva',                  'carrito',   'etiqueta', 'IVA', 'VAT'),
+    ('carrito.total',                'carrito',   'etiqueta', 'Total', 'Total'),
+    ('carrito.no_se_puede',          'carrito',   'aviso',    'Marca algún producto y revisa los avisos para poder seguir.', 'Tick a product and check the warnings to continue.'),
+    ('carrito.tramitar',             'carrito',   'boton',    'Tramitar pedido', 'Go to checkout'),
+    ('carrito.sesion',               'carrito',   'ayuda',    'Para comprar te pediremos que inicies sesión. Tu carrito se guarda.', 'You will be asked to sign in to buy. Your cart is kept.'),
+    ('carrito.solo_clientes',        'carrito',   'error',    'Solo las cuentas de cliente pueden comprar en la tienda.', 'Only customer accounts can buy in the shop.'),
+    -- Finalizar pedido y resultado del pago
+    ('pedido.titulo',                'pedido',    'titulo',   'Finalizar pedido', 'Checkout'),
+    ('pedido.vacio',                 'pedido',    'mensaje',  'No hay productos marcados para comprar.', 'There are no products ticked to buy.'),
+    ('pedido.volver_carrito',        'pedido',    'enlace',   'Volver al carrito', 'Back to the cart'),
+    ('pedido.entrega',               'pedido',    'titulo',   '1. Entrega', '1. Delivery'),
+    ('pedido.principal',             'pedido',    'etiqueta', 'principal', 'main'),
+    ('pedido.otra_direccion',        'pedido',    'etiqueta', 'Otra dirección', 'Another address'),
+    ('pedido.guardar_direccion',     'pedido',    'etiqueta', 'Guardar esta dirección en mi cuenta', 'Save this address in my account'),
+    ('pedido.sin_puntos',            'pedido',    'mensaje',  'No hay puntos de recogida con esa búsqueda.', 'No pickup points match that search.'),
+    ('pedido.destinatario',          'pedido',    'titulo',   '2. Quién lo recibe', '2. Recipient'),
+    ('pedido.pago',                  'pedido',    'titulo',   '3. Pago', '3. Payment'),
+    ('pedido.forma.tarjeta',         'pedido',    'etiqueta', 'Tarjeta', 'Card'),
+    ('pedido.forma.tarjeta.texto',   'pedido',    'ayuda',    'Pagas ahora en la pasarela segura del banco.', 'Pay now on the bank''s secure gateway.'),
+    ('pedido.forma.efectivo',        'pedido',    'etiqueta', 'Al recibirlo', 'On delivery'),
+    ('pedido.forma.efectivo.texto',  'pedido',    'ayuda',    'Pagas en efectivo cuando te lo entregamos.', 'Pay in cash when we deliver it.'),
+    ('pedido.forma.plazos',          'pedido',    'etiqueta', 'A plazos', 'In instalments'),
+    ('pedido.forma.plazos.texto',    'pedido',    'ayuda',    'En 2, 3 o 6 pagos mensuales con tarjeta. El primero, ahora.', 'In 2, 3 or 6 monthly card payments. The first one now.'),
+    ('pedido.forma.fecha_indicada',  'pedido',    'etiqueta', 'En una fecha', 'On a date'),
+    ('pedido.forma.fecha_indicada.texto','pedido','ayuda',    'Pagas todo el día que elijas, como mucho dentro de 30 días.', 'Pay everything on the day you choose, at most 30 days from now.'),
+    ('pedido.forma.fraccionado',     'pedido',    'etiqueta', 'Mitad y mitad', 'Half and half'),
+    ('pedido.forma.fraccionado.texto','pedido',   'ayuda',    'La mitad con tarjeta ahora y la otra mitad al recibirlo.', 'Half by card now and the other half on delivery.'),
+    ('pedido.sin_tarjeta',           'pedido',    'aviso',    'El pago con tarjeta no está disponible ahora mismo.', 'Card payment is not available right now.'),
+    ('pedido.plazos',                'pedido',    'etiqueta', 'Número de plazos', 'Number of instalments'),
+    ('pedido.plazos.n',              'pedido',    'etiqueta', '{n} plazos de unos {importe}', '{n} instalments of about {importe}'),
+    ('pedido.fecha_pago',            'pedido',    'etiqueta', 'Día del pago', 'Payment date'),
+    ('pedido.resumen',               'pedido',    'titulo',   'Tu pedido', 'Your order'),
+    ('pedido.ahora',                 'pedido',    'parrafo',  'Ahora se cobran {importe} con tarjeta.', '{importe} will be charged to your card now.'),
+    ('pedido.confirmar',             'pedido',    'boton',    'Confirmar pedido', 'Place order'),
+    ('pedido.confirmar_pagar',       'pedido',    'boton',    'Confirmar y pagar', 'Place order and pay'),
+    ('pedido.acepto',                'pedido',    'ayuda',    'Al confirmar aceptas los', 'By confirming you accept the'),
+    ('pedido.falta.direccion',       'pedido',    'error',    'Completa la dirección de entrega (el código postal tiene 5 cifras).', 'Complete the delivery address (the postcode has 5 digits).'),
+    ('pedido.falta.punto',           'pedido',    'error',    'Elige un punto de recogida.', 'Choose a pickup point.'),
+    ('pedido.falta.nombre',          'pedido',    'error',    'Escribe el nombre de quien lo recibe.', 'Enter the recipient''s name.'),
+    ('pedido.falta.pago',            'pedido',    'error',    'Elige cómo quieres pagar.', 'Choose how you want to pay.'),
+    ('pedido.falta.fecha',           'pedido',    'error',    'Elige un día de pago entre mañana y dentro de 30 días.', 'Choose a payment date between tomorrow and 30 days from now.'),
+    ('pedido_resultado.titulo',      'pedido_resultado', 'titulo',  'Resultado del pago', 'Payment result'),
+    ('pedido_resultado.ok',          'pedido_resultado', 'titulo',  'Pago hecho', 'Payment completed'),
+    ('pedido_resultado.ok.texto',    'pedido_resultado', 'mensaje', 'Hemos recibido tu pedido n.º {n}. Te avisaremos cuando salga.', 'We have received your order no. {n}. We will let you know when it ships.'),
+    ('pedido_resultado.ko',          'pedido_resultado', 'titulo',  'El banco no ha aceptado el pago', 'The bank did not accept the payment'),
+    ('pedido_resultado.ko.texto',    'pedido_resultado', 'mensaje', 'El pedido está guardado: puedes volver a intentarlo desde Mis pedidos.', 'Your order is saved: you can try again from My orders.'),
+    ('pedido_resultado.ver',         'pedido_resultado', 'enlace',  'Ver el pedido', 'View the order'),
+    ('pedido_resultado.seguir',      'pedido_resultado', 'enlace',  'Seguir comprando', 'Keep shopping'),
+    -- Mis pedidos
+    ('mis_pedidos.titulo',           'mis_pedidos', 'titulo',   'Mis pedidos', 'My orders'),
+    ('mis_pedidos.creado',           'mis_pedidos', 'mensaje',  'Pedido hecho. Te avisaremos cuando salga.', 'Order placed. We will let you know when it ships.'),
+    ('mis_pedidos.lista',            'mis_pedidos', 'etiqueta', 'Tus pedidos', 'Your orders'),
+    ('mis_pedidos.vacio',            'mis_pedidos', 'mensaje',  'Todavía no has hecho ningún pedido.', 'You have not placed any orders yet.'),
+    ('mis_pedidos.numero',           'mis_pedidos', 'etiqueta', 'Pedido n.º {n}', 'Order no. {n}'),
+    ('mis_pedidos.articulo',         'mis_pedidos', 'etiqueta', '1 artículo', '1 item'),
+    ('mis_pedidos.articulos',        'mis_pedidos', 'etiqueta', '{n} artículos', '{n} items'),
+    ('mis_pedidos.detalle',          'mis_pedidos', 'etiqueta', 'Pedido abierto', 'Open order'),
+    ('mis_pedidos.volver',           'mis_pedidos', 'enlace',   'Volver a mis pedidos', 'Back to my orders'),
+    ('mis_pedidos.elige',            'mis_pedidos', 'mensaje',  'Elige un pedido para ver el detalle.', 'Choose an order to see the details.'),
+    ('mis_pedidos.pagar',            'mis_pedidos', 'boton',    'Pagar con tarjeta', 'Pay by card'),
+    ('mis_pedidos.pagar_importe',    'mis_pedidos', 'boton',    'Pagar {importe} con tarjeta', 'Pay {importe} by card'),
+    ('mis_pedidos.cancelar',         'mis_pedidos', 'boton',    'Cancelar el pedido', 'Cancel the order'),
+    ('mis_pedidos.no_cancelar',      'mis_pedidos', 'boton',    'No cancelar', 'Keep the order'),
+    ('mis_pedidos.cancelar.titulo',  'mis_pedidos', 'titulo',   '¿Cancelar el pedido n.º {n}?', 'Cancel order no. {n}?'),
+    ('mis_pedidos.cancelar.mensaje', 'mis_pedidos', 'mensaje',  'El pedido no se enviará. No se puede deshacer.', 'The order will not be shipped. This cannot be undone.'),
+    ('mis_pedidos.cancelar.devolucion','mis_pedidos','mensaje', 'El pedido no se enviará y te devolveremos lo pagado en la misma tarjeta. No se puede deshacer.', 'The order will not be shipped and we will refund what you paid to the same card. This cannot be undone.'),
+    ('mis_pedidos.cancelado',        'mis_pedidos', 'mensaje',  'Pedido n.º {n} cancelado.', 'Order no. {n} cancelled.'),
+    ('mis_pedidos.productos',        'mis_pedidos', 'titulo',   'Productos', 'Products'),
+    ('mis_pedidos.importe',          'mis_pedidos', 'etiqueta', 'Importe', 'Amount'),
+    ('mis_pedidos.envio',            'mis_pedidos', 'titulo',   'Envío', 'Delivery'),
+    ('mis_pedidos.codigo',           'mis_pedidos', 'etiqueta', 'Código para recogerlo:', 'Collection code:'),
+    ('mis_pedidos.pagos',            'mis_pedidos', 'titulo',   'Pagos', 'Payments'),
+    ('mis_pedidos.metodo',           'mis_pedidos', 'etiqueta', 'Método', 'Method'),
+    ('mis_pedidos.metodo.tarjeta',   'mis_pedidos', 'etiqueta', 'Tarjeta', 'Card'),
+    ('mis_pedidos.metodo.efectivo',  'mis_pedidos', 'etiqueta', 'Efectivo', 'Cash'),
+    ('mis_pedidos.metodo.transferencia','mis_pedidos','etiqueta','Transferencia', 'Bank transfer'),
+    ('mis_pedidos.plazo',            'mis_pedidos', 'etiqueta', 'plazo {n}', 'instalment {n}');
+
+-- Se pasa todo a las tablas de textos
+INSERT INTO texto (clave, id_pantalla, tipo)
+SELECT t.clave, p.id_pantalla, t.tipo FROM t_texto t LEFT JOIN pantalla p ON p.codigo = t.pantalla;
+
+INSERT INTO texto_traduccion (id_texto, id_idioma, valor, revisado)
+SELECT x.id_texto, i.id_idioma, IF(i.codigo = 'es', t.es, t.en), TRUE
+FROM t_texto t JOIN texto x ON x.clave = t.clave JOIN idioma i ON i.codigo IN ('es', 'en');
+
+DROP TEMPORARY TABLE t_texto;

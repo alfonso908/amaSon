@@ -7,41 +7,42 @@ import { mensajeDeError } from '../../core/errores';
 import { Mensaje } from '../../core/modelos';
 import { Campo } from '../../ui/campo';
 import { Aviso } from '../../ui/aviso';
+import { T, t } from '../../core/textos';
 
 /** Contraseña con al menos 8 caracteres, letras y números (la API aplica la misma regla). */
 export const passwordSegura = Validators.compose([
   Validators.required,
   Validators.minLength(8),
   (c: AbstractControl): ValidationErrors | null =>
-    /[a-zA-ZñÑ]/.test(c.value) && /\d/.test(c.value) ? null : { mensaje: 'Usa letras y números.' },
+    /[a-zA-ZñÑ]/.test(c.value) && /\d/.test(c.value) ? null : { mensaje: t('acceso.password.letras_numeros') },
 ])!;
 
 @Component({
   selector: 'app-recuperar',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, Campo, Aviso],
+  imports: [ReactiveFormsModule, RouterLink, Campo, Aviso, T],
   template: `
     <section class="contenedor caja">
-      <h1>Recuperar la contraseña</h1>
+      <h1>{{ 'recuperar.titulo' | t }}</h1>
       @if (hecho()) {
-        <app-aviso tipo="exito" titulo="Revisa tu correo">
-          <p>Si hay una cuenta con ese correo, te hemos enviado un enlace para crear una contraseña nueva. Caduca en una hora.</p>
+        <app-aviso tipo="exito" [titulo]="'recuperar.revisa' | t">
+          <p>{{ 'recuperar.enviado' | t }}</p>
         </app-aviso>
-        <a routerLink="/acceso">Volver a iniciar sesión</a>
+        <a routerLink="/acceso">{{ 'recuperar.volver' | t }}</a>
       } @else {
-        <p class="secundario">Escribe el correo con el que te registraste y te enviaremos un enlace.</p>
+        <p class="secundario">{{ 'recuperar.entrada' | t }}</p>
         @if (error()) {
           <app-aviso tipo="error">{{ error() }}</app-aviso>
         }
         <form class="formulario" [formGroup]="form" (ngSubmit)="enviar()" novalidate>
-          <app-campo etiqueta="Correo" [control]="form.controls.email" [enviado]="enviado()">
+          <app-campo [etiqueta]="'perfil.correo' | t" [control]="form.controls.email" [enviado]="enviado()">
             <input type="email" formControlName="email" autocomplete="email" />
           </app-campo>
           <button type="submit" class="boton boton--principal boton--ancho" [disabled]="enviando()">
-            {{ enviando() ? 'Enviando…' : 'Enviar enlace' }}
+            {{ (enviando() ? 'comun.enviando' : 'recuperar.enviar') | t }}
           </button>
         </form>
-        <p class="pequeno secundario">Si eres empleado de amaSón, pide una contraseña nueva a administración.</p>
+        <p class="pequeno secundario">{{ 'recuperar.empleados' | t }}</p>
       }
     </section>
   `,
@@ -74,28 +75,28 @@ export class Recuperar {
 @Component({
   selector: 'app-restablecer',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, Campo, Aviso],
+  imports: [ReactiveFormsModule, RouterLink, Campo, Aviso, T],
   template: `
     <section class="contenedor caja">
-      <h1>Crear una contraseña nueva</h1>
+      <h1>{{ 'restablecer.titulo' | t }}</h1>
       @if (hecho()) {
-        <app-aviso tipo="exito" titulo="Contraseña cambiada">
-          <p>Ya puedes entrar con tu contraseña nueva.</p>
+        <app-aviso tipo="exito" [titulo]="'restablecer.hecho' | t">
+          <p>{{ 'restablecer.hecho.texto' | t }}</p>
         </app-aviso>
-        <a routerLink="/acceso" class="boton boton--principal">Iniciar sesión</a>
+        <a routerLink="/acceso" class="boton boton--principal">{{ 'acceso.titulo' | t }}</a>
       } @else if (!token()) {
-        <app-aviso tipo="error">El enlace no es válido. Pide uno nuevo desde <a routerLink="/recuperar">recuperar la contraseña</a>.</app-aviso>
+        <app-aviso tipo="error">{{ 'restablecer.no_valido' | t }} <a routerLink="/recuperar">{{ 'restablecer.no_valido.enlace' | t }}</a>.</app-aviso>
       } @else {
         @if (error()) {
           <app-aviso tipo="error">{{ error() }}</app-aviso>
         }
         <form class="formulario" [formGroup]="form" (ngSubmit)="guardar()" novalidate>
-          <app-campo etiqueta="Contraseña nueva" ayuda="Al menos 8 caracteres, con letras y números."
+          <app-campo [etiqueta]="'restablecer.password' | t" [ayuda]="'registro.password.ayuda' | t"
                      [control]="form.controls.password" [enviado]="enviado()">
             <input type="password" formControlName="password" autocomplete="new-password" />
           </app-campo>
           <button type="submit" class="boton boton--principal boton--ancho" [disabled]="enviando()">
-            {{ enviando() ? 'Guardando…' : 'Guardar contraseña' }}
+            {{ (enviando() ? 'comun.guardando' : 'restablecer.guardar') | t }}
           </button>
         </form>
       }

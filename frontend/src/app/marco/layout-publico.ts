@@ -4,6 +4,9 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
 import { Logo } from '../ui/logo';
 import { SesionServicio } from '../core/sesion';
+import { T } from '../core/textos';
+import { SelectorIdioma } from '../ui/selector-idioma';
+import { CarritoServicio } from '../core/carrito';
 
 interface Enlace {
   ruta: string;
@@ -15,33 +18,34 @@ interface Enlace {
 @Component({
   selector: 'app-layout-publico',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, Logo],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, Logo, T, SelectorIdioma],
   template: `
-    <a class="saltar" href="#contenido">Saltar al contenido</a>
+    <a class="saltar" href="#contenido">{{ 'comun.saltar' | t }}</a>
     <header class="cabecera">
       <div class="contenedor barra">
-        <a routerLink="/" class="marca" aria-label="amaSón, ir al inicio"><app-logo /></a>
+        <a routerLink="/" class="marca" [attr.aria-label]="'comun.ir_inicio' | t"><app-logo /></a>
 
         <button type="button" class="boton boton--texto boton-menu" [attr.aria-expanded]="menuAbierto()"
                 aria-controls="menu-principal" (click)="menuAbierto.set(!menuAbierto())">
-          {{ menuAbierto() ? 'Cerrar' : 'Menú' }}
+          {{ (menuAbierto() ? 'comun.menu.cerrar' : 'comun.menu') | t }}
         </button>
 
-        <nav id="menu-principal" class="menu" [class.abierto]="menuAbierto()" aria-label="Principal">
+        <nav id="menu-principal" class="menu" [class.abierto]="menuAbierto()" [attr.aria-label]="'comun.menu.principal' | t">
           <ul class="secciones">
             @for (e of secciones; track e.ruta) {
               <li><a [routerLink]="e.ruta" routerLinkActive="activo" [routerLinkActiveOptions]="{ exact: !!e.exacto }"
-                     ariaCurrentWhenActive="page">{{ e.texto }}</a></li>
+                     ariaCurrentWhenActive="page">{{ e.texto | t }}</a></li>
             }
           </ul>
           <ul class="utilidades">
-            <li><a routerLink="/carrito" routerLinkActive="activo" ariaCurrentWhenActive="page">Carrito</a></li>
+            <li><a routerLink="/carrito" routerLinkActive="activo" ariaCurrentWhenActive="page">{{ 'comun.menu.carrito' | t }}@if (carrito.articulos(); as n) { <span class="contador">{{ n }}<span class="solo-lectores"> {{ 'comun.menu.articulos' | t }}</span></span> }</a></li>
             <li>
               <a class="cuenta" [routerLink]="sesion.conSesion() ? sesion.inicioDe() : '/acceso'"
                  routerLinkActive="activo" ariaCurrentWhenActive="page">
-                {{ sesion.esEmpleado() ? 'Mi área' : 'Mi cuenta' }}
+                {{ (sesion.esEmpleado() ? 'comun.menu.mi_area' : 'comun.menu.mi_cuenta') | t }}
               </a>
             </li>
+            <li><app-selector-idioma /></li>
           </ul>
         </nav>
       </div>
@@ -55,15 +59,15 @@ interface Enlace {
       <div class="contenedor pie__contenido">
         <app-logo fondo="oscuro" [tamano]="32" />
         <ul>
-          <li><a routerLink="/seguimiento">Seguir un envío</a></li>
-          <li><a routerLink="/puntos">Puntos de recogida</a></li>
-          <li><a routerLink="/contacto">Contacto</a></li>
-          <li><a routerLink="/sobre-nosotros">Sobre nosotros</a></li>
-          <li><a routerLink="/registro" [queryParams]="{ tipo: 'punto' }">Quiero ser punto de recogida</a></li>
-          <li><a routerLink="/privacidad">Política de privacidad</a></li>
-          <li><a routerLink="/terminos">Términos y condiciones</a></li>
+          <li><a routerLink="/seguimiento">{{ 'comun.pie.seguir' | t }}</a></li>
+          <li><a routerLink="/puntos">{{ 'comun.menu.puntos' | t }}</a></li>
+          <li><a routerLink="/contacto">{{ 'comun.menu.contacto' | t }}</a></li>
+          <li><a routerLink="/sobre-nosotros">{{ 'comun.menu.sobre_nosotros' | t }}</a></li>
+          <li><a routerLink="/registro" [queryParams]="{ tipo: 'punto' }">{{ 'comun.pie.ser_punto' | t }}</a></li>
+          <li><a routerLink="/privacidad">{{ 'comun.pie.privacidad' | t }}</a></li>
+          <li><a routerLink="/terminos">{{ 'comun.pie.terminos' | t }}</a></li>
         </ul>
-        <p class="pequeno">amaSón · Paquetería y tienda</p>
+        <p class="pequeno">{{ 'comun.pie.lema' | t }}</p>
       </div>
     </footer>
   `,
@@ -85,6 +89,7 @@ interface Enlace {
     .menu a:hover { background: var(--verde-claro); }
     .menu a.activo { color: var(--verde-oscuro); font-weight: 700; box-shadow: inset 0 -3px 0 var(--lima); }
     .menu .cuenta { border: 1px solid var(--verde-oscuro); }
+    .contador { margin-left: 0.375rem; min-width: 1.5rem; padding: 0 0.375rem; border-radius: 999px; background: var(--lima); color: var(--verde-oscuro); font-size: var(--t-s); font-weight: 700; text-align: center; }
     .boton-menu { display: none; margin-left: auto; }
 
     @media (max-width: 75rem) {
@@ -110,14 +115,15 @@ interface Enlace {
 })
 export class LayoutPublico {
   protected readonly sesion = inject(SesionServicio);
+  protected readonly carrito = inject(CarritoServicio);
   protected readonly menuAbierto = signal(false);
   protected readonly secciones: Enlace[] = [
-    { ruta: '/', texto: 'Inicio', exacto: true },
-    { ruta: '/productos', texto: 'Productos' },
-    { ruta: '/seguimiento', texto: 'Seguimiento' },
-    { ruta: '/puntos', texto: 'Puntos de recogida' },
-    { ruta: '/contacto', texto: 'Contacto' },
-    { ruta: '/sobre-nosotros', texto: 'Sobre nosotros' },
+    { ruta: '/', texto: 'comun.menu.inicio', exacto: true },
+    { ruta: '/productos', texto: 'comun.menu.productos' },
+    { ruta: '/seguimiento', texto: 'comun.menu.seguimiento' },
+    { ruta: '/puntos', texto: 'comun.menu.puntos' },
+    { ruta: '/contacto', texto: 'comun.menu.contacto' },
+    { ruta: '/sobre-nosotros', texto: 'comun.menu.sobre_nosotros' },
   ];
 
   constructor() {

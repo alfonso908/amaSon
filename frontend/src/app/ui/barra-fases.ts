@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { textoEstado } from './etiqueta-estado';
+import { T, t } from '../core/textos';
 
 export interface FaseHecha {
   estado: string;
@@ -19,17 +20,17 @@ const FASES_PUNTO = ['en_preparacion', 'enviado', 'en_reparto', 'en_punto_recogi
 @Component({
   selector: 'app-barra-fases',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe],
+  imports: [DatePipe, T],
   template: `
-    <ol class="ruta" [attr.aria-label]="'Fases del envío: ' + resumen()">
+    <ol class="ruta" [attr.aria-label]="'comun.fases' | t: { resumen: resumen() }">
       @for (f of fases(); track f.estado) {
         <li class="parada" [class.hecha]="f.hecha" [class.actual]="f.actual">
           <span class="punto" aria-hidden="true"></span>
           <span class="nombre">{{ f.nombre }}</span>
           @if (f.fecha) {
-            <span class="detalle">{{ f.fecha | date: "d 'de' MMMM, HH:mm" }}@if (f.ciudad) {<br />{{ f.ciudad }}}</span>
+            <span class="detalle">{{ f.fecha | date: ('formato.dia_hora' | t) }}@if (f.ciudad) {<br />{{ f.ciudad }}}</span>
           } @else {
-            <span class="detalle">Pendiente</span>
+            <span class="detalle">{{ 'comun.fase.sin_fecha' | t }}</span>
           }
         </li>
       }
@@ -88,6 +89,6 @@ export class BarraFases {
   });
 
   protected readonly resumen = computed(() =>
-    this.fases().map((f) => `${f.nombre}: ${f.hecha ? 'hecho' : 'pendiente'}`).join(', '),
+    this.fases().map((f) => `${f.nombre}: ${t(f.hecha ? 'comun.fase.hecha' : 'comun.fase.pendiente')}`).join(', '),
   );
 }

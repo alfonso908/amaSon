@@ -8,38 +8,36 @@ import { Mensaje } from '../../core/modelos';
 import { Campo } from '../../ui/campo';
 import { Aviso } from '../../ui/aviso';
 import { passwordSegura } from './recuperar';
+import { T } from '../../core/textos';
 
 type TipoRegistro = 'particular' | 'empresa' | 'punto';
 
-const OPCIONES: { valor: TipoRegistro; titulo: string; texto: string }[] = [
-  { valor: 'particular', titulo: 'Particular', texto: 'Compra en la tienda y envía paquetes.' },
-  { valor: 'empresa', titulo: 'Empresa', texto: 'Compras y envíos con factura a tu empresa.' },
-  { valor: 'punto', titulo: 'Punto de recogida', texto: 'Tu tienda guarda paquetes y cobra comisión.' },
-];
+/** Los textos de cada opción son registro.tipo.<valor> y registro.tipo.<valor>.texto. */
+const OPCIONES: TipoRegistro[] = ['particular', 'empresa', 'punto'];
 
 /** Alta de particulares, empresas y solicitudes de punto de recogida. La API valida DNI, CIF y duplicados. */
 @Component({
   selector: 'app-registro',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, Campo, Aviso],
+  imports: [ReactiveFormsModule, RouterLink, Campo, Aviso, T],
   template: `
     <section class="contenedor caja">
-      <h1>Crear una cuenta</h1>
+      <h1>{{ 'registro.titulo' | t }}</h1>
 
       @if (hecho(); as mensaje) {
-        <app-aviso tipo="exito" titulo="Listo">
+        <app-aviso tipo="exito" [titulo]="'registro.listo' | t">
           <p>{{ mensaje }}</p>
         </app-aviso>
-        <a routerLink="/acceso" class="boton boton--principal">Iniciar sesión</a>
+        <a routerLink="/acceso" class="boton boton--principal">{{ 'acceso.titulo' | t }}</a>
       } @else {
         <fieldset>
-          <legend>¿Qué tipo de cuenta necesitas?</legend>
+          <legend>{{ 'registro.que_tipo' | t }}</legend>
           <div class="tipos" role="radiogroup">
-            @for (o of opciones; track o.valor) {
-              <label class="tipo" [class.elegido]="tipo() === o.valor">
-                <input type="radio" name="tipo" [value]="o.valor" [checked]="tipo() === o.valor" (change)="elegir(o.valor)" />
-                <span class="tipo__titulo">{{ o.titulo }}</span>
-                <span class="tipo__texto">{{ o.texto }}</span>
+            @for (o of opciones; track o) {
+              <label class="tipo" [class.elegido]="tipo() === o">
+                <input type="radio" name="tipo" [value]="o" [checked]="tipo() === o" (change)="elegir(o)" />
+                <span class="tipo__titulo">{{ 'registro.tipo.' + o | t }}</span>
+                <span class="tipo__texto">{{ 'registro.tipo.' + o + '.texto' | t }}</span>
               </label>
             }
           </div>
@@ -51,107 +49,107 @@ const OPCIONES: { valor: TipoRegistro; titulo: string; texto: string }[] = [
 
         @if (tipo() === 'punto') {
           <app-aviso tipo="info">
-            <p>Logística revisará tu solicitud. Mientras tanto podrás entrar y ver en qué estado está.</p>
+            <p>{{ 'registro.punto.aviso' | t }}</p>
           </app-aviso>
           <form class="formulario" [formGroup]="punto" (ngSubmit)="enviarPunto()" novalidate>
             <div class="formulario__fila">
-              <app-campo etiqueta="Nombre del comercio" [control]="punto.controls.nombreComercial" [enviado]="enviado()">
+              <app-campo [etiqueta]="'registro.nombre_comercio' | t" [control]="punto.controls.nombreComercial" [enviado]="enviado()">
                 <input formControlName="nombreComercial" autocomplete="organization" />
               </app-campo>
-              <app-campo etiqueta="CIF" [control]="punto.controls.cif" [enviado]="enviado()">
+              <app-campo [etiqueta]="'campo.cif' | t" [control]="punto.controls.cif" [enviado]="enviado()">
                 <input formControlName="cif" autocapitalize="characters" />
               </app-campo>
             </div>
             <div class="formulario__fila">
-              <app-campo etiqueta="Correo" [control]="punto.controls.email" [enviado]="enviado()">
+              <app-campo [etiqueta]="'perfil.correo' | t" [control]="punto.controls.email" [enviado]="enviado()">
                 <input type="email" formControlName="email" autocomplete="email" />
               </app-campo>
-              <app-campo etiqueta="Teléfono" [control]="punto.controls.telefono" [enviado]="enviado()">
+              <app-campo [etiqueta]="'contacto.telefono' | t" [control]="punto.controls.telefono" [enviado]="enviado()">
                 <input type="tel" formControlName="telefono" autocomplete="tel" />
               </app-campo>
             </div>
-            <app-campo etiqueta="Dirección del comercio" [control]="punto.controls.direccion" [enviado]="enviado()">
+            <app-campo [etiqueta]="'registro.direccion_comercio' | t" [control]="punto.controls.direccion" [enviado]="enviado()">
               <input formControlName="direccion" autocomplete="street-address" />
             </app-campo>
             <div class="formulario__fila">
-              <app-campo etiqueta="Ciudad" [control]="punto.controls.ciudad" [enviado]="enviado()">
+              <app-campo [etiqueta]="'campo.ciudad' | t" [control]="punto.controls.ciudad" [enviado]="enviado()">
                 <input formControlName="ciudad" autocomplete="address-level2" />
               </app-campo>
-              <app-campo etiqueta="Código postal" [control]="punto.controls.codigoPostal" [enviado]="enviado()">
+              <app-campo [etiqueta]="'campo.codigo_postal' | t" [control]="punto.controls.codigoPostal" [enviado]="enviado()">
                 <input formControlName="codigoPostal" inputmode="numeric" autocomplete="postal-code" />
               </app-campo>
             </div>
-            <app-campo etiqueta="Horario" ayuda="Por ejemplo: L-V 9:00-14:00 y 17:00-20:00" [control]="punto.controls.horario" [enviado]="enviado()">
+            <app-campo [etiqueta]="'registro.horario' | t" [ayuda]="'registro.horario.ayuda' | t" [control]="punto.controls.horario" [enviado]="enviado()">
               <input formControlName="horario" />
             </app-campo>
-            <app-campo etiqueta="Contraseña" ayuda="Al menos 8 caracteres, con letras y números." [control]="punto.controls.password" [enviado]="enviado()">
+            <app-campo [etiqueta]="'acceso.password' | t" [ayuda]="'registro.password.ayuda' | t" [control]="punto.controls.password" [enviado]="enviado()">
               <input type="password" formControlName="password" autocomplete="new-password" />
             </app-campo>
             <label class="acepto">
               <input type="checkbox" formControlName="aceptaPrivacidad" [attr.aria-invalid]="enviado() && punto.controls.aceptaPrivacidad.invalid" />
-              <span>Acepto que amaSón guarde y use estos datos para gestionar la cuenta y los envíos (<a routerLink="/privacidad" target="_blank">política de privacidad<span class="solo-lectores"> (se abre en otra pestaña)</span></a>).</span>
+              <span>{{ 'registro.acepto' | t }} (<a routerLink="/privacidad" target="_blank">{{ 'comun.pie.privacidad' | t }}<span class="solo-lectores"> {{ 'comun.otra_pestana' | t }}</span></a>).</span>
             </label>
             @if (enviado() && punto.controls.aceptaPrivacidad.invalid) {
-              <p class="error" role="alert">Para registrarte tienes que aceptar la política de privacidad.</p>
+              <p class="error" role="alert">{{ 'registro.acepto.falta' | t }}</p>
             }
             <div class="formulario__acciones">
               <button type="submit" class="boton boton--principal" [disabled]="enviando()">
-                {{ enviando() ? 'Enviando…' : 'Enviar solicitud' }}
+                {{ (enviando() ? 'comun.enviando' : 'registro.enviar_solicitud') | t }}
               </button>
             </div>
           </form>
         } @else {
           <form class="formulario" [formGroup]="cliente" (ngSubmit)="enviarCliente()" novalidate>
             <div class="formulario__fila">
-              <app-campo [etiqueta]="tipo() === 'empresa' ? 'Razón social' : 'Nombre'" [control]="cliente.controls.nombre" [enviado]="enviado()">
+              <app-campo [etiqueta]="(tipo() === 'empresa' ? 'registro.razon_social' : 'perfil.nombre') | t" [control]="cliente.controls.nombre" [enviado]="enviado()">
                 <input formControlName="nombre" [attr.autocomplete]="tipo() === 'empresa' ? 'organization' : 'given-name'" />
               </app-campo>
               @if (tipo() === 'particular') {
-                <app-campo etiqueta="Apellidos" [control]="cliente.controls.apellidos" [enviado]="enviado()">
+                <app-campo [etiqueta]="'registro.apellidos' | t" [control]="cliente.controls.apellidos" [enviado]="enviado()">
                   <input formControlName="apellidos" autocomplete="family-name" />
                 </app-campo>
               }
             </div>
             <div class="formulario__fila">
-              <app-campo [etiqueta]="tipo() === 'empresa' ? 'CIF' : 'DNI o NIE'" [control]="cliente.controls.nifCif" [enviado]="enviado()">
+              <app-campo [etiqueta]="(tipo() === 'empresa' ? 'campo.cif' : 'registro.dni') | t" [control]="cliente.controls.nifCif" [enviado]="enviado()">
                 <input formControlName="nifCif" autocapitalize="characters" />
               </app-campo>
-              <app-campo etiqueta="Teléfono" [obligatorio]="false" [control]="cliente.controls.telefono">
+              <app-campo [etiqueta]="'contacto.telefono' | t" [obligatorio]="false" [control]="cliente.controls.telefono">
                 <input type="tel" formControlName="telefono" autocomplete="tel" />
               </app-campo>
             </div>
-            <app-campo etiqueta="Correo" [control]="cliente.controls.email" [enviado]="enviado()">
+            <app-campo [etiqueta]="'perfil.correo' | t" [control]="cliente.controls.email" [enviado]="enviado()">
               <input type="email" formControlName="email" autocomplete="email" />
             </app-campo>
-            <app-campo etiqueta="Dirección" ayuda="Será tu dirección de envío principal." [control]="cliente.controls.direccion" [enviado]="enviado()">
+            <app-campo [etiqueta]="'seguimiento.direccion' | t" [ayuda]="'registro.direccion.ayuda' | t" [control]="cliente.controls.direccion" [enviado]="enviado()">
               <input formControlName="direccion" autocomplete="street-address" />
             </app-campo>
             <div class="formulario__fila">
-              <app-campo etiqueta="Ciudad" [control]="cliente.controls.ciudad" [enviado]="enviado()">
+              <app-campo [etiqueta]="'campo.ciudad' | t" [control]="cliente.controls.ciudad" [enviado]="enviado()">
                 <input formControlName="ciudad" autocomplete="address-level2" />
               </app-campo>
-              <app-campo etiqueta="Código postal" [control]="cliente.controls.codigoPostal" [enviado]="enviado()">
+              <app-campo [etiqueta]="'campo.codigo_postal' | t" [control]="cliente.controls.codigoPostal" [enviado]="enviado()">
                 <input formControlName="codigoPostal" inputmode="numeric" autocomplete="postal-code" />
               </app-campo>
-              <app-campo etiqueta="Provincia" [obligatorio]="false" [control]="cliente.controls.provincia">
+              <app-campo [etiqueta]="'campo.provincia' | t" [obligatorio]="false" [control]="cliente.controls.provincia">
                 <input formControlName="provincia" autocomplete="address-level1" />
               </app-campo>
             </div>
-            <app-campo etiqueta="Contraseña" ayuda="Al menos 8 caracteres, con letras y números." [control]="cliente.controls.password" [enviado]="enviado()">
+            <app-campo [etiqueta]="'acceso.password' | t" [ayuda]="'registro.password.ayuda' | t" [control]="cliente.controls.password" [enviado]="enviado()">
               <input type="password" formControlName="password" autocomplete="new-password" />
             </app-campo>
             <label class="acepto">
               <input type="checkbox" formControlName="aceptaPrivacidad" [attr.aria-invalid]="enviado() && cliente.controls.aceptaPrivacidad.invalid" />
-              <span>Acepto que amaSón guarde y use estos datos para gestionar la cuenta y los envíos (<a routerLink="/privacidad" target="_blank">política de privacidad<span class="solo-lectores"> (se abre en otra pestaña)</span></a>).</span>
+              <span>{{ 'registro.acepto' | t }} (<a routerLink="/privacidad" target="_blank">{{ 'comun.pie.privacidad' | t }}<span class="solo-lectores"> {{ 'comun.otra_pestana' | t }}</span></a>).</span>
             </label>
             @if (enviado() && cliente.controls.aceptaPrivacidad.invalid) {
-              <p class="error" role="alert">Para registrarte tienes que aceptar la política de privacidad.</p>
+              <p class="error" role="alert">{{ 'registro.acepto.falta' | t }}</p>
             }
             <div class="formulario__acciones">
               <button type="submit" class="boton boton--principal" [disabled]="enviando()">
-                {{ enviando() ? 'Creando…' : 'Crear cuenta' }}
+                {{ (enviando() ? 'registro.creando' : 'registro.crear') | t }}
               </button>
-              <span class="secundario">¿Ya tienes cuenta? <a routerLink="/acceso">Inicia sesión</a></span>
+              <span class="secundario">{{ 'registro.ya_tienes' | t }} <a routerLink="/acceso">{{ 'registro.inicia' | t }}</a></span>
             </div>
           </form>
         }

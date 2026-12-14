@@ -5,6 +5,7 @@ import { SesionServicio } from '../../core/sesion';
 import { mensajeDeError } from '../../core/errores';
 import { Campo } from '../../ui/campo';
 import { Aviso } from '../../ui/aviso';
+import { T } from '../../core/textos';
 
 /**
  * Inicio de sesión único con correo o nombre de usuario. Tras entrar, cada cuenta va a su área
@@ -13,32 +14,32 @@ import { Aviso } from '../../ui/aviso';
 @Component({
   selector: 'app-acceso',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, Campo, Aviso],
+  imports: [ReactiveFormsModule, RouterLink, Campo, Aviso, T],
   template: `
     <section class="contenedor caja">
-      <h1>Iniciar sesión</h1>
-      <p class="secundario">Con tu correo o tu nombre de usuario. Al entrar irás a tu área según el tipo de cuenta.</p>
+      <h1>{{ 'acceso.titulo' | t }}</h1>
+      <p class="secundario">{{ 'acceso.entrada' | t }}</p>
 
       @if (error()) {
         <app-aviso tipo="error">{{ error() }}</app-aviso>
       }
 
       <form class="formulario" [formGroup]="form" (ngSubmit)="entrar()" novalidate>
-        <app-campo etiqueta="Correo o nombre de usuario"
+        <app-campo [etiqueta]="'acceso.usuario' | t"
                    [control]="form.controls.usuario" [enviado]="enviado()">
           <input formControlName="usuario" autocomplete="username" autocapitalize="none" spellcheck="false" />
         </app-campo>
-        <app-campo etiqueta="Contraseña" [control]="form.controls.password" [enviado]="enviado()">
+        <app-campo [etiqueta]="'acceso.password' | t" [control]="form.controls.password" [enviado]="enviado()">
           <input type="password" formControlName="password" autocomplete="current-password" />
         </app-campo>
         <button type="submit" class="boton boton--principal boton--ancho" [disabled]="enviando()">
-          {{ enviando() ? 'Entrando…' : 'Entrar' }}
+          {{ (enviando() ? 'acceso.entrando' : 'acceso.entrar') | t }}
         </button>
       </form>
 
       <div class="enlaces">
-        <a routerLink="/recuperar">He olvidado mi contraseña</a>
-        <p>¿No tienes cuenta? <a routerLink="/registro">Crea una</a></p>
+        <a routerLink="/recuperar">{{ 'acceso.olvidada' | t }}</a>
+        <p>{{ 'acceso.sin_cuenta' | t }} <a routerLink="/registro">{{ 'acceso.crear_cuenta' | t }}</a></p>
       </div>
     </section>
   `,

@@ -11,6 +11,7 @@ import { Confirmacion } from '../../ui/confirmacion';
 import { EstadoVista } from '../../ui/estado-vista';
 import { EtiquetaEstado } from '../../ui/etiqueta-estado';
 import { Linea, Mapa, Marcador } from '../../ui/mapa';
+import { T, t } from '../../core/textos';
 
 const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hora local
 
@@ -22,12 +23,12 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
 @Component({
   selector: 'app-mapa-logistica',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, DecimalPipe, Aviso, EstadoVista, EtiquetaEstado, Mapa],
+  imports: [FormsModule, DecimalPipe, Aviso, EstadoVista, EtiquetaEstado, Mapa, T],
   template: `
     <div class="cabecera">
-      <h1>Mapa de logística</h1>
+      <h1>{{ 'mapa_logistica.titulo' | t }}</h1>
       <div class="fecha">
-        <label for="fecha-mapa">Día</label>
+        <label for="fecha-mapa">{{ 'mapa_logistica.dia' | t }}</label>
         <input id="fecha-mapa" type="date" [ngModel]="fecha()" (ngModelChange)="cambiarFecha($event)" />
       </div>
     </div>
@@ -35,16 +36,14 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
     @if (simulador(); as s) {
       <section class="simulador" [class.simulador--activo]="s.activo" aria-labelledby="titulo-simulador">
         <div>
-          <h2 id="titulo-simulador">Simulador de furgonetas</h2>
+          <h2 id="titulo-simulador">{{ 'mapa_logistica.simulador' | t }}</h2>
           <p class="pequeno">
-            {{ s.activo ? 'En marcha' : 'Parado' }}. Mueve las rutas de hoy en curso a {{ s.velocidadKmh }} km/h,
-            {{ s.aceleracion }} veces más rápido que la realidad. Avisa si una furgoneta se aleja más de
-            {{ s.desvioMaxKm | number: '1.0-1' }} km de su ruta.
+            {{ 'mapa_logistica.simulador.texto' | t: { estado: ((s.activo ? 'mapa_logistica.simulador.en_marcha' : 'mapa_logistica.simulador.parado') | t), velocidad: s.velocidadKmh, veces: s.aceleracion, km: (s.desvioMaxKm | number: '1.0-1') } }}
           </p>
         </div>
         @if (puedeEditar()) {
           <button type="button" class="boton" [class.boton--principal]="!s.activo" [disabled]="ocupado()" (click)="activarSimulador(!s.activo)">
-            {{ s.activo ? 'Parar el simulador' : 'Poner en marcha el simulador' }}
+            {{ (s.activo ? 'mapa_logistica.simulador.parar' : 'mapa_logistica.simulador.arrancar') | t }}
           </button>
         }
       </section>
@@ -58,11 +57,11 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
       @if (datos(); as d) {
         <div class="panel">
           <app-mapa class="panel__mapa" [marcadores]="marcadores()" [lineas]="lineas()" [seleccionado]="'r' + elegida()"
-                    (elegir)="elegirDesdeMapa($event)" etiqueta="Mapa con las furgonetas y sus rutas" />
+                    (elegir)="elegirDesdeMapa($event)" [etiqueta]="'mapa_logistica.mapa' | t" />
 
           <div class="rutas">
             @if (d.rutas.length === 0) {
-              <p class="vacio">No hay rutas este día.</p>
+              <p class="vacio">{{ 'mapa_logistica.sin_rutas' | t }}</p>
             }
             @for (r of d.rutas; track r.id) {
               <article class="ruta" [class.ruta--elegida]="r.id === elegida()" [class.ruta--desviada]="r.desviada"
@@ -70,23 +69,23 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
                 <header class="ruta__cabecera">
                   <h2 [id]="'ruta-' + r.id">
                     <button type="button" class="ruta__nombre" (click)="elegida.set(r.id === elegida() ? null : r.id)"
-                            [attr.aria-pressed]="r.id === elegida()">Ruta {{ r.id }}</button>
+                            [attr.aria-pressed]="r.id === elegida()">{{ 'mapa_logistica.ruta' | t: { id: r.id } }}</button>
                   </h2>
                   <app-etiqueta-estado [estado]="r.estado" />
                 </header>
                 <p class="ruta__quien">{{ r.repartidor }}<br /><span class="secundario">{{ r.matricula }}, {{ r.tipoVehiculo }}</span></p>
 
                 @if (r.desviada) {
-                  <app-aviso tipo="alerta" titulo="Fuera de ruta">
-                    Está a {{ r.desvioKm | number: '1.1-1' }} km del recorrido previsto. Logística ya tiene el aviso.
+                  <app-aviso tipo="alerta" [titulo]="'mapa_logistica.fuera' | t">
+                    {{ 'mapa_logistica.fuera.texto' | t: { km: (r.desvioKm | number: '1.1-1') } }}
                   </app-aviso>
                 }
 
                 <p class="pequeno secundario">
-                  @if (r.horaInicio) { Salió a las {{ r.horaInicio.slice(0, 5) }}. }
-                  @if (r.horaFin) { Volvió a las {{ r.horaFin.slice(0, 5) }}. }
-                  @if (r.distanciaKm) { Recorrido de {{ r.distanciaKm | number: '1.1-1' }} km. }
-                  @if (r.ultima) { Última posición a las {{ r.ultima.fechaHora.slice(11, 16) }}{{ r.ultima.simulada ? ' (simulada)' : '' }}. }
+                  @if (r.horaInicio) { {{ 'mapa_logistica.salio' | t: { hora: r.horaInicio.slice(0, 5) } }} }
+                  @if (r.horaFin) { {{ 'mapa_logistica.volvio' | t: { hora: r.horaFin.slice(0, 5) } }} }
+                  @if (r.distanciaKm) { {{ 'mapa_logistica.recorrido' | t: { km: (r.distanciaKm | number: '1.1-1') } }} }
+                  @if (r.ultima) { {{ (r.ultima.simulada ? 'mapa_logistica.ultima.simulada' : 'mapa_logistica.ultima') | t: { hora: r.ultima.fechaHora.slice(11, 16) } }} }
                 </p>
 
                 @if (r.paradas.length) {
@@ -96,7 +95,7 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
                         <span class="paradas__numero">{{ p.numeroSeguimiento }}</span>
                         <app-etiqueta-estado [estado]="p.estado" />
                         <span>{{ p.destinatario }}, {{ p.direccion }}</span>
-                        <span class="pequeno secundario">De {{ p.empresa }}@if (p.horaEstimada && p.estado === 'en_reparto') {. Llegada prevista hacia las {{ p.horaEstimada.slice(0, 5) }}}</span>
+                        <span class="pequeno secundario">{{ 'mapa_logistica.de' | t: { empresa: p.empresa } }}@if (p.horaEstimada && p.estado === 'en_reparto') {. {{ 'mapa_logistica.llegada' | t: { hora: p.horaEstimada.slice(0, 5) } }}}</span>
                       </li>
                     }
                   </ol>
@@ -105,11 +104,11 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
                 @if (puedeEditar() && esHoy()) {
                   <div class="ruta__acciones">
                     @if (r.estado === 'planificada') {
-                      <button type="button" class="boton boton--oscuro" [disabled]="ocupado()" (click)="iniciar(r)">Iniciar ruta</button>
+                      <button type="button" class="boton boton--oscuro" [disabled]="ocupado()" (click)="iniciar(r)">{{ 'mapa_logistica.iniciar' | t }}</button>
                     }
                     @if (r.estado === 'en_curso' && simulador()?.activo) {
-                      <button type="button" class="boton" [disabled]="ocupado()" (click)="accionSimulador(r, 'desvio')">Simular un desvío</button>
-                      <button type="button" class="boton boton--texto" [disabled]="ocupado()" (click)="accionSimulador(r, 'reiniciar')">Volver a la salida</button>
+                      <button type="button" class="boton" [disabled]="ocupado()" (click)="accionSimulador(r, 'desvio')">{{ 'mapa_logistica.simular_desvio' | t }}</button>
+                      <button type="button" class="boton boton--texto" [disabled]="ocupado()" (click)="accionSimulador(r, 'reiniciar')">{{ 'mapa_logistica.reiniciar' | t }}</button>
                     }
                   </div>
                 }
@@ -119,11 +118,11 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
         </div>
 
         <section class="vehiculos" aria-labelledby="titulo-vehiculos">
-          <h2 id="titulo-vehiculos">Vehículos</h2>
+          <h2 id="titulo-vehiculos">{{ 'mapa_logistica.vehiculos' | t }}</h2>
           <div class="tabla-contenedor">
             <table class="tabla">
-              <caption class="solo-lectores">Estado de los vehículos</caption>
-              <thead><tr><th scope="col">Matrícula</th><th scope="col">Tipo</th><th scope="col">Capacidad</th><th scope="col">Estado</th></tr></thead>
+              <caption class="solo-lectores">{{ 'mapa_logistica.vehiculos.tabla' | t }}</caption>
+              <thead><tr><th scope="col">{{ 'mapa_logistica.col.matricula' | t }}</th><th scope="col">{{ 'mapa_logistica.col.tipo' | t }}</th><th scope="col">{{ 'mapa_logistica.col.capacidad' | t }}</th><th scope="col">{{ 'comun.estado' | t }}</th></tr></thead>
               <tbody>
                 @for (v of d.vehiculos; track v.id) {
                   <tr>
@@ -217,7 +216,7 @@ export class MapaLogistica {
       if (r.ultima && r.estado === 'en_curso')
         m.push({
           id: `r${r.id}`, lat: r.ultima.latitud, lng: r.ultima.longitud,
-          titulo: `Ruta ${r.id}: ${r.matricula}, ${r.repartidor}${r.desviada ? ' (fuera de ruta)' : ''}`,
+          titulo: t(r.desviada ? 'mapa_logistica.marcador.fuera' : 'mapa_logistica.marcador', { id: r.id, matricula: r.matricula, repartidor: r.repartidor }),
           tipo: r.desviada ? 'alerta' : 'vehiculo',
         });
       return m;
@@ -273,9 +272,9 @@ export class MapaLogistica {
 
   protected async iniciar(r: RutaMapa): Promise<void> {
     const si = await this.confirmacion.preguntar({
-      titulo: `Iniciar la ruta ${r.id}`,
-      mensaje: `La furgoneta ${r.matricula} sale ahora con ${r.repartidor}. La ruta pasa a estar en curso.`,
-      confirmar: 'Iniciar ruta',
+      titulo: t('mapa_logistica.iniciar.titulo', { id: r.id }),
+      mensaje: t('mapa_logistica.iniciar.mensaje', { matricula: r.matricula, repartidor: r.repartidor }),
+      confirmar: t('mapa_logistica.iniciar'),
     });
     if (si) await this.accion(() => firstValueFrom(this.http.post<void>(`/api/logistica/rutas/${r.id}/iniciar`, null)));
   }

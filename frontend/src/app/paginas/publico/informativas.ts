@@ -4,36 +4,37 @@ import { RouterLink } from '@angular/router';
 import { mensajeDeError } from '../../core/errores';
 import { DatosContacto } from '../../core/modelos';
 import { EstadoVista } from '../../ui/estado-vista';
+import { T } from '../../core/textos';
 
 /** Datos de contacto, leídos de la configuración (los cambia administración). */
 @Component({
   selector: 'app-contacto',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, EstadoVista],
+  imports: [RouterLink, EstadoVista, T],
   template: `
     <div class="contenedor pagina">
-      <h1>Contacto</h1>
+      <h1>{{ 'comun.menu.contacto' | t }}</h1>
       <app-estado-vista [cargando]="cargando()" [error]="error()" (reintentar)="cargar()">
         @if (datos(); as d) {
           <dl class="datos">
             @if (d.email) {
-              <div><dt>Correo</dt><dd><a [href]="'mailto:' + d.email">{{ d.email }}</a></dd></div>
+              <div><dt>{{ 'perfil.correo' | t }}</dt><dd><a [href]="'mailto:' + d.email">{{ d.email }}</a></dd></div>
             }
             @if (d.telefono) {
-              <div><dt>Teléfono</dt><dd><a [href]="'tel:' + d.telefono.replaceAll(' ', '')">{{ d.telefono }}</a></dd></div>
+              <div><dt>{{ 'contacto.telefono' | t }}</dt><dd><a [href]="'tel:' + d.telefono.replaceAll(' ', '')">{{ d.telefono }}</a></dd></div>
             }
             @if (d.direccion) {
-              <div><dt>Oficinas</dt><dd>{{ d.direccion }}</dd></div>
+              <div><dt>{{ 'contacto.oficinas' | t }}</dt><dd>{{ d.direccion }}</dd></div>
             }
           </dl>
         }
       </app-estado-vista>
       <section class="ayuda" aria-labelledby="titulo-ayuda">
-        <h2 id="titulo-ayuda">Antes de escribirnos</h2>
+        <h2 id="titulo-ayuda">{{ 'contacto.antes' | t }}</h2>
         <ul>
-          <li>Para saber dónde está un paquete, usa el <a routerLink="/seguimiento">seguimiento de envíos</a>: es más rápido.</li>
-          <li>Si tienes un problema con un pedido, entra en <a routerLink="/cuenta">tu cuenta</a> y abre una reclamación desde el pedido.</li>
-          <li>Si quieres que tu tienda sea punto de recogida, <a routerLink="/registro" [queryParams]="{ tipo: 'punto' }">envía la solicitud</a>.</li>
+          <li>{{ 'contacto.ayuda.seguimiento.antes' | t }} <a routerLink="/seguimiento">{{ 'contacto.ayuda.seguimiento.enlace' | t }}</a>{{ 'contacto.ayuda.seguimiento.despues' | t }}</li>
+          <li>{{ 'contacto.ayuda.pedido.antes' | t }} <a routerLink="/cuenta">{{ 'contacto.ayuda.pedido.enlace' | t }}</a> {{ 'contacto.ayuda.pedido.despues' | t }}</li>
+          <li>{{ 'contacto.ayuda.punto.antes' | t }} <a routerLink="/registro" [queryParams]="{ tipo: 'punto' }">{{ 'contacto.ayuda.punto.enlace' | t }}</a>.</li>
         </ul>
       </section>
     </div>
@@ -79,35 +80,22 @@ export class Contacto {
 @Component({
   selector: 'app-sobre-nosotros',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink],
+  imports: [RouterLink, T],
   template: `
     <div class="contenedor pagina">
-      <h1>Sobre amaSón</h1>
-      <p class="entrada">Texto pendiente: presentación breve de la empresa.</p>
+      <h1>{{ 'sobre.titulo' | t }}</h1>
+      <p class="entrada">{{ 'sobre.entrada' | t }}</p>
+
+      @for (s of secciones; track s) {
+        <section>
+          <h2>{{ 'sobre.' + s + '.titulo' | t }}</h2>
+          <p>{{ 'sobre.' + s + '.texto' | t }}</p>
+        </section>
+      }
 
       <section>
-        <h2>Nuestra historia</h2>
-        <p>Texto pendiente: cómo y por qué nació amaSón.</p>
-      </section>
-
-      <section>
-        <h2>Cómo trabajamos</h2>
-        <p>Texto pendiente: reparto, seguimiento y puntos de recogida.</p>
-      </section>
-
-      <section>
-        <h2>Nuestros valores</h2>
-        <p>Texto pendiente: qué es importante para la empresa.</p>
-      </section>
-
-      <section>
-        <h2>Nuestro equipo</h2>
-        <p>Texto pendiente: departamentos y a qué se dedica cada uno.</p>
-      </section>
-
-      <section>
-        <h2>Trabaje con nosotros</h2>
-        <p>¿Tiene un comercio? <a routerLink="/registro" [queryParams]="{ tipo: 'punto' }">Solicite ser punto de recogida</a>. ¿Quiere que repartamos los paquetes de su empresa? <a routerLink="/contacto">Escríbanos</a>.</p>
+        <h2>{{ 'sobre.trabaja.titulo' | t }}</h2>
+        <p>{{ 'sobre.trabaja.comercio' | t }} <a routerLink="/registro" [queryParams]="{ tipo: 'punto' }">{{ 'sobre.trabaja.punto' | t }}</a>. {{ 'sobre.trabaja.empresa' | t }} <a routerLink="/contacto">{{ 'sobre.trabaja.escribenos' | t }}</a>.</p>
       </section>
     </div>
   `,
@@ -117,37 +105,40 @@ export class Contacto {
     .entrada { font-size: var(--t-xl); line-height: 1.4; color: var(--verde-oscuro); }
   `,
 })
-export class SobreNosotros {}
+export class SobreNosotros {
+  protected readonly secciones = ['historia', 'como', 'valores', 'equipo'];
+}
 
 /** Pantallas de fases posteriores: se dice claramente que todavía no están. */
 @Component({
   selector: 'app-proximamente',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink],
+  imports: [RouterLink, T],
   template: `
     <div class="contenedor pagina">
-      <h1>{{ titulo() }}</h1>
-      <p class="secundario">Esta sección todavía no está disponible.</p>
-      <a routerLink="/" class="boton">Volver al inicio</a>
+      <h1>{{ titulo() | t }}</h1>
+      <p class="secundario">{{ 'proximamente.texto' | t }}</p>
+      <a routerLink="/" class="boton">{{ 'comun.volver_inicio' | t }}</a>
     </div>
   `,
   styles: `.pagina { padding-block: 3rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; justify-items: start; } h1, p { margin: 0; }`,
 })
 export class Proximamente {
-  readonly titulo = input('Próximamente');
+  /** Clave del título. */
+  readonly titulo = input('proximamente.titulo');
 }
 
 @Component({
   selector: 'app-no-encontrada',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink],
+  imports: [RouterLink, T],
   template: `
     <div class="contenedor pagina">
-      <h1>No encontramos esta página</h1>
-      <p class="secundario">Puede que el enlace esté mal escrito o que la página ya no exista.</p>
+      <h1>{{ 'no_encontrada.titulo' | t }}</h1>
+      <p class="secundario">{{ 'no_encontrada.texto' | t }}</p>
       <div class="acciones">
-        <a routerLink="/" class="boton boton--principal">Ir al inicio</a>
-        <a routerLink="/seguimiento" class="boton">Seguir un envío</a>
+        <a routerLink="/" class="boton boton--principal">{{ 'comun.ir_inicio.boton' | t }}</a>
+        <a routerLink="/seguimiento" class="boton">{{ 'comun.pie.seguir' | t }}</a>
       </div>
     </div>
   `,

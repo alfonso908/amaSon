@@ -10,13 +10,7 @@ import { Aviso } from '../../ui/aviso';
 import { Confirmacion } from '../../ui/confirmacion';
 import { EstadoVista } from '../../ui/estado-vista';
 import { EtiquetaEstado } from '../../ui/etiqueta-estado';
-
-const ORIGEN: Record<ContactoExterno['origen'], string> = {
-  correo_recibido: 'Escribió a la empresa',
-  punto_recogida: 'Punto de recogida',
-  cliente: 'Cliente',
-  manual: 'Añadido a mano',
-};
+import { T, t } from '../../core/textos';
 
 type Filtro = 'pendiente' | 'aprobado' | 'rechazado' | 'revocado' | '';
 
@@ -28,47 +22,44 @@ type Filtro = 'pendiente' | 'aprobado' | 'rechazado' | 'revocado' | '';
 @Component({
   selector: 'app-lista-confianza',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, FormsModule, Aviso, EstadoVista, EtiquetaEstado],
+  imports: [DatePipe, FormsModule, Aviso, EstadoVista, EtiquetaEstado, T],
   template: `
-    <h1>Lista de confianza</h1>
-    <p class="intro secundario">
-      Direcciones de fuera de amaSón. Solo se puede escribir a las aprobadas, y solo sus correos llegan a la Entrada;
-      los de las pendientes se quedan retenidos hasta que alguien las revisa.
-    </p>
+    <h1>{{ 'lista_confianza.titulo' | t }}</h1>
+    <p class="intro secundario">{{ 'lista_confianza.entrada' | t }}</p>
 
     @if (hecho(); as h) {<app-aviso tipo="exito" [titulo]="h" />}
-    @if (errorAccion(); as e) {<app-aviso tipo="error" titulo="No se ha podido hacer">{{ e }}</app-aviso>}
+    @if (errorAccion(); as e) {<app-aviso tipo="error" [titulo]="'comun.no_se_ha_podido' | t">{{ e }}</app-aviso>}
 
     <div class="barra">
       <div class="filtro">
-        <label for="filtro-estado">Mostrar</label>
+        <label for="filtro-estado">{{ 'lista_confianza.mostrar' | t }}</label>
         <select id="filtro-estado" [ngModel]="filtro()" (ngModelChange)="filtrar($event)">
-          <option value="pendiente">Pendientes de revisar</option>
-          <option value="aprobado">Aprobadas</option>
-          <option value="rechazado">Rechazadas</option>
-          <option value="revocado">Revocadas</option>
-          <option value="">Todas</option>
+          <option value="pendiente">{{ 'lista_confianza.filtro.pendiente' | t }}</option>
+          <option value="aprobado">{{ 'lista_confianza.filtro.aprobado' | t }}</option>
+          <option value="rechazado">{{ 'lista_confianza.filtro.rechazado' | t }}</option>
+          <option value="revocado">{{ 'lista_confianza.filtro.revocado' | t }}</option>
+          <option value="">{{ 'lista_confianza.filtro.todas' | t }}</option>
         </select>
       </div>
 
       @if (puedeEditar) {
         <form class="nuevo" (submit)="$event.preventDefault(); anadir()" aria-labelledby="titulo-nuevo">
-          <h2 id="titulo-nuevo" class="solo-lectores">Añadir una dirección</h2>
+          <h2 id="titulo-nuevo" class="solo-lectores">{{ 'lista_confianza.nueva' | t }}</h2>
           <div>
-            <label for="nuevo-email">Correo</label>
+            <label for="nuevo-email">{{ 'perfil.correo' | t }}</label>
             <input id="nuevo-email" name="email" type="email" autocomplete="off" [(ngModel)]="nuevoEmail" required />
           </div>
           <div>
-            <label for="nuevo-nombre">Nombre <span class="secundario">(opcional)</span></label>
+            <label for="nuevo-nombre">{{ 'perfil.nombre' | t }} <span class="secundario">{{ 'comun.campo.opcional' | t }}</span></label>
             <input id="nuevo-nombre" name="nombre" type="text" autocomplete="off" [(ngModel)]="nuevoNombre" />
           </div>
-          <button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">Añadir y aprobar</button>
+          <button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">{{ 'lista_confianza.anadir' | t }}</button>
         </form>
       }
     </div>
 
     <app-estado-vista [cargando]="cargando()" [error]="error()" [vacio]="contactos().length === 0"
-                      textoVacio="No hay direcciones en este estado." (reintentar)="cargar()">
+                      [textoVacio]="'lista_confianza.vacia' | t" (reintentar)="cargar()">
       <ul class="contactos">
         @for (c of contactos(); track c.id) {
           <li class="contacto">
@@ -80,24 +71,24 @@ type Filtro = 'pendiente' | 'aprobado' | 'rechazado' | 'revocado' | '';
               <app-etiqueta-estado [estado]="c.estado" />
             </div>
             <p class="pequeno secundario">
-              {{ origen[c.origen] }}, desde el {{ c.fechaAlta | date: "d 'de' MMMM 'de' y" }}.
-              @if (c.revisadoPor) {Revisado por {{ c.revisadoPor }} el {{ c.fechaRevision | date: "d 'de' MMMM" }}.}
+              {{ 'lista_confianza.origen' | t: { origen: ('lista_confianza.origen.' + c.origen | t), fecha: (c.fechaAlta | date: ('formato.fecha_larga' | t)) } }}
+              @if (c.revisadoPor) { {{ 'lista_confianza.revisado' | t: { quien: c.revisadoPor, fecha: (c.fechaRevision | date: ('formato.dia' | t)) } }} }
             </p>
 
             @if (c.parecidoA) {
-              <app-aviso tipo="error" titulo="Se parece a una dirección de amaSón">
-                {{ c.email }} se parece a {{ c.parecidoA }}, pero no es la misma. Antes de aprobarla, confirma quién es.
+              <app-aviso tipo="error" [titulo]="'lista_confianza.parecido' | t">
+                {{ 'lista_confianza.parecido.texto' | t: { email: c.email, parecido: c.parecidoA } }}
               </app-aviso>
             }
 
             @if (c.retenidos.length) {
               <details>
-                <summary>Ver {{ c.retenidos.length === 1 ? 'el correo retenido' : 'los ' + c.retenidos.length + ' correos retenidos' }}</summary>
+                <summary>{{ (c.retenidos.length === 1 ? 'lista_confianza.ver_retenido' : 'lista_confianza.ver_retenidos') | t: { n: c.retenidos.length } }}</summary>
                 <ul class="retenidos">
                   @for (r of c.retenidos; track r.id) {
                     <li>
-                      <p><strong>{{ r.asunto || '(Sin asunto)' }}</strong></p>
-                      <p class="pequeno secundario">Para {{ r.para }}, {{ r.fecha | date: "d 'de' MMMM, HH:mm" }}@if (r.adjuntos) {, {{ r.adjuntos }} adjunto(s)}</p>
+                      <p><strong>{{ r.asunto || ('correo.sin_asunto' | t) }}</strong></p>
+                      <p class="pequeno secundario">{{ 'lista_confianza.retenido.para' | t: { para: r.para, fecha: (r.fecha | date: ('formato.dia_hora' | t)) } }}@if (r.adjuntos) {, {{ (r.adjuntos === 1 ? 'correo.adjunto' : 'correo.adjuntos.n') | t: { n: r.adjuntos } }}}</p>
                       <pre class="cuerpo">{{ r.cuerpo }}</pre>
                     </li>
                   }
@@ -108,13 +99,13 @@ type Filtro = 'pendiente' | 'aprobado' | 'rechazado' | 'revocado' | '';
             @if (puedeEditar) {
               <div class="acciones">
                 @if (c.estado !== 'aprobado') {
-                  <button type="button" class="boton boton--principal" (click)="cambiar(c, 'aprobado')" [disabled]="ocupado()">Aprobar</button>
+                  <button type="button" class="boton boton--principal" (click)="cambiar(c, 'aprobado')" [disabled]="ocupado()">{{ 'lista_confianza.aprobado' | t }}</button>
                 }
                 @if (c.estado === 'pendiente') {
-                  <button type="button" class="boton boton--peligro" (click)="cambiar(c, 'rechazado')" [disabled]="ocupado()">Rechazar</button>
+                  <button type="button" class="boton boton--peligro" (click)="cambiar(c, 'rechazado')" [disabled]="ocupado()">{{ 'lista_confianza.rechazado' | t }}</button>
                 }
                 @if (c.estado === 'aprobado') {
-                  <button type="button" class="boton boton--peligro" (click)="cambiar(c, 'revocado')" [disabled]="ocupado()">Revocar</button>
+                  <button type="button" class="boton boton--peligro" (click)="cambiar(c, 'revocado')" [disabled]="ocupado()">{{ 'lista_confianza.revocado' | t }}</button>
                 }
               </div>
             }
@@ -148,7 +139,6 @@ export class ListaConfianza {
   private readonly http = inject(HttpClient);
   private readonly confirmacion = inject(Confirmacion);
   protected readonly puedeEditar = inject(SesionServicio).tienePermiso('lista_confianza', 'editar');
-  protected readonly origen = ORIGEN;
 
   protected readonly filtro = signal<Filtro>('pendiente');
   protected readonly contactos = signal<ContactoExterno[]>([]);
@@ -176,7 +166,7 @@ export class ListaConfianza {
       const params = this.filtro() ? { estado: this.filtro() } : undefined;
       this.contactos.set(await firstValueFrom(this.http.get<ContactoExterno[]>('/api/lista-confianza', { params })));
     } catch (e) {
-      this.error.set(mensajeDeError(e, 'No se ha podido cargar la lista.'));
+      this.error.set(mensajeDeError(e, t('lista_confianza.error.cargar')));
     } finally {
       this.cargando.set(false);
     }
@@ -184,47 +174,31 @@ export class ListaConfianza {
 
   protected async cambiar(c: ContactoExterno, estado: 'aprobado' | 'rechazado' | 'revocado'): Promise<void> {
     const n = c.retenidos.length;
+    // Textos lista_confianza.<estado>.mensaje, con .uno o .varios si hay correos retenidos (no en revocar)
+    const sufijo = estado === 'revocado' || !n ? '' : n === 1 ? '.uno' : '.varios';
     const pregunta = {
-      aprobado: {
-        titulo: `Aprobar ${c.email}`,
-        mensaje: n
-          ? `Se podrá escribir a esta dirección y ${n === 1 ? "su correo retenido llegará" : `sus ${n} correos retenidos llegarán`} ahora a la Entrada de quien lo recibió.`
-          : 'Se podrá escribir a esta dirección y sus correos llegarán a la Entrada.',
-        confirmar: 'Aprobar',
-        peligro: !!c.parecidoA,
-      },
-      rechazado: {
-        titulo: `Rechazar ${c.email}`,
-        mensaje: n
-          ? `${n === 1 ? "Su correo retenido se descarta" : `Sus ${n} correos retenidos se descartan`} y no llegará a nadie. Los correos que envíe después también se descartarán.`
-          : 'Los correos que envíe se descartarán y no se le podrá escribir.',
-        confirmar: 'Rechazar',
-        peligro: true,
-      },
-      revocado: {
-        titulo: `Revocar ${c.email}`,
-        mensaje: 'Ya no se le podrá escribir y sus correos nuevos se quedarán retenidos.',
-        confirmar: 'Revocar',
-        peligro: true,
-      },
-    }[estado];
+      titulo: t(`lista_confianza.${estado}.titulo`, { email: c.email }),
+      mensaje: t(`lista_confianza.${estado}.mensaje${sufijo}`, { n }),
+      confirmar: t(`lista_confianza.${estado}`),
+      peligro: estado !== 'aprobado' || !!c.parecidoA,
+    };
     if (!(await this.confirmacion.preguntar(pregunta))) return;
 
     await this.accion(async () => {
       await firstValueFrom(this.http.put(`/api/lista-confianza/${c.id}/estado`, { estado }));
-      this.hecho.set(`${c.email}: ${{ aprobado: 'aprobada', rechazado: 'rechazada', revocado: 'revocada' }[estado]}.`);
+      this.hecho.set(t(`lista_confianza.${estado}.hecho`, { email: c.email }));
     });
   }
 
   protected async anadir(): Promise<void> {
     const email = this.nuevoEmail.trim();
     if (!email) {
-      this.errorAccion.set('Escribe el correo que quieres añadir.');
+      this.errorAccion.set(t('lista_confianza.error.sin_email'));
       return;
     }
     await this.accion(async () => {
       await firstValueFrom(this.http.post('/api/lista-confianza', { email, nombre: this.nuevoNombre.trim() || null }));
-      this.hecho.set(`${email}: añadida y aprobada.`);
+      this.hecho.set(t('lista_confianza.anadida', { email }));
       this.nuevoEmail = '';
       this.nuevoNombre = '';
     });

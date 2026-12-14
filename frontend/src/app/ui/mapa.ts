@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy, Component, ElementRef, OnDestroy, afterNextRender, effect, input, output, viewChild,
 } from '@angular/core';
 import * as L from 'leaflet';
+import { T } from '../core/textos';
 
 export interface Marcador {
   id: string | number;
@@ -38,7 +39,8 @@ const ICONOS = {
 @Component({
   selector: 'app-mapa',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `<div #lienzo class="lienzo" role="region" [attr.aria-label]="etiqueta()"></div>`,
+  imports: [T],
+  template: `<div #lienzo class="lienzo" role="region" [attr.aria-label]="etiqueta() || ('comun.mapa' | t)"></div>`,
   styles: `
     :host { display: block; }
     .lienzo { height: var(--alto-mapa, 22rem); border-radius: var(--radio-panel); border: 1px solid var(--borde); z-index: 0; }
@@ -52,7 +54,7 @@ const ICONOS = {
 export class Mapa implements OnDestroy {
   readonly marcadores = input<Marcador[]>([]);
   readonly lineas = input<Linea[]>([]);
-  readonly etiqueta = input('Mapa');
+  readonly etiqueta = input('');
   readonly seleccionado = input<string | number | null>(null);
   readonly elegir = output<string | number>();
 

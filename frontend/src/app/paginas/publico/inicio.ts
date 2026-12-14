@@ -4,7 +4,8 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 import { Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { mensajeDeError } from '../../core/errores';
-import { ProductoDestacado } from '../../core/modelos';
+import { PaginaProductos, ProductoTienda } from '../../core/modelos';
+import { T, t } from '../../core/textos';
 import { EstadoVista } from '../../ui/estado-vista';
 
 /**
@@ -14,18 +15,18 @@ import { EstadoVista } from '../../ui/estado-vista';
 @Component({
   selector: 'app-inicio',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, FormsModule, CurrencyPipe, DecimalPipe, EstadoVista],
+  imports: [RouterLink, FormsModule, CurrencyPipe, DecimalPipe, EstadoVista, T],
   template: `
     <section class="portada">
       <div class="contenedor portada__rejilla">
         <div class="portada__texto">
-          <h1>¿Dónde está tu paquete?</h1>
-          <p class="entrada">Escribe el número de seguimiento que aparece en la confirmación de tu pedido.</p>
+          <h1>{{ "inicio.titulo" | t }}</h1>
+          <p class="entrada">{{ "inicio.entrada" | t }}</p>
           <form class="buscador" (ngSubmit)="seguir()" role="search">
-            <label for="numero-portada" class="solo-lectores">Número de seguimiento</label>
+            <label for="numero-portada" class="solo-lectores">{{ "inicio.numero" | t }}</label>
             <input id="numero-portada" name="numero" [(ngModel)]="numero" placeholder="AMS000000001"
                    autocapitalize="characters" spellcheck="false" autocomplete="off" />
-            <button type="submit" class="boton boton--principal">Seguir envío</button>
+            <button type="submit" class="boton boton--principal">{{ "inicio.seguir" | t }}</button>
           </form>
           @if (aviso()) {
             <p class="aviso-campo" role="alert">{{ aviso() }}</p>
@@ -33,56 +34,56 @@ import { EstadoVista } from '../../ui/estado-vista';
         </div>
 
         <svg class="ruta" viewBox="0 0 360 380" role="img"
-             aria-label="Las cuatro fases de un envío: en preparación, enviado, en reparto y entregado">
+             [attr.aria-label]="'inicio.fases' | t">
           <path d="M60 340 H230 a70 70 0 0 0 0-140 H130 a70 70 0 0 1 0-140 H300"
                 fill="none" stroke="var(--borde)" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" />
           <path d="M60 340 H230 a70 70 0 0 0 0-140 H130 a70 70 0 0 1 0-140 H300"
                 fill="none" stroke="var(--verde-oscuro)" stroke-width="4" stroke-dasharray="2 12" stroke-linecap="round" />
-          <g class="parada"><circle cx="60" cy="340" r="11" /><text x="60" y="372" text-anchor="middle">En preparación</text></g>
-          <g class="parada"><circle cx="300" cy="270" r="11" /><text x="320" y="275">Enviado</text></g>
-          <g class="parada"><circle cx="60" cy="130" r="11" /><text x="60" y="105" text-anchor="middle">En reparto</text></g>
-          <g class="parada parada--fin"><circle cx="300" cy="60" r="15" /><text x="300" y="30" text-anchor="middle">Entregado</text></g>
+          <g class="parada"><circle cx="60" cy="340" r="11" /><text x="60" y="372" text-anchor="middle">{{ "estado.en_preparacion" | t }}</text></g>
+          <g class="parada"><circle cx="300" cy="270" r="11" /><text x="320" y="275">{{ "estado.enviado" | t }}</text></g>
+          <g class="parada"><circle cx="60" cy="130" r="11" /><text x="60" y="105" text-anchor="middle">{{ "estado.en_reparto" | t }}</text></g>
+          <g class="parada parada--fin"><circle cx="300" cy="60" r="15" /><text x="300" y="30" text-anchor="middle">{{ "estado.entregado" | t }}</text></g>
         </svg>
       </div>
     </section>
 
     <section class="contenedor accesos" aria-labelledby="titulo-accesos">
-      <h2 id="titulo-accesos" class="solo-lectores">Qué puedes hacer</h2>
+      <h2 id="titulo-accesos" class="solo-lectores">{{ "inicio.accesos" | t }}</h2>
       <a routerLink="/puntos" class="acceso">
-        <span class="acceso__titulo">Recoger en un punto</span>
-        <span class="acceso__texto">Elige una tienda cercana y recoge cuando te venga bien con tu código.</span>
+        <span class="acceso__titulo">{{ "inicio.punto.titulo" | t }}</span>
+        <span class="acceso__texto">{{ "inicio.punto.texto" | t }}</span>
       </a>
       <a routerLink="/productos" class="acceso">
-        <span class="acceso__titulo">Comprar en la tienda</span>
-        <span class="acceso__texto">Productos de amaSón y de empresas colaboradoras, con el envío incluido en el seguimiento.</span>
+        <span class="acceso__titulo">{{ "inicio.tienda.titulo" | t }}</span>
+        <span class="acceso__texto">{{ "inicio.tienda.texto" | t }}</span>
       </a>
       <a routerLink="/registro" [queryParams]="{ tipo: 'empresa' }" class="acceso">
-        <span class="acceso__titulo">Para empresas</span>
-        <span class="acceso__texto">Crea una cuenta de empresa y consulta el estado de todos tus paquetes.</span>
+        <span class="acceso__titulo">{{ "inicio.empresas.titulo" | t }}</span>
+        <span class="acceso__texto">{{ "inicio.empresas.texto" | t }}</span>
       </a>
     </section>
 
     <section class="contenedor destacados" aria-labelledby="titulo-destacados">
       <div class="destacados__cabecera">
-        <h2 id="titulo-destacados">Lo más vendido</h2>
-        <a routerLink="/productos">Ver todos los productos</a>
+        <h2 id="titulo-destacados">{{ "inicio.destacados" | t }}</h2>
+        <a routerLink="/productos">{{ "inicio.ver_productos" | t }}</a>
       </div>
       <app-estado-vista [cargando]="cargando()" [error]="error()" [vacio]="productos().length === 0"
-                        textoVacio="Todavía no hay productos a la venta." (reintentar)="cargar()">
+                        [textoVacio]="'inicio.sin_productos' | t" (reintentar)="cargar()">
         <ul class="productos">
           @for (p of productos(); track p.id) {
             <li class="producto">
               <a [routerLink]="['/productos', p.id]" class="producto__nombre">{{ p.nombre }}</a>
-              <span class="producto__precio">{{ p.precio | currency }}</span>
+              <span class="producto__precio">{{ p.precioConIva | currency }}</span>
               <span class="pequeno secundario">
                 @if (p.valoracion !== null) {
-                  {{ p.valoracion | number: '1.1-1' }} de 5 en las reseñas
+                  {{ "producto.valoracion" | t: { nota: (p.valoracion | number: "1.1-1") } }}
                 } @else {
-                  Sin reseñas todavía
+                  {{ "producto.sin_resenas" | t }}
                 }
               </span>
-              @if (!p.disponible) {
-                <span class="pequeno agotado">Agotado</span>
+              @if (p.disponibilidad === "agotado") {
+                <span class="pequeno agotado">{{ "estado.agotado" | t }}</span>
               }
             </li>
           }
@@ -138,7 +139,7 @@ export class Inicio {
   private readonly router = inject(Router);
   protected numero = '';
   protected readonly aviso = signal<string | null>(null);
-  protected readonly productos = signal<ProductoDestacado[]>([]);
+  protected readonly productos = signal<ProductoTienda[]>([]);
   protected readonly cargando = signal(true);
   protected readonly error = signal<string | null>(null);
 
@@ -149,9 +150,9 @@ export class Inicio {
   protected cargar(): void {
     this.cargando.set(true);
     this.error.set(null);
-    this.http.get<ProductoDestacado[]>('/api/publico/mas-vendidos', { params: { cantidad: 4 } }).subscribe({
+    this.http.get<PaginaProductos>('/api/tienda/productos', { params: { orden: 'vendidos' } }).subscribe({
       next: (p) => {
-        this.productos.set(p);
+        this.productos.set(p.productos.slice(0, 4));
         this.cargando.set(false);
       },
       error: (e) => {
@@ -164,7 +165,7 @@ export class Inicio {
   protected seguir(): void {
     const n = this.numero.trim().toUpperCase();
     if (!n) {
-      this.aviso.set('Escribe el número de seguimiento.');
+      this.aviso.set(t('inicio.falta_numero'));
       return;
     }
     this.aviso.set(null);

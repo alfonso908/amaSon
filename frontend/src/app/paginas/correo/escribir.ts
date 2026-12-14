@@ -8,6 +8,7 @@ import { AdjuntoCorreo, BorradorGuardado, DestinatarioComprobado, MensajeCorreo 
 import { Aviso } from '../../ui/aviso';
 import { Confirmacion } from '../../ui/confirmacion';
 import { CarpetasCorreo, CorreoServicio, ETIQUETA_DESTINATARIO, tamano } from './correo-comun';
+import { T, t } from '../../core/textos';
 
 const MAX_FICHERO = 10 * 1024 * 1024;
 
@@ -18,7 +19,7 @@ const MAX_FICHERO = 10 * 1024 * 1024;
 @Component({
   selector: 'app-escribir',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, Aviso, CarpetasCorreo],
+  imports: [FormsModule, Aviso, CarpetasCorreo, T],
   template: `
     <div class="correo">
       <app-carpetas-correo class="carpetas" />
@@ -27,43 +28,43 @@ const MAX_FICHERO = 10 * 1024 * 1024;
         <h1 id="titulo-escribir">{{ titulo() }}</h1>
 
         @if (cargando()) {
-          <p role="status" class="secundario">Cargando…</p>
+          <p role="status" class="secundario">{{ 'comun.cargando' | t }}</p>
         } @else if (correo.estado()?.puedeEscribir === false) {
-          <app-aviso tipo="alerta" titulo="No puedes escribir correos">
-            Tu cuenta solo permite leer el correo. Si lo necesitas, pide el permiso a tu responsable.
+          <app-aviso tipo="alerta" [titulo]="'correo_escribir.no_puedes' | t">
+            {{ 'correo_escribir.no_puedes.texto' | t }}
           </app-aviso>
         } @else {
           @if (error(); as e) {
-            <app-aviso tipo="error" titulo="No se ha podido hacer">{{ e }}</app-aviso>
+            <app-aviso tipo="error" [titulo]="'comun.no_se_ha_podido' | t">{{ e }}</app-aviso>
           }
           @if (guardado(); as g) {
             <app-aviso tipo="exito" [titulo]="g" />
           }
           @if (descartados().length) {
-            <app-aviso tipo="alerta" titulo="Algunos destinatarios no se han guardado en el borrador">
-              {{ listaEmails(descartados()) }}: no se les puede escribir.
+            <app-aviso tipo="alerta" [titulo]="'correo_escribir.descartados' | t">
+              {{ 'correo_escribir.no_se_puede' | t: { emails: listaEmails(descartados()) } }}
             </app-aviso>
           }
 
           <form class="formulario" (submit)="$event.preventDefault(); enviar()">
             <div class="campo">
-              <label for="para">Para</label>
-              <p class="ayuda" id="para-ayuda">Escribe el correo o el nombre y pulsa Intro. Puedes poner varios.</p>
+              <label for="para">{{ 'correo.para' | t }}</label>
+              <p class="ayuda" id="para-ayuda">{{ 'correo_escribir.para.ayuda' | t }}</p>
               @if (destinatarios().length) {
-                <ul class="chips" aria-label="Destinatarios">
+                <ul class="chips" [attr.aria-label]="'correo_escribir.destinatarios' | t">
                   @for (d of destinatarios(); track d.email) {
                     <li class="chip" [class.chip--fuera]="d.tipo === 'en_lista'" [class.chip--mal]="!d.puedeEnviar">
                       <span class="chip__texto">
                         <strong>{{ d.nombre ?? d.email }}</strong>
                         @if (d.nombre) {<span class="secundario"> {{ d.email }}</span>}
                       </span>
-                      <span class="chip__tipo">{{ etiqueta[d.tipo] }}</span>
-                      <button type="button" class="chip__quitar" (click)="quitar(d.email)" [attr.aria-label]="'Quitar ' + d.email">Quitar</button>
+                      <span class="chip__tipo">{{ etiqueta[d.tipo] | t }}</span>
+                      <button type="button" class="chip__quitar" (click)="quitar(d.email)" [attr.aria-label]="'correo_escribir.quitar_a' | t: { nombre: d.email }">{{ 'correo_escribir.quitar' | t }}</button>
                       @if (!d.puedeEnviar && d.motivo) {
                         <span class="chip__motivo">{{ d.motivo }}</span>
                       }
                       @if (d.parecidoA) {
-                        <span class="chip__motivo">Se parece a {{ d.parecidoA }}, de amaSón. Comprueba que es la dirección correcta.</span>
+                        <span class="chip__motivo">{{ 'correo_escribir.parecido' | t: { parecido: d.parecidoA } }}</span>
                       }
                     </li>
                   }
@@ -74,12 +75,12 @@ const MAX_FICHERO = 10 * 1024 * 1024;
                      (keydown.enter)="$event.preventDefault(); anadir(texto())" (keydown.comma)="$event.preventDefault(); anadir(texto())"
                      (blur)="anadirAlSalir()" />
               @if (sugerencias().length) {
-                <ul class="sugerencias" aria-label="Sugerencias">
+                <ul class="sugerencias" [attr.aria-label]="'correo_escribir.sugerencias' | t">
                   @for (s of sugerencias(); track s.email) {
                     <li>
                       <button type="button" (mousedown)="$event.preventDefault()" (click)="anadir(s.email)">
                         <span>{{ s.nombre ?? s.email }} <span class="secundario">{{ s.email }}</span></span>
-                        <span class="chip__tipo">{{ etiqueta[s.tipo] }}</span>
+                        <span class="chip__tipo">{{ etiqueta[s.tipo] | t }}</span>
                       </button>
                     </li>
                   }
@@ -88,26 +89,26 @@ const MAX_FICHERO = 10 * 1024 * 1024;
             </div>
 
             <div class="campo">
-              <label for="asunto">Asunto</label>
+              <label for="asunto">{{ 'correo_escribir.asunto' | t }}</label>
               <input id="asunto" name="asunto" type="text" maxlength="255" [(ngModel)]="asunto" />
             </div>
 
             <div class="campo">
-              <label for="cuerpo">Mensaje</label>
+              <label for="cuerpo">{{ 'contacto.mensaje' | t }}</label>
               <textarea id="cuerpo" name="cuerpo" rows="12" [(ngModel)]="cuerpo"></textarea>
             </div>
 
             <div class="campo">
-              <label for="adjuntos">Adjuntos <span class="secundario">(opcional)</span></label>
-              <p class="ayuda" id="adjuntos-ayuda">Hasta 10 MB por fichero y 20 MB en total.</p>
+              <label for="adjuntos">{{ 'correo.adjuntos' | t }} <span class="secundario">{{ 'comun.campo.opcional' | t }}</span></label>
+              <p class="ayuda" id="adjuntos-ayuda">{{ 'correo_escribir.adjuntos.ayuda' | t }}</p>
               <input id="adjuntos" type="file" multiple aria-describedby="adjuntos-ayuda" (change)="adjuntar($event)" [disabled]="subiendo()" />
-              @if (subiendo()) {<p role="status" class="secundario">Subiendo…</p>}
+              @if (subiendo()) {<p role="status" class="secundario">{{ 'correo_escribir.subiendo' | t }}</p>}
               @if (adjuntos().length) {
                 <ul class="adjuntos">
                   @for (a of adjuntos(); track a.id) {
                     <li>
                       <span>{{ a.nombre }} <span class="secundario">({{ tamano(a.tamanoBytes) }})</span></span>
-                      <button type="button" class="boton boton--texto" (click)="quitarAdjunto(a)" [attr.aria-label]="'Quitar el adjunto ' + a.nombre">Quitar</button>
+                      <button type="button" class="boton boton--texto" (click)="quitarAdjunto(a)" [attr.aria-label]="'correo_escribir.quitar_adjunto' | t: { nombre: a.nombre }">{{ 'correo_escribir.quitar' | t }}</button>
                     </li>
                   }
                 </ul>
@@ -116,11 +117,11 @@ const MAX_FICHERO = 10 * 1024 * 1024;
 
             <div class="formulario__acciones">
               <button type="submit" class="boton boton--principal" [disabled]="ocupado()">
-                {{ enviando() ? 'Enviando…' : 'Enviar' }}
+                {{ (enviando() ? 'comun.enviando' : 'correo_escribir.enviar') | t }}
               </button>
-              <button type="button" class="boton" (click)="guardar()" [disabled]="ocupado()">Guardar borrador</button>
+              <button type="button" class="boton" (click)="guardar()" [disabled]="ocupado()">{{ 'correo_escribir.guardar' | t }}</button>
               @if (idBorrador()) {
-                <button type="button" class="boton boton--peligro" (click)="descartar()" [disabled]="ocupado()">Borrar borrador</button>
+                <button type="button" class="boton boton--peligro" (click)="descartar()" [disabled]="ocupado()">{{ 'correo_escribir.borrar' | t }}</button>
               }
             </div>
           </form>
@@ -192,7 +193,7 @@ export class Escribir {
   private temporizador?: ReturnType<typeof setTimeout>;
 
   protected readonly titulo = computed(() =>
-    this.responder() ? 'Responder' : this.borrador() ? 'Borrador' : 'Escribir correo');
+    t(this.responder() ? 'correo.responder' : this.borrador() ? 'correo_escribir.borrador' : 'correo.escribir'));
 
   constructor() {
     this.correo.refrescar();
@@ -228,12 +229,12 @@ export class Escribir {
         this.esRespuestaATodos = todos;
         this.asunto = /^re:/i.test(m.asunto) ? m.asunto : `Re: ${m.asunto}`;
         const citado = m.cuerpo.split('\n').map((l) => `> ${l}`).join('\n');
-        const fecha = new Date(m.fecha).toLocaleString('es-ES', { dateStyle: 'long', timeStyle: 'short' });
-        this.cuerpo = `\n\nEl ${fecha}, ${m.de.nombre} escribió:\n${citado}`;
+        const fecha = new Date(m.fecha).toLocaleString(document.documentElement.lang || 'es', { dateStyle: 'long', timeStyle: 'short' });
+        this.cuerpo = `\n\n${t('correo_escribir.cita', { fecha, nombre: m.de.nombre })}\n${citado}`;
         await this.comprobar([...new Set(para)]);
       }
     } catch (e) {
-      this.error.set(mensajeDeError(e, 'No se ha podido cargar el correo.'));
+      this.error.set(mensajeDeError(e, t('correo.error.abrir')));
     } finally {
       this.cargando.set(false);
     }
@@ -280,7 +281,7 @@ export class Escribir {
       const r = await firstValueFrom(this.http.post<DestinatarioComprobado[]>('/api/correo/destinatarios/comprobar', { direcciones }));
       this.destinatarios.set(r.filter((d, i) => r.findIndex((x) => x.email === d.email) === i));
     } catch (e) {
-      this.error.set(mensajeDeError(e, 'No se han podido comprobar los destinatarios.'));
+      this.error.set(mensajeDeError(e, t('correo_escribir.error.comprobar')));
     }
   }
 
@@ -294,10 +295,10 @@ export class Escribir {
     this.guardando.set(true);
     try {
       await this.guardarBorrador();
-      this.guardado.set('Borrador guardado.');
+      this.guardado.set(t('correo_escribir.guardado'));
       return true;
     } catch (e) {
-      this.error.set(mensajeDeError(e, 'No se ha podido guardar el borrador.'));
+      this.error.set(mensajeDeError(e, t('correo_escribir.error.guardar')));
       return false;
     } finally {
       this.guardando.set(false);
@@ -323,7 +324,7 @@ export class Escribir {
     this.error.set(null);
     const grandes = ficheros.filter((f) => f.size > MAX_FICHERO);
     if (grandes.length) {
-      this.error.set(`${grandes.map((f) => f.name).join(', ')}: cada fichero puede tener como mucho 10 MB.`);
+      this.error.set(t('correo_escribir.error.grande', { nombres: grandes.map((f) => f.name).join(', ') }));
       return;
     }
     this.subiendo.set(true);
@@ -337,7 +338,7 @@ export class Escribir {
         this.adjuntos.update((l) => [...l, a]);
       }
     } catch (e) {
-      this.error.set(mensajeDeError(e, 'No se ha podido adjuntar el fichero.'));
+      this.error.set(mensajeDeError(e, t('correo_escribir.error.adjuntar')));
     } finally {
       this.subiendo.set(false);
     }
@@ -349,7 +350,7 @@ export class Escribir {
       await firstValueFrom(this.http.delete(`/api/correo/borradores/${this.idBorrador()}/adjuntos/${a.id}`));
       this.adjuntos.update((l) => l.filter((x) => x.id !== a.id));
     } catch (e) {
-      this.error.set(mensajeDeError(e, 'No se ha podido quitar el adjunto.'));
+      this.error.set(mensajeDeError(e, t('correo_escribir.error.quitar_adjunto')));
     }
   }
 
@@ -359,16 +360,16 @@ export class Escribir {
     if (this.texto().trim()) await this.anadir(this.texto());
     const lista = this.destinatarios();
     if (!lista.length) {
-      this.error.set('Pon al menos un destinatario.');
+      this.error.set(t('correo_escribir.error.sin_destinatarios'));
       return;
     }
     const noValen = lista.filter((d) => !d.puedeEnviar);
     if (noValen.length) {
-      this.error.set(`Quita a ${this.listaEmails(noValen)}: no se les puede escribir.`);
+      this.error.set(t('correo_escribir.error.quita', { emails: this.listaEmails(noValen) }));
       return;
     }
     if (!this.asunto.trim()) {
-      this.error.set('Escribe un asunto.');
+      this.error.set(t('correo_escribir.error.sin_asunto'));
       return;
     }
 
@@ -376,16 +377,16 @@ export class Escribir {
     if (fuera.length) {
       const dentro = lista.length - fuera.length;
       const riesgos = [
-        this.adjuntos().length ? `Lleva ${this.adjuntos().length === 1 ? "un adjunto" : `${this.adjuntos().length} adjuntos`}.` : null,
-        dentro ? `También va a ${dentro === 1 ? "una persona" : `${dentro} personas`} de amaSón, que verán las direcciones de fuera.` : null,
-        this.esRespuestaATodos ? 'Es una respuesta a todos.' : null,
+        this.adjuntos().length ? t(this.adjuntos().length === 1 ? 'correo_escribir.riesgo.adjunto' : 'correo_escribir.riesgo.adjuntos', { n: this.adjuntos().length }) : null,
+        dentro ? t(dentro === 1 ? 'correo_escribir.riesgo.persona' : 'correo_escribir.riesgo.personas', { n: dentro }) : null,
+        this.esRespuestaATodos ? t('correo_escribir.riesgo.todos') : null,
       ].filter((r): r is string => r !== null);
       const si = await this.confirmacion.preguntar({
-        titulo: 'Este correo sale de amaSón',
-        mensaje: 'Revisa que estas direcciones de fuera son las correctas. Una vez enviado no se puede recuperar.',
+        titulo: t('correo_escribir.fuera.titulo'),
+        mensaje: t('correo_escribir.fuera.mensaje'),
         detalles: [...fuera.map((d) => (d.nombre ? `${d.nombre} <${d.email}>` : d.email)), ...riesgos],
-        confirmar: 'Enviar fuera',
-        volver: 'Revisar',
+        confirmar: t('correo_escribir.fuera.confirmar'),
+        volver: t('correo_escribir.fuera.revisar'),
         peligro: riesgos.length > 0,
       });
       if (!si) return;
@@ -397,12 +398,12 @@ export class Escribir {
       await firstValueFrom(id
         ? this.http.post(`/api/correo/borradores/${id}/enviar`, this.peticion())
         : this.http.post('/api/correo/enviar', this.peticion()));
-      this.correo.aviso.set('Correo enviado.');
+      this.correo.aviso.set(t('correo_escribir.enviado'));
       this.correo.refrescar();
       void this.router.navigate(['/correo', 'enviados']);
     } catch (e) {
       // Si Gmail falla, la API lo deja en borradores
-      this.error.set(mensajeDeError(e, 'No se ha podido enviar el correo.'));
+      this.error.set(mensajeDeError(e, t('correo_escribir.error.enviar')));
       this.correo.refrescar();
     } finally {
       this.enviando.set(false);
@@ -411,19 +412,19 @@ export class Escribir {
 
   protected async descartar(): Promise<void> {
     const si = await this.confirmacion.preguntar({
-      titulo: 'Borrar el borrador',
-      mensaje: 'Se borra el borrador con sus adjuntos. No se puede deshacer.',
-      confirmar: 'Borrar borrador',
+      titulo: t('correo_escribir.borrar.titulo'),
+      mensaje: t('correo_escribir.borrar.mensaje'),
+      confirmar: t('correo_escribir.borrar'),
       peligro: true,
     });
     if (!si) return;
     try {
       await firstValueFrom(this.http.delete(`/api/correo/borradores/${this.idBorrador()}`));
-      this.correo.aviso.set('Borrador borrado.');
+      this.correo.aviso.set(t('correo_escribir.borrado'));
       this.correo.refrescar();
       void this.router.navigate(['/correo', 'borradores']);
     } catch (e) {
-      this.error.set(mensajeDeError(e, 'No se ha podido borrar el borrador.'));
+      this.error.set(mensajeDeError(e, t('correo_escribir.error.borrar')));
     }
   }
 

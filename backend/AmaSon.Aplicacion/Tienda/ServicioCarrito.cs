@@ -7,7 +7,7 @@ namespace AmaSon.Aplicacion.Tienda;
 
 public sealed record LineaPedida(int IdProducto, int Cantidad, bool Seleccionado = true);
 
-/// <param name="Aviso">Por qué no se puede comprar tal como está (agotado, menos unidades, ya no se vende).</param>
+/// <param name="Aviso">Por qué no se puede comprar tal como está: no_se_vende, agotado o faltan (hay menos unidades; ver Quedan).</param>
 public sealed record LineaCarritoVista(
     int IdProducto, string Nombre, string? ImagenUrl, decimal PrecioConIva, int Cantidad, bool Seleccionado,
     string Disponibilidad, int? Quedan, decimal ImporteConIva, string? Aviso);
@@ -106,12 +106,12 @@ public sealed class ServicioCarrito(AmasonContext bd, ServicioCatalogo catalogo)
         {
             if (!productos.TryGetValue(l.IdProducto, out var p)) continue;   // ya no existe: desaparece del carrito
             var precio = p.EnTienda ? ServicioCatalogo.ConIva(p.Precio!.Value, p.IvaPorcentaje) : 0;
-            var aviso = !p.EnTienda ? "Ya no se vende."
-                : p.Stock <= 0 ? "Agotado."
-                : l.Cantidad > p.Stock ? $"Solo quedan {p.Stock}."
+            var aviso = !p.EnTienda ? "no_se_vende"
+                : p.Stock <= 0 ? "agotado"
+                : l.Cantidad > p.Stock ? "faltan"
                 : null;
             vista.Add(new LineaCarritoVista(p.IdProducto, p.Nombre, p.ImagenUrl, precio, l.Cantidad, l.Seleccionado,
-                ServicioCatalogo.Disponibilidad(p.Stock), p.Stock is > 0 and <= ServicioCatalogo.PocasUnidades ? p.Stock : null,
+                ServicioCatalogo.Disponibilidad(p.Stock), p.Stock > 0 && (aviso == "faltan" || p.Stock <= ServicioCatalogo.PocasUnidades) ? p.Stock : null,
                 precio * l.Cantidad, aviso));
         }
 

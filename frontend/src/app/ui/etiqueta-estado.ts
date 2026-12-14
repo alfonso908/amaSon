@@ -1,64 +1,22 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-
-/** Todos los estados de la base de datos con su texto. Se usan igual en toda la aplicación. */
-const TEXTOS: Record<string, string> = {
-  // paquete
-  en_preparacion: 'En preparación',
-  enviado: 'Enviado',
-  en_reparto: 'En reparto',
-  en_punto_recogida: 'En el punto de recogida',
-  entregado: 'Entregado',
-  cancelado: 'Cancelado',
-  devuelto: 'Devuelto',
-  // pedido
-  pendiente: 'Pendiente',
-  en_curso: 'En curso',
-  // factura
-  pagada: 'Pagada',
-  vencida: 'Vencida',
-  anulada: 'Anulada',
-  // pago
-  pagado: 'Pagado',
-  fallido: 'Fallido',
-  reembolsado: 'Reembolsado',
-  // devolución
-  recogida: 'Recogida',
-  recibida: 'Recibida',
-  reembolsada: 'Reembolsada',
-  // punto colaborador y contactos externos
-  aprobada: 'Aprobada',
-  rechazada: 'Rechazada',
-  aprobado: 'Aprobado',
-  rechazado: 'Rechazado',
-  revocado: 'Revocado',
-  // ruta
-  planificada: 'Planificada',
-  finalizada: 'Finalizada',
-  // solicitud
-  enviada: 'Enviada',
-  respondida: 'Respondida',
-  // vehículo
-  disponible: 'Disponible',
-  en_ruta: 'En ruta',
-  taller: 'En el taller',
-  baja: 'De baja',
-  vacaciones: 'De vacaciones',
-  // reclamación
-  abierta: 'Abierta',
-  cerrada: 'Cerrada',
-};
+import { t } from '../core/textos';
 
 /** Tono de cada estado: acabado bien, en marcha, esperando o con un problema. */
 const TONOS: Record<string, 'hecho' | 'marcha' | 'espera' | 'problema'> = {
   entregado: 'hecho', pagada: 'hecho', pagado: 'hecho', reembolsada: 'hecho', reembolsado: 'hecho',
   aprobada: 'hecho', aprobado: 'hecho', finalizada: 'hecho', respondida: 'hecho', cerrada: 'hecho', recibida: 'hecho',
   enviado: 'marcha', en_reparto: 'marcha', en_punto_recogida: 'espera', en_curso: 'marcha', en_ruta: 'marcha', recogida: 'marcha',
-  cancelado: 'problema', devuelto: 'problema', vencida: 'problema', anulada: 'problema', fallido: 'problema',
+  disponible: 'hecho', pocas: 'espera', pagado_en_parte: 'marcha',
+  cancelado: 'problema', devuelto: 'problema', vencida: 'problema', anulada: 'problema', fallido: 'problema', agotado: 'problema',
   rechazada: 'problema', rechazado: 'problema', revocado: 'problema', taller: 'problema', baja: 'problema',
 };
 
+/** Texto de un estado de la base de datos (claves estado.*). Si no tiene texto, su nombre sin guiones. */
 export function textoEstado(estado: string | null | undefined): string {
-  return estado ? (TEXTOS[estado] ?? estado.replaceAll('_', ' ')) : '';
+  if (!estado) return '';
+  const clave = `estado.${estado}`;
+  const texto = t(clave);
+  return texto === clave ? estado.replaceAll('_', ' ') : texto;
 }
 
 /** Etiqueta de estado: siempre con texto, y una marca de forma distinta según el tono (no solo el color). */

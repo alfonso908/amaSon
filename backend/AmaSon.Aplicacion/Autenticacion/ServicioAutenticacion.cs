@@ -19,7 +19,7 @@ public sealed record PeticionRestablecer(string Token, string Password);
 
 public sealed record PerfilUsuario(
     int Id, string Nombre, string? Apellidos, string? Email, string? NombreUsuario, string Rol,
-    bool EsEmpleado, string? Departamento, string? EstadoPunto, int? IdCliente, List<PermisoUsuario> Permisos);
+    bool EsEmpleado, string? Departamento, string? EstadoPunto, int? IdCliente, List<PermisoUsuario> Permisos, string? Idioma = null);
 
 public sealed record RespuestaSesion(string TokenAcceso, DateTime ExpiraAcceso, string TokenRefresh, PerfilUsuario Perfil);
 
@@ -228,8 +228,9 @@ public sealed class ServicioAutenticacion(
         var estadoPunto = await bd.PuntoColaborador.Where(pc => pc.IdUsuario == u.IdUsuario).Select(pc => pc.Estado).FirstOrDefaultAsync(ct);
         var idCliente = await bd.Cliente.Where(c => c.IdUsuario == u.IdUsuario).Select(c => (int?)c.IdCliente).FirstOrDefaultAsync(ct);
         var lista = esEmpleado ? await permisos.DeUsuarioAsync(u.IdUsuario, ct) : [];
+        var idioma = u.IdIdioma is null ? null : await bd.Idioma.Where(i => i.IdIdioma == u.IdIdioma).Select(i => i.Codigo).FirstOrDefaultAsync(ct);
 
         return new PerfilUsuario(u.IdUsuario, u.Nombre, u.Apellidos, u.Email, u.NombreUsuario, u.IdRolNavigation.Nombre,
-            esEmpleado, departamento, estadoPunto, idCliente, lista);
+            esEmpleado, departamento, estadoPunto, idCliente, lista, idioma);
     }
 }

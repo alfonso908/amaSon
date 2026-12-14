@@ -3,22 +3,25 @@ import { RouterLink, RouterOutlet } from '@angular/router';
 import { Logo } from '../ui/logo';
 import { SesionServicio } from '../core/sesion';
 import { Confirmacion } from '../ui/confirmacion';
+import { SelectorIdioma } from '../ui/selector-idioma';
+import { T, t } from '../core/textos';
 
 /** Marco de las áreas de trabajo (oficina, logística y reparto). */
 @Component({
   selector: 'app-layout-empleado',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, RouterLink, Logo],
+  imports: [RouterOutlet, RouterLink, Logo, T, SelectorIdioma],
   template: `
-    <a class="saltar" href="#contenido">Saltar al contenido</a>
+    <a class="saltar" href="#contenido">{{ 'comun.saltar' | t }}</a>
     <header class="cabecera">
       <div class="contenedor barra">
-        <a [routerLink]="sesion.inicioDe()" class="marca" aria-label="Ir al inicio de mi área"><app-logo fondo="oscuro" /></a>
+        <a [routerLink]="sesion.inicioDe()" class="marca" [attr.aria-label]="'comun.ir_inicio_area' | t"><app-logo fondo="oscuro" /></a>
         <div class="usuario">
           <span class="nombre">{{ sesion.perfil()?.nombre }}
             @if (sesion.perfil()?.departamento; as d) { <span class="departamento">{{ d }}</span> }
           </span>
-          <button type="button" class="boton boton-salir" (click)="salir()">Cerrar sesión</button>
+          <app-selector-idioma />
+          <button type="button" class="boton boton-salir" (click)="salir()">{{ 'comun.cerrar_sesion' | t }}</button>
         </div>
       </div>
     </header>
@@ -47,7 +50,7 @@ export class LayoutEmpleado {
   private readonly confirmacion = inject(Confirmacion);
 
   protected async salir(): Promise<void> {
-    if (await this.confirmacion.preguntar({ titulo: 'Cerrar sesión', mensaje: '¿Quieres cerrar tu sesión en este dispositivo?', confirmar: 'Cerrar sesión' }))
+    if (await this.confirmacion.preguntar({ titulo: t('comun.cerrar_sesion'), mensaje: t('comun.cerrar_sesion.pregunta'), confirmar: t('comun.cerrar_sesion') }))
       this.sesion.cerrar('/acceso');
   }
 }

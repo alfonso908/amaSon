@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { Aviso } from './aviso';
+import { T } from '../core/textos';
 
 /**
  * Los cuatro estados de una pantalla: cargando, error, vacío y con datos.
@@ -11,18 +12,18 @@ import { Aviso } from './aviso';
 @Component({
   selector: 'app-estado-vista',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Aviso],
+  imports: [Aviso, T],
   template: `
     @if (cargando()) {
-      <p class="cargando" role="status"><span class="rueda" aria-hidden="true"></span>{{ textoCargando() }}</p>
+      <p class="cargando" role="status"><span class="rueda" aria-hidden="true"></span>{{ textoCargando() || ('comun.cargando' | t) }}</p>
     } @else if (error()) {
-      <app-aviso tipo="error" titulo="No se ha podido cargar">
+      <app-aviso tipo="error" [titulo]="'comun.error_cargar' | t">
         <p>{{ error() }}</p>
-        <button type="button" class="boton" (click)="reintentar.emit()">Volver a intentarlo</button>
+        <button type="button" class="boton" (click)="reintentar.emit()">{{ 'comun.reintentar' | t }}</button>
       </app-aviso>
     } @else if (vacio()) {
       <div class="vacio">
-        <p>{{ textoVacio() }}</p>
+        <p>{{ textoVacio() || ('comun.vacio' | t) }}</p>
         <ng-content select="[vacio]" />
       </div>
     } @else {
@@ -45,7 +46,7 @@ export class EstadoVista {
   readonly cargando = input(false);
   readonly error = input<string | null>(null);
   readonly vacio = input(false);
-  readonly textoCargando = input('Cargando…');
-  readonly textoVacio = input('No hay nada que mostrar.');
+  readonly textoCargando = input('');
+  readonly textoVacio = input('');
   readonly reintentar = output<void>();
 }

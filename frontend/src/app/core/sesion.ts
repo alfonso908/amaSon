@@ -3,6 +3,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { Observable, finalize, firstValueFrom, map, shareReplay, tap } from 'rxjs';
 import { Nivel, Perfil, Sesion } from './modelos';
+import { CodigoIdioma, IDIOMAS, TextosServicio } from './textos';
 
 const CLAVE = 'amason.sesion';
 const ORDEN_NIVEL: Record<Nivel, number> = { leer: 1, editar: 2, total: 3 };
@@ -16,6 +17,7 @@ const ORDEN_NIVEL: Record<Nivel, number> = { leer: 1, editar: 2, total: 3 };
 export class SesionServicio {
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
+  private readonly textos = inject(TextosServicio);
   private readonly sesion = signal<Sesion | null>(leerGuardada());
   private refrescando?: Observable<string>;
 
@@ -30,6 +32,9 @@ export class SesionServicio {
   async iniciar(usuario: string, password: string): Promise<Perfil> {
     const s = await firstValueFrom(this.http.post<Sesion>('/api/auth/login', { usuario, password }));
     this.guardar(s);
+    // El idioma que eligió el usuario la otra vez (lo guarda la API)
+    const idioma = s.perfil.idioma as CodigoIdioma | null;
+    if (idioma && idioma !== this.textos.idioma() && (IDIOMAS as readonly string[]).includes(idioma)) await this.textos.cargar(idioma);
     return s.perfil;
   }
 

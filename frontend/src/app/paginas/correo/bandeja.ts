@@ -8,6 +8,7 @@ import { MensajeCorreo, ResumenMensaje } from '../../core/modelos';
 import { Aviso } from '../../ui/aviso';
 import { EstadoVista } from '../../ui/estado-vista';
 import { CARPETAS, CarpetasCorreo, CorreoServicio, tamano } from './correo-comun';
+import { T, t } from '../../core/textos';
 
 const RECIBIDOS = ['entrada', 'archivados', 'papelera'];
 
@@ -19,15 +20,15 @@ const RECIBIDOS = ['entrada', 'archivados', 'papelera'];
 @Component({
   selector: 'app-bandeja',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, RouterLink, Aviso, EstadoVista, CarpetasCorreo],
+  imports: [DatePipe, RouterLink, Aviso, EstadoVista, CarpetasCorreo, T],
   template: `
     <div class="cabecera">
-      <h1>Correo</h1>
+      <h1>{{ 'correo.titulo' | t }}</h1>
       @if (correo.estado(); as e) {
-        <p class="secundario">{{ e.email ?? 'Sin cuenta de correo' }}</p>
+        <p class="secundario">{{ e.email ?? ('correo.sin_cuenta' | t) }}</p>
       }
       <button type="button" class="boton" (click)="revisar()" [disabled]="revisando()">
-        {{ revisando() ? 'Revisando…' : 'Revisar correo nuevo' }}
+        {{ (revisando() ? 'correo.revisando' : 'correo.revisar') | t }}
       </button>
     </div>
 
@@ -35,21 +36,21 @@ const RECIBIDOS = ['entrada', 'archivados', 'papelera'];
       <app-aviso tipo="exito" [titulo]="a" />
     }
     @if (errorAccion(); as e) {
-      <app-aviso tipo="error" titulo="No se ha podido hacer">{{ e }}</app-aviso>
+      <app-aviso tipo="error" [titulo]="'comun.no_se_ha_podido' | t">{{ e }}</app-aviso>
     }
     @if (correo.estado()?.activa === false) {
-      <app-aviso tipo="alerta" titulo="Tu cuenta de correo no está activa">
-        Pide a Administración que la active para poder leer y enviar correos.
+      <app-aviso tipo="alerta" [titulo]="'correo.inactiva' | t">
+        {{ 'correo.inactiva.texto' | t }}
       </app-aviso>
     }
 
     <div class="correo" [class.correo--leyendo]="id()">
       <app-carpetas-correo class="carpetas" />
 
-      <section class="lista" [attr.aria-label]="'Correos de ' + nombreCarpeta()">
+      <section class="lista" [attr.aria-label]="'correo.lista' | t: { carpeta: nombreCarpeta() }">
         <h2>{{ nombreCarpeta() }}</h2>
         <app-estado-vista [cargando]="cargando()" [error]="error()" [vacio]="mensajes().length === 0"
-                          [textoVacio]="'No hay correos en ' + nombreCarpeta().toLowerCase() + '.'" (reintentar)="cargar()">
+                          [textoVacio]="'correo.vacia' | t: { carpeta: nombreCarpeta().toLowerCase() }" (reintentar)="cargar()">
           <ul>
             @for (m of mensajes(); track m.id) {
               <li>
@@ -57,16 +58,16 @@ const RECIBIDOS = ['entrada', 'archivados', 'papelera'];
                    class="fila" [class.fila--nueva]="!m.leido" [class.fila--abierta]="m.id === id()"
                    [attr.aria-current]="m.id === id() ? 'true' : null">
                   <span class="fila__quien">
-                    @if (!m.leido) {<span class="nuevo">Sin leer</span>}
-                    {{ enviado() ? 'Para: ' + nombres(m) : m.de.nombre }}
+                    @if (!m.leido) {<span class="nuevo">{{ 'correo.no_leido' | t }}</span>}
+                    {{ enviado() ? ('correo.para_lista' | t: { nombres: nombres(m) }) : m.de.nombre }}
                   </span>
-                  <span class="fila__fecha">{{ m.fecha | date: fechaCorta(m.fecha) }}</span>
-                  <span class="fila__asunto">{{ m.asunto || '(Sin asunto)' }}</span>
+                  <span class="fila__fecha">{{ m.fecha | date: (fechaCorta(m.fecha) | t) }}</span>
+                  <span class="fila__asunto">{{ m.asunto || ('correo.sin_asunto' | t) }}</span>
                   <span class="fila__extracto">{{ m.extracto }}</span>
                   @if (m.externo || m.adjuntos) {
                     <span class="fila__marcas">
-                      @if (m.externo) {<span class="marca-texto">De fuera</span>}
-                      @if (m.adjuntos) {<span class="marca-texto">{{ m.adjuntos }} {{ m.adjuntos === 1 ? 'adjunto' : 'adjuntos' }}</span>}
+                      @if (m.externo) {<span class="marca-texto">{{ 'correo.de_fuera' | t }}</span>}
+                      @if (m.adjuntos) {<span class="marca-texto">{{ (m.adjuntos === 1 ? 'correo.adjunto' : 'correo.adjuntos.n') | t: { n: m.adjuntos } }}</span>}
                     </span>
                   }
                 </a>
@@ -76,52 +77,50 @@ const RECIBIDOS = ['entrada', 'archivados', 'papelera'];
         </app-estado-vista>
       </section>
 
-      <section class="lectura" aria-label="Correo abierto">
+      <section class="lectura" [attr.aria-label]="'correo.abierto' | t">
         @if (id()) {
-          <a [routerLink]="['/correo', carpeta()]" class="volver boton boton--texto">Volver a {{ nombreCarpeta().toLowerCase() }}</a>
+          <a [routerLink]="['/correo', carpeta()]" class="volver boton boton--texto">{{ 'correo.volver_a' | t: { carpeta: nombreCarpeta().toLowerCase() } }}</a>
           <app-estado-vista [cargando]="cargandoMensaje()" [error]="errorMensaje()" (reintentar)="abrir()">
             @if (mensaje(); as m) {
               <article>
-                <h2 class="asunto">{{ m.asunto || '(Sin asunto)' }}</h2>
+                <h2 class="asunto">{{ m.asunto || ('correo.sin_asunto' | t) }}</h2>
                 <dl class="datos">
                   <div>
-                    <dt>De</dt>
+                    <dt>{{ 'correo.de' | t }}</dt>
                     <dd>{{ m.de.nombre }} &lt;{{ m.de.email }}&gt;
-                      @if (m.externo) {<span class="marca-texto">De fuera de amaSón</span>}
+                      @if (m.externo) {<span class="marca-texto">{{ 'correo.de_fuera_amason' | t }}</span>}
                     </dd>
                   </div>
                   @if (m.para.length) {
-                    <div><dt>Para</dt><dd>{{ lista(m.para) }}</dd></div>
+                    <div><dt>{{ 'correo.para' | t }}</dt><dd>{{ lista(m.para) }}</dd></div>
                   }
-                  <div><dt>Fecha</dt><dd>{{ m.fecha | date: "d 'de' MMMM 'de' y, HH:mm" }}</dd></div>
+                  <div><dt>{{ 'correo.fecha' | t }}</dt><dd>{{ m.fecha | date: ('formato.fecha_larga_hora' | t) }}</dd></div>
                 </dl>
 
                 @if (m.parecidoA) {
-                  <app-aviso tipo="error" titulo="Cuidado: la dirección se parece a la de un compañero">
-                    {{ m.de.email }} se parece a {{ m.parecidoA }}, que es de amaSón, pero no es la misma.
-                    Puede ser un engaño: no respondas con datos ni abras los adjuntos sin confirmarlo antes por otra vía.
+                  <app-aviso tipo="error" [titulo]="'correo.parecido' | t">
+                    {{ 'correo.parecido.texto' | t: { email: m.de.email, parecido: m.parecidoA } }}
                   </app-aviso>
                 } @else if (m.externo) {
-                  <app-aviso tipo="alerta" titulo="Correo de fuera de amaSón">
-                    No abras adjuntos ni enlaces que no esperabas.
+                  <app-aviso tipo="alerta" [titulo]="'correo.externo' | t">
+                    {{ 'correo.externo.texto' | t }}
                   </app-aviso>
                 }
                 @if (m.carpeta === 'pendientes') {
-                  <app-aviso tipo="info" titulo="Correo retenido">
-                    El remitente no está aprobado en la lista de confianza
-                    (estado: {{ m.estadoContacto ?? 'pendiente' }}). Si lo aprueban, el correo pasará a tu Entrada y podrás responder.
+                  <app-aviso tipo="info" [titulo]="'correo.retenido' | t">
+                    {{ 'correo.retenido.texto' | t: { estado: ('estado.' + (m.estadoContacto ?? 'pendiente') | t) } }}
                   </app-aviso>
                 }
 
                 <pre class="cuerpo">{{ m.cuerpo }}</pre>
 
                 @if (m.adjuntos.length) {
-                  <h3 class="pequeno">Adjuntos</h3>
+                  <h3 class="pequeno">{{ 'correo.adjuntos' | t }}</h3>
                   <ul class="adjuntos">
                     @for (a of m.adjuntos; track a.id) {
                       <li>
                         <button type="button" class="boton" (click)="descargar(a.id, a.nombre)">
-                          Descargar {{ a.nombre }} <span class="secundario">({{ tamano(a.tamanoBytes) }})</span>
+                          {{ 'correo.descargar' | t: { nombre: a.nombre } }} <span class="secundario">({{ tamano(a.tamanoBytes) }})</span>
                         </button>
                       </li>
                     }
@@ -131,20 +130,20 @@ const RECIBIDOS = ['entrada', 'archivados', 'papelera'];
                 @if (puedeResponder(m) || recibido(m)) {
                   <div class="acciones">
                     @if (puedeResponder(m)) {
-                      <a class="boton boton--principal" routerLink="/correo/escribir" [queryParams]="{ responder: m.id }">Responder</a>
+                      <a class="boton boton--principal" routerLink="/correo/escribir" [queryParams]="{ responder: m.id }">{{ 'correo.responder' | t }}</a>
                       @if (m.para.length > 1) {
-                        <a class="boton" routerLink="/correo/escribir" [queryParams]="{ responder: m.id, todos: 1 }">Responder a todos</a>
+                        <a class="boton" routerLink="/correo/escribir" [queryParams]="{ responder: m.id, todos: 1 }">{{ 'correo.responder_todos' | t }}</a>
                       }
                     }
                     @if (recibido(m)) {
                       @if (m.carpeta !== 'archivados') {
-                        <button type="button" class="boton" (click)="mover(m, 'archivados')">Archivar</button>
+                        <button type="button" class="boton" (click)="mover(m, 'archivados')">{{ 'correo.archivar' | t }}</button>
                       }
                       @if (m.carpeta !== 'entrada') {
-                        <button type="button" class="boton" (click)="mover(m, 'entrada')">Mover a la entrada</button>
+                        <button type="button" class="boton" (click)="mover(m, 'entrada')">{{ 'correo.a_entrada' | t }}</button>
                       }
                       @if (m.carpeta !== 'papelera') {
-                        <button type="button" class="boton" (click)="mover(m, 'papelera')">Mover a la papelera</button>
+                        <button type="button" class="boton" (click)="mover(m, 'papelera')">{{ 'correo.a_papelera' | t }}</button>
                       }
                     }
                   </div>
@@ -153,7 +152,7 @@ const RECIBIDOS = ['entrada', 'archivados', 'papelera'];
             }
           </app-estado-vista>
         } @else {
-          <p class="nada secundario">Elige un correo de la lista para leerlo.</p>
+          <p class="nada secundario">{{ 'correo.elige' | t }}</p>
         }
       </section>
     </div>
@@ -232,7 +231,7 @@ export class Bandeja {
   protected readonly errorAccion = signal<string | null>(null);
   protected readonly revisando = signal(false);
 
-  protected readonly nombreCarpeta = computed(() => CARPETAS.find((c) => c.ruta === this.carpeta())?.texto ?? 'Entrada');
+  protected readonly nombreCarpeta = computed(() => t(CARPETAS.find((c) => c.ruta === this.carpeta())?.texto ?? 'correo.carpeta.entrada'));
   protected readonly enviado = computed(() => this.carpeta() === 'enviados' || this.carpeta() === 'borradores');
 
   constructor() {
@@ -257,7 +256,7 @@ export class Bandeja {
     try {
       this.mensajes.set(await firstValueFrom(this.http.get<ResumenMensaje[]>(`/api/correo/carpetas/${this.carpeta()}`)));
     } catch (e) {
-      this.error.set(mensajeDeError(e, 'No se ha podido cargar la carpeta.'));
+      this.error.set(mensajeDeError(e, t('correo.error.carpeta')));
     } finally {
       this.cargando.set(false);
     }
@@ -278,7 +277,7 @@ export class Bandeja {
       this.mensajes.update((l) => l.map((m) => (m.id === id ? { ...m, leido: true } : m)));
       this.correo.refrescar();
     } catch (e) {
-      this.errorMensaje.set(mensajeDeError(e, 'No se ha podido abrir el correo.'));
+      this.errorMensaje.set(mensajeDeError(e, t('correo.error.abrir')));
     } finally {
       this.cargandoMensaje.set(false);
     }
@@ -290,7 +289,7 @@ export class Bandeja {
     this.correo.aviso.set(null);
     try {
       const r = await firstValueFrom(this.http.post<{ nuevos: number }>('/api/correo/revisar', {}));
-      this.correo.aviso.set(r.nuevos ? `Han llegado ${r.nuevos} correos nuevos.` : 'No hay correo nuevo.');
+      this.correo.aviso.set(r.nuevos ? t('correo.nuevos', { n: r.nuevos }) : t('correo.sin_nuevos'));
       this.correo.refrescar();
       await this.cargar();
     } catch (e) {
@@ -304,8 +303,7 @@ export class Bandeja {
     this.errorAccion.set(null);
     try {
       await firstValueFrom(this.http.put(`/api/correo/mensajes/${m.id}/carpeta`, { carpeta: destino }));
-      const texto = CARPETAS.find((c) => c.ruta === destino)?.texto ?? destino;
-      this.correo.aviso.set(`Correo movido a ${texto}.`);
+      this.correo.aviso.set(t('correo.movido', { carpeta: t(`correo.carpeta.${destino}`) }));
       this.correo.refrescar();
       void this.router.navigate(['/correo', this.carpeta()]);
       await this.cargar();
@@ -319,7 +317,7 @@ export class Bandeja {
     try {
       await this.correo.descargar(id, nombre);
     } catch (e) {
-      this.errorAccion.set(mensajeDeError(e, 'No se ha podido descargar el adjunto.'));
+      this.errorAccion.set(mensajeDeError(e, t('correo.error.adjunto')));
     }
   }
 
@@ -336,15 +334,15 @@ export class Bandeja {
   }
 
   protected nombres(m: ResumenMensaje): string {
-    return m.para.map((p) => p.nombre || p.email).join(', ') || '(sin destinatarios)';
+    return m.para.map((p) => p.nombre || p.email).join(', ') || t('correo.sin_destinatarios');
   }
 
   protected lista(personas: { nombre: string; email: string }[]): string {
     return personas.map((p) => (p.nombre && p.nombre !== p.email ? `${p.nombre} <${p.email}>` : p.email)).join(', ');
   }
 
-  /** Hoy, solo la hora; antes, el día. */
+  /** Clave del formato: hoy, solo la hora; antes, el día. */
   protected fechaCorta(fecha: string): string {
-    return new Date(fecha).toDateString() === new Date().toDateString() ? 'HH:mm' : 'd MMM';
+    return new Date(fecha).toDateString() === new Date().toDateString() ? 'formato.hora' : 'formato.dia_corto';
   }
 }

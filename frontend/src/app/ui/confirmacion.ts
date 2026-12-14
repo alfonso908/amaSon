@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy, Component, ElementRef, Injectable, effect, inject, signal, viewChild,
 } from '@angular/core';
+import { T } from '../core/textos';
 
 export interface PreguntaConfirmacion {
   titulo: string;
@@ -38,6 +39,7 @@ export class Confirmacion {
 @Component({
   selector: 'app-ventana-confirmacion',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [T],
   template: `
     <dialog #dialogo [class.peligro]="p()?.peligro" aria-labelledby="confirmacion-titulo"
             aria-describedby="confirmacion-mensaje" (cancel)="confirmacion.responder(false)">
@@ -52,7 +54,7 @@ export class Confirmacion {
           </ul>
         }
         <div class="acciones">
-          <button type="button" class="boton" (click)="confirmacion.responder(false)">{{ p.volver ?? 'Volver' }}</button>
+          <button type="button" class="boton" (click)="confirmacion.responder(false)">{{ p.volver ?? ('comun.volver' | t) }}</button>
           <button type="button" class="boton" [class.boton--peligro]="p.peligro" [class.boton--oscuro]="!p.peligro"
                   (click)="confirmacion.responder(true)">{{ p.confirmar }}</button>
         </div>
