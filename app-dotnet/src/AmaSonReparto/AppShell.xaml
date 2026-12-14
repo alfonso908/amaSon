@@ -29,4 +29,11 @@
         <ShellContent Title="Perfil"       Icon="tab_perfil.png"       Route="perfil-admin" ContentTemplate="{DataTemplate pages:PerfilPage}" />
     </TabBar>
 
+    <!-- Barra del punto de recogida: los paquetes que le llegan y su código QR -->
+    <TabBar Route="punto">
+        <ShellContent Title="Paquetes" Icon="tab_pedidos.png" Route="paquetes"    ContentTemplate="{DataTemplate pages:PaquetesPuntoPage}" />
+        <ShellContent Title="Mi QR"    Icon="tab_qr.png"      Route="qr"          ContentTemplate="{DataTemplate pages:QrPuntoPage}" />
+        <ShellContent Title="Perfil"   Icon="tab_perfil.png"  Route="perfil-punto" ContentTemplate="{DataTemplate pages:PerfilPage}" />
+    </TabBar>
+
 </Shell>

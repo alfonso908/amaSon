@@ -76,3 +76,10 @@ Content-Type: application/json
 {
   "activo": false
 }
+
+# ---- Punto de recogida: haz el login de punto@amason.es (contraseña 1234) y copia su token aquí ----
+@tokenPunto = PEGA_AQUI_EL_TOKEN_DEL_PUNTO
+
+### Datos del punto, su código QR y sus paquetes (un repartidor o el administrador reciben 403)
+GET {{api}}/api/punto
+Authorization: Bearer {{tokenPunto}}

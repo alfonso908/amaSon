@@ -41,11 +41,13 @@ if (!string.IsNullOrWhiteSpace(conexion) && !usarTemporales)
     builder.Services.AddSingleton(_ => new MySqlDataSourceBuilder(conexion).Build());
     builder.Services.AddSingleton<IRepartidorRepository, RepartidorRepositoryMySql>();
     builder.Services.AddSingleton<IRutaRepartoRepository, RutaRepartoRepositoryMySql>();
+    builder.Services.AddSingleton<IPuntoRecogidaRepository, PuntoRecogidaRepositoryMySql>();
 }
 else if (builder.Environment.IsDevelopment())
 {
     builder.Services.AddSingleton<IRepartidorRepository, RepartidorRepositoryFake>();
     builder.Services.AddSingleton<IRutaRepartoRepository, RutaRepartoRepositoryDemo>();
+    builder.Services.AddSingleton<IPuntoRecogidaRepository, PuntoRecogidaRepositoryDemo>();
 }
 else
 {

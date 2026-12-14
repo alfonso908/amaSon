@@ -63,9 +63,15 @@ public partial class LoginPage : ContentPage
             Preferences.Set("email", peticion.Email); // Para enseñarlo en el Perfil
 
             // 6. Ir a la primera pestaña de su rol ("//" = sustituye la pantalla, no se puede volver atrás):
-            //    el administrador, al mapa con todas las rutas; el repartidor, al mapa de la suya.
+            //    el administrador, al mapa con todas las rutas; el repartidor, al mapa de la suya;
+            //    el punto de recogida, a sus paquetes.
             PasswordEntry.Text = "";
-            await Shell.Current.GoToAsync(datos.Rol == Roles.Administrador ? "//rutas" : "//mapa");
+            await Shell.Current.GoToAsync(datos.Rol switch
+            {
+                Roles.Administrador => "//rutas",
+                Roles.PuntoRecogida => "//paquetes",
+                _ => "//mapa"
+            });
         }
         catch (HttpRequestException)
         {

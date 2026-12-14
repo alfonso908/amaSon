@@ -48,7 +48,8 @@ public sealed class RepartoFake
 
             // Es el código del único punto de recogida de los datos de demostración.
             if (pendiente.Tipo == TipoEntrega.PuntoRecogida
-                && !string.Equals(peticion.CodigoPunto?.Trim(), "AMS-PR-0001", StringComparison.OrdinalIgnoreCase))
+                && !string.Equals(peticion.CodigoPunto?.Trim(), Repositories.PuntoRecogidaRepositoryDemo.CodigoQr,
+                    StringComparison.OrdinalIgnoreCase))
                 return (null, "Ese QR no es el del punto de recogida.");
 
             var entrega = new EntregaHechaDto

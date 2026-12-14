@@ -17,12 +17,15 @@ public partial class PerfilPage : ContentPage
         var rol = Preferences.Get("rol", "");
         NombreLabel.Text = nombre;
         InicialesLabel.Text = Iniciales(nombre);
-        RolLabel.Text = rol;
         var email = Preferences.Get("email", "");
         EmailLabel.Text = email == "" ? "—" : email;
-        PermisosLabel.Text = rol == Roles.Administrador
-            ? "Ver las rutas de todos los repartidores, dar de alta y de baja a repartidores."
-            : "Ver tu ruta, navegar hasta cada entrega y confirmarlas.";
+        RolLabel.Text = rol == Roles.PuntoRecogida ? "Punto de recogida" : rol;
+        PermisosLabel.Text = rol switch
+        {
+            Roles.Administrador => "Ver las rutas de todos los repartidores, dar de alta y de baja a repartidores.",
+            Roles.PuntoRecogida => "Ver los paquetes que llegan a tu punto y enseñar tu QR al repartidor.",
+            _ => "Ver tu ruta, navegar hasta cada entrega y confirmarlas."
+        };
     }
 
     // "Ana López Castro" → "AL"

@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Pestaña "Paquetes" del punto de recogida: los que ya tiene guardados (esperando al cliente)
+     y los que vienen de camino en una furgoneta. -->
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:pages="clr-namespace:AmaSonReparto.Pages"
+             x:Class="AmaSonReparto.Pages.PaquetesPuntoPage"
+             Shell.NavBarIsVisible="False"
+             Title="Paquetes">
+
+    <RefreshView x:Name="Refresco" Refreshing="OnRefrescando" RefreshColor="{StaticResource Marca}">
+        <CollectionView x:Name="Lista" SelectionMode="None">
+            <CollectionView.Header>
+                <VerticalStackLayout Padding="16,24,16,8" Spacing="16">
+                    <Label Text="Paquetes" Style="{StaticResource Titulo}" Margin="4,0,0,0" />
+
+                    <!-- Cabecera verde: nombre y dirección del punto -->
+                    <Border Style="{StaticResource TarjetaMarca}">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+                            <Border Style="{StaticResource Avatar}" BackgroundColor="{StaticResource Boton}"
+                                    WidthRequest="52" HeightRequest="52" StrokeShape="RoundRectangle 16">
+                                <Image Source="tab_pedidos.png" WidthRequest="26" HeightRequest="26"
+                                       HorizontalOptions="Center" VerticalOptions="Center" />
+                            </Border>
+                            <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                                <Label x:Name="NombreLabel" Text="Tu punto de recogida"
+                                       FontSize="22" FontFamily="BricolageBold" TextColor="{StaticResource Base}" />
+                                <Label x:Name="DireccionLabel" FontSize="14" FontFamily="BricolageSemiBold"
+                                       TextColor="{StaticResource Boton}" />
+                            </VerticalStackLayout>
+                        </Grid>
+                    </Border>
+
+                    <!-- Dos cifras: los que esperan al cliente y los que vienen de camino -->
+                    <Grid x:Name="Cifras" ColumnDefinitions="*,*" ColumnSpacing="10" IsVisible="False">
+                        <Border Style="{StaticResource Tarjeta}" Padding="16,12">
+                            <VerticalStackLayout Spacing="0">
+                                <Label x:Name="EnPuntoLabel" Style="{StaticResource Cifra}" />
+                                <Label Text="En el punto" Style="{StaticResource Subtitulo}" FontSize="13" />
+                            </VerticalStackLayout>
+                        </Border>
+                        <Border Grid.Column="1" Style="{StaticResource Tarjeta}" Padding="16,12">
+                            <VerticalStackLayout Spacing="0">
+                                <Label x:Name="EnCaminoLabel" Style="{StaticResource Cifra}" />
+                                <Label Text="En camino" Style="{StaticResource Subtitulo}" FontSize="13" />
+                            </VerticalStackLayout>
+                        </Border>
+                    </Grid>
+
+                    <!-- Errores o lista vacía -->
+                    <Border x:Name="AvisoBorder" IsVisible="False" Style="{StaticResource Tarjeta}">
+                        <Label x:Name="AvisoLabel" Style="{StaticResource Subtitulo}" />
+                    </Border>
+                    <Button x:Name="ReintentarButton" Text="Volver a cargar" IsVisible="False"
+                            Style="{StaticResource BotonMarca}" HorizontalOptions="Start"
+                            Clicked="OnReintentarClicked" />
+
+                    <Label x:Name="SeccionLabel" Text="Paquetes de hoy" Style="{StaticResource Seccion}"
+                           Margin="4,4,0,0" IsVisible="False" />
+                </VerticalStackLayout>
+            </CollectionView.Header>
+
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="pages:FilaPaquetePunto">
+                    <Grid Padding="16,4,16,10">
+                        <Border Style="{StaticResource Tarjeta}" Padding="16,14">
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                                <!-- Icono: verde si ya está en el punto, suave si viene de camino -->
+                                <Border Style="{StaticResource Avatar}" WidthRequest="44" HeightRequest="44"
+                                        StrokeShape="RoundRectangle 14" BackgroundColor="{Binding ColorIcono}">
+                                    <Label Text="{Binding Icono}" Style="{StaticResource TextoAvatar}" FontSize="18"
+                                           TextColor="{Binding ColorTextoIcono}" />
+                                </Border>
+                                <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                                    <Label Text="{Binding Codigo}" FontSize="16" FontFamily="BricolageBold" />
+                                    <Label Text="{Binding Detalle}" Style="{StaticResource Subtitulo}" FontSize="13" />
+                                </VerticalStackLayout>
+                                <Border Grid.Column="2" Style="{StaticResource Chip}" VerticalOptions="Start"
+                                        BackgroundColor="{Binding ColorEstado}">
+                                    <Label Text="{Binding Estado}" Style="{StaticResource TextoChip}" />
+                                </Border>
+                            </Grid>
+                        </Border>
+                    </Grid>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+
+            <CollectionView.Footer>
+                <BoxView HeightRequest="16" Color="Transparent" />
+            </CollectionView.Footer>
+        </CollectionView>
+    </RefreshView>
+</ContentPage>

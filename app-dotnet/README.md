@@ -201,6 +201,7 @@ El login devuelve el rol de cada cuenta:
 | `luis.sanchez@amason.com`  | `amason1234` | Repartidor    |
 | `admin@amason.es`          | `1234`       | Administrador |
 | `repartidor@amason.es`     | `1234`       | Repartidor    |
+| `punto@amason.es`          | `1234`       | Punto de recogida |
 
 Para probar el login sin la app, arranca la API y abre `src/AmaSonApi/AmaSonApi.http` en VS Code ("Send Request").
 
@@ -233,6 +234,15 @@ Entra con `admin@amason.es` (`1234`) o `ernesto.cazzo@amason.com` para ver la ba
 - **Repartidores**: la lista con la furgoneta y el progreso de cada uno. **+ Nuevo** da de alta a un repartidor (la contraseña se guarda con BCrypt y debe tener al menos 8 caracteres). **Dar de baja** impide que vuelva a iniciar sesión, pero no borra sus rutas ni sus entregas; **Reactivar** lo deshace.
 
 La API protege todo esto con el rol del token: un repartidor recibe un 403 si llama a `api/admin/...`. Con los datos de prueba en memoria, las altas y bajas se pierden al reiniciar la API.
+
+### Punto de recogida
+
+Entra con `punto@amason.es` (`1234`), el **Kiosco Alameda** de las rutas de demostración:
+
+- **Paquetes**: los que ya están en el punto esperando al cliente y los que vienen de camino (con la furgoneta y el repartidor que los trae).
+- **Mi QR**: el código del punto (`AMS-PR-0001`), el que escanea el repartidor al dejar un paquete. Cuando `repartidor@amason.es` confirma `AMS-DEMO-000007` con ese QR, el paquete pasa de "En camino" a "En el punto".
+
+En MySQL, el punto es un usuario con el rol `punto_colaborador` (o `PuntoRecogida`) y su fila en `punto_colaborador`. Su código QR es `AMS-PR-` seguido de su `id_usuario` con 4 cifras (por ejemplo, `AMS-PR-0016`). Los paquetes "en camino" son los suyos en estado `registrado` o `en_reparto`, y los que están "en el punto", los de estado `en_punto`.
 
 ---
 
@@ -340,3 +350,4 @@ dotnet tool install --global dotnet-ef --version 9.0.23
 - [X] Confirmación de entrega por QR en rutas de demostración
 - [ ] Guardar confirmaciones de entrega en MySQL
 - [X] Administrador: mapa con todas las rutas, lista de repartidores, altas y bajas
+- [X] Punto de recogida: inicio de sesión, paquetes que le llegan y su código QR

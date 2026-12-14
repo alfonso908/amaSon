@@ -8,10 +8,13 @@ internal sealed class RepartidorRepositoryMySql(MySqlDataSource mysql) : IRepart
     public async Task<Repartidor?> BuscarPorEmailAsync(string email, CancellationToken cancellationToken)
     {
         const string sql = """
-            SELECT u.id_usuario, CONCAT_WS(' ', u.nombre, u.apellidos), u.email, u.password_hash, r.nombre
+            SELECT u.id_usuario, CONCAT_WS(' ', u.nombre, u.apellidos), u.email, u.password_hash,
+                   CASE WHEN r.nombre IN ('punto_colaborador', 'PuntoRecogida') THEN 'PuntoRecogida'
+                        ELSE r.nombre END
             FROM usuario u
             JOIN rol r ON r.id_rol = u.id_rol
-            WHERE u.email = @email AND u.activo = TRUE AND r.nombre IN ('Administrador', 'Repartidor')
+            WHERE u.email = @email AND u.activo = TRUE
+              AND r.nombre IN ('Administrador', 'Repartidor', 'PuntoRecogida', 'punto_colaborador')
             """;
         await using var conexion = await mysql.OpenConnectionAsync(cancellationToken);
         await using var comando = new MySqlCommand(sql, conexion);

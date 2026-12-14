@@ -8,8 +8,9 @@ namespace AmaSonApi.Repositories;
 // solo los que pueden entrar en la app: el administrador y los repartidores.
 // Contraseña de todos: amason1234
 //
-// Además, dos usuarios cortos para probar rápido (contraseña 1234):
+// Además, usuarios cortos para probar rápido (contraseña 1234):
 //   repartidor@amason.es → Repartidor      admin@amason.es → Administrador
+//   punto@amason.es → Punto de recogida
 //
 // Las altas y bajas que haga el administrador se guardan en memoria: se pierden al cerrar la API.
 public class RepartidorRepositoryFake : IRepartidorRepository
@@ -26,7 +27,9 @@ public class RepartidorRepositoryFake : IRepartidorRepository
 
         // Para probar rápido
         Crear(98, "Repartidor de prueba", "repartidor@amason.es", "1234", Roles.Repartidor),
-        Crear(99, "Administrador de prueba", "admin@amason.es", "1234", Roles.Administrador)
+        Crear(99, "Administrador de prueba", "admin@amason.es", "1234", Roles.Administrador),
+        // Punto de recogida de las rutas de demostración (ver PuntoRecogidaRepositoryDemo)
+        Crear(97, "Kiosco Alameda", "punto@amason.es", "1234", Roles.PuntoRecogida)
     ];
 
     private static Repartidor Crear(int id, string nombre, string email, string password, string rol) => new()
