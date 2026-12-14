@@ -21,8 +21,9 @@ builder.Services
     .AddIdentityCore<Usuario>(o =>
     {
         o.User.RequireUniqueEmail = true;
+        // Los mismos valores que la tabla configuracion de la BD (intentos_login_maximos, minutos_bloqueo_login)
         o.Lockout.MaxFailedAccessAttempts = 5;
-        o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
+        o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
     })
     .AddEntityFrameworkStores<AmasonDbContext>()
     .AddSignInManager()

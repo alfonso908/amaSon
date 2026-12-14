@@ -1,8 +1,9 @@
 namespace Amason.Api.Correo;
 
-// Convierte un email a su forma canónica para comparar.
-// En Gmail los puntos y lo que va tras '+' no cuentan:
-//   Juan.Amason+Logistica@Gmail.com  ->  juanamason@gmail.com
+// Convierte un email a su forma canónica para comparar. Es la MISMA regla que la columna
+// email_base y la función fn_correo_base de la base de datos (esquema v11):
+//   · siempre: minúsculas y sin lo que va tras '+'   Ana+Promo@Empresa.es -> ana@empresa.es
+//   · en Gmail, además, sin puntos                   Juan.Amason+Logistica@Gmail.com -> juanamason@gmail.com
 public static class NormalizadorEmail
 {
     public static string Normalizar(string email)
@@ -24,14 +25,15 @@ public static class NormalizadorEmail
         var usuario = partes[0];
         var dominio = partes[1];
 
+        var mas = usuario.IndexOf('+');
+        if (mas >= 0) usuario = usuario[..mas];
+
         if (dominio is "gmail.com" or "googlemail.com")
         {
-            var mas = usuario.IndexOf('+');
-            if (mas >= 0) usuario = usuario[..mas];
             usuario = usuario.Replace(".", "");
             dominio = "gmail.com";
-            if (usuario.Length == 0) return false;
         }
+        if (usuario.Length == 0) return false;
 
         normalizado = $"{usuario}@{dominio}";
         return true;

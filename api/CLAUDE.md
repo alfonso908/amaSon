@@ -15,9 +15,16 @@ listos para copiar en **PowerShell (Windows)**.
   - **Web**: Angular (la hace el equipo, rama `rama-web`). Incluye el **correo interno**, el
     **correo externo** y el **panel de administración**.
   - **App**: .NET MAUI. La usan repartidores, equipo de logística, jefe de logística y puntos de recogida/envío.
-  - Los alumnos de primero hacen el **manual**. La **base de datos** definitiva está pendiente
-    (se pidió a primero con plazo hasta el 17/12/2026; falta confirmar el motor: SQL Server, MySQL…).
-    Mientras tanto desarrollamos con **SQLite** y datos de prueba.
+  - Los alumnos de primero hacen el **manual**. La **base de datos** es **MySQL 8**: primero
+    entregó la v10 y la adaptamos al diseño del correo en `bd/amason_esquema_v11.sql`
+    (cambios explicados en `bd/CAMBIOS_v11.md`, pruebas en `bd/pruebas_v11.sql`).
+    **La carpeta `bd/` NO se sube a GitHub** (excluida en `.git/info/exclude`): el alumno se la pasa
+    a mano a sus compañeros. Nunca hacer `git add` de `bd/` ni forzarlo. La BD también
+    hace cumplir las reglas con triggers (errores `error.xxx` que la API debe traducir).
+    De momento la API sigue desarrollándose con **SQLite** y datos de prueba; para MySQL usar el
+    proveedor de Oracle `MySql.EntityFrameworkCore` 10.x (Pomelo no llega a .NET 10).
+  - `NormalizadorEmail` sigue la misma regla que `email_base` / `fn_correo_base` de la BD:
+    minúsculas, sin "+..." en todos los dominios y, en Gmail, sin puntos.
 
 ## Ramas de Git (repo `alfonso908/amaSon`)
 

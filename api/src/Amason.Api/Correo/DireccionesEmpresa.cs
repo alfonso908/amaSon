@@ -37,7 +37,9 @@ public static partial class DireccionesEmpresa
         if (!EsDireccionInterna(emailAmason))
             throw new ArgumentException($"No es una cuenta @{DominioInterno}: '{emailAmason}'", nameof(emailAmason));
 
-        var etiqueta = NormalizadorEmail.Normalizar(emailAmason).Split('@')[0];
+        // Del email tal cual (sin normalizar), igual que el trigger trg_usuario_ins de la BD:
+        // así "juan+algo@amason.com" no se convierte en "juan" sino que se rechaza
+        var etiqueta = emailAmason.Trim().ToLowerInvariant().Split('@')[0];
         if (!EsEtiquetaValida(etiqueta))
             throw new ArgumentException($"El usuario '{etiqueta}' no sirve como etiqueta de correo", nameof(emailAmason));
         return etiqueta;
