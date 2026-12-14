@@ -154,6 +154,22 @@ dotnet build src/AmaSonReparto -f net10.0-android
 
 ## 4. Configurar la base de datos (cada uno en su equipo)
 
+### Servidor del instituto · Solo lectura
+
+Usa User Secrets de `src/AmaSonApi` con las claves siguientes, sin publicar sus valores.
+
+- `ConnectionStrings:AmaSonLectura` contiene la conexión MySQL de clase. Tiene prioridad sobre `AmaSonDb`. Utiliza preferentemente una cuenta limitada a SELECT.
+- `Datos:HuellaSha256` contiene la huella SHA-256 del certificado TLS en hexadecimal sin separadores, confirmada con el responsable del servidor.
+- `Datos:Temporales` debe estar en `false` para leer MySQL. En desarrollo, `true` utiliza usuarios y datos ficticios en memoria.
+
+La API exige TLS, comprueba la huella, abre sesiones de lectura y bloquea las operaciones de modificación. El login consulta la cuenta y la posición se mantiene en memoria. En desarrollo hay que iniciar sesión de nuevo al reiniciar la API. La cuenta de la aplicación es distinta de la cuenta MySQL.
+
+Desde esta carpeta ejecuta `iniciar.bat` para Windows o `instalar-movil.bat` para Android por USB. Los lanzadores reutilizan la API que esté escuchando en el puerto 5164. Reiníciala si has cambiado el código o la configuración. No ejecutes scripts SQL sobre el servidor compartido.
+
+### Base local de pruebas con escritura
+
+Reserva `AmaSonDb` para una instancia de pruebas propia con el esquema provisional. No uses aquí las credenciales del instituto.
+
 La cadena de conexión **no se sube a Git** porque lleva la contraseña de MySQL. Cada uno la guarda en su equipo con **user-secrets**:
 
 ```powershell
@@ -164,11 +180,7 @@ dotnet user-secrets set "ConnectionStrings:AmaSonDb" "Server=HOST;Port=3306;Data
 
 En la base real no existe el rol `Administrador`: los usuarios con rol **Ceo** o **Logistica** entran en la app como administradores.
 
-Para ver qué tienes guardado:
-
-```powershell
-dotnet user-secrets list --project src/AmaSonApi
-```
+Evita imprimir la lista completa de secretos o compartirla en capturas.
 
 ### Clave para el login (JWT) — opcional en desarrollo
 
@@ -186,7 +198,7 @@ dotnet user-secrets set "Jwt:Key" $clave --project src/AmaSonApi
 
 ### Usuarios de prueba
 
-En desarrollo, si `ConnectionStrings:AmaSonDb` está sin configurar, la API carga usuarios y rutas de prueba en memoria. Si configuras la conexión, tanto el login como las rutas se leen del esquema MySQL del proyecto. Los usuarios cortos solo existen en el modo de prueba en memoria.
+En desarrollo, sin ninguna de las dos conexiones, la API carga usuarios y rutas de prueba en memoria. Los usuarios cortos solo existen en el modo de prueba en memoria.
 
 Si tienes guardada la conexión a MySQL pero quieres seguir con los datos de prueba (por ejemplo, porque el servidor no está encendido), no hace falta borrarla. Activa este interruptor y reinicia la API:
 

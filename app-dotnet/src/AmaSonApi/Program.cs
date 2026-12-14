@@ -31,16 +31,43 @@ builder.Services.AddHttpClient<OpenRouteServiceCliente>(cliente =>
         : direccion;
 }).RemoveAllLoggers(); // Las consultas de geocodificación incluyen direcciones de entrega.
 
-var conexion = builder.Configuration.GetConnectionString("AmaSonDb");
+var lectura = builder.Configuration.GetConnectionString("AmaSonLectura");
+var conexion = lectura ?? builder.Configuration.GetConnectionString("AmaSonDb");
 
 // Datos:Temporales = true (en tus user-secrets): usar los datos de prueba en memoria aunque
 // tengas guardada la conexión a MySQL. Así no hace falta borrarla. Solo en desarrollo.
 var usarTemporales = builder.Environment.IsDevelopment()
     && builder.Configuration.GetValue<bool>("Datos:Temporales");
+var soloLectura = lectura is not null && !usarTemporales;
+// Los tokens de demostración no deben dar acceso a datos reales al cambiar de modo.
+if (soloLectura && builder.Environment.IsDevelopment())
+{
+    jwtKey = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+    // AuthController firma con la configuración del proceso y JwtBearer valida con jwtKey.
+    builder.Configuration["Jwt:Key"] = jwtKey;
+}
 
 if (!string.IsNullOrWhiteSpace(conexion) && !usarTemporales)
 {
-    builder.Services.AddSingleton(_ => new MySqlDataSourceBuilder(conexion).Build());
+    builder.Services.AddSingleton(_ =>
+    {
+        if (lectura is null) return new MySqlDataSourceBuilder(conexion).Build();
+        var opciones = new MySqlConnectionStringBuilder(lectura)
+        {
+            SslMode = MySqlSslMode.Required, ConnectionReset = true, AllowLoadLocalInfile = false
+        };
+        var huella = builder.Configuration["Datos:HuellaSha256"]
+            ?? throw new InvalidOperationException("Falta la huella TLS del servidor de lectura.");
+        return new MySqlDataSourceBuilder(opciones.ConnectionString)
+            .UseRemoteCertificateValidationCallback((_, certificado, _, _) =>
+                certificado != null && certificado.GetCertHashString(System.Security.Cryptography.HashAlgorithmName.SHA256)
+                    .Equals(huella, StringComparison.OrdinalIgnoreCase))
+            .UseConnectionOpenedCallback(async (contexto, token) =>
+            {
+                await using var comando = new MySqlCommand("SET SESSION TRANSACTION READ ONLY", contexto.Connection);
+                await comando.ExecuteNonQueryAsync(token);
+            }).Build();
+    });
     builder.Services.AddSingleton<IRepartidorRepository, RepartidorRepositoryMySql>();
     builder.Services.AddSingleton<IRutaRepartoRepository, RutaRepartoRepositoryMySql>();
     builder.Services.AddSingleton<IPuntoRecogidaRepository, PuntoRecogidaRepositoryMySql>();
@@ -111,6 +138,24 @@ app.Use(async (contexto, siguiente) =>
 
 app.UseAuthentication(); // ¿quién eres? (lee el token)
 app.UseAuthorization();  // ¿puedes entrar aquí?
+
+if (soloLectura)
+{
+    app.Use(async (contexto, siguiente) =>
+    {
+        var peticion = contexto.Request;
+        // Login solo consulta el usuario. Las posiciones se guardan en memoria.
+        if (HttpMethods.IsGet(peticion.Method) || HttpMethods.IsHead(peticion.Method)
+            || (HttpMethods.IsPost(peticion.Method) && peticion.Path == "/api/auth/login")
+            || (HttpMethods.IsPut(peticion.Method) && peticion.Path == "/api/reparto/posicion"))
+        {
+            await siguiente(contexto);
+            return;
+        }
+        await Results.Problem(statusCode: 403, detail: "La base de datos está en modo de solo lectura.")
+            .ExecuteAsync(contexto);
+    });
+}
 
 app.MapControllers();
 

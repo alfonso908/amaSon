@@ -3,11 +3,15 @@ using MySqlConnector;
 
 namespace AmaSonApi.Repositories;
 
-internal sealed class RutaRepartoRepositoryMySql(MySqlDataSource mysql) : IRutaRepartoRepository
+internal sealed class RutaRepartoRepositoryMySql(MySqlDataSource mysql, IConfiguration config) : IRutaRepartoRepository
 {
+    // Compatibilidad con el esquema de clase y el esquema provisional.
+    private readonly string _columnaPunto = config.GetConnectionString("AmaSonLectura") is null
+        ? "id_punto_recogida" : "id_punto";
+
     public async Task<RutaRepartoDto?> BuscarActualAsync(int idRepartidor, CancellationToken cancellationToken)
     {
-        const string sql = """
+        var sql = $"""
             SELECT r.id_ruta, r.fecha, r.estado, v.matricula,
                    p.id_paquete, p.id_pedido, p.codigo_qr,
                    COALESCE(pc.direccion, p.direccion_destino),
@@ -23,8 +27,8 @@ internal sealed class RutaRepartoRepositoryMySql(MySqlDataSource mysql) : IRutaR
                 LIMIT 1
             ) r
             JOIN vehiculo v ON v.id_vehiculo = r.id_vehiculo
-            LEFT JOIN paquete p ON p.id_ruta = r.id_ruta AND p.estado IN ('registrado', 'en_reparto')
-            LEFT JOIN punto_colaborador pc ON pc.id_usuario = p.id_punto_recogida
+            LEFT JOIN paquete p ON p.id_ruta = r.id_ruta AND p.estado IN ('registrado', 'enviado', 'en_reparto')
+            LEFT JOIN punto_colaborador pc ON pc.id_usuario = p.{_columnaPunto}
             ORDER BY p.id_paquete
             """;
 
@@ -56,7 +60,7 @@ internal sealed class RutaRepartoRepositoryMySql(MySqlDataSource mysql) : IRutaR
     {
         // La misma regla que BuscarActualAsync, pero para todos los repartidores a la vez:
         // ROW_NUMBER numera las rutas de cada uno y nos quedamos con la primera (n = 1).
-        const string sql = """
+        var sql = $"""
             WITH actuales AS (
                 SELECT id_ruta, id_repartidor, fecha, estado, id_vehiculo,
                        ROW_NUMBER() OVER (
@@ -69,15 +73,15 @@ internal sealed class RutaRepartoRepositoryMySql(MySqlDataSource mysql) : IRutaR
             )
             SELECT a.id_ruta, a.fecha, a.estado, v.matricula,
                    a.id_repartidor, CONCAT_WS(' ', u.nombre, u.apellidos),
-                   (SELECT COUNT(*) FROM paquete e WHERE e.id_ruta = a.id_ruta AND e.estado = 'entregado'),
+                   (SELECT COUNT(*) FROM paquete e WHERE e.id_ruta = a.id_ruta AND e.estado IN ('entregado', 'en_punto_recogida', 'en_punto')),
                    p.id_paquete, p.id_pedido, p.codigo_qr,
                    COALESCE(pc.direccion, p.direccion_destino),
                    COALESCE(pc.codigo_postal, p.cp_destino)
             FROM actuales a
             JOIN vehiculo v ON v.id_vehiculo = a.id_vehiculo
             JOIN usuario u ON u.id_usuario = a.id_repartidor
-            LEFT JOIN paquete p ON p.id_ruta = a.id_ruta AND p.estado IN ('registrado', 'en_reparto')
-            LEFT JOIN punto_colaborador pc ON pc.id_usuario = p.id_punto_recogida
+            LEFT JOIN paquete p ON p.id_ruta = a.id_ruta AND p.estado IN ('registrado', 'enviado', 'en_reparto')
+            LEFT JOIN punto_colaborador pc ON pc.id_usuario = p.{_columnaPunto}
             WHERE a.n = 1
             ORDER BY u.nombre, u.apellidos, a.id_repartidor, p.id_paquete
             """;
