@@ -43,12 +43,16 @@ if (!string.IsNullOrWhiteSpace(conexion) && !usarTemporales)
     builder.Services.AddSingleton<IRepartidorRepository, RepartidorRepositoryMySql>();
     builder.Services.AddSingleton<IRutaRepartoRepository, RutaRepartoRepositoryMySql>();
     builder.Services.AddSingleton<IPuntoRecogidaRepository, PuntoRecogidaRepositoryMySql>();
+    builder.Services.AddSingleton<IPedidoRepository, PedidoRepositoryMySql>();
 }
 else if (builder.Environment.IsDevelopment())
 {
-    builder.Services.AddSingleton<IRepartidorRepository, RepartidorRepositoryFake>();
+    // Una sola lista de cuentas en memoria: la usan el login, los repartidores y el alta de puntos
+    builder.Services.AddSingleton<RepartidorRepositoryFake>();
+    builder.Services.AddSingleton<IRepartidorRepository>(servicios => servicios.GetRequiredService<RepartidorRepositoryFake>());
     builder.Services.AddSingleton<IRutaRepartoRepository, RutaRepartoRepositoryDemo>();
     builder.Services.AddSingleton<IPuntoRecogidaRepository, PuntoRecogidaRepositoryDemo>();
+    builder.Services.AddSingleton<IPedidoRepository, PedidoRepositoryDemo>();
 }
 else
 {

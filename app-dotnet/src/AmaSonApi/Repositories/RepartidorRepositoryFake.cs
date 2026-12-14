@@ -76,21 +76,29 @@ public class RepartidorRepositoryFake : IRepartidorRepository
     public Task<Repartidor?> CrearRepartidorAsync(
         string nombre, string apellidos, string email, string passwordHash, CancellationToken cancellationToken)
     {
+        var nombreCompleto = string.Join(' ', new[] { nombre, apellidos }.Where(texto => texto != ""));
+        return Task.FromResult(CrearCuenta(nombreCompleto, email, passwordHash, Roles.Repartidor));
+    }
+
+    // Cuenta nueva con cualquier rol (también la usa el alta de puntos de recogida de prueba).
+    // Devuelve null si ya existe una cuenta con ese email.
+    public Repartidor? CrearCuenta(string nombre, string email, string passwordHash, string rol)
+    {
         lock (_cerrojo)
         {
             if (_repartidores.Any(r => r.Email.Equals(email, StringComparison.OrdinalIgnoreCase)))
-                return Task.FromResult<Repartidor?>(null);
+                return null;
 
             var nuevo = new Repartidor
             {
                 Id = _siguienteId++,
-                Nombre = string.Join(' ', new[] { nombre, apellidos }.Where(texto => texto != "")),
+                Nombre = nombre,
                 Email = email,
                 PasswordHash = passwordHash,
-                Rol = Roles.Repartidor
+                Rol = rol
             };
             _repartidores.Add(nuevo);
-            return Task.FromResult<Repartidor?>(Copia(nuevo));
+            return Copia(nuevo);
         }
     }
 

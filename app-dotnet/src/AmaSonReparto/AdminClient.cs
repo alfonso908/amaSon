@@ -17,6 +17,19 @@ internal static class AdminClient
     public static Task<List<PosicionFurgonetaDto>> ObtenerPosicionesAsync(CancellationToken cancellationToken) =>
         ObtenerListaAsync<PosicionFurgonetaDto>("api/admin/posiciones", cancellationToken);
 
+    public static Task<List<PuntoAdminDto>> ObtenerPuntosAsync(CancellationToken cancellationToken) =>
+        ObtenerListaAsync<PuntoAdminDto>("api/admin/puntos", cancellationToken);
+
+    public static Task<string?> CrearPuntoAsync(NuevoPuntoRequest nuevo) =>
+        EnviarAsync(HttpMethod.Post, "api/admin/puntos", nuevo, "No se pudo dar de alta el punto de recogida.");
+
+    public static Task<List<PedidoResumenDto>> ObtenerPedidosAsync(CancellationToken cancellationToken) =>
+        ObtenerListaAsync<PedidoResumenDto>("api/admin/pedidos", cancellationToken);
+
+    // El pedido con sus productos, el cliente y los paquetes
+    public static async Task<PedidoDetalleDto> ObtenerPedidoAsync(int idPedido, CancellationToken cancellationToken) =>
+        (await ObtenerAsync<PedidoDetalleDto>($"api/admin/pedidos/{idPedido}", cancellationToken))!;
+
     // Devuelve null si ha ido bien, o el mensaje de error para enseñarlo.
     public static Task<string?> CrearRepartidorAsync(NuevoRepartidorRequest nuevo) =>
         EnviarAsync(HttpMethod.Post, "api/admin/repartidores", nuevo, "No se pudo dar de alta al repartidor.");
@@ -29,22 +42,25 @@ internal static class AdminClient
     {
         HttpRequestException { StatusCode: HttpStatusCode.Unauthorized } => "Vuelve a iniciar sesión.",
         HttpRequestException { StatusCode: HttpStatusCode.Forbidden } => "Esta pantalla es solo para el administrador.",
-        HttpRequestException { StatusCode: HttpStatusCode.ServiceUnavailable } => error.Message,
+        HttpRequestException { StatusCode: HttpStatusCode.ServiceUnavailable or HttpStatusCode.NotFound } => error.Message,
         _ => "No se pudieron cargar los datos. Comprueba la conexión e inténtalo de nuevo."
     };
 
-    private static async Task<List<T>> ObtenerListaAsync<T>(string ruta, CancellationToken cancellationToken)
+    private static async Task<List<T>> ObtenerListaAsync<T>(string ruta, CancellationToken cancellationToken) =>
+        await ObtenerAsync<List<T>>(ruta, cancellationToken) ?? [];
+
+    private static async Task<T?> ObtenerAsync<T>(string ruta, CancellationToken cancellationToken)
     {
         using var peticion = await RutaRepartoClient.CrearPeticionAsync(HttpMethod.Get, ruta);
         using var respuesta = await RutaRepartoClient.Api.SendAsync(peticion, cancellationToken);
-        if (respuesta.StatusCode == HttpStatusCode.ServiceUnavailable)
+        if (respuesta.StatusCode is HttpStatusCode.ServiceUnavailable or HttpStatusCode.NotFound)
         {
-            // Por ejemplo, la API no puede conectar con MySQL: enseñamos su explicación.
+            // Por ejemplo, la API no puede conectar con MySQL o el pedido no existe: enseñamos su explicación.
             var problema = await LeerProblemaAsync(respuesta, cancellationToken);
             throw new HttpRequestException(problema ?? "El servidor no está disponible.", null, respuesta.StatusCode);
         }
         respuesta.EnsureSuccessStatusCode();
-        return await respuesta.Content.ReadFromJsonAsync<List<T>>(cancellationToken) ?? [];
+        return await respuesta.Content.ReadFromJsonAsync<T>(cancellationToken);
     }
 
     private static async Task<string?> EnviarAsync<T>(HttpMethod metodo, string ruta, T cuerpo, string errorGenerico)
