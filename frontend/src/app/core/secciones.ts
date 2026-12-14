@@ -1,0 +1,24 @@
+/** Secciones del área de empleado y el permiso que hace falta para cada una (la API lo vuelve a comprobar). */
+export interface Seccion {
+  ruta: string;
+  texto: string;
+  permiso: string;
+}
+
+export const SECCIONES: Seccion[] = [
+  { ruta: '/admin', texto: 'admin.panel.titulo', permiso: 'panel' },
+  { ruta: '/correo', texto: 'correo.titulo', permiso: 'correo' },
+  { ruta: '/admin/pedidos', texto: 'admin.pedidos.titulo', permiso: 'pedidos' },
+  { ruta: '/admin/albaranes', texto: 'admin.albaranes.titulo', permiso: 'albaranes' },
+  { ruta: '/admin/facturas', texto: 'admin.facturas.titulo', permiso: 'facturas' },
+  { ruta: '/admin/pagos', texto: 'admin.pagos.titulo', permiso: 'pagos' },
+  { ruta: '/admin/clientes', texto: 'admin.clientes.titulo', permiso: 'clientes' },
+  { ruta: '/admin/empresas', texto: 'admin.empresas.titulo', permiso: 'empresas' },
+  { ruta: '/admin/productos', texto: 'admin.productos.titulo', permiso: 'productos' },
+  { ruta: '/admin/categorias', texto: 'admin.categorias.titulo', permiso: 'productos' },
+  { ruta: '/admin/proveedores', texto: 'admin.proveedores.titulo', permiso: 'proveedores' },
+  { ruta: '/admin/compras', texto: 'admin.compras.titulo', permiso: 'proveedores' },
+  { ruta: '/admin/alertas', texto: 'admin.alertas.titulo', permiso: 'panel' },
+  { ruta: '/lista-confianza', texto: 'lista_confianza.titulo', permiso: 'lista_confianza' },
+  { ruta: '/logistica', texto: 'mapa_logistica.titulo', permiso: 'rutas' },
+];

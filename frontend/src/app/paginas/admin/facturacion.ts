@@ -1,0 +1,497 @@
+import { CurrencyPipe, DatePipe, DecimalPipe } from '@angular/common';
+import { ChangeDetectionStrategy, Component, effect, inject, input, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
+import { SesionServicio } from '../../core/sesion';
+import { T, t } from '../../core/textos';
+import { Aviso } from '../../ui/aviso';
+import { Confirmacion } from '../../ui/confirmacion';
+import { EstadoVista } from '../../ui/estado-vista';
+import { EtiquetaEstado } from '../../ui/etiqueta-estado';
+import { Creado, ESTILOS_OFICINA, PaginaDe, Paginador, PantallaOficina } from './comun';
+
+interface DocumentoBreve {
+  id: number;
+  numero: string;
+  fecha: string;
+  estado: string | null;
+}
+
+interface AlbaranAdmin {
+  id: number;
+  numero: string;
+  fecha: string;
+  idPedido: number;
+  cliente: string;
+  estadoPedido: string;
+  factura: DocumentoBreve | null;
+  puedeFacturar: boolean;
+}
+
+interface AlbaranDetalle {
+  resumen: AlbaranAdmin;
+  observaciones: string | null;
+  lineas: { idProducto: number; sku: string; nombre: string; cantidad: number }[];
+  entrega: { numeroSeguimiento: string; estado: string; tipoEntrega: string; destino: string } | null;
+}
+
+interface FacturaAdmin {
+  id: number;
+  numero: string;
+  fechaEmision: string;
+  idCliente: number;
+  cliente: string;
+  idPedido: number;
+  albaran: string;
+  formaPago: string;
+  total: number;
+  estado: string;
+  fechaVencimiento: string | null;
+}
+
+export interface PagoAdmin {
+  id: number;
+  fecha: string;
+  importe: number;
+  metodo: string;
+  estado: string;
+  origen: 'pedido' | 'factura' | 'devolucion';
+  idPedido: number | null;
+  idFactura: number | null;
+  factura: string | null;
+  cliente: string | null;
+  numeroPlazo: number | null;
+  fechaPrevista: string | null;
+  puedeMarcarCobrado: boolean;
+}
+
+interface FacturaDetalle {
+  resumen: FacturaAdmin;
+  cliente: { id: number; nombre: string; nifCif: string; email: string; telefono: string | null };
+  baseImponible: number;
+  iva: number;
+  lineas: { concepto: string; cantidad: number; precioUnitario: number; ivaPorcentaje: number; importe: number }[];
+  pagos: PagoAdmin[];
+  cobrado: number;
+  pendiente: number;
+  puedeAnular: boolean;
+  puedeRegistrarPago: boolean;
+}
+
+/** Albaranes: uno por pedido confirmado. Los de pedidos ya entregados se pueden facturar. */
+@Component({
+  selector: 'app-albaranes',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [DatePipe, FormsModule, RouterLink, T, EstadoVista, EtiquetaEstado, Paginador],
+  template: `
+    <h1>{{ 'admin.albaranes.titulo' | t }}</h1>
+    <p class="intro secundario">{{ 'admin.albaranes.entrada' | t }}</p>
+    <form class="barra" (submit)="$event.preventDefault(); pagina.set(1); cargar()">
+      <div><label for="f-q">{{ 'admin.albaranes.buscar' | t }}</label><input id="f-q" name="q" type="search" [(ngModel)]="fQ" /></div>
+      <label class="check"><input type="checkbox" name="pf" [(ngModel)]="porFacturar" (ngModelChange)="pagina.set(1); cargar()" /> {{ 'admin.albaranes.por_facturar' | t }}</label>
+      <button type="submit" class="boton">{{ 'admin.filtrar' | t }}</button>
+    </form>
+    <app-estado-vista [cargando]="cargando()" [error]="error()" [vacio]="!datos()?.elementos?.length" [textoVacio]="'admin.albaranes.vacio' | t" (reintentar)="cargar()">
+      <div class="tabla-contenedor">
+        <table class="tabla">
+          <caption class="solo-lectores">{{ 'admin.albaranes.titulo' | t }}</caption>
+          <thead><tr><th scope="col">{{ 'admin.col.numero' | t }}</th><th scope="col">{{ 'admin.col.fecha' | t }}</th><th scope="col">{{ 'admin.col.pedido' | t }}</th>
+            <th scope="col">{{ 'admin.col.cliente' | t }}</th><th scope="col">{{ 'admin.col.estado_pedido' | t }}</th><th scope="col">{{ 'admin.factura' | t }}</th></tr></thead>
+          <tbody>
+            @for (a of datos()?.elementos; track a.id) {
+              <tr>
+                <td><a [routerLink]="['/admin/albaranes', a.id]">{{ a.numero }}</a></td>
+                <td>{{ a.fecha | date: ('formato.fecha' | t) }}</td>
+                <td><a [routerLink]="['/admin/pedidos', a.idPedido]">{{ a.idPedido }}</a></td>
+                <td>{{ a.cliente }}</td>
+                <td><app-etiqueta-estado [estado]="a.estadoPedido" /></td>
+                <td>@if (a.factura; as f) {<a [routerLink]="['/admin/facturas', f.id]">{{ f.numero }}</a>} @else if (a.puedeFacturar) {{{ 'admin.albaranes.sin_factura' | t }}} @else {—}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <app-paginador [pagina]="datos()?.pagina ?? 1" [paginas]="datos()?.paginas ?? 1" (cambiar)="pagina.set($event); cargar()" />
+    </app-estado-vista>
+  `,
+  styles: `${ESTILOS_OFICINA} .check { display: flex; align-items: center; gap: 0.5rem; min-height: 44px; font-weight: 400; }`,
+})
+export class Albaranes extends PantallaOficina<PaginaDe<AlbaranAdmin>> {
+  readonly pendientes = input<string>();
+  protected readonly pagina = signal(1);
+  protected fQ = '';
+  protected porFacturar = false;
+
+  constructor() {
+    super();
+    effect(() => {
+      this.porFacturar = this.pendientes() === 'facturar';
+      void this.cargar();
+    });
+  }
+
+  protected url(): string {
+    return '/api/admin/albaranes';
+  }
+
+  protected override parametros() {
+    return { q: this.fQ.trim(), pendientes: this.porFacturar ? 'facturar' : '', pagina: this.pagina() };
+  }
+}
+
+/** Un albarán: lo que sale del almacén. Desde aquí se hace la factura cuando el pedido está entregado. */
+@Component({
+  selector: 'app-albaran',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [DatePipe, RouterLink, T, Aviso, EstadoVista, EtiquetaEstado],
+  template: `
+    <a routerLink="/admin/albaranes" class="volver">{{ 'admin.albaranes.volver' | t }}</a>
+    @if (errorAccion(); as e) {<app-aviso tipo="error" [titulo]="'comun.no_se_ha_podido' | t">{{ e }}</app-aviso>}
+    <app-estado-vista [cargando]="cargando()" [error]="error()" (reintentar)="cargar()">
+      @if (datos(); as a) {
+        <div class="cabecera-ficha">
+          <h1>{{ 'admin.albaran' | t }} {{ a.resumen.numero }}</h1>
+          <div class="acciones">
+            <button type="button" class="boton" (click)="imprimir()">{{ 'admin.imprimir' | t }}</button>
+            @if (a.resumen.puedeFacturar && puedeFacturar) {
+              <button type="button" class="boton boton--principal" [disabled]="ocupado()" (click)="facturar(a)">{{ 'admin.factura.hacer' | t }}</button>
+            }
+          </div>
+        </div>
+        <section class="panel">
+          <dl class="datos">
+            <div><dt>{{ 'admin.col.fecha' | t }}</dt><dd>{{ a.resumen.fecha | date: ('formato.fecha' | t) }}</dd></div>
+            <div><dt>{{ 'admin.col.pedido' | t }}</dt><dd><a [routerLink]="['/admin/pedidos', a.resumen.idPedido]">{{ a.resumen.idPedido }}</a> <app-etiqueta-estado [estado]="a.resumen.estadoPedido" /></dd></div>
+            <div><dt>{{ 'admin.col.cliente' | t }}</dt><dd>{{ a.resumen.cliente }}</dd></div>
+            @if (a.entrega; as e) {<div><dt>{{ 'admin.entrega.' + e.tipoEntrega | t }}</dt><dd>{{ e.destino }} ({{ e.numeroSeguimiento }})</dd></div>}
+            @if (a.resumen.factura; as f) {<div><dt>{{ 'admin.factura' | t }}</dt><dd><a [routerLink]="['/admin/facturas', f.id]">{{ f.numero }}</a></dd></div>}
+          </dl>
+          @if (a.observaciones) {<p><strong>{{ 'admin.albaran.observaciones' | t }}:</strong> {{ a.observaciones }}</p>}
+          @if (!a.resumen.factura && !a.resumen.puedeFacturar) {<p class="secundario">{{ 'admin.albaran.sin_entregar' | t }}</p>}
+        </section>
+        <div class="tabla-contenedor">
+          <table class="tabla">
+            <thead><tr><th scope="col">{{ 'admin.col.referencia' | t }}</th><th scope="col">{{ 'admin.col.producto' | t }}</th><th scope="col" class="num">{{ 'admin.col.cantidad' | t }}</th></tr></thead>
+            <tbody>@for (l of a.lineas; track l.idProducto) {<tr><td>{{ l.sku }}</td><td>{{ l.nombre }}</td><td class="num">{{ l.cantidad }}</td></tr>}</tbody>
+          </table>
+        </div>
+      }
+    </app-estado-vista>
+  `,
+  styles: ESTILOS_OFICINA,
+})
+export class AlbaranFicha extends PantallaOficina<AlbaranDetalle> {
+  readonly id = input.required<string>();
+  private readonly router = inject(Router);
+  private readonly confirmacion = inject(Confirmacion);
+  protected readonly puedeFacturar = inject(SesionServicio).tienePermiso('facturas', 'editar');
+
+  constructor() {
+    super();
+    effect(() => void (this.id() && this.cargar()));
+  }
+
+  protected url(): string {
+    return `/api/admin/albaranes/${this.id()}`;
+  }
+
+  protected imprimir(): void {
+    window.print();
+  }
+
+  protected async facturar(a: AlbaranDetalle): Promise<void> {
+    const ok = await this.confirmacion.preguntar({
+      titulo: t('admin.factura.hacer'), mensaje: t('admin.factura.hacer.mensaje', { numero: a.resumen.numero }), confirmar: t('admin.factura.hacer'),
+    });
+    if (!ok) return;
+    let id = 0;
+    if (await this.accion(async () => (id = (await firstValueFrom(this.http.post<Creado>(`/api/admin/albaranes/${a.resumen.id}/factura`, {}))).id), '', false))
+      await this.router.navigate(['/admin/facturas', id]);
+  }
+}
+
+/** Facturas con su estado de cobro. */
+@Component({
+  selector: 'app-facturas',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [CurrencyPipe, DatePipe, FormsModule, RouterLink, T, EstadoVista, EtiquetaEstado, Paginador],
+  template: `
+    <h1>{{ 'admin.facturas.titulo' | t }}</h1>
+    <form class="barra" (submit)="$event.preventDefault(); pagina.set(1); cargar()">
+      <div>
+        <label for="f-estado">{{ 'admin.estado' | t }}</label>
+        <select id="f-estado" name="estado" [(ngModel)]="fEstado" (ngModelChange)="pagina.set(1); cargar()">
+          <option value="">{{ 'admin.todas' | t }}</option>
+          <option value="sin_pagar">{{ 'admin.facturas.sin_pagar' | t }}</option>
+          @for (e of estados; track e) {<option [value]="e">{{ 'estado.' + e | t }}</option>}
+        </select>
+      </div>
+      <div><label for="f-q">{{ 'admin.facturas.buscar' | t }}</label><input id="f-q" name="q" type="search" [(ngModel)]="fQ" /></div>
+      <button type="submit" class="boton">{{ 'admin.filtrar' | t }}</button>
+    </form>
+    <app-estado-vista [cargando]="cargando()" [error]="error()" [vacio]="!datos()?.elementos?.length" [textoVacio]="'admin.facturas.vacio' | t" (reintentar)="cargar()">
+      <div class="tabla-contenedor">
+        <table class="tabla">
+          <caption class="solo-lectores">{{ 'admin.facturas.titulo' | t }}</caption>
+          <thead><tr><th scope="col">{{ 'admin.col.numero' | t }}</th><th scope="col">{{ 'admin.col.fecha' | t }}</th><th scope="col">{{ 'admin.col.cliente' | t }}</th>
+            <th scope="col">{{ 'admin.col.vence' | t }}</th><th scope="col">{{ 'admin.estado' | t }}</th><th scope="col" class="num">{{ 'admin.col.total' | t }}</th></tr></thead>
+          <tbody>
+            @for (f of datos()?.elementos; track f.id) {
+              <tr>
+                <td><a [routerLink]="['/admin/facturas', f.id]">{{ f.numero }}</a></td>
+                <td>{{ f.fechaEmision | date: ('formato.fecha' | t) }}</td>
+                <td>{{ f.cliente }}</td>
+                <td>{{ f.fechaVencimiento ? (f.fechaVencimiento | date: ('formato.fecha' | t)) : '—' }}</td>
+                <td><app-etiqueta-estado [estado]="f.estado" /></td>
+                <td class="num">{{ f.total | currency }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <app-paginador [pagina]="datos()?.pagina ?? 1" [paginas]="datos()?.paginas ?? 1" (cambiar)="pagina.set($event); cargar()" />
+    </app-estado-vista>
+  `,
+  styles: ESTILOS_OFICINA,
+})
+export class Facturas extends PantallaOficina<PaginaDe<FacturaAdmin>> {
+  readonly estado = input<string>();
+  protected readonly estados = ['pendiente', 'vencida', 'pagada', 'anulada'];
+  protected readonly pagina = signal(1);
+  protected fEstado = '';
+  protected fQ = '';
+
+  constructor() {
+    super();
+    effect(() => {
+      this.fEstado = this.estado() ?? '';
+      void this.cargar();
+    });
+  }
+
+  protected url(): string {
+    return '/api/admin/facturas';
+  }
+
+  protected override parametros() {
+    return { estado: this.fEstado, q: this.fQ.trim(), pagina: this.pagina() };
+  }
+}
+
+/** Una factura: líneas, cobros, registrar un pago o anularla. */
+@Component({
+  selector: 'app-factura',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [CurrencyPipe, DatePipe, DecimalPipe, FormsModule, RouterLink, T, Aviso, EstadoVista, EtiquetaEstado],
+  template: `
+    <a routerLink="/admin/facturas" class="volver">{{ 'admin.facturas.volver' | t }}</a>
+    @if (hecho(); as h) {<app-aviso tipo="exito" [titulo]="h" />}
+    @if (errorAccion(); as e) {<app-aviso tipo="error" [titulo]="'comun.no_se_ha_podido' | t">{{ e }}</app-aviso>}
+    <app-estado-vista [cargando]="cargando()" [error]="error()" (reintentar)="cargar()">
+      @if (datos(); as f) {
+        <div class="cabecera-ficha">
+          <h1>{{ 'admin.factura' | t }} {{ f.resumen.numero }} <app-etiqueta-estado [estado]="f.resumen.estado" /></h1>
+          <div class="acciones">
+            <button type="button" class="boton" (click)="imprimir()">{{ 'admin.imprimir' | t }}</button>
+            @if (f.puedeAnular && puedeAnular) {
+              <button type="button" class="boton boton--peligro" [disabled]="ocupado()" (click)="anular(f)">{{ 'admin.factura.anular' | t }}</button>
+            }
+          </div>
+        </div>
+        <section class="panel">
+          <dl class="datos">
+            <div><dt>{{ 'admin.col.fecha' | t }}</dt><dd>{{ f.resumen.fechaEmision | date: ('formato.fecha' | t) }}</dd></div>
+            <div><dt>{{ 'admin.col.vence' | t }}</dt><dd>{{ f.resumen.fechaVencimiento ? (f.resumen.fechaVencimiento | date: ('formato.fecha' | t)) : '—' }}</dd></div>
+            <div><dt>{{ 'admin.col.cliente' | t }}</dt><dd>{{ f.cliente.nombre }} ({{ f.cliente.nifCif }})</dd></div>
+            <div><dt>{{ 'admin.col.pedido' | t }}</dt><dd><a [routerLink]="['/admin/pedidos', f.resumen.idPedido]">{{ f.resumen.idPedido }}</a> · {{ f.resumen.albaran }}</dd></div>
+            <div><dt>{{ 'admin.col.forma_pago' | t }}</dt><dd>{{ 'admin.forma.' + f.resumen.formaPago | t }}</dd></div>
+          </dl>
+        </section>
+        <div class="tabla-contenedor">
+          <table class="tabla">
+            <thead><tr><th scope="col">{{ 'admin.col.concepto' | t }}</th><th scope="col" class="num">{{ 'admin.col.cantidad' | t }}</th>
+              <th scope="col" class="num">{{ 'admin.col.precio' | t }}</th><th scope="col" class="num">{{ 'admin.col.iva' | t }}</th><th scope="col" class="num">{{ 'admin.col.base' | t }}</th></tr></thead>
+            <tbody>
+              @for (l of f.lineas; track $index) {
+                <tr><td>{{ l.concepto }}</td><td class="num">{{ l.cantidad | number: '1.0-2' }}</td><td class="num">{{ l.precioUnitario | currency }}</td>
+                  <td class="num">{{ l.ivaPorcentaje | number: '1.0-2' }} %</td><td class="num">{{ l.importe | currency }}</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <dl class="totales">
+          <div><dt>{{ 'admin.col.base' | t }}</dt><dd>{{ f.baseImponible | currency }}</dd></div>
+          <div><dt>{{ 'admin.col.iva' | t }}</dt><dd>{{ f.iva | currency }}</dd></div>
+          <div class="total"><dt>{{ 'carrito.total' | t }}</dt><dd>{{ f.resumen.total | currency }}</dd></div>
+          <div><dt>{{ 'admin.factura.cobrado' | t }}</dt><dd>{{ f.cobrado | currency }}</dd></div>
+          <div><dt>{{ 'admin.factura.pendiente' | t }}</dt><dd>{{ f.pendiente | currency }}</dd></div>
+        </dl>
+
+        <section class="panel" aria-labelledby="t-pagos">
+          <h2 id="t-pagos">{{ 'mis_pedidos.pagos' | t }}</h2>
+          @if (f.pagos.length) {
+            <ul class="pagos">
+              @for (p of f.pagos; track p.id) {
+                <li>{{ p.fecha | date: ('formato.dia_hora' | t) }} · {{ 'mis_pedidos.metodo.' + p.metodo | t }} · {{ p.importe | currency }}
+                  · {{ 'admin.pago.origen.' + p.origen | t }} <app-etiqueta-estado [estado]="p.estado" /></li>
+              }
+            </ul>
+          } @else {<p class="secundario">{{ 'admin.pedido.sin_pagos' | t }}</p>}
+
+          @if (f.puedeRegistrarPago && puedePagos) {
+            <form class="formulario__fila nuevo-pago" (submit)="$event.preventDefault(); registrar(f)" aria-labelledby="t-registrar">
+              <h3 id="t-registrar">{{ 'admin.pago.registrar' | t }}</h3>
+              <div><label for="importe">{{ 'mis_pedidos.importe' | t }}</label><input id="importe" name="importe" type="number" min="0.01" step="0.01" [(ngModel)]="importe" /></div>
+              <div><label for="metodo">{{ 'mis_pedidos.metodo' | t }}</label>
+                <select id="metodo" name="metodo" [(ngModel)]="metodo">
+                  @for (m of metodos; track m) {<option [value]="m">{{ 'mis_pedidos.metodo.' + m | t }}</option>}
+                </select></div>
+              <div class="boton-abajo"><button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">{{ 'admin.pago.registrar' | t }}</button></div>
+            </form>
+          }
+        </section>
+      }
+    </app-estado-vista>
+  `,
+  styles: `
+    ${ESTILOS_OFICINA}
+    .pagos { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: 0.5rem; }
+    .nuevo-pago { align-items: end; border-top: 1px solid var(--borde); padding-top: 1rem; }
+    .nuevo-pago h3 { grid-column: 1 / -1; margin: 0; font-size: var(--t-m); }
+    .nuevo-pago div { display: grid; gap: 0.375rem; }
+  `,
+})
+export class FacturaFicha extends PantallaOficina<FacturaDetalle> {
+  readonly id = input.required<string>();
+  private readonly confirmacion = inject(Confirmacion);
+  private readonly sesion = inject(SesionServicio);
+  protected readonly puedeAnular = this.sesion.tienePermiso('facturas', 'total');
+  protected readonly puedePagos = this.sesion.tienePermiso('pagos', 'editar');
+  protected readonly metodos = ['transferencia', 'efectivo', 'tarjeta'];
+  protected importe: number | null = null;
+  protected metodo = 'transferencia';
+
+  constructor() {
+    super();
+    effect(() => void (this.id() && this.cargar()));
+    effect(() => (this.importe = this.datos()?.pendiente ?? null));
+  }
+
+  protected url(): string {
+    return `/api/admin/facturas/${this.id()}`;
+  }
+
+  protected imprimir(): void {
+    window.print();
+  }
+
+  protected async anular(f: FacturaDetalle): Promise<void> {
+    const ok = await this.confirmacion.preguntar({
+      titulo: t('admin.factura.anular.titulo', { numero: f.resumen.numero }), mensaje: t('admin.factura.anular.mensaje'),
+      confirmar: t('admin.factura.anular'), peligro: true,
+    });
+    if (ok) await this.accion(() => firstValueFrom(this.http.post(`/api/admin/facturas/${f.resumen.id}/anular`, {})), t('admin.factura.anulada', { numero: f.resumen.numero }));
+  }
+
+  protected async registrar(f: FacturaDetalle): Promise<void> {
+    const importe = Number(this.importe);
+    if (!(importe > 0)) return this.errorAccion.set(t('admin.pago.falta_importe'));
+    const ok = await this.confirmacion.preguntar({
+      titulo: t('admin.pago.registrar'),
+      mensaje: t('admin.pago.registrar.mensaje', { importe: importe.toFixed(2), numero: f.resumen.numero, metodo: t('mis_pedidos.metodo.' + this.metodo) }),
+      confirmar: t('admin.pago.registrar'),
+    });
+    if (ok) await this.accion(() => firstValueFrom(this.http.post(`/api/admin/facturas/${f.resumen.id}/pagos`, { importe, metodo: this.metodo })), t('admin.pago.registrado'));
+  }
+}
+
+/** Todos los pagos: de la tienda, de facturas y de devoluciones. Lo que se cobra en mano se marca aquí. */
+@Component({
+  selector: 'app-pagos',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [CurrencyPipe, DatePipe, FormsModule, RouterLink, T, Aviso, EstadoVista, EtiquetaEstado, Paginador],
+  template: `
+    <h1>{{ 'admin.pagos.titulo' | t }}</h1>
+    <p class="intro secundario">{{ 'admin.pagos.entrada' | t }}</p>
+    @if (hecho(); as h) {<app-aviso tipo="exito" [titulo]="h" />}
+    @if (errorAccion(); as e) {<app-aviso tipo="error" [titulo]="'comun.no_se_ha_podido' | t">{{ e }}</app-aviso>}
+    <div class="barra">
+      <div><label for="f-estado">{{ 'admin.estado' | t }}</label>
+        <select id="f-estado" [(ngModel)]="fEstado" (ngModelChange)="pagina.set(1); cargar()">
+          <option value="">{{ 'admin.todos' | t }}</option>
+          @for (e of estados; track e) {<option [value]="e">{{ 'estado.' + e | t }}</option>}
+        </select></div>
+      <div><label for="f-metodo">{{ 'mis_pedidos.metodo' | t }}</label>
+        <select id="f-metodo" [(ngModel)]="fMetodo" (ngModelChange)="pagina.set(1); cargar()">
+          <option value="">{{ 'admin.todos' | t }}</option>
+          @for (m of metodos; track m) {<option [value]="m">{{ 'mis_pedidos.metodo.' + m | t }}</option>}
+        </select></div>
+      <div><label for="f-origen">{{ 'admin.pago.origen' | t }}</label>
+        <select id="f-origen" [(ngModel)]="fOrigen" (ngModelChange)="pagina.set(1); cargar()">
+          <option value="">{{ 'admin.todos' | t }}</option>
+          @for (o of origenes; track o) {<option [value]="o">{{ 'admin.pago.origen.' + o | t }}</option>}
+        </select></div>
+    </div>
+    <app-estado-vista [cargando]="cargando()" [error]="error()" [vacio]="!datos()?.elementos?.length" [textoVacio]="'admin.pagos.vacio' | t" (reintentar)="cargar()">
+      <div class="tabla-contenedor">
+        <table class="tabla">
+          <caption class="solo-lectores">{{ 'admin.pagos.titulo' | t }}</caption>
+          <thead><tr><th scope="col">{{ 'admin.col.fecha' | t }}</th><th scope="col">{{ 'admin.pago.origen' | t }}</th><th scope="col">{{ 'admin.col.cliente' | t }}</th>
+            <th scope="col">{{ 'mis_pedidos.metodo' | t }}</th><th scope="col">{{ 'admin.col.prevista' | t }}</th><th scope="col">{{ 'admin.estado' | t }}</th>
+            <th scope="col" class="num">{{ 'mis_pedidos.importe' | t }}</th><th scope="col"><span class="solo-lectores">{{ 'admin.col.acciones' | t }}</span></th></tr></thead>
+          <tbody>
+            @for (p of datos()?.elementos; track p.id) {
+              <tr>
+                <td>{{ p.fecha | date: ('formato.dia_hora' | t) }}</td>
+                <td>@if (p.idPedido) {<a [routerLink]="['/admin/pedidos', p.idPedido]">{{ 'admin.pedido.titulo' | t: { n: p.idPedido } }}</a>}
+                  @else if (p.idFactura) {<a [routerLink]="['/admin/facturas', p.idFactura]">{{ p.factura }}</a>}
+                  @else {{{ 'admin.pago.origen.devolucion' | t }}}</td>
+                <td>{{ p.cliente ?? '—' }}</td>
+                <td>{{ 'mis_pedidos.metodo.' + p.metodo | t }}@if (p.numeroPlazo) { ({{ 'mis_pedidos.plazo' | t: { n: p.numeroPlazo } }})}</td>
+                <td>{{ p.fechaPrevista ? (p.fechaPrevista | date: ('formato.fecha' | t)) : '—' }}</td>
+                <td><app-etiqueta-estado [estado]="p.estado" /></td>
+                <td class="num">{{ p.importe | currency }}</td>
+                <td>@if (p.puedeMarcarCobrado && puedeEditar) {
+                  <button type="button" class="boton" [disabled]="ocupado()" (click)="cobrado(p)">{{ 'admin.pago.marcar_cobrado' | t }}</button>}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <app-paginador [pagina]="datos()?.pagina ?? 1" [paginas]="datos()?.paginas ?? 1" (cambiar)="pagina.set($event); cargar()" />
+    </app-estado-vista>
+  `,
+  styles: ESTILOS_OFICINA,
+})
+export class Pagos extends PantallaOficina<PaginaDe<PagoAdmin>> {
+  private readonly confirmacion = inject(Confirmacion);
+  protected readonly puedeEditar = inject(SesionServicio).tienePermiso('pagos', 'editar');
+  protected readonly estados = ['pendiente', 'pagado', 'fallido', 'reembolsado'];
+  protected readonly metodos = ['tarjeta', 'efectivo', 'transferencia'];
+  protected readonly origenes = ['pedido', 'factura', 'devolucion'];
+  protected readonly pagina = signal(1);
+  protected fEstado = '';
+  protected fMetodo = '';
+  protected fOrigen = '';
+
+  constructor() {
+    super();
+    void this.cargar();
+  }
+
+  protected url(): string {
+    return '/api/admin/pagos';
+  }
+
+  protected override parametros() {
+    return { estado: this.fEstado, metodo: this.fMetodo, origen: this.fOrigen, pagina: this.pagina() };
+  }
+
+  protected async cobrado(p: PagoAdmin): Promise<void> {
+    const ok = await this.confirmacion.preguntar({
+      titulo: t('admin.pago.marcar_cobrado'), mensaje: t('admin.pago.marcar_cobrado.mensaje', { importe: p.importe.toFixed(2) }), confirmar: t('admin.pago.marcar_cobrado'),
+    });
+    if (ok) await this.accion(() => firstValueFrom(this.http.post(`/api/admin/pagos/${p.id}/cobrado`, {})), t('admin.pago.cobrado'));
+  }
+}

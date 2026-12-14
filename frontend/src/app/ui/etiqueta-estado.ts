@@ -6,7 +6,7 @@ const TONOS: Record<string, 'hecho' | 'marcha' | 'espera' | 'problema'> = {
   entregado: 'hecho', pagada: 'hecho', pagado: 'hecho', reembolsada: 'hecho', reembolsado: 'hecho',
   aprobada: 'hecho', aprobado: 'hecho', finalizada: 'hecho', respondida: 'hecho', cerrada: 'hecho', recibida: 'hecho',
   enviado: 'marcha', en_reparto: 'marcha', en_punto_recogida: 'espera', en_curso: 'marcha', en_ruta: 'marcha', recogida: 'marcha',
-  disponible: 'hecho', pocas: 'espera', pagado_en_parte: 'marcha',
+  disponible: 'hecho', pocas: 'espera', pagado_en_parte: 'marcha', activo: 'hecho', enviada: 'marcha', cancelada: 'problema',
   cancelado: 'problema', devuelto: 'problema', vencida: 'problema', anulada: 'problema', fallido: 'problema', agotado: 'problema',
   rechazada: 'problema', rechazado: 'problema', revocado: 'problema', taller: 'problema', baja: 'problema',
 };

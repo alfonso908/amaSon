@@ -10,6 +10,16 @@ const proximamente = (titulo: string) => ({
 });
 const tienda = () => import('./paginas/tienda/tienda');
 const compra = () => import('./paginas/tienda/compra');
+const panel = () => import('./paginas/admin/panel');
+const pedidos = () => import('./paginas/admin/pedidos');
+const facturacion = () => import('./paginas/admin/facturacion');
+const fichas = () => import('./paginas/admin/fichas');
+const compras = () => import('./paginas/admin/compras');
+/** Pantalla de fichas: la misma para clientes, empresas, categorías, proveedores y productos. */
+const ficha = (path: string, permiso: string) => ({
+  path, title: `admin.${path.split('/')[1]}.titulo`, canActivate: [conPermiso(permiso)], data: { ficha: path.split('/')[1] },
+  loadComponent: () => fichas().then((m) => m.Fichas),
+});
 
 export const routes: Routes = [
   {
@@ -53,6 +63,26 @@ export const routes: Routes = [
       { path: 'correo/:carpeta', title: 'correo.titulo', canActivate: [conPermiso('correo')], loadComponent: () => import('./paginas/correo/bandeja').then((m) => m.Bandeja) },
       { path: 'correo/:carpeta/:id', title: 'correo.titulo', canActivate: [conPermiso('correo')], loadComponent: () => import('./paginas/correo/bandeja').then((m) => m.Bandeja) },
       { path: 'lista-confianza', title: 'lista_confianza.titulo', canActivate: [conPermiso('lista_confianza')], loadComponent: () => import('./paginas/correo/lista-confianza').then((m) => m.ListaConfianza) },
+      { path: 'admin', title: 'admin.panel.titulo', canActivate: [conPermiso('panel')], loadComponent: () => panel().then((m) => m.Panel) },
+      { path: 'admin/buscar', title: 'admin.buscar.titulo', canActivate: [conPermiso('panel')], loadComponent: () => panel().then((m) => m.Buscar) },
+      { path: 'admin/alertas', title: 'admin.alertas.titulo', canActivate: [conPermiso('panel')], loadComponent: () => panel().then((m) => m.Alertas) },
+      { path: 'admin/pedidos', title: 'admin.pedidos.titulo', canActivate: [conPermiso('pedidos')], loadComponent: () => pedidos().then((m) => m.PedidosAdmin) },
+      { path: 'admin/pedidos/nuevo', title: 'admin.pedidos.nuevo', canActivate: [conPermiso('pedidos', 'editar')], loadComponent: () => pedidos().then((m) => m.NuevoPedido) },
+      { path: 'admin/pedidos/:id', title: 'admin.pedidos.titulo', canActivate: [conPermiso('pedidos')], loadComponent: () => pedidos().then((m) => m.PedidoAdminFicha) },
+      { path: 'admin/albaranes', title: 'admin.albaranes.titulo', canActivate: [conPermiso('albaranes')], loadComponent: () => facturacion().then((m) => m.Albaranes) },
+      { path: 'admin/albaranes/:id', title: 'admin.albaranes.titulo', canActivate: [conPermiso('albaranes')], loadComponent: () => facturacion().then((m) => m.AlbaranFicha) },
+      { path: 'admin/facturas', title: 'admin.facturas.titulo', canActivate: [conPermiso('facturas')], loadComponent: () => facturacion().then((m) => m.Facturas) },
+      { path: 'admin/facturas/:id', title: 'admin.facturas.titulo', canActivate: [conPermiso('facturas')], loadComponent: () => facturacion().then((m) => m.FacturaFicha) },
+      { path: 'admin/pagos', title: 'admin.pagos.titulo', canActivate: [conPermiso('pagos')], loadComponent: () => facturacion().then((m) => m.Pagos) },
+      ficha('admin/clientes', 'clientes'),
+      ficha('admin/empresas', 'empresas'),
+      ficha('admin/categorias', 'productos'),
+      ficha('admin/proveedores', 'proveedores'),
+      ficha('admin/productos', 'productos'),
+      { path: 'admin/productos/:id', title: 'admin.productos.titulo', canActivate: [conPermiso('productos')], loadComponent: () => fichas().then((m) => m.ProductoAdminFicha) },
+      { path: 'admin/compras', title: 'admin.compras.titulo', canActivate: [conPermiso('proveedores')], loadComponent: () => compras().then((m) => m.Compras) },
+      { path: 'admin/compras/nueva', title: 'admin.compras.nueva', canActivate: [conPermiso('proveedores', 'editar')], loadComponent: () => compras().then((m) => m.NuevaCompra) },
+      { path: 'admin/compras/:id', title: 'admin.compras.titulo', canActivate: [conPermiso('proveedores')], loadComponent: () => compras().then((m) => m.CompraFicha) },
       { path: 'reparto', title: 'titulo.reparto', canActivate: [conRol('repartidor')], ...proximamente('proximamente.reparto') },
     ],
   },

@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { RouterLink, RouterOutlet } from '@angular/router';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { SECCIONES } from '../core/secciones';
 import { Logo } from '../ui/logo';
 import { SesionServicio } from '../core/sesion';
 import { Confirmacion } from '../ui/confirmacion';
@@ -10,7 +11,7 @@ import { T, t } from '../core/textos';
 @Component({
   selector: 'app-layout-empleado',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, RouterLink, Logo, T, SelectorIdioma],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, Logo, T, SelectorIdioma],
   template: `
     <a class="saltar" href="#contenido">{{ 'comun.saltar' | t }}</a>
     <header class="cabecera">
@@ -24,6 +25,16 @@ import { T, t } from '../core/textos';
           <button type="button" class="boton boton-salir" (click)="salir()">{{ 'comun.cerrar_sesion' | t }}</button>
         </div>
       </div>
+      @if (secciones().length) {
+        <nav class="secciones" [attr.aria-label]="'empleado.secciones' | t">
+          <ul class="contenedor">
+            @for (s of secciones(); track s.ruta) {
+              <li><a [routerLink]="s.ruta" routerLinkActive="activa" [routerLinkActiveOptions]="{ exact: s.ruta === '/admin' }"
+                     ariaCurrentWhenActive="page">{{ s.texto | t }}</a></li>
+            }
+          </ul>
+        </nav>
+      }
     </header>
     <main id="contenido" tabindex="-1" class="contenedor">
       <router-outlet />
@@ -42,12 +53,18 @@ import { T, t } from '../core/textos';
     .departamento { font-weight: 400; font-size: var(--t-s); color: var(--verde-claro); }
     .boton-salir { background: transparent; color: var(--blanco); border-color: var(--verde-claro); }
     .boton-salir:hover { background: #164f3c; color: var(--blanco); }
+    .secciones { background: #0b3024; border-top: 1px solid #1d5a45; }
+    .secciones ul { list-style: none; margin: 0 auto; padding-block: 0; display: flex; gap: 0.25rem; overflow-x: auto; }
+    .secciones a { display: flex; align-items: center; min-height: 44px; padding: 0 0.75rem; color: var(--blanco); text-decoration: none; white-space: nowrap; border-bottom: 3px solid transparent; }
+    .secciones a:hover { background: #164f3c; }
+    .secciones a.activa { border-bottom-color: var(--lima); font-weight: 700; }
     @media (max-width: 30rem) { .nombre { display: none; } }
   `,
 })
 export class LayoutEmpleado {
   protected readonly sesion = inject(SesionServicio);
   private readonly confirmacion = inject(Confirmacion);
+  protected readonly secciones = computed(() => SECCIONES.filter((s) => this.sesion.tienePermiso(s.permiso)));
 
   protected async salir(): Promise<void> {
     if (await this.confirmacion.preguntar({ titulo: t('comun.cerrar_sesion'), mensaje: t('comun.cerrar_sesion.pregunta'), confirmar: t('comun.cerrar_sesion') }))

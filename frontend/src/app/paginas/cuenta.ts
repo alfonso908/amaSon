@@ -1,3 +1,4 @@
+import { SECCIONES } from '../core/secciones';
 import { HttpClient } from '@angular/common/http';
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
@@ -192,13 +193,7 @@ export class EmpleadoInicio {
   protected readonly sesion = inject(SesionServicio);
 
   /** Las secciones ya hechas a las que tiene acceso. Se irán añadiendo en cada fase. */
-  protected readonly secciones = computed(() =>
-    [
-      { ruta: '/correo', texto: 'correo.titulo', permiso: 'correo' },
-      { ruta: '/lista-confianza', texto: 'lista_confianza.titulo', permiso: 'lista_confianza' },
-      { ruta: '/logistica', texto: 'mapa_logistica.titulo', permiso: 'rutas' },
-    ].filter((s) => this.sesion.tienePermiso(s.permiso)),
-  );
+  protected readonly secciones = computed(() => SECCIONES.filter((s) => this.sesion.tienePermiso(s.permiso)));
   protected readonly permisos = computed(() =>
     [...(this.sesion.perfil()?.permisos ?? [])].sort((a, b) => a.modulo.localeCompare(b.modulo) || a.codigo.localeCompare(b.codigo)),
   );
