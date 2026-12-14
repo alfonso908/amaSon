@@ -201,6 +201,43 @@ public class AuthTests(FabricaApi fabrica) : IClassFixture<FabricaApi>
         cliente.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", await LeerToken(cambio));
         Assert.Equal(HttpStatusCode.OK,
             (await cliente.GetAsync("/api/webmail/destinatario?email=juan@amason.com")).StatusCode);
+
+        // El token anterior ya no vale para nada (cambió el sello de seguridad).
+        cliente.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", tokenProvisional);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await cliente.GetAsync("/api/auth/yo")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Cambiar_la_password_cierra_las_otras_sesiones()
+    {
+        using var fabricaPropia = new FabricaApi();
+        var movil = await fabricaPropia.ClienteAppAsync("nuevo@amason.com");
+        var web = await fabricaPropia.ClienteWebAsync("nuevo@amason.com");
+
+        var cambio = await web.PostAsJsonAsync("/api/auth/cambiar-password",
+            new { passwordActual = Pass, passwordNueva = PassNueva });
+        Assert.Equal(HttpStatusCode.OK, cambio.StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await web.GetAsync("/api/auth/yo")).StatusCode);          // la que la cambió sigue
+        Assert.Equal(HttpStatusCode.Unauthorized, (await movil.GetAsync("/api/auth/yo")).StatusCode); // las demás, fuera
+    }
+
+    [Fact]
+    public async Task Un_token_sin_sello_de_seguridad_no_vale()
+    {
+        // Un JWT firmado con nuestra clave pero sin sello (como los que se generaban antes): fuera.
+        using var fabricaPropia = new FabricaApi();
+        var opciones = new Amason.Api.Auth.OpcionesJwt
+        {
+            Clave = "SOLO-DESARROLLO-clave-de-pruebas-amason-no-usar-en-produccion"
+        };
+        var juan = fabricaPropia.ConBd(db => db.Usuarios.Single(u => u.Email == "juan@amason.com"));
+        juan.SecurityStamp = null;
+        var (token, _) = new Amason.Api.Auth.GeneradorJwt(Microsoft.Extensions.Options.Options.Create(opciones)).Generar(juan);
+
+        var cliente = fabricaPropia.CrearCliente(conCookies: false);
+        cliente.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await cliente.GetAsync("/api/auth/yo")).StatusCode);
     }
 
     [Theory]

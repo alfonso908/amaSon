@@ -129,24 +129,46 @@ main                      ← rama del grupo. NUNCA trabajar ni hacer PR directa
 - **Contraseña provisional**: con `DebeCambiarPassword` la sesión lleva el claim
   `debe_cambiar_password` y `MiddlewarePasswordProvisional` devuelve 403 en todo salvo los
   endpoints marcados con `[PermitirConPasswordProvisional]` (`yo`, `logout`, `cambiar-password`).
+- **Sesión válida**: la cookie y el JWT llevan el sello de seguridad (`ClaimsUsuario.SelloSeguridad`).
+  `MiddlewareSesionValida` comprueba en cada petición que la cuenta sigue activa y validada y que el
+  sello coincide; si no, la petición sigue como anónima (401 en lo protegido). Por eso, al
+  desactivar, rechazar un punto, cambiar o restablecer la contraseña o **cambiar el rol**, hay que
+  cambiar el sello (`UpdateSecurityStampAsync`; `ChangePasswordAsync` / `ResetPasswordAsync` ya lo hacen).
+- Errores de Identity en español (`ErroresIdentityEs`). Respuestas de error con
+  `RespuestasError`: 400 `ValidationProblem` por campo, 409 `Problem` con `detail`.
+
+## Panel del admin y puntos de recogida (paso 2, hecho)
+
+- `/api/admin/cuentas` y `/api/admin/puntos`: solo `[Authorize(Roles = nameof(Rol.JefeAdministracion))]`
+  (la CEO tampoco). El admin no puede desactivarse, cambiarse el rol ni restablecer su propia contraseña.
+- Alta: `usuario` → `usuario@amason.com`, etiqueta = usuario, contraseña provisional. Etiquetas
+  usadas (también de bajas) → 409. Departamentos: lista fija `Departamentos.Todos` (= tabla de la BD).
+- `POST /api/puntos/solicitud`: público, con límite por IP (`LimitesPeticiones.FormularioPublico`,
+  `FormularioPublico:SolicitudesPorHora`). Responde siempre 202 aunque el correo o el CIF ya existan
+  (no revela qué correos tienen cuenta). Crea `Usuario` (Personal, sin validar) + `PuntoColaborador`.
+- Aceptar un punto: `Validado = true` y su correo se propone (Pendiente) en la lista de confianza.
 
 ## Estructura del código
 
 ```
 Amason.sln
 src/Amason.Api/
-  Auth/          Jwt.cs (OpcionesJwt, GeneradorJwt), ClaimsUsuario.cs, PasswordProvisional.cs
-  Controllers/   AuthController, WebmailController (GET /api/webmail/destinatario)
+  Auth/          Jwt.cs (OpcionesJwt, GeneradorJwt), ClaimsUsuario.cs, PasswordProvisional.cs,
+                 SesionValida.cs, ErroresIdentityEs.cs, LimitesPeticiones.cs
+  Controllers/   AuthController, WebmailController (GET /api/webmail/destinatario),
+                 AdminCuentasController, AdminPuntosController, PuntosController (formulario público),
+                 RespuestasError
   Correo/        NormalizadorEmail, DireccionesEmpresa (etiquetas), PoliticaCorreo,
                  IEnvioCorreo / ILectorCorreo, EnvioCorreoSmtp
   Data/          AmasonDbContext, DatosPrueba (solo en Development)
-  Domain/        Entidades (Usuario, ContactoExterno, Mensaje, MensajeDestinatario,
-                 MensajeRetenido), Enums
+  Domain/        Entidades (Usuario, PuntoColaborador, ContactoExterno, Mensaje, MensajeDestinatario,
+                 MensajeRetenido), Enums, Departamentos
   Amason.Api.http   peticiones de prueba (lanzar primero la del token)
 tests/Amason.Api.Tests/
   NormalizadorEmailTests, DireccionesEmpresaTests, EnvioCorreoSmtpTests,
-  PoliticaCorreoTests (BD en memoria), AuthTests + WebmailTests + FabricaApi
-  (WebApplicationFactory con SQLite temporal)
+  PoliticaCorreoTests (BD en memoria), AuthTests + WebmailTests + AdminCuentasTests +
+  PuntosRecogidaTests + FabricaApi (WebApplicationFactory con SQLite temporal; ayudas
+  ClienteWebAsync, ClienteAppAsync, ConBd; SolicitudesPorHora para probar el límite)
 ```
 
 - Nombres de clases, métodos, variables y tests **en español**, como el código existente.
@@ -155,7 +177,7 @@ tests/Amason.Api.Tests/
     pueden escribir fuera.
   - ana@amason.com (Logistica, sin permiso externo), pedro@amason.com (Repartidor),
     nuevo@amason.com (tiene que cambiar la contraseña), antiguo@amason.com (dado de baja).
-  - punto.norte@example.com (punto validado), punto.centro@example.com (punto sin validar).
+  - punto.norte@example.com (punto aceptado), punto.centro@example.com (solicitud pendiente).
   - Contactos: cliente.aprobado@example.com, desconocido@example.com (pendiente), revocado@example.com.
 
 ## Comandos
@@ -170,8 +192,8 @@ dotnet run --project src/Amason.Api --launch-profile https   # https://localhost
 ## Estado y siguiente paso
 
 - Hecho: esqueleto, normalizador, política de correo, envío SMTP por la cuenta de empresa con
-  etiqueta, login con Identity y cambio de contraseña obligatorio.
-- Siguiente: paso 2 (admin gestiona cuentas y puntos de recogida), luego 3 (lista de confianza),
-  4 (correo interno) y 5 (correo externo e IMAP).
+  etiqueta, login con Identity y cambio de contraseña obligatorio, paso 2 (admin gestiona cuentas
+  y puntos de recogida; sesiones que se cierran al momento).
+- Siguiente: paso 3 (lista de confianza), luego 4 (correo interno) y 5 (correo externo e IMAP).
 - Conexión con Angular: en desarrollo, usar un proxy de Angular (`proxy.conf.json` → `https://localhost:7001`)
   para que la cookie `SameSite=Strict` funcione sin CORS.

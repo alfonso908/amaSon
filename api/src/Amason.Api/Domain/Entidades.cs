@@ -23,6 +23,29 @@ public class Usuario : IdentityUser<int>
     public bool PuedeEnviarExterno { get; set; }
     // El admin crea la cuenta con una contraseña inicial: hay que cambiarla en el primer acceso.
     public bool DebeCambiarPassword { get; set; }
+
+    // Solo en los puntos de recogida: los datos de su solicitud de alta.
+    public PuntoColaborador? Punto { get; set; }
+}
+
+// Datos de un punto de recogida (tabla punto_colaborador de la BD). Se crean con el formulario
+// público de solicitud y el admin los acepta o rechaza. El Id es el del usuario.
+public class PuntoColaborador
+{
+    public int UsuarioId { get; set; }
+    public Usuario? Usuario { get; set; }
+    public string NombreComercial { get; set; } = "";
+    public string Cif { get; set; } = "";
+    public string Direccion { get; set; } = "";
+    public string Ciudad { get; set; } = "";
+    public string CodigoPostal { get; set; } = "";
+    public string? Telefono { get; set; }
+    public string? Horario { get; set; }
+    public EstadoSolicitudPunto Estado { get; set; } = EstadoSolicitudPunto.Pendiente;
+    public DateTime FechaSolicitud { get; set; } = DateTime.UtcNow;
+    public DateTime? FechaResolucion { get; set; }
+    public int? ResueltoPorId { get; set; }
+    public Usuario? ResueltoPor { get; set; }
 }
 
 // Lista de confianza: externos con los que se puede hablar.

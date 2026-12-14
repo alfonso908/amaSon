@@ -13,6 +13,10 @@ public static class ClaimsUsuario
     public const string Nombre = "nombre";
     // Solo aparece mientras el usuario tenga la contraseña provisional que le puso el admin.
     public const string DebeCambiarPassword = "debe_cambiar_password";
+    // Sello de seguridad del usuario en el momento de entrar. Si luego cambia (contraseña nueva,
+    // baja, cambio de rol...), MiddlewareSesionValida deja de aceptar esa cookie o ese JWT.
+    // Es el mismo nombre que usa Identity en la cookie (se fija en Program.cs).
+    public const string SelloSeguridad = "AspNet.Identity.SecurityStamp";
 
     public static IEnumerable<Claim> Extra(Usuario u)
     {
@@ -30,6 +34,7 @@ public static class ClaimsUsuario
         new(ClaimTypes.NameIdentifier, u.Id.ToString()),
         new(ClaimTypes.Name, u.Email ?? ""),
         new(ClaimTypes.Email, u.Email ?? ""),
+        new(SelloSeguridad, u.SecurityStamp ?? ""),
         .. Extra(u)
     ];
 

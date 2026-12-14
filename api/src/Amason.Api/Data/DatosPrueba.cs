@@ -30,11 +30,16 @@ public static class DatosPrueba
         var antiguo = CuentaAmason("Antiguo Empleado", "antiguo@amason.com", Rol.Logistica, "Logística", puedeEnviarExterno: true);
         antiguo.Activo = false; // dado de baja: su etiqueta "antiguo" queda reservada para siempre
 
-        var puntoNorte = PuntoRecogida("Punto Recogida Norte", "punto.norte@example.com");
-        var puntoCentro = PuntoRecogida("Punto Recogida Centro", "punto.centro@example.com");
-        puntoCentro.Validado = false; // ha rellenado el formulario, pero el admin aún no lo ha aceptado
+        var puntoNorte = PuntoRecogida("Marta Norte", "punto.norte@example.com", "Punto Recogida Norte", "B11111111");
+        var puntoCentro = PuntoRecogida("Carlos Centro", "punto.centro@example.com", "Punto Recogida Centro", "B22222222");
+        // ha rellenado el formulario, pero el admin aún no lo ha aceptado
+        puntoCentro.Validado = false;
+        puntoCentro.Punto!.Estado = EstadoSolicitudPunto.Pendiente;
 
         db.Usuarios.AddRange(ceo, jefaAdmin, juan, ana, pedro, nuevo, antiguo, puntoNorte, puntoCentro);
+        db.SaveChanges();
+
+        puntoNorte.Punto!.ResueltoPorId = jefaAdmin.Id;
         db.SaveChanges();
 
         db.ContactosExternos.AddRange(
@@ -53,8 +58,21 @@ public static class DatosPrueba
         return usuario;
     }
 
-    private static Usuario PuntoRecogida(string nombre, string emailPersonal) =>
-        Crear(nombre, emailPersonal, Rol.PuntoRecogida, TipoEmail.Personal, null);
+    private static Usuario PuntoRecogida(string nombre, string emailPersonal, string nombreComercial, string cif)
+    {
+        var usuario = Crear(nombre, emailPersonal, Rol.PuntoRecogida, TipoEmail.Personal, null);
+        usuario.Punto = new PuntoColaborador
+        {
+            NombreComercial = nombreComercial,
+            Cif = cif,
+            Direccion = "Calle Mayor 1",
+            Ciudad = "Madrid",
+            CodigoPostal = "28001",
+            Estado = EstadoSolicitudPunto.Aprobada,
+            FechaResolucion = DateTime.UtcNow
+        };
+        return usuario;
+    }
 
     // Rellena a mano los campos que normalmente rellena UserManager,
     // para poder sembrar de forma síncrona (y en los tests con BD en memoria).

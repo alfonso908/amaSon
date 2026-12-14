@@ -61,7 +61,8 @@ public class AuthController(
     }
 
     // Primer acceso: cambiar la contraseña provisional que puso el admin (y en cualquier otro momento).
-    // Con cookie, la renueva; con JWT, devuelve un token nuevo (el anterior sigue limitado hasta que caduque).
+    // Con cookie, la renueva; con JWT, devuelve un token nuevo. Cambiar la contraseña cambia el sello
+    // de seguridad: las demás sesiones abiertas (y el token anterior) dejan de valer.
     [Authorize]
     [PermitirConPasswordProvisional]
     [HttpPost("cambiar-password")]

@@ -22,7 +22,25 @@ controlado por una lista de confianza.
   (JWT, para la app MAUI), `POST /api/auth/logout`, `GET /api/auth/yo` y `POST /api/auth/cambiar-password`.
   El rol del usuario va dentro de la cookie / JWT, así que `[Authorize(Roles = "JefeAdministracion")]`
   funciona igual en los dos casos. Con la contraseña provisional, todo lo demás devuelve 403.
-- **Entidades y BD** (EF Core + SQLite): Usuario, ContactoExterno, Mensaje, MensajeDestinatario, MensajeRetenido.
+- **Sesiones que se cierran al momento**: en cada petición se comprueba que la cuenta sigue activa y
+  que su sello de seguridad no ha cambiado. Al dar de baja a alguien, restablecer o cambiar su
+  contraseña o cambiarle el rol, su cookie y su JWT dejan de valer en ese instante.
+- **Panel del admin** (solo `JefeAdministracion`), cuentas en `/api/admin/cuentas`:
+  - `GET` lista las cuentas (filtros `?tipo=` y `?activo=`). `GET /{id}` da una y `GET /opciones` los roles y departamentos.
+  - `POST` da de alta una cuenta amaSón con contraseña provisional.
+  - `PATCH /{id}` cambia el nombre, el rol, el departamento o el permiso externo. El email no cambia nunca.
+  - `POST /{id}/desactivar`, `/reactivar` y `/restablecer-password`.
+  - Las cuentas no se borran, y un usuario que existió no se puede reutilizar.
+- **Puntos de recogida**:
+  - Piden el alta con el formulario público `POST /api/puntos/solicitud`. No necesita sesión, tiene
+    límite de peticiones por IP y responde lo mismo aunque el correo ya exista.
+  - El admin los gestiona en `/api/admin/puntos` (`?estado=Pendiente`) con `/{id}/aceptar` y `/{id}/rechazar`.
+  - Al aceptar uno, queda propuesto (pendiente) en la lista de confianza.
+- **Errores**:
+  - 400 con `errors: { campo: [mensajes] }`, en español.
+  - 409 con `detail` si choca con algo que ya existe.
+- **Entidades y BD** (EF Core + SQLite): Usuario, PuntoColaborador, ContactoExterno, Mensaje,
+  MensajeDestinatario, MensajeRetenido.
 - **Datos de prueba** que se cargan solos al arrancar (ver tabla).
 - **NormalizadorEmail**: pasa cualquier email a su forma canónica (en Gmail quita puntos y el "+...").
 - **DireccionesEmpresa**: crea y lee las direcciones con etiqueta (`amason.empresa+juan@gmail.com`).
@@ -67,8 +85,8 @@ Todos con la contraseña `Amason123!` (solo desarrollo):
 | pedro@amason.com | Repartidor | Sí | No |
 | nuevo@amason.com | Logistica | Sí, pero tiene que cambiar la contraseña | No |
 | antiguo@amason.com | Logistica (dado de baja) | No | — |
-| punto.norte@example.com | PuntoRecogida (validado) | Sí | No (ni chat interno) |
-| punto.centro@example.com | PuntoRecogida (sin validar) | No | — |
+| punto.norte@example.com | PuntoRecogida (aceptado) | Sí | No (ni chat interno) |
+| punto.centro@example.com | PuntoRecogida (solicitud pendiente) | No | — |
 
 Contactos externos: cliente.aprobado@example.com (aprobado), desconocido@example.com (pendiente),
 revocado@example.com (revocado).
@@ -120,8 +138,8 @@ Así la cookie de sesión (`SameSite=Strict`) funciona sin configurar CORS.
 ## Siguientes pasos
 
 1. ~~Login con Identity (cookie + JWT) y cambio de contraseña obligatorio~~ ✔
-2. Admin: alta de cuentas amaSón (rol, departamento, permiso externo), desactivar, restablecer
-   contraseña; solicitudes de puntos de recogida.
+2. ~~Admin: alta de cuentas amaSón (rol, departamento, permiso externo), desactivar, restablecer
+   contraseña; solicitudes de puntos de recogida~~ ✔
 3. Admin: lista de confianza (aprobar / rechazar / revocar clientes).
 4. Chat interno: enviar, bandeja, enviados, leer, responder, eliminar.
 5. Correo externo: enviar y `BackgroundService` de IMAP (entregar por etiqueta, retener el resto).

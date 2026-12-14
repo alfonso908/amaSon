@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
 using Amason.Api.Auth;
 using Amason.Api.Correo;
 using Amason.Api.Data;
@@ -7,6 +8,7 @@ using Amason.Api.Domain;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Scalar.AspNetCore;
 
@@ -24,8 +26,11 @@ builder.Services
         // Los mismos valores que la tabla configuracion de la BD (intentos_login_maximos, minutos_bloqueo_login)
         o.Lockout.MaxFailedAccessAttempts = 5;
         o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+        // El mismo nombre en la cookie y en el JWT, para que MiddlewareSesionValida compruebe los dos igual
+        o.ClaimsIdentity.SecurityStampClaimType = ClaimsUsuario.SelloSeguridad;
     })
     .AddEntityFrameworkStores<AmasonDbContext>()
+    .AddErrorDescriber<ErroresIdentityEs>() // mensajes de error en español
     .AddSignInManager()
     .AddDefaultTokenProviders() // para confirmar correo / recuperar contraseña más adelante
     .AddClaimsPrincipalFactory<FabricaClaimsUsuario>();
@@ -99,6 +104,21 @@ builder.Services.ConfigureApplicationCookie(o =>
 
 builder.Services.AddAuthorization();
 
+// ---------- Límite de peticiones en los formularios públicos ----------
+// Ojo: detrás de un proxy (en producción) hay que configurar ForwardedHeaders para ver la IP real.
+builder.Services.Configure<OpcionesFormularioPublico>(builder.Configuration.GetSection("FormularioPublico"));
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    o.AddPolicy(LimitesPeticiones.FormularioPublico, contexto =>
+    {
+        var limite = contexto.RequestServices.GetRequiredService<IOptions<OpcionesFormularioPublico>>().Value.SolicitudesPorHora;
+        return RateLimitPartition.GetFixedWindowLimiter(
+            contexto.Connection.RemoteIpAddress?.ToString() ?? "desconocida",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = limite, Window = TimeSpan.FromHours(1), QueueLimit = 0 });
+    });
+});
+
 // ---------- Correo ----------
 // Una sola cuenta de Gmail para todo el correo externo. Su contraseña de aplicación,
 // solo por user-secrets: dotnet user-secrets set "CuentaEmpresa:PasswordAplicacion" "..."
@@ -131,8 +151,10 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 app.UseAuthentication();
+app.UseMiddleware<MiddlewareSesionValida>();        // sesiones de cuentas dadas de baja o con contraseña / rol cambiados: fuera
 app.UseMiddleware<MiddlewarePasswordProvisional>(); // con contraseña provisional, solo yo / logout / cambiar-password
 app.UseAuthorization();
+app.UseRateLimiter();
 app.MapControllers();
 app.Run();
 

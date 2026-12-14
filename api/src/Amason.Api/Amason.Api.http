@@ -96,3 +96,101 @@ Authorization: Bearer {{login.response.body.$.token}}
 
 ### Sin token -> 401
 GET {{host}}/api/webmail/destinatario?email=juan@amason.com
+
+########## PANEL DEL ADMIN: CUENTAS (con el token de Laura, jefa de administración) ##########
+
+### Token de la admin
+# @name admin
+POST {{host}}/api/auth/token
+Content-Type: application/json
+
+{ "email": "laura@amason.com", "password": "{{password}}" }
+
+### Roles y departamentos para el formulario de alta
+GET {{host}}/api/admin/cuentas/opciones
+Authorization: Bearer {{admin.response.body.$.token}}
+
+### Todas las cuentas (filtros opcionales: ?tipo=Amason|Personal  ?activo=true|false)
+GET {{host}}/api/admin/cuentas
+Authorization: Bearer {{admin.response.body.$.token}}
+
+### Alta de una cuenta amaSón (tendrá que cambiar la contraseña al entrar)
+# Solo funciona una vez: el usuario "marta.lopez" no se puede reutilizar
+# @name alta
+POST {{host}}/api/admin/cuentas
+Authorization: Bearer {{admin.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "usuario": "marta.lopez",
+  "nombre": "Marta López",
+  "rol": "Logistica",
+  "departamento": "Logística",
+  "puedeEnviarExterno": false,
+  "passwordInicial": "Inicial123!"
+}
+
+### Cambiar solo lo que se envíe (nombre, rol, departamento, puedeEnviarExterno)
+PATCH {{host}}/api/admin/cuentas/{{alta.response.body.$.id}}
+Authorization: Bearer {{admin.response.body.$.token}}
+Content-Type: application/json
+
+{ "puedeEnviarExterno": true }
+
+### Restablecer la contraseña (la tendrá que cambiar al entrar)
+POST {{host}}/api/admin/cuentas/{{alta.response.body.$.id}}/restablecer-password
+Authorization: Bearer {{admin.response.body.$.token}}
+Content-Type: application/json
+
+{ "passwordNueva": "Temporal789!" }
+
+### Dar de baja (sus sesiones abiertas se cierran al momento)
+POST {{host}}/api/admin/cuentas/{{alta.response.body.$.id}}/desactivar
+Authorization: Bearer {{admin.response.body.$.token}}
+
+### Volver a dar de alta
+POST {{host}}/api/admin/cuentas/{{alta.response.body.$.id}}/reactivar
+Authorization: Bearer {{admin.response.body.$.token}}
+
+### Un usuario que existe o existió -> 409
+POST {{host}}/api/admin/cuentas
+Authorization: Bearer {{admin.response.body.$.token}}
+Content-Type: application/json
+
+{ "usuario": "antiguo", "nombre": "Otro", "rol": "Logistica", "departamento": "Logística", "passwordInicial": "Inicial123!" }
+
+### Sin ser admin -> 403
+GET {{host}}/api/admin/cuentas
+Authorization: Bearer {{login.response.body.$.token}}
+
+########## PUNTOS DE RECOGIDA ##########
+
+### Formulario público (sin token). Siempre responde 202, aunque el correo ya exista
+POST {{host}}/api/puntos/solicitud
+Content-Type: application/json
+
+{
+  "nombre": "Rosa García",
+  "email": "bar.esquina@example.com",
+  "password": "MiPunto123!",
+  "nombreComercial": "Bar La Esquina",
+  "cif": "B33333333",
+  "direccion": "Calle Ancha 5",
+  "ciudad": "Sevilla",
+  "codigoPostal": "41001",
+  "telefono": "600000000",
+  "horario": "L-V 9:00-20:00"
+}
+
+### Solicitudes pendientes
+# @name pendientes
+GET {{host}}/api/admin/puntos?estado=Pendiente
+Authorization: Bearer {{admin.response.body.$.token}}
+
+### Aceptar la primera (ya puede entrar y queda propuesto para la lista de confianza)
+POST {{host}}/api/admin/puntos/{{pendientes.response.body.$[0].id}}/aceptar
+Authorization: Bearer {{admin.response.body.$.token}}
+
+### Rechazar (si ya estaba aceptado, sus sesiones se cierran)
+POST {{host}}/api/admin/puntos/{{pendientes.response.body.$[0].id}}/rechazar
+Authorization: Bearer {{admin.response.body.$.token}}
