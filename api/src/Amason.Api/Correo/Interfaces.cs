@@ -19,15 +19,22 @@ public interface IEnvioCorreo
         CancellationToken ct = default);
 }
 
-// Se implementará en el paso de IMAP (BackgroundService). Lee la bandeja de la cuenta de empresa.
+// Lee la bandeja de la cuenta de empresa (LectorImap). La usa ServicioImap cada pocos segundos.
 public interface ILectorCorreo
 {
-    Task<IReadOnlyList<CorreoRecibido>> LeerNoLeidosAsync(CancellationToken ct = default);
+    /// <summary>
+    /// Pasa cada correo sin leer a <paramref name="procesar"/> y, si va bien, lo marca como leído
+    /// en Gmail. Si falla, se queda sin leer y se reintenta en la siguiente vuelta (no se duplica:
+    /// RecepcionCorreo descarta los Message-ID que ya tiene). Devuelve cuántos ha procesado.
+    /// </summary>
+    Task<int> ProcesarNoLeidosAsync(Func<CorreoRecibido, CancellationToken, Task> procesar, CancellationToken ct = default);
 }
 
-// Para: direcciones de To / Cc / Delivered-To. De ahí sale la etiqueta que dice a quién entregarlo.
+// Un correo que ha llegado a la cuenta de empresa, ya convertido a texto.
+// Para: direcciones de Delivered-To / To / Cc. De ahí sale la etiqueta que dice a quién entregarlo.
 public record CorreoRecibido(
     string Remitente,
+    string? NombreRemitente,
     IReadOnlyList<string> Para,
     string Asunto,
     string Cuerpo,

@@ -240,7 +240,8 @@ public class CorreoInternoTests(FabricaApi fabrica) : IClassFixture<FabricaApi>
         var externo = fabrica.ConBd(db =>
         {
             var m = new Domain.Mensaje { RemitenteId = idJuan, Origen = OrigenMensaje.Saliente, Asunto = "Presupuesto" };
-            m.Destinatarios.Add(new MensajeDestinatario { EmailExterno = "cliente.aprobado@example.com" });
+            var cliente = db.ContactosExternos.Single(c => c.Email == "cliente.aprobado@example.com");
+            m.Destinatarios.Add(new MensajeDestinatario { ContactoExternoId = cliente.Id, DireccionEnvio = cliente.Email });
             db.Mensajes.Add(m);
             db.SaveChanges();
             return m.Id;

@@ -54,8 +54,13 @@ public class AmasonDbContext(DbContextOptions<AmasonDbContext> options)
             e.Property(m => m.Origen).HasConversion<string>();
             e.Property(m => m.CarpetaRemitente).HasConversion<string>();
             e.Property(m => m.Asunto).HasMaxLength(200);
+            e.Property(m => m.EmailExterno).HasMaxLength(150);
+            e.Property(m => m.MessageIdSmtp).HasMaxLength(255);
+            e.HasIndex(m => m.MessageIdSmtp).IsUnique(); // el mismo correo de Gmail no se guarda dos veces
             e.HasIndex(m => new { m.RemitenteId, m.CarpetaRemitente });
             e.HasOne(m => m.Remitente).WithMany().HasForeignKey(m => m.RemitenteId)
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(m => m.ContactoExterno).WithMany().HasForeignKey(m => m.ContactoExternoId)
                 .OnDelete(DeleteBehavior.Restrict);
             e.HasOne(m => m.RespuestaA).WithMany().HasForeignKey(m => m.RespuestaAId)
                 .OnDelete(DeleteBehavior.Restrict);
@@ -65,15 +70,31 @@ public class AmasonDbContext(DbContextOptions<AmasonDbContext> options)
         {
             e.HasOne(d => d.Mensaje).WithMany(m => m.Destinatarios).HasForeignKey(d => d.MensajeId);
             e.Property(d => d.Carpeta).HasConversion<string>();
+            e.Property(d => d.DireccionEnvio).HasMaxLength(150);
             e.HasIndex(d => new { d.UsuarioId, d.Carpeta });
             e.HasOne(d => d.Usuario).WithMany().HasForeignKey(d => d.UsuarioId)
                 .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(d => d.ContactoExterno).WithMany().HasForeignKey(d => d.ContactoExternoId)
+                .OnDelete(DeleteBehavior.Restrict);
+            // Un empleado O un contacto, nunca los dos (como chk_destinatario_uno de la BD)
+            e.ToTable(t => t.HasCheckConstraint("CK_Destinatario_Uno",
+                "(\"UsuarioId\" IS NULL) <> (\"ContactoExternoId\" IS NULL)"));
         });
 
         mb.Entity<MensajeRetenido>(e =>
         {
-            e.HasOne(r => r.ContactoExterno).WithMany().HasForeignKey(r => r.ContactoExternoId);
+            e.Property(r => r.Estado).HasConversion<string>();
+            e.Property(r => r.Asunto).HasMaxLength(200);
+            e.Property(r => r.DireccionPara).HasMaxLength(150);
+            e.Property(r => r.RemitenteEmail).HasMaxLength(150);
+            e.Property(r => r.MessageIdSmtp).HasMaxLength(255);
+            e.HasIndex(r => r.MessageIdSmtp).IsUnique();
+            e.HasIndex(r => new { r.Estado, r.DestinatarioId });
+            e.HasOne(r => r.ContactoExterno).WithMany().HasForeignKey(r => r.ContactoExternoId)
+                .OnDelete(DeleteBehavior.Restrict);
             e.HasOne(r => r.Destinatario).WithMany().HasForeignKey(r => r.DestinatarioId)
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(r => r.Mensaje).WithMany().HasForeignKey(r => r.MensajeId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
     }

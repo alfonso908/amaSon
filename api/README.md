@@ -56,11 +56,25 @@ controlado por una lista de confianza.
     (a la papelera). Cada uno mueve solo su copia; el mensaje no se borra para los demás.
   - Cada usuario solo ve y toca los mensajes en los que participa. Si no participa, la respuesta es 404,
     también para la CEO.
+- **Correo externo** (`/api/externo`, solo empleados con permiso externo):
+  - Los mismos endpoints que el interno (`recibidos`, `enviados`, `no-leidos`, `mensajes/{id}`, `hilo`,
+    `no-leido`, `archivar`, `restaurar`, `DELETE`).
+  - **Enviar:** `POST /mensajes` solo a contactos aprobados (los de `GET /api/contactos`). Sale por la cuenta
+    de empresa con la etiqueta del empleado. Si algún destinatario no está aprobado (o es una cuenta
+    amaSón), no sale nada y se devuelve `noAutorizados`. Si Gmail no responde: 502 y no se guarda nada.
+  - **Recibir:** un `BackgroundService` lee la bandeja por IMAP y entrega cada correo según la etiqueta.
+    Remitente sin aprobar o sin etiqueta válida → retenido para administración. Un "De:" `@amason.com`
+    que llega por IMAP es falso y se ignora.
+  - **Privacidad:** el correo externo de un empleado solo lo ve él (ni la CEO ni administración).
+- **Retenidos** (`/api/admin/retenidos`, solo administración): listar (`?estado=`, `?sinDestinatario=true`),
+  ver, `entregar` a un empleado y `descartar`. Aprobar un contacto entrega sus retenidos; rechazarlo los descarta.
+- **Solo en desarrollo:** `POST /api/dev/correo-entrante` (administración) simula un correo que llega,
+  porque Mailpit no tiene IMAP.
 - **Errores**:
   - 400 con `errors: { campo: [mensajes] }`, en español.
   - 409 con `detail` si choca con algo que ya existe.
 - **Entidades y BD** (EF Core + SQLite): Usuario, PuntoColaborador, ContactoExterno, Mensaje,
-  MensajeDestinatario (con su carpeta), MensajeRetenido.
+  MensajeDestinatario (empleado o contacto, con su carpeta), MensajeRetenido (con su estado).
 - **Datos de prueba** que se cargan solos al arrancar (ver tabla).
 - **NormalizadorEmail**: pasa cualquier email a su forma canónica (en Gmail quita puntos y el "+...").
 - **DireccionesEmpresa**: crea y lee las direcciones con etiqueta (`amason.empresa+juan@gmail.com`).
@@ -68,6 +82,8 @@ controlado por una lista de confianza.
   usuario puede escribirle, y a quién se entrega un correo que llega. **Siempre contra la BD.**
 - **EnvioCorreoSmtp** (MailKit): envía el correo externo por la cuenta de empresa con la etiqueta del
   remitente. En desarrollo apunta a Mailpit; con Gmail, a smtp.gmail.com.
+- **LectorImap + ServicioImap** (MailKit): leen la bandeja por IMAP (desactivado por defecto) y pasan cada
+  correo a **RecepcionCorreo**, que lo entrega, lo retiene o lo descarta.
 - **Endpoint** `GET /api/webmail/destinatario?email=...`: dice qué es esa dirección y si el usuario
   autenticado puede escribirle.
 - **Tests xUnit** de todo lo anterior.
@@ -111,6 +127,10 @@ Todos con la contraseña `Amason123!` (solo desarrollo):
 Contactos externos: cliente.aprobado@example.com (aprobado), desconocido@example.com (pendiente),
 revocado@example.com (revocado), proveedor@example.com (pendiente, lo pidió Juan).
 
+Correo externo: Juan tiene una conversación con cliente.aprobado@example.com. Hay dos retenidos: uno
+de desconocido@example.com para Juan (se entrega al aprobar a ese contacto) y otro sin etiqueta del
+cliente aprobado (lo reparte administración).
+
 **Si cambia el modelo de datos, borrad `src/Amason.Api/amason.db`** y se volverá a crear al arrancar.
 
 ## Mailpit (para probar envíos sin mandar correos reales)
@@ -133,7 +153,11 @@ dotnet user-secrets set "Smtp:Puerto" "587"
 dotnet user-secrets set "Smtp:UsarStartTls" "true"
 dotnet user-secrets set "Smtp:SinAutenticacion" "false"
 dotnet user-secrets set "CuentaEmpresa:PasswordAplicacion" "la-contraseña-de-aplicación"
+dotnet user-secrets set "Imap:Activo" "true"
 ```
+
+Con `Imap:Activo` la API lee la bandeja de Gmail cada minuto. Los correos que procesa quedan marcados
+como leídos en Gmail; nadie debe entrar en gmail.com a leerlos (se saltaría la lista de confianza).
 
 En producción, la clave del JWT también va por user-secrets o variable de entorno:
 `dotnet user-secrets set "Jwt:Clave" "una-clave-larga-y-aleatoria-de-al-menos-32-caracteres"`
@@ -162,6 +186,6 @@ Así la cookie de sesión (`SameSite=Strict`) funciona sin configurar CORS.
    contraseña; solicitudes de puntos de recogida~~ ✔
 3. ~~Admin: lista de confianza (aprobar / rechazar / revocar clientes); los empleados piden contactos~~ ✔
 4. ~~Chat interno: enviar, bandeja, enviados, leer, responder, eliminar~~ ✔
-5. Correo externo: enviar y `BackgroundService` de IMAP (entregar por etiqueta, retener el resto);
-   al aprobar un remitente, entregar sus retenidos; al rechazarlo, descartarlos.
+5. ~~Correo externo: enviar y `BackgroundService` de IMAP (entregar por etiqueta, retener el resto);
+   al aprobar un remitente, entregar sus retenidos; al rechazarlo, descartarlos~~ ✔ (falta probarlo con la cuenta real)
 6. Cuando el modelo esté estable: cambiar `EnsureCreated` por migraciones de EF Core.

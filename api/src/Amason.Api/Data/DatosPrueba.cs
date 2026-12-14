@@ -50,12 +50,49 @@ public static class DatosPrueba
         var desconocido = Contacto("desconocido@example.com", "Desconocido", EstadoContacto.Pendiente, null);
         desconocido.Origen = OrigenContacto.CorreoRecibido;
 
+        var cliente = Contacto("cliente.aprobado@example.com", "Cliente Aprobado", EstadoContacto.Aprobado, jefaAdmin.Id);
         db.ContactosExternos.AddRange(
-            Contacto("cliente.aprobado@example.com", "Cliente Aprobado", EstadoContacto.Aprobado, jefaAdmin.Id),
+            cliente,
             desconocido,
             Contacto("revocado@example.com", "Cliente Revocado", EstadoContacto.Revocado, jefaAdmin.Id),
             solicitudJuan);
 
+        db.SaveChanges();
+
+        // Correo externo de Juan: el cliente le escribe y Juan le contesta (mismo hilo)
+        var hace2h = DateTime.UtcNow.AddHours(-2);
+        var pregunta = new Mensaje
+        {
+            Origen = OrigenMensaje.Entrante, ContactoExternoId = cliente.Id, EmailExterno = cliente.Email,
+            Asunto = "¿Dónde está mi pedido?", Cuerpo = "Hola, el pedido 1234 aún no ha llegado.",
+            Fecha = hace2h, MessageIdSmtp = "pregunta-1234@example.com",
+            Destinatarios = [new MensajeDestinatario { UsuarioId = juan.Id, DireccionEnvio = "amason.empresa+juan@gmail.com", Leido = true }]
+        };
+        db.Mensajes.Add(pregunta);
+        db.SaveChanges();
+        db.Mensajes.Add(new Mensaje
+        {
+            Origen = OrigenMensaje.Saliente, RemitenteId = juan.Id, RespuestaAId = pregunta.Id,
+            Asunto = "Re: ¿Dónde está mi pedido?", Cuerpo = "Sale hoy del almacén. ¡Gracias por avisar!",
+            Fecha = hace2h.AddMinutes(30), MessageIdSmtp = "respuesta-1234@amason.local",
+            Destinatarios = [new MensajeDestinatario { ContactoExternoId = cliente.Id, DireccionEnvio = cliente.Email }]
+        });
+
+        // Retenidos: uno de un remitente sin aprobar (iba a Juan) y otro sin etiqueta (lo reparte administración)
+        db.MensajesRetenidos.AddRange(
+            new MensajeRetenido
+            {
+                ContactoExternoId = desconocido.Id, DestinatarioId = juan.Id,
+                DireccionPara = "amason.empresa+juan@gmail.com", RemitenteEmail = desconocido.Email,
+                Asunto = "Presupuesto de transporte", Cuerpo = "¿Nos podéis pasar precios para 200 envíos al mes?",
+                FechaRecepcion = DateTime.UtcNow.AddHours(-1), MessageIdSmtp = "presupuesto@example.com"
+            },
+            new MensajeRetenido
+            {
+                ContactoExternoId = cliente.Id, DireccionPara = "amason.empresa@gmail.com", RemitenteEmail = cliente.Email,
+                Asunto = "Factura de noviembre", Cuerpo = "¿A quién le mando la factura?",
+                FechaRecepcion = DateTime.UtcNow.AddMinutes(-30), MessageIdSmtp = "factura-noviembre@example.com"
+            });
         db.SaveChanges();
     }
 

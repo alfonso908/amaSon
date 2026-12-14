@@ -296,6 +296,80 @@ Content-Type: application/json
 GET {{host}}/api/interno/mensajes/{{enviado.response.body.$.id}}
 Authorization: Bearer {{elena.response.body.$.token}}
 
+########## CORREO EXTERNO (Juan; los contactos a los que puede escribir: GET /api/contactos) ##########
+
+### Juan: correo externo recibido (en los datos de prueba, una pregunta de un cliente)
+# @name externoRecibidos
+GET {{host}}/api/externo/recibidos
+Authorization: Bearer {{login.response.body.$.token}}
+
+### Juan responde al cliente (sale por amason.empresa+juan@gmail.com; en desarrollo, a Mailpit)
+POST {{host}}/api/externo/mensajes
+Authorization: Bearer {{login.response.body.$.token}}
+Content-Type: application/json
+
+{ "para": ["cliente.aprobado@example.com"], "asunto": "Re: ¿Dónde está mi pedido?", "cuerpo": "Te llega mañana.", "respuestaA": {{externoRecibidos.response.body.$.elementos[0].id}} }
+
+### Un destinatario sin aprobar (o una cuenta amaSón) -> 400 con noAutorizados (no sale nada)
+POST {{host}}/api/externo/mensajes
+Authorization: Bearer {{login.response.body.$.token}}
+Content-Type: application/json
+
+{ "para": ["cliente.aprobado@example.com", "desconocido@example.com", "ana@amason.com"], "asunto": "Mezclado", "cuerpo": "" }
+
+### Juan: correo externo enviado / el hilo
+GET {{host}}/api/externo/enviados
+Authorization: Bearer {{login.response.body.$.token}}
+
+###
+GET {{host}}/api/externo/mensajes/{{externoRecibidos.response.body.$.elementos[0].id}}/hilo
+Authorization: Bearer {{login.response.body.$.token}}
+
+### Ana no tiene permiso externo -> 403
+GET {{host}}/api/externo/recibidos
+Authorization: Bearer {{ana.response.body.$.token}}
+
+### Solo desarrollo: simular que llega un correo a la etiqueta de Juan (token de Laura)
+POST {{host}}/api/dev/correo-entrante
+Authorization: Bearer {{admin.response.body.$.token}}
+Content-Type: application/json
+
+{ "de": "cliente.aprobado@example.com", "nombre": "Cliente Aprobado", "para": ["amason.empresa+juan@gmail.com"], "asunto": "Otra pregunta", "cuerpo": "¿Hacéis envíos a Canarias?" }
+
+### Simular un correo de alguien desconocido -> se retiene y el contacto queda pendiente
+POST {{host}}/api/dev/correo-entrante
+Authorization: Bearer {{admin.response.body.$.token}}
+Content-Type: application/json
+
+{ "de": "nuevo.cliente@example.com", "para": ["amason.empresa+juan@gmail.com"], "asunto": "Quiero ser cliente", "cuerpo": "Hola" }
+
+########## RETENIDOS (Laura, administración) ##########
+
+### Pendientes (?estado=Retenido|Entregado|Descartado  ?sinDestinatario=true: los que hay que repartir)
+# @name retenidos
+GET {{host}}/api/admin/retenidos
+Authorization: Bearer {{admin.response.body.$.token}}
+
+### Ver uno entero
+GET {{host}}/api/admin/retenidos/{{retenidos.response.body.$.elementos[0].id}}
+Authorization: Bearer {{admin.response.body.$.token}}
+
+### Aprobar al remitente en la lista de confianza: sus retenidos con destinatario se entregan solos
+POST {{host}}/api/admin/contactos/{{retenidos.response.body.$.elementos[0].contactoId}}/aprobar
+Authorization: Bearer {{admin.response.body.$.token}}
+
+### Entregar a un empleado uno que llegó sin etiqueta (el remitente tiene que estar aprobado)
+POST {{host}}/api/admin/retenidos/{{retenidos.response.body.$.elementos[0].id}}/entregar
+Authorization: Bearer {{admin.response.body.$.token}}
+Content-Type: application/json
+
+{ "usuarioId": 3 }
+# 3 = Juan en los datos de prueba (sus ids: GET /api/admin/cuentas)
+
+### Descartarlo (spam, publicidad...)
+POST {{host}}/api/admin/retenidos/{{retenidos.response.body.$.elementos[0].id}}/descartar
+Authorization: Bearer {{admin.response.body.$.token}}
+
 ########## PUNTOS DE RECOGIDA ##########
 
 ### Formulario público (sin token). Siempre responde 202, aunque el correo ya exista

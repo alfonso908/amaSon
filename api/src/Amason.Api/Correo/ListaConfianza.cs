@@ -11,7 +11,7 @@ namespace Amason.Api.Correo;
 //   Pendiente ──aprobar──► Aprobado ──revocar──► Revocado
 //      │                     ▲                      │
 //      └──rechazar──► Rechazado ──aprobar──┘◄──aprobar┘
-public class ListaConfianza(AmasonDbContext db, IOptions<OpcionesCuentaEmpresa> cuentaEmpresa)
+public class ListaConfianza(AmasonDbContext db, IOptions<OpcionesCuentaEmpresa> cuentaEmpresa, Retenidos retenidos)
 {
     // Por qué esa dirección no puede ser un contacto externo, o null si puede.
     public string? ProblemaConEmail(string? email)
@@ -43,6 +43,7 @@ public class ListaConfianza(AmasonDbContext db, IOptions<OpcionesCuentaEmpresa> 
     };
 
     // Cambia el estado guardando quién y cuándo. False si ese cambio no está permitido.
+    // Al aprobar se entregan sus correos retenidos y al rechazar se descartan (todo en un solo guardado).
     public async Task<bool> CambiarEstadoAsync(ContactoExterno contacto, EstadoContacto nuevo, int revisorId,
         CancellationToken ct = default)
     {
@@ -52,10 +53,30 @@ public class ListaConfianza(AmasonDbContext db, IOptions<OpcionesCuentaEmpresa> 
         contacto.Estado = nuevo;
         contacto.ResueltoPorId = revisorId;
         contacto.FechaResolucion = DateTime.UtcNow;
+        if (nuevo == EstadoContacto.Aprobado)
+            await retenidos.AlAprobarAsync(contacto, ct);
+        else if (nuevo == EstadoContacto.Rechazado)
+            await retenidos.AlRechazarAsync(contacto, ct);
         await db.SaveChangesAsync(ct);
-        // Paso 5: al aprobar, entregar sus correos retenidos; al rechazar, descartarlos.
         return true;
     }
+
+    // Un remitente desconocido que nos escribe se apunta como pendiente, para que administración lo revise.
+    public ContactoExterno NuevoDesdeCorreoRecibido(string email, string? nombre)
+    {
+        var contacto = new ContactoExterno
+        {
+            Email = email.Trim().ToLowerInvariant(),
+            EmailNormalizado = NormalizadorEmail.Normalizar(email),
+            Nombre = string.IsNullOrWhiteSpace(nombre) ? null : Recortar(nombre.Trim(), 150),
+            Estado = EstadoContacto.Pendiente,
+            Origen = OrigenContacto.CorreoRecibido
+        };
+        db.ContactosExternos.Add(contacto);
+        return contacto;
+    }
+
+    private static string Recortar(string texto, int largo) => texto.Length <= largo ? texto : texto[..largo];
 
     public static string DescribirEstado(EstadoContacto estado) => estado switch
     {

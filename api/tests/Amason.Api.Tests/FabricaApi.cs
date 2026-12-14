@@ -1,4 +1,7 @@
+using System.Collections.Concurrent;
 using System.Net.Http.Headers;
+using Amason.Api.Correo;
+using Amason.Api.Domain;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Amason.Api.Data;
@@ -31,7 +34,20 @@ public class FabricaApi : WebApplicationFactory<Program>
             services.RemoveAll<DbContextOptions<AmasonDbContext>>();
             services.RemoveAll<IDbContextOptionsConfiguration<AmasonDbContext>>();
             services.AddDbContext<AmasonDbContext>(o => o.UseSqlite($"Data Source={_rutaBd};Pooling=False"));
+
+            // Nada sale por SMTP en los tests: se queda apuntado en EnvioFalso
+            services.RemoveAll<IEnvioCorreo>();
+            services.AddSingleton<IEnvioCorreo>(EnvioFalso);
         });
+    }
+
+    public EnvioCorreoFalso EnvioFalso { get; } = new();
+
+    // Hace como si llegara un correo por IMAP a la cuenta de empresa.
+    public async Task<ResultadoRecepcion> RecibirAsync(CorreoRecibido correo)
+    {
+        using var scope = Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<RecepcionCorreo>().ProcesarAsync(correo);
     }
 
     // https porque la cookie de sesión es Secure y solo viaja por https.
@@ -72,5 +88,22 @@ public class FabricaApi : WebApplicationFactory<Program>
     {
         base.Dispose(disposing);
         try { File.Delete(_rutaBd); } catch { /* da igual si no se puede borrar */ }
+    }
+}
+
+// Sustituye al SMTP: apunta lo que se habría enviado. Con Fallar = true hace como si Gmail no respondiera.
+public class EnvioCorreoFalso : IEnvioCorreo
+{
+    public ConcurrentQueue<(Usuario Remitente, IReadOnlyCollection<string> Para, string Asunto, string? EnRespuestaA)> Enviados { get; } = new();
+    public bool Fallar { get; set; }
+
+    public Task<string> EnviarExternoAsync(Usuario remitente, IReadOnlyCollection<string> para, string asunto,
+        string cuerpo, string? enRespuestaA = null, CancellationToken ct = default)
+    {
+        if (Fallar) throw new IOException("Gmail no responde (simulado)");
+        // Construye el correo de verdad: así también salta la barrera de "nunca a @amason.com"
+        var mime = EnvioCorreoSmtp.ConstruirMensaje(new OpcionesCuentaEmpresa(), remitente, para, asunto, cuerpo, enRespuestaA);
+        Enviados.Enqueue((remitente, para.ToList(), asunto, enRespuestaA));
+        return Task.FromResult(mime.MessageId);
     }
 }

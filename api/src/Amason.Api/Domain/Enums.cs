@@ -57,6 +57,14 @@ public enum CarpetaEnviado
     Papelera
 }
 
+// Correo de fuera que espera a que administración decida (como el estado de mensaje_retenido)
+public enum EstadoRetenido
+{
+    Retenido,
+    Entregado,
+    Descartado
+}
+
 public enum OrigenMensaje
 {
     Interno,  // chat interno entre cuentas amaSón, solo en nuestra BD

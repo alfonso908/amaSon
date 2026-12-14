@@ -124,10 +124,17 @@ builder.Services.AddRateLimiter(o =>
 // solo por user-secrets: dotnet user-secrets set "CuentaEmpresa:PasswordAplicacion" "..."
 builder.Services.Configure<OpcionesCuentaEmpresa>(builder.Configuration.GetSection("CuentaEmpresa"));
 builder.Services.AddScoped<PoliticaCorreo>();
+builder.Services.AddScoped<Retenidos>();
 builder.Services.AddScoped<ListaConfianza>();
 builder.Services.AddScoped<CorreoInterno>();
+builder.Services.AddScoped<CorreoExterno>();
+builder.Services.AddScoped<RecepcionCorreo>();
 builder.Services.Configure<OpcionesSmtp>(builder.Configuration.GetSection("Smtp"));
 builder.Services.AddScoped<IEnvioCorreo, EnvioCorreoSmtp>();
+// Recepción: lee la bandeja de la empresa por IMAP (solo si Imap:Activo = true)
+builder.Services.Configure<OpcionesImap>(builder.Configuration.GetSection("Imap"));
+builder.Services.AddScoped<ILectorCorreo, LectorImap>();
+builder.Services.AddHostedService<ServicioImap>();
 
 // ---------- API ----------
 builder.Services.AddControllers()

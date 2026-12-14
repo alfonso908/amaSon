@@ -164,11 +164,13 @@ main                      ← rama del grupo. NUNCA trabajar ni hacer PR directa
   - `POST /solicitudes` pide uno (Pendiente, `SolicitadoPorId` = usuario autenticado, motivo obligatorio).
   - `GET /solicitudes` solo las suyas.
 - `ContactoExterno.Origen` (`OrigenContacto`) = campo `origen` de la BD.
-- Pendiente para el paso 5: en `ListaConfianza.CambiarEstadoAsync`, al aprobar, entregar los retenidos
-  del remitente; al rechazar, descartarlos.
+- `ListaConfianza.CambiarEstadoAsync`: al aprobar entrega los retenidos del remitente y al rechazar los
+  descarta (`Retenidos`), todo en un solo `SaveChanges`.
 
 ## Correo interno (paso 4, hecho)
 
+- Bandejas, leer, hilos y carpetas están en `Controllers/ControladorBuzon` (base de
+  `CorreoInternoController` y `CorreoExternoController`); lo común de los servicios, en `Correo/Buzon`.
 - Reglas en `Correo/CorreoInterno`:
   - `PuedeUsarlo` exige una cuenta amaSón activa.
   - `Visibles(usuarioId)` es el punto de partida de **toda** consulta de mensajes de un usuario, para evitar el IDOR.
@@ -183,6 +185,37 @@ main                      ← rama del grupo. NUNCA trabajar ni hacer PR directa
   - `Mensaje.CarpetaRemitente` (`CarpetaEnviado`: Enviados, Archivados, Papelera).
   - Cada usuario solo mueve **su** copia; un mensaje nunca se borra de la BD.
 
+## Correo externo, IMAP y retenidos (paso 5, hecho; falta probarlo con la cuenta real)
+
+- Modelo como la BD: `Mensaje.ContactoExternoId` (remitente de un Entrante); `MensajeDestinatario` es
+  un empleado **o** un contacto (`CK_Destinatario_Uno`) con `DireccionEnvio`; `MensajeRetenido.Estado`
+  (`EstadoRetenido`: Retenido, Entregado, Descartado) y `MensajeId`. `MessageIdSmtp` único en los dos.
+- `Correo/CorreoExterno`:
+  - `PuedeUsarlo` = cuenta amaSón activa + `PuedeEnviarExterno` + etiqueta (como `fn_puede_correo_externo`).
+  - `Visibles` = mensajes no internos en los que participa. **Privacidad**: ni la CEO ni el admin ven los de otro.
+  - `EnviarAsync`: cada destinatario tiene que ser `ExternoAprobado` (si no, nada y `noAutorizados`).
+    Se escribe a la dirección aprobada. Primero SMTP y luego se guarda; si SMTP falla → 502 y no se guarda.
+    Responder a un externo pone `In-Reply-To` con su `MessageIdSmtp`.
+- `Correo/RecepcionCorreo.ProcesarAsync(CorreoRecibido)` → `ResultadoRecepcion`:
+  - Message-ID repetido → Duplicado.
+  - Remitente que `ListaConfianza.ProblemaConEmail` rechaza (`@amason.com`, buzón propio) → Ignorado.
+  - Remitente desconocido → contacto Pendiente con `Origen = CorreoRecibido`.
+  - Destinatario: la primera dirección de `Para` cuya etiqueta da un empleado (`DestinatarioDeEntranteAsync`).
+  - Aprobado + destinatario → Mensaje Entrante (con `RespuestaAId` si `In-Reply-To` es de un correo suyo).
+  - Si no → `MensajeRetenido` (sin destinatario si el remitente ya está aprobado); de un contacto
+    Rechazado se guarda ya Descartado.
+- `Correo/Retenidos`: `Entregar`, `AlAprobarAsync` (si el empleado ya no puede, `DestinatarioId = null`),
+  `AlRechazarAsync`. No guardan: guarda quien los llama.
+- `Correo/LectorImap` (`ILectorCorreo`): MailKit IMAP, `Convertir(MimeMessage)` (Delivered-To, To, Cc;
+  el HTML se pasa a texto) y marca `\Seen` solo si se procesó bien. `ServicioImap` (BackgroundService)
+  cada `Imap:IntervaloSegundos`, un scope por correo. Solo con `Imap:Activo = true` (en desarrollo, false).
+- `/api/externo`: lo mismo que `/api/interno` (sin `destinatarios`; los contactos, en `/api/contactos`).
+- `/api/admin/retenidos` (solo JefeAdministracion): listar (`?estado=`, `?sinDestinatario=`), ver,
+  `entregar {usuarioId}` (remitente aprobado y empleado con correo externo; si no, 409 / 400), `descartar`.
+- `POST /api/dev/correo-entrante` (JefeAdministracion, **solo Development**): simula un correo que llega.
+- Tests: `FabricaApi.EnvioFalso` sustituye al SMTP (`Fallar = true` simula Gmail caído) y
+  `FabricaApi.RecibirAsync` hace como si llegara un correo por IMAP.
+
 ## Estructura del código
 
 ```
@@ -192,11 +225,12 @@ src/Amason.Api/
                  SesionValida.cs, ErroresIdentityEs.cs, LimitesPeticiones.cs
   Controllers/   AuthController, WebmailController (GET /api/webmail/destinatario),
                  AdminCuentasController, AdminPuntosController, PuntosController (formulario público),
-                 AdminContactosController, ContactosController, CorreoInternoController,
-                 RespuestasError
+                 AdminContactosController, ContactosController, ControladorBuzon (base),
+                 CorreoInternoController, CorreoExternoController, AdminRetenidosController,
+                 DesarrolloController (solo Development), RespuestasError
   Correo/        NormalizadorEmail, DireccionesEmpresa (etiquetas), PoliticaCorreo, ListaConfianza,
-                 CorreoInterno,
-                 IEnvioCorreo / ILectorCorreo, EnvioCorreoSmtp
+                 Buzon, CorreoInterno, CorreoExterno, RecepcionCorreo, Retenidos,
+                 IEnvioCorreo / ILectorCorreo, EnvioCorreoSmtp, LectorImap + ServicioImap
   Data/          AmasonDbContext, DatosPrueba (solo en Development)
   Domain/        Entidades (Usuario, PuntoColaborador, ContactoExterno, Mensaje, MensajeDestinatario,
                  MensajeRetenido), Enums, Departamentos
@@ -204,8 +238,9 @@ src/Amason.Api/
 tests/Amason.Api.Tests/
   NormalizadorEmailTests, DireccionesEmpresaTests, EnvioCorreoSmtpTests,
   PoliticaCorreoTests (BD en memoria), AuthTests + WebmailTests + AdminCuentasTests +
-  PuntosRecogidaTests + ListaConfianzaTests + SolicitudesContactoTests + CorreoInternoTests + FabricaApi (WebApplicationFactory con SQLite temporal; ayudas
-  ClienteWebAsync, ClienteAppAsync, ConBd; SolicitudesPorHora para probar el límite)
+  PuntosRecogidaTests + ListaConfianzaTests + SolicitudesContactoTests + CorreoInternoTests +
+  CorreoExternoTests + RecepcionCorreoTests + FabricaApi (WebApplicationFactory con SQLite temporal;
+  ayudas ClienteWebAsync, ClienteAppAsync, ConBd, EnvioFalso, RecibirAsync; SolicitudesPorHora para probar el límite)
 ```
 
 - Nombres de clases, métodos, variables y tests **en español**, como el código existente.
@@ -217,6 +252,8 @@ tests/Amason.Api.Tests/
   - punto.norte@example.com (punto aceptado), punto.centro@example.com (solicitud pendiente).
   - Contactos: cliente.aprobado@example.com, desconocido@example.com (pendiente), revocado@example.com,
     proveedor@example.com (pendiente, lo pidió juan).
+  - Correo externo: Juan tiene un hilo con cliente.aprobado (Message-ID `pregunta-1234@example.com`);
+    retenidos: uno de desconocido para Juan y otro sin etiqueta del cliente aprobado.
 
 ## Comandos
 
@@ -232,7 +269,8 @@ dotnet run --project src/Amason.Api --launch-profile https   # https://localhost
 - Hecho: esqueleto, normalizador, política de correo, envío SMTP por la cuenta de empresa con
   etiqueta, login con Identity y cambio de contraseña obligatorio, paso 2 (admin gestiona cuentas
   y puntos de recogida; sesiones que se cierran al momento), paso 3 (lista de confianza),
-  paso 4 (correo interno).
-- Siguiente: paso 5 (correo externo, IMAP y retenidos).
+  paso 4 (correo interno), paso 5 (correo externo, IMAP y retenidos).
+- Siguiente: probar con la cuenta real de Gmail (que respete el `From` con `+etiqueta` y que el
+  `Delivered-To` llegue con la etiqueta); migraciones de EF Core cuando el modelo esté estable.
 - Conexión con Angular: en desarrollo, usar un proxy de Angular (`proxy.conf.json` → `https://localhost:7001`)
   para que la cookie `SameSite=Strict` funcione sin CORS.

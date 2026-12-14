@@ -70,9 +70,12 @@ public class ContactoExterno
 public class Mensaje
 {
     public int Id { get; set; }
-    public int? RemitenteId { get; set; }      // null si viene de fuera
+    public int? RemitenteId { get; set; }      // empleado que lo escribe (Interno y Saliente)
     public Usuario? Remitente { get; set; }
-    public string? EmailExterno { get; set; }  // remitente externo (Entrante)
+    // Remitente de fuera (Entrante): su contacto de la lista de confianza y la dirección exacta que usó
+    public int? ContactoExternoId { get; set; }
+    public ContactoExterno? ContactoExterno { get; set; }
+    public string? EmailExterno { get; set; }
     public string Asunto { get; set; } = "";
     public string Cuerpo { get; set; } = "";
     public DateTime Fecha { get; set; } = DateTime.UtcNow;
@@ -90,9 +93,15 @@ public class MensajeDestinatario
     public int Id { get; set; }
     public int MensajeId { get; set; }
     public Mensaje? Mensaje { get; set; }
-    public int? UsuarioId { get; set; }        // destinatario interno
+    // Cada destinatario es un empleado O un contacto externo, nunca los dos:
+    //   Interno: un empleado    Saliente: un contacto aprobado    Entrante: un empleado
+    public int? UsuarioId { get; set; }
     public Usuario? Usuario { get; set; }
-    public string? EmailExterno { get; set; }  // destinatario externo (Saliente)
+    public int? ContactoExternoId { get; set; }
+    public ContactoExterno? ContactoExterno { get; set; }
+    // Dirección usada (campo direccion_envio de la BD): la cuenta amaSón, el correo del contacto
+    // o, en un Entrante, la dirección con etiqueta a la que llegó (amason.empresa+juan@gmail.com)
+    public string? DireccionEnvio { get; set; }
     public bool Leido { get; set; }
     // Dónde lo ve cada destinatario (campo carpeta de la BD). Un mensaje no se borra nunca de
     // verdad: lo comparten remitente y destinatarios, y cada uno lo mueve en sus carpetas.
@@ -114,4 +123,8 @@ public class MensajeRetenido
     public string Cuerpo { get; set; } = "";
     public DateTime FechaRecepcion { get; set; } = DateTime.UtcNow;
     public string? MessageIdSmtp { get; set; }
+    public EstadoRetenido Estado { get; set; } = EstadoRetenido.Retenido;
+    // El mensaje que se creó al entregarlo
+    public int? MensajeId { get; set; }
+    public Mensaje? Mensaje { get; set; }
 }
