@@ -12,8 +12,8 @@ public enum Rol
 
 public enum TipoEmail
 {
-    Corporativo, // cuenta creada y controlada por la empresa (nombre.amason@gmail.com)
-    Personal     // correo propio, p. ej. de un punto de recogida
+    Amason,   // cuenta amaSón (usuario@amason.com). Solo es un identificador, no un correo real
+    Personal  // correo propio de un punto de recogida
 }
 
 public enum EstadoContacto
@@ -26,7 +26,7 @@ public enum EstadoContacto
 
 public enum OrigenMensaje
 {
-    Interno,  // entre empleados, solo en nuestra BD
-    Saliente, // enviado a un externo por SMTP
+    Interno,  // chat interno entre cuentas amaSón, solo en nuestra BD
+    Saliente, // enviado a un externo por SMTP (cuenta de empresa + etiqueta)
     Entrante  // recibido de un externo por IMAP
 }

@@ -11,12 +11,19 @@ namespace Amason.Api.Auth;
 public static class ClaimsUsuario
 {
     public const string Nombre = "nombre";
+    // Solo aparece mientras el usuario tenga la contraseña provisional que le puso el admin.
+    public const string DebeCambiarPassword = "debe_cambiar_password";
 
-    public static IEnumerable<Claim> Extra(Usuario u) =>
-    [
-        new(ClaimTypes.Role, u.Rol.ToString()),
-        new(Nombre, u.Nombre)
-    ];
+    public static IEnumerable<Claim> Extra(Usuario u)
+    {
+        yield return new(ClaimTypes.Role, u.Rol.ToString());
+        yield return new(Nombre, u.Nombre);
+        if (u.DebeCambiarPassword)
+            yield return new(DebeCambiarPassword, "true");
+    }
+
+    public static bool TienePasswordProvisional(ClaimsPrincipal user) =>
+        user.HasClaim(DebeCambiarPassword, "true");
 
     public static List<Claim> ParaJwt(Usuario u) =>
     [

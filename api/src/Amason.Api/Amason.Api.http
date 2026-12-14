@@ -9,7 +9,7 @@
 POST {{host}}/api/auth/token
 Content-Type: application/json
 
-{ "email": "juan.amason@gmail.com", "password": "{{password}}" }
+{ "email": "juan@amason.com", "password": "{{password}}" }
 
 ### 2. ¿Quién soy? (con el token anterior)
 GET {{host}}/api/auth/yo
@@ -22,13 +22,13 @@ GET {{host}}/api/auth/yo
 POST {{host}}/api/auth/token
 Content-Type: application/json
 
-{ "email": "juan.amason@gmail.com", "password": "mal" }
+{ "email": "juan@amason.com", "password": "mal" }
 
 ### 5. Empleado dado de baja -> 401
 POST {{host}}/api/auth/token
 Content-Type: application/json
 
-{ "email": "antiguo.amason@gmail.com", "password": "{{password}}" }
+{ "email": "antiguo@amason.com", "password": "{{password}}" }
 
 ### 6. Punto de recogida sin validar -> 401
 POST {{host}}/api/auth/token
@@ -36,25 +36,53 @@ Content-Type: application/json
 
 { "email": "punto.centro@example.com", "password": "{{password}}" }
 
-########## CONTROL DE CORREOS (requiere token) ##########
+### 7. Punto de recogida validado (entra con su correo personal) -> 200
+POST {{host}}/api/auth/token
+Content-Type: application/json
 
-### Empleado activo -> Interno
-GET {{host}}/api/webmail/destinatario?email=juan.amason@gmail.com
+{ "email": "punto.norte@example.com", "password": "{{password}}" }
+
+########## PRIMER ACCESO: CONTRASEÑA PROVISIONAL ##########
+# Solo funciona una vez: después, nuevo@amason.com ya tiene la contraseña nueva.
+# Para repetirlo, borrad src/Amason.Api/amason.db y volved a arrancar.
+
+### 8. Entrar con la contraseña provisional
+# @name nuevo
+POST {{host}}/api/auth/token
+Content-Type: application/json
+
+{ "email": "nuevo@amason.com", "password": "{{password}}" }
+
+### 9. Con contraseña provisional, todo lo demás -> 403
+GET {{host}}/api/webmail/destinatario?email=juan@amason.com
+Authorization: Bearer {{nuevo.response.body.$.token}}
+
+### 10. Cambiar la contraseña -> devuelve un token nuevo
+POST {{host}}/api/auth/cambiar-password
+Authorization: Bearer {{nuevo.response.body.$.token}}
+Content-Type: application/json
+
+{ "passwordActual": "{{password}}", "passwordNueva": "OtraClave456!" }
+
+########## CONTROL DE CORREOS (con el token de Juan, que puede escribir fuera) ##########
+
+### Cuenta amaSón activa -> Interno, permitido
+GET {{host}}/api/webmail/destinatario?email=ana@amason.com
 Authorization: Bearer {{login.response.body.$.token}}
 
-### Mismo empleado con puntos y "+" (el + va como %2B en la URL) -> Interno
-GET {{host}}/api/webmail/destinatario?email=Juan.Amason%2BLogistica@gmail.com
+### Mayúsculas -> Interno, permitido
+GET {{host}}/api/webmail/destinatario?email=Ana@Amason.com
 Authorization: Bearer {{login.response.body.$.token}}
 
-### Alguien que se ha creado una cuenta con la "estructura" -> NoAutorizado
-GET {{host}}/api/webmail/destinatario?email=pepe.amason@gmail.com
+### Cuenta @amason.com que no existe -> NoAutorizado
+GET {{host}}/api/webmail/destinatario?email=pepe@amason.com
 Authorization: Bearer {{login.response.body.$.token}}
 
 ### Empleado dado de baja -> NoAutorizado
-GET {{host}}/api/webmail/destinatario?email=antiguo.amason@gmail.com
+GET {{host}}/api/webmail/destinatario?email=antiguo@amason.com
 Authorization: Bearer {{login.response.body.$.token}}
 
-### Externo aprobado -> ExternoAprobado
+### Externo aprobado -> ExternoAprobado, permitido (Juan tiene permiso externo)
 GET {{host}}/api/webmail/destinatario?email=cliente.aprobado@example.com
 Authorization: Bearer {{login.response.body.$.token}}
 
@@ -62,5 +90,9 @@ Authorization: Bearer {{login.response.body.$.token}}
 GET {{host}}/api/webmail/destinatario?email=desconocido@example.com
 Authorization: Bearer {{login.response.body.$.token}}
 
+### La propia cuenta de empresa no es un contacto -> NoAutorizado
+GET {{host}}/api/webmail/destinatario?email=amason.empresa@gmail.com
+Authorization: Bearer {{login.response.body.$.token}}
+
 ### Sin token -> 401
-GET {{host}}/api/webmail/destinatario?email=juan.amason@gmail.com
+GET {{host}}/api/webmail/destinatario?email=juan@amason.com

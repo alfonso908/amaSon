@@ -12,7 +12,8 @@ listos para copiar en **PowerShell (Windows)**.
 - Los profesores esperan que usemos la IA a fondo.
 - Partes del sistema:
   - **API**: ASP.NET Core Web API (.NET 10) + EF Core. Es esta carpeta. La consumen la web y la app.
-  - **Web**: Angular (la hace el equipo, rama `rama-web`). Incluye el **webmail** y el **panel de administración**.
+  - **Web**: Angular (la hace el equipo, rama `rama-web`). Incluye el **correo interno**, el
+    **correo externo** y el **panel de administración**.
   - **App**: .NET MAUI. La usan repartidores, equipo de logística, jefe de logística y puntos de recogida/envío.
   - Los alumnos de primero hacen el **manual**. La **base de datos** definitiva está pendiente
     (se pidió a primero con plazo hasta el 17/12/2026; falta confirmar el motor: SQL Server, MySQL…).
@@ -34,51 +35,79 @@ main                      ← rama del grupo. NUNCA trabajar ni hacer PR directa
   y `rama-web` son de compañeros: no tocarlas.
 - Commits pequeños y con mensaje en español.
 
-## Funcionalidades a construir
+## Diseño del correo (decidido en la reunión del 14/12/2026)
 
-1. **Login** (hecho, pendiente de verificar): cookie para la web, JWT para MAUI.
-2. **El admin (JefeAdministracion) acepta usuarios del correo interno**: alta, aprobar, desactivar,
-   asignar rol y departamento, guardar la contraseña de aplicación de Gmail cifrada.
-3. **El admin acepta clientes** en la lista de confianza: aprobar / rechazar / revocar.
-   Los empleados pueden solicitar que se añada un cliente.
-4. **Webmail**: empleados y jefes envían correos a internos y a externos aprobados; bandeja,
-   enviados, leer, responder (hilos), eliminar.
-5. **Recepción por IMAP**: un `BackgroundService` lee las cuentas; los remitentes aprobados van a
-   la bandeja, los demás a `MensajeRetenido` (pendientes para el admin). Al aprobar, se entregan.
+### Cuentas
+- Empleados (CEO incluido) y repartidores tienen una **cuenta amaSón** `usuario@amason.com` con
+  contraseña propia en nuestra BD (`TipoEmail.Amason`). **`amason.com` NO es un dominio real**: es
+  solo un identificador. Nunca se envía nada por SMTP a una dirección `@amason.com`.
+- **El admin (JefeAdministracion) crea las cuentas** con una contraseña inicial; el empleado
+  **tiene que cambiarla en su primer acceso** (`DebeCambiarPassword`). Si la olvida, la restablece el admin.
+- **Puntos de recogida**: no tienen cuenta amaSón. Solicitan el alta rellenando un **formulario**
+  (endpoint público) con su **correo personal** (`TipoEmail.Personal`); empiezan sin validar
+  (`Validado = false`) y no pueden entrar hasta que el admin los acepta. Al validarse, pueden pasar
+  a la lista de confianza.
 
-## Diseño del correo
+### Correo interno (chat con forma de correo)
+- Mensajes entre cuentas amaSón (`juan@amason.com` → `laura@amason.com`). **Solo existen en nuestra
+  BD** (`OrigenMensaje.Interno`); nunca pasan por Gmail.
+- Lo usan **todas las cuentas amaSón** (repartidores incluidos). **Los puntos de recogida no.**
+- Primera versión: varios destinatarios y respuestas en hilo; sin tiempo real ni adjuntos.
 
-- Cada empleado con correo tiene una **cuenta de Gmail gratuita propia** con estructura
-  `nombre.amason@gmail.com`. La del CEO es `amason.empresa@gmail.com`. El "+departamento" en la
-  dirección es solo estético.
-- **Las cuentas las crea la empresa a mano** (Gmail no permite crearlas por API) y **los empleados
-  nunca conocen la contraseña de Gmail**: entran en el webmail con su usuario de nuestra BD. Si la
-  conocieran, podrían saltarse el webmail y la lista de confianza entrando en gmail.com.
-- Cada cuenta usa una **contraseña de aplicación** de Google, guardada **cifrada** en `CuentaCorreo`
-  con `ProtectorCredenciales` (ASP.NET Core Data Protection).
+### Correo externo
+- Solo pueden escribir fuera los empleados con **`PuedeEnviarExterno`** (lo marca el admin al crear
+  la cuenta), y solo a contactos **aprobados en la lista de confianza**.
+- Todo sale por **una única cuenta de Gmail de la empresa: `amason.empresa@gmail.com`**, con una
+  **etiqueta por empleado**: `amason.empresa+juan@gmail.com`, nombre visible "Juan Pérez · amaSón".
+  La API añade la etiqueta sola; el empleado nunca la escribe.
+- La **etiqueta** (`Usuario.EtiquetaCorreo`) es la parte de usuario del login (`juan@amason.com` →
+  `juan`). Es **única, no se cambia y no se reutiliza** cuando alguien se da de baja (los usuarios
+  nunca se borran, solo se desactivan), para que las respuestas no lleguen a otra persona.
+- La **contraseña de aplicación** de esa cuenta va en `user-secrets` (`CuentaEmpresa:PasswordAplicacion`).
+  Nadie entra en gmail.com: si alguien la conociera, podría saltarse la lista de confianza.
+- **Recepción por IMAP**: se lee esa única bandeja y cada correo se **entrega según la etiqueta**
+  (`PoliticaCorreo.DestinatarioDeEntranteAsync`). Sin etiqueta, con etiqueta desconocida o de un
+  empleado sin permiso externo → **pendientes del admin** (`MensajeRetenido` sin destinatario).
+  Remitente que no está aprobado → `MensajeRetenido`; si el admin lo aprueba, se entrega.
+- Un mensaje externo **no mezcla** destinatarios internos y externos. Si algún destinatario no está
+  autorizado, **se rechaza el mensaje entero** y se devuelve `noAutorizados[]`.
+- **Privacidad**: los correos externos de un empleado **solo los ve él**. El admin solo ve los retenidos.
 - **MailKit para todo**: SMTP para enviar (`smtp.gmail.com:587`, STARTTLS) e IMAP para leer
   (`imap.gmail.com:993`, SSL). Decidido: no usar `System.Net.Mail`.
 - En desarrollo, el envío va a **Mailpit** (`localhost:1025`, web en `localhost:8025`).
-- Los repartidores no tienen Gmail: entran en la app con un usuario de la BD.
-- Los puntos de recogida se registran con su correo personal (`TipoEmail.Personal`), empiezan sin
-  validar y, al validarse, pueden pasar a la lista de confianza.
+- **Pendiente de probar con la cuenta real**: que Gmail respete el `From` con `+etiqueta`. Por si
+  acaso, también se pone en `Reply-To`, así las respuestas llegan a la etiqueta aunque Gmail reescriba el `From`.
+
+## Funcionalidades a construir
+
+1. **Login** (hecho): cookie para la web, JWT para MAUI, cambio de contraseña obligatorio.
+2. **El admin gestiona cuentas**: alta de cuentas amaSón (contraseña inicial, rol, departamento,
+   permiso externo), desactivar, restablecer contraseña; formulario público de solicitud de
+   puntos de recogida y aceptar / rechazar.
+3. **El admin gestiona la lista de confianza**: aprobar / rechazar / revocar.
+   Los empleados pueden solicitar que se añada un cliente.
+4. **Correo interno**: enviar, bandeja, enviados, leer, responder (hilos), eliminar.
+5. **Correo externo**: enviar por la cuenta de empresa con etiqueta; `BackgroundService` de IMAP
+   que entrega por etiqueta o retiene; al aprobar un remitente, se entregan sus retenidos.
 
 ## Reglas que NO se pueden romper
 
-1. **Nunca decidir nada por la forma del email** (`.amason`, `+algo`). Cualquiera puede registrar
-   `pepe.amason@gmail.com`. Todo se decide con `PoliticaCorreo`, contra la BD.
+1. **Nunca decidir si nos fiamos de alguien por la forma del email** (`@amason.com`, `+algo`).
+   Todo se decide con `PoliticaCorreo`, contra la BD. La etiqueta `+juan` **solo sirve para saber a
+   quién entregar** un correo que llega, nunca para confiar en el remitente.
 2. Comparar emails siempre con `NormalizadorEmail` (en Gmail quita puntos y el "+...").
 3. **Lo que llega por IMAP es externo**, aunque el "De:" diga una dirección interna (se puede falsificar).
 4. El remitente de un correo es **siempre el usuario autenticado**, nunca un campo del formulario.
 5. Todas las comprobaciones en la API. En Angular / MAUI solo avisos visuales.
 6. **Comprobar propiedad**: un usuario solo puede leer / borrar sus propios mensajes (evitar IDOR).
    Cada endpoint así necesita un test.
-7. **DTOs** en las respuestas, nunca entidades (`CuentaCorreo` jamás debe salir en un JSON).
-8. **Ningún secreto en Git**: contraseñas de aplicación y `Jwt:Clave` de producción en
+7. **DTOs** en las respuestas, nunca entidades (`Usuario` jamás debe salir tal cual en un JSON).
+8. **Ningún secreto en Git**: la contraseña de aplicación de Gmail y `Jwt:Clave` de producción en
    `dotnet user-secrets` o variables de entorno. La clave de `appsettings.Development.json` es solo de pruebas.
 9. En Angular, nunca `[innerHTML]` ni `bypassSecurityTrustHtml` con contenido de correos.
+10. **Nunca enviar por SMTP a una dirección `@amason.com`** (no es un dominio nuestro).
 
-## Autenticación (ya implementada)
+## Autenticación (implementada)
 
 - `Usuario : IdentityUser<int>`; `AmasonDbContext : IdentityUserContext<Usuario, int>`.
 - El rol es `Usuario.Rol` (enum `Rol`: Ceo, JefeAdministracion, JefeLogistica, Logistica,
@@ -87,32 +116,40 @@ main                      ← rama del grupo. NUNCA trabajar ni hacer PR directa
 - Esquema mixto `CookieOJwt`: con cabecera `Bearer` se valida JWT; si no, la cookie `amason_sesion`
   (HttpOnly, SameSite=Strict, Secure). Sin sesión → 401, sin permiso → 403 (nada de redirecciones).
 - Endpoints: `POST /api/auth/login` (cookie), `POST /api/auth/token` (JWT), `POST /api/auth/logout`,
-  `GET /api/auth/yo`.
+  `GET /api/auth/yo`, `POST /api/auth/cambiar-password`.
 - Login: se busca por `EmailNormalizado`; no entran usuarios inactivos ni sin validar;
   bloqueo tras 5 intentos; siempre el mismo 401.
+- **Contraseña provisional**: con `DebeCambiarPassword` la sesión lleva el claim
+  `debe_cambiar_password` y `MiddlewarePasswordProvisional` devuelve 403 en todo salvo los
+  endpoints marcados con `[PermitirConPasswordProvisional]` (`yo`, `logout`, `cambiar-password`).
 
 ## Estructura del código
 
 ```
 Amason.sln
 src/Amason.Api/
-  Auth/          Jwt.cs (OpcionesJwt, GeneradorJwt), ClaimsUsuario.cs
+  Auth/          Jwt.cs (OpcionesJwt, GeneradorJwt), ClaimsUsuario.cs, PasswordProvisional.cs
   Controllers/   AuthController, WebmailController (GET /api/webmail/destinatario)
-  Correo/        NormalizadorEmail, PoliticaCorreo, IEnvioCorreo / ILectorCorreo, EnvioCorreoSmtp
+  Correo/        NormalizadorEmail, DireccionesEmpresa (etiquetas), PoliticaCorreo,
+                 IEnvioCorreo / ILectorCorreo, EnvioCorreoSmtp
   Data/          AmasonDbContext, DatosPrueba (solo en Development)
-  Domain/        Entidades (Usuario, CuentaCorreo, ContactoExterno, Mensaje,
-                 MensajeDestinatario, MensajeRetenido), Enums
+  Domain/        Entidades (Usuario, ContactoExterno, Mensaje, MensajeDestinatario,
+                 MensajeRetenido), Enums
   Amason.Api.http   peticiones de prueba (lanzar primero la del token)
 tests/Amason.Api.Tests/
-  NormalizadorEmailTests, PoliticaCorreoTests (BD en memoria),
-  AuthTests + FabricaApi (WebApplicationFactory con SQLite temporal)
+  NormalizadorEmailTests, DireccionesEmpresaTests, EnvioCorreoSmtpTests,
+  PoliticaCorreoTests (BD en memoria), AuthTests + WebmailTests + FabricaApi
+  (WebApplicationFactory con SQLite temporal)
 ```
 
 - Nombres de clases, métodos, variables y tests **en español**, como el código existente.
-- Usuarios de prueba (contraseña `Amason123!`): amason.empresa@gmail.com (Ceo),
-  laura.amason@gmail.com (JefeAdministracion), juan.amason@gmail.com (Logistica),
-  antiguo.amason@gmail.com (dado de baja), punto.centro@example.com (punto sin validar).
-  Contactos: cliente.aprobado@example.com, desconocido@example.com (pendiente), revocado@example.com.
+- Usuarios de prueba (contraseña `Amason123!`):
+  - elena@amason.com (Ceo), laura@amason.com (JefeAdministracion) y juan@amason.com (Logistica):
+    pueden escribir fuera.
+  - ana@amason.com (Logistica, sin permiso externo), pedro@amason.com (Repartidor),
+    nuevo@amason.com (tiene que cambiar la contraseña), antiguo@amason.com (dado de baja).
+  - punto.norte@example.com (punto validado), punto.centro@example.com (punto sin validar).
+  - Contactos: cliente.aprobado@example.com, desconocido@example.com (pendiente), revocado@example.com.
 
 ## Comandos
 
@@ -125,10 +162,9 @@ dotnet run --project src/Amason.Api --launch-profile https   # https://localhost
 
 ## Estado y siguiente paso
 
-- Hecho: esqueleto, normalizador, política de correo, envío SMTP, login con Identity.
-- **El código del login se escribió sin compilar**: lo primero es `dotnet build` + `dotnet test`
-  y corregir lo que falle.
-- Siguiente: paso 2 (admin gestiona usuarios internos), luego 3 (lista de confianza),
-  4 (webmail enviar/leer) y 5 (IMAP).
-- Pendiente de decidir: si un destinatario no está autorizado, ¿se rechaza el mensaje entero?
-  (propuesta: sí, y devolver `noAutorizados[]`).
+- Hecho: esqueleto, normalizador, política de correo, envío SMTP por la cuenta de empresa con
+  etiqueta, login con Identity y cambio de contraseña obligatorio.
+- Siguiente: paso 2 (admin gestiona cuentas y puntos de recogida), luego 3 (lista de confianza),
+  4 (correo interno) y 5 (correo externo e IMAP).
+- Conexión con Angular: en desarrollo, usar un proxy de Angular (`proxy.conf.json` → `https://localhost:7001`)
+  para que la cookie `SameSite=Strict` funcione sin CORS.

@@ -10,7 +10,6 @@ public class AmasonDbContext(DbContextOptions<AmasonDbContext> options)
     : IdentityUserContext<Usuario, int>(options)
 {
     public DbSet<Usuario> Usuarios => Set<Usuario>();
-    public DbSet<CuentaCorreo> CuentasCorreo => Set<CuentaCorreo>();
     public DbSet<ContactoExterno> ContactosExternos => Set<ContactoExterno>();
     public DbSet<Mensaje> Mensajes => Set<Mensaje>();
     public DbSet<MensajeDestinatario> MensajeDestinatarios => Set<MensajeDestinatario>();
@@ -23,14 +22,9 @@ public class AmasonDbContext(DbContextOptions<AmasonDbContext> options)
         mb.Entity<Usuario>(e =>
         {
             e.HasIndex(u => u.EmailNormalizado).IsUnique();
+            e.HasIndex(u => u.EtiquetaCorreo).IsUnique(); // permite varios null (puntos de recogida)
             e.Property(u => u.Rol).HasConversion<string>();
             e.Property(u => u.TipoEmail).HasConversion<string>();
-        });
-
-        mb.Entity<CuentaCorreo>(e =>
-        {
-            e.HasIndex(c => c.UsuarioId).IsUnique();
-            e.HasOne(c => c.Usuario).WithOne().HasForeignKey<CuentaCorreo>(c => c.UsuarioId);
         });
 
         mb.Entity<ContactoExterno>(e =>

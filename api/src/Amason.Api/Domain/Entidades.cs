@@ -15,16 +15,14 @@ public class Usuario : IdentityUser<int>
     public string? Departamento { get; set; }
     public bool Activo { get; set; } = true;
     public bool Validado { get; set; } = true; // los puntos de recogida empiezan en false
-}
 
-// Credenciales de la cuenta de Gmail de un empleado. El empleado NUNCA las conoce.
-public class CuentaCorreo
-{
-    public int Id { get; set; }
-    public int UsuarioId { get; set; }
-    public Usuario? Usuario { get; set; }
-    public string Email { get; set; } = "";
-    public string AppPasswordCifrada { get; set; } = ""; // cifrada con ProtectorCredenciales
+    // Etiqueta para el correo externo: juan@amason.com -> "juan" -> amason.empresa+juan@gmail.com.
+    // Única, no se cambia y no se reutiliza. Null en los puntos de recogida.
+    public string? EtiquetaCorreo { get; set; }
+    // Lo marca el admin al crear la cuenta: puede escribir a contactos de la lista de confianza.
+    public bool PuedeEnviarExterno { get; set; }
+    // El admin crea la cuenta con una contraseña inicial: hay que cambiarla en el primer acceso.
+    public bool DebeCambiarPassword { get; set; }
 }
 
 // Lista de confianza: externos con los que se puede hablar.
@@ -72,14 +70,16 @@ public class MensajeDestinatario
     public bool Eliminado { get; set; }
 }
 
-// Correos recibidos de remitentes pendientes, a la espera de que el admin decida.
+// Correos recibidos que esperan a que el admin decida: remitente no aprobado, o una
+// dirección sin etiqueta / con etiqueta desconocida (entonces DestinatarioId es null).
 public class MensajeRetenido
 {
     public int Id { get; set; }
     public int ContactoExternoId { get; set; }
     public ContactoExterno? ContactoExterno { get; set; }
-    public int DestinatarioId { get; set; }
+    public int? DestinatarioId { get; set; }
     public Usuario? Destinatario { get; set; }
+    public string DireccionPara { get; set; } = ""; // a qué dirección escribió (p. ej. amason.empresa+juan@gmail.com)
     public string RemitenteEmail { get; set; } = "";
     public string Asunto { get; set; } = "";
     public string Cuerpo { get; set; } = "";

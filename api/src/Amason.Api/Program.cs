@@ -74,6 +74,8 @@ builder.Services
 
 builder.Services.ConfigureApplicationCookie(o =>
 {
+    // Las claves con las que se firma la cookie (Data Protection) son de cada máquina; en producción
+    // hay que configurar dónde se guardan (PersistKeysToFileSystem) para no cerrar todas las sesiones al reiniciar.
     o.Cookie.Name = "amason_sesion";
     o.Cookie.HttpOnly = true;                       // el JavaScript no puede leerla
     o.Cookie.SameSite = SameSiteMode.Strict;        // solo viaja desde nuestra propia web
@@ -97,9 +99,10 @@ builder.Services.ConfigureApplicationCookie(o =>
 builder.Services.AddAuthorization();
 
 // ---------- Correo ----------
+// Una sola cuenta de Gmail para todo el correo externo. Su contraseña de aplicación,
+// solo por user-secrets: dotnet user-secrets set "CuentaEmpresa:PasswordAplicacion" "..."
+builder.Services.Configure<OpcionesCuentaEmpresa>(builder.Configuration.GetSection("CuentaEmpresa"));
 builder.Services.AddScoped<PoliticaCorreo>();
-builder.Services.AddDataProtection();
-builder.Services.AddSingleton<ProtectorCredenciales>();
 builder.Services.Configure<OpcionesSmtp>(builder.Configuration.GetSection("Smtp"));
 builder.Services.AddScoped<IEnvioCorreo, EnvioCorreoSmtp>();
 
@@ -127,6 +130,7 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 app.UseAuthentication();
+app.UseMiddleware<MiddlewarePasswordProvisional>(); // con contraseña provisional, solo yo / logout / cambiar-password
 app.UseAuthorization();
 app.MapControllers();
 app.Run();
