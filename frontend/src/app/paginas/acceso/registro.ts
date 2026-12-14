@@ -99,6 +99,11 @@ const OPCIONES: TipoRegistro[] = ['particular', 'empresa', 'punto'];
             </div>
           </form>
         } @else {
+          @if (tipo() === 'empresa') {
+            <app-aviso tipo="info">
+              <p>{{ 'registro.empresa.aviso' | t }}</p>
+            </app-aviso>
+          }
           <form class="formulario" [formGroup]="cliente" (ngSubmit)="enviarCliente()" novalidate>
             <div class="formulario__fila">
               <app-campo [etiqueta]="(tipo() === 'empresa' ? 'registro.razon_social' : 'perfil.nombre') | t" [control]="cliente.controls.nombre" [enviado]="enviado()">

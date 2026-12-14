@@ -104,3 +104,21 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **Permisos.** Las compras van con el permiso de proveedores y las categorías con el de productos. Las alertas que ve cada uno son las suyas y las de su departamento; con el permiso de alertas, todas.
 - **Buscador.** Solo busca en lo que deja ver cada permiso. Sin el permiso de paquetes, de un paquete solo se sabe si está entregado o no.
 - **Para más adelante.** Reclamaciones y documentos (fase 9), reembolsos de devoluciones y cuentas de empresa (fase 8).
+## Unión con la rama remota
+
+- **Dos tiendas.** En la rama había otra tienda (`ServicioTienda`, `/tramitar`). Se queda la de la fase 5 (REDSYS, formas de pago especiales, carrito en la base de datos) y se quita la otra con sus pruebas. Se conservan la cuenta de empresa, `vincular-empresa`, la conexión con los datos `BD_` del `.env` y las reclamaciones.
+- **Textos.** Lo que se trae (cuenta de empresa, aviso del registro) pasa a claves de texto. La pantalla de reclamaciones sigue con los textos escritos en el código: se pasará a claves en la fase 9.
+
+## Cuenta de empresa (RF-20)
+
+- **Qué ve.** Los paquetes de su empresa colaboradora, vengan o no de un pedido, además de los de sus compras. Puede buscarlos por número o destinatario y filtrarlos por estado.
+- **Vincular la cuenta.** El registro no une la cuenta a la empresa aunque coincida el CIF: es un dato público y daría acceso a los datos de los destinatarios. Lo hace la oficina con `vincular-empresa` (ver README) hasta que haya pantalla de empresas.
+- **Cómo se reconoce.** Por `cliente.tipo = 'empresa'`, que es igual en la v9 y en la v11, y no por el rol.
+
+## Reclamaciones (RF-28)
+
+- **Registro.** Solo las que llegan por teléfono o por correo, y siempre con un cliente dado de alta. Se puede indicar el pedido o el paquete, que tiene que ser suyo.
+- **Documento.** Al registrarla se genera un fichero de texto con todos sus datos, que se guarda como `documento` de tipo `reclamacion`. Los ficheros van en el disco del servidor de la API (carpeta `documentos`, junto a los adjuntos): si varias API comparten la base de datos, cada una solo puede descargar los suyos.
+- **Número.** `REC-año-0001`, seguido dentro de cada año.
+- **Permiso.** `reclamaciones`. La v11 no lo trae: se añade con `database/permiso_reclamaciones.sql`.
+- **Pendiente.** Cambiar el estado, reasignarlas y resolverlas.

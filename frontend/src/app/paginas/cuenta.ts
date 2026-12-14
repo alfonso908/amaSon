@@ -2,13 +2,14 @@ import { SECCIONES } from '../core/secciones';
 import { HttpClient } from '@angular/common/http';
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { SesionServicio } from '../core/sesion';
 import { mensajeDeError } from '../core/errores';
 import { PaqueteResumen } from '../core/modelos';
 import { Aviso } from '../ui/aviso';
 import { EstadoVista } from '../ui/estado-vista';
-import { EtiquetaEstado } from '../ui/etiqueta-estado';
+import { EtiquetaEstado, textoEstado } from '../ui/etiqueta-estado';
 import { Confirmacion } from '../ui/confirmacion';
 import { PerfilCuenta } from '../ui/perfil';
 import { T, t } from '../core/textos';
@@ -17,7 +18,7 @@ import { T, t } from '../core/textos';
 @Component({
   selector: 'app-cuenta',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, DatePipe, Aviso, EstadoVista, EtiquetaEstado, PerfilCuenta, T],
+  imports: [RouterLink, FormsModule, DatePipe, Aviso, EstadoVista, EtiquetaEstado, PerfilCuenta, T],
   template: `
     @if (sesion.perfil(); as p) {
       <div class="contenedor pagina">
@@ -53,10 +54,28 @@ import { T, t } from '../core/textos';
           }
         } @else {
           <section aria-labelledby="titulo-envios">
-            <h2 id="titulo-envios">{{ (p.rol === 'empresa' ? 'cuenta.envios' : 'cuenta.mis_envios') | t }}</h2>
+            <h2 id="titulo-envios">{{ (p.esEmpresa ? 'cuenta.envios' : 'cuenta.mis_envios') | t }}</h2>
             <app-estado-vista [cargando]="cargando()" [error]="error()" [vacio]="paquetes().length === 0"
-                              [textoVacio]="'cuenta.sin_envios' | t" (reintentar)="cargar()">
+                              [textoVacio]="(p.esEmpresa ? 'cuenta.sin_envios.empresa' : 'cuenta.sin_envios') | t" (reintentar)="cargar()">
               <a vacio routerLink="/productos" class="boton boton--principal">{{ 'cuenta.ir_tienda' | t }}</a>
+              @if (p.esEmpresa) {
+                <div class="filtros">
+                  <div class="filtros__campo">
+                    <label for="buscar-envio">{{ 'cuenta.filtro.buscar' | t }}</label>
+                    <input id="buscar-envio" type="search" [ngModel]="buscar()" (ngModelChange)="buscar.set($event); visibles.set(tanda)" autocomplete="off" />
+                  </div>
+                  <div class="filtros__campo">
+                    <label for="estado-envio">{{ 'comun.estado' | t }}</label>
+                    <select id="estado-envio" [ngModel]="estado()" (ngModelChange)="estado.set($event); visibles.set(tanda)">
+                      <option value="">{{ 'cuenta.filtro.todos' | t: { n: paquetes().length } }}</option>
+                      @for (e of estados(); track e.estado) {
+                        <option [value]="e.estado">{{ e.texto }} ({{ e.cantidad }})</option>
+                      }
+                    </select>
+                  </div>
+                </div>
+                <p class="secundario" role="status">{{ 'cuenta.filtro.resultado' | t: { n: filtrados().length } }}</p>
+              }
               <div class="tabla-contenedor">
                 <table class="tabla">
                   <caption class="solo-lectores">{{ 'cuenta.envios.tabla' | t }}</caption>
@@ -64,7 +83,7 @@ import { T, t } from '../core/textos';
                     <tr><th scope="col">{{ 'cuenta.col.numero' | t }}</th><th scope="col">{{ 'seguimiento.destinatario' | t }}</th><th scope="col">{{ 'comun.estado' | t }}</th><th scope="col">{{ 'seguimiento.entrega' | t }}</th></tr>
                   </thead>
                   <tbody>
-                    @for (x of paquetes(); track x.numeroSeguimiento) {
+                    @for (x of filtrados().slice(0, visibles()); track x.numeroSeguimiento) {
                       <tr>
                         <td><a [routerLink]="['/seguimiento', x.numeroSeguimiento]">{{ x.numeroSeguimiento }}</a></td>
                         <td>{{ x.nombreDestinatario }}</td>
@@ -83,6 +102,9 @@ import { T, t } from '../core/textos';
                   </tbody>
                 </table>
               </div>
+              @if (filtrados().length > visibles()) {
+                <button type="button" class="boton mas" (click)="visibles.set(visibles() + tanda)">{{ 'cuenta.mas_envios' | t }}</button>
+              }
             </app-estado-vista>
           </section>
         }
@@ -96,6 +118,10 @@ import { T, t } from '../core/textos';
     .cabecera { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; }
     h1 { margin: 0; }
     .accesos { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+    .filtros { display: flex; flex-wrap: wrap; gap: 1rem; margin-bottom: 0.75rem; }
+    .filtros__campo { display: grid; gap: 0.375rem; flex: 1 1 14rem; max-width: 24rem; }
+    .filtros__campo label { font-weight: 500; }
+    .mas { margin-top: 1rem; }
   `,
 })
 export class Cuenta {
@@ -103,13 +129,30 @@ export class Cuenta {
   private readonly http = inject(HttpClient);
   private readonly confirmacion = inject(Confirmacion);
   protected readonly paquetes = signal<PaqueteResumen[]>([]);
+
+  protected readonly tanda = 50;
+  protected readonly visibles = signal(this.tanda);
+  protected readonly buscar = signal('');
+  protected readonly estado = signal('');
+  /** Solo los estados que hay, en el orden en que pasan. */
+  protected readonly estados = computed(() =>
+    ['en_preparacion', 'enviado', 'en_reparto', 'en_punto_recogida', 'entregado', 'devuelto', 'cancelado']
+      .map((estado) => ({ estado, texto: textoEstado(estado), cantidad: this.paquetes().filter((p) => p.estado === estado).length }))
+      .filter((e) => e.cantidad > 0),
+  );
+  protected readonly filtrados = computed(() => {
+    const texto = sinTildes(this.buscar().trim());
+    return this.paquetes().filter(
+      (p) => (!this.estado() || p.estado === this.estado()) && sinTildes(`${p.numeroSeguimiento} ${p.nombreDestinatario}`).includes(texto),
+    );
+  });
   protected readonly cargando = signal(true);
   protected readonly error = signal<string | null>(null);
 
   constructor() {
     if (this.sesion.perfil()?.rol !== 'punto_colaborador') this.cargar();
-    // El estado del punto puede haber cambiado desde que inició sesión
-    else void this.sesion.actualizarPerfil().catch(() => undefined);
+    // El perfil (el estado del punto, si es empresa) puede haber cambiado desde que inició sesión
+    void this.sesion.actualizarPerfil().catch(() => undefined);
   }
 
   protected cargar(): void {
@@ -132,6 +175,8 @@ export class Cuenta {
       this.sesion.cerrar();
   }
 }
+
+const sinTildes = (texto: string) => texto.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 
 /** Inicio del área de empleado. Explica qué puede hacer cada uno según sus permisos. */
 @Component({

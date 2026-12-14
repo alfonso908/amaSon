@@ -33,6 +33,12 @@ La primera vez se cargan el esquema y los datos de prueba. Para empezar de cero:
 docker compose down -v
 ```
 
+### Usar una base de datos que ya existe
+
+Si la base de datos ya está en un servidor, no hace falta Docker: rellena en `.env` los datos `BD_SERVIDOR`, `BD_PUERTO`, `BD_NOMBRE`, `BD_USUARIO` y `BD_PASSWORD` y reinicia la API. Si están rellenos, mandan sobre `ConnectionStrings:Amason`; si están vacíos, se usa esa cadena (apartado 2). `Jwt:Clave` hace falta en los dos casos. Las pruebas no leen nunca estos datos.
+
+Para crear pedidos, la base de datos necesita al menos una empresa `propia` con productos activos y con stock, y una tarifa activa de tipo `paquete`.
+
 ## 2. Secretos del backend
 
 Los secretos no van en Git: se guardan con `user-secrets` (o en variables de entorno). Usa el usuario y la contraseña de MySQL de tu `.env`:
@@ -98,6 +104,14 @@ En los datos de prueba, las contraseñas de aplicación son bytes de relleno: ha
 
 La API revisa el correo nuevo de todas las cuentas cada `minutos_revision_imap` minutos (`configuracion`); en la bandeja también se puede pedir con "Revisar correo nuevo". Para no hacerlo en local, pon `Correo:RevisarImap` a `false`. Los adjuntos se guardan fuera del repositorio, en `Adjuntos:Carpeta` (por defecto, `%LOCALAPPDATA%\amason\adjuntos`).
 
+## 4b. Vincular una empresa colaboradora
+
+Una empresa se registra sola en la web, pero no ve los paquetes que amaSón reparte por ella hasta que se vincula su cuenta. Comprueba antes que la cuenta es suya: verá los datos de todos los destinatarios.
+
+```powershell
+dotnet run --project backend/AmaSon.Api -- vincular-empresa CIF_DE_LA_EMPRESA
+```
+
 ## 5. Pruebas
 
 ```powershell
@@ -147,6 +161,9 @@ Todos tienen la contraseña **`Amason2026!`** (solo para desarrollo). Se entra c
 | GET | `/api/seguimiento/{numero}` | Cualquiera (sin sesión solo se ve la ciudad) |
 | GET | `/api/seguimiento/mios` | Con sesión |
 | GET | `/api/publico/puntos`, `/api/publico/mas-vendidos`, `/api/publico/contacto` | Cualquiera |
+| GET | `/api/reclamaciones?buscar=`, `/api/reclamaciones/{id}/documento` | Permiso `reclamaciones` (leer) |
+| POST | `/api/reclamaciones` | Permiso `reclamaciones` (editar): la guarda unida al cliente y genera su documento |
+| GET | `/api/reclamaciones/clientes?buscar=`, `/api/reclamaciones/clientes/{id}/referencias`, `/api/reclamaciones/departamentos` | Permiso `reclamaciones` (editar) |
 | GET | `/api/logistica/mapa?fecha=` | Permiso `rutas` (leer) |
 | POST | `/api/logistica/rutas/{id}/iniciar` | Permiso `rutas` (editar) |
 | GET, POST | `/api/logistica/simulador` | Permiso `rutas` (leer para ver, editar para encender o parar) |

@@ -20,7 +20,7 @@ export function textoRol(rol: string): string {
       <h2 id="titulo-perfil">{{ 'perfil.titulo' | t }}</h2>
       <dl class="datos">
         <div><dt>{{ 'perfil.nombre' | t }}</dt><dd>{{ nombreCompleto() }}</dd></div>
-        <div><dt>{{ 'perfil.tipo' | t }}</dt><dd>{{ p().esEmpleado ? ('perfil.trabajador' | t) : rol() }}</dd></div>
+        <div><dt>{{ 'perfil.tipo' | t }}</dt><dd>{{ p().esEmpleado ? ('perfil.trabajador' | t) : p().esEmpresa ? ('registro.tipo.empresa' | t) : rol() }}</dd></div>
         @if (p().esEmpleado) {
           <div><dt>{{ 'perfil.rol' | t }}</dt><dd>{{ rol() }}</dd></div>
         }

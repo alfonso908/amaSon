@@ -75,6 +75,39 @@ public sealed class ServicioRegistro(AmasonContext bd, IPasswordHasher<Usuario> 
         return usuario.IdUsuario;
     }
 
+    /// <summary>La cuenta de empresa con ese CIF y su empresa colaboradora, si ya está dada de alta.</summary>
+    public async Task<(Cliente Cliente, Empresa? Empresa)> CuentaParaVincularAsync(string cif, CancellationToken ct = default)
+    {
+        var limpio = cif.Trim().ToUpperInvariant();
+        var cliente = await bd.Cliente.FirstOrDefaultAsync(c => c.NifCif == limpio && c.Tipo == "empresa" && c.IdUsuario != null, ct)
+            ?? throw new ExcepcionNegocio(404, "No hay ninguna cuenta de empresa con ese CIF. Tiene que registrarse antes en la web.");
+        if (await bd.Empresa.AnyAsync(e => e.IdCliente == cliente.IdCliente, ct))
+            throw new ExcepcionNegocio(409, "Esa cuenta ya está vinculada a una empresa.");
+        var empresa = await bd.Empresa.FirstOrDefaultAsync(e => e.Cif == limpio, ct);
+        if (empresa?.Tipo == "propia")
+            throw new ExcepcionNegocio(409, "Ese CIF es de amaSón, no de una empresa colaboradora.");
+        if (empresa?.IdCliente is not null)
+            throw new ExcepcionNegocio(409, "Esa empresa ya está vinculada a otra cuenta.");
+        return (cliente, empresa);
+    }
+
+    /// <summary>Une la cuenta con su empresa colaboradora (la da de alta si no existe). Antes hay que comprobar que la cuenta es suya.</summary>
+    public async Task VincularEmpresaAsync(string cif, CancellationToken ct = default)
+    {
+        var (cliente, empresa) = await CuentaParaVincularAsync(cif, ct);
+        if (empresa is null)
+        {
+            empresa = new Empresa
+            {
+                Nombre = cliente.Nombre, Cif = cliente.NifCif, Tipo = "colaboradora", EmailContacto = cliente.Email,
+                Telefono = cliente.Telefono, Activa = true
+            };
+            bd.Empresa.Add(empresa);
+        }
+        empresa.IdCliente = cliente.IdCliente;
+        await bd.SaveChangesAsync(ct);
+    }
+
     /// <summary>La solicitud queda pendiente hasta que logística la apruebe o la rechace.</summary>
     public async Task<int> SolicitarPuntoAsync(PeticionRegistroPunto p, CancellationToken ct = default)
     {

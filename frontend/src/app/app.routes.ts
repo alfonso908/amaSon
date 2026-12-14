@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { conPermiso, conRol, sinSesion, soloEmpleados } from './core/guards';
+import { conPermiso, conRol, conSesion, sinSesion, soloEmpleados } from './core/guards';
 import { LayoutPublico } from './marco/layout-publico';
 import { LayoutEmpleado } from './marco/layout-empleado';
 
@@ -83,6 +83,7 @@ export const routes: Routes = [
       { path: 'admin/compras', title: 'admin.compras.titulo', canActivate: [conPermiso('proveedores')], loadComponent: () => compras().then((m) => m.Compras) },
       { path: 'admin/compras/nueva', title: 'admin.compras.nueva', canActivate: [conPermiso('proveedores', 'editar')], loadComponent: () => compras().then((m) => m.NuevaCompra) },
       { path: 'admin/compras/:id', title: 'admin.compras.titulo', canActivate: [conPermiso('proveedores')], loadComponent: () => compras().then((m) => m.CompraFicha) },
+      { path: 'reclamaciones', title: 'titulo.reclamaciones', canActivate: [conPermiso('reclamaciones')], loadComponent: () => import('./paginas/reclamaciones').then((m) => m.Reclamaciones) },
       { path: 'reparto', title: 'titulo.reparto', canActivate: [conRol('repartidor')], ...proximamente('proximamente.reparto') },
     ],
   },

@@ -17,7 +17,7 @@ public static class DependenciasInfraestructura
         // Se lee al crear el contexto, cuando la configuración ya está completa
         servicios.AddDbContext<AmasonContext>((sp, o) => o.UseMySql(
             sp.GetRequiredService<IConfiguration>().GetConnectionString("Amason")
-                ?? throw new InvalidOperationException("Falta ConnectionStrings:Amason (user-secrets o variable de entorno)."),
+                ?? throw new InvalidOperationException("Falta ConnectionStrings:Amason (datos BD_ del .env, user-secrets o variable de entorno)."),
             ServerVersion.Parse("8.4.0-mysql")));
 
         // Las claves de cifrado se guardan fuera del repositorio

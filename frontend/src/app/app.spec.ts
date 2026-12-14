@@ -14,9 +14,11 @@ import { mensajeError } from './ui/campo';
 import { textoEstado } from './ui/etiqueta-estado';
 import { BarraFases } from './ui/barra-fases';
 import { passwordSegura } from './paginas/acceso/recuperar';
+import { CarritoServicio } from './core/carrito';
+import { Cuenta } from './paginas/cuenta';
+import { Reclamaciones } from './paginas/reclamaciones';
 import { tamano } from './paginas/correo/correo-comun';
 import { rellenar, t, TextosServicio } from './core/textos';
-import { CarritoServicio } from './core/carrito';
 
 /** Los textos de verdad están en database/textos.sql; aquí solo los que usan estas pruebas. */
 const TEXTOS: Record<string, string> = {
@@ -210,5 +212,85 @@ describe('Correo', () => {
     expect(tamano(200)).toBe('1 KB');
     expect(tamano(48 * 1024)).toBe('48 KB');
     expect(tamano(1.25 * 1024 * 1024)).toBe('1,3 MB');
+  });
+});
+
+describe('Envíos de una empresa', () => {
+  it('ve todos sus envíos y los filtra por estado y destinatario', async () => {
+    const empresa = perfil({ rol: 'cliente', esEmpleado: false, esEmpresa: true, idCliente: 4, permisos: [] });
+    configurar(empresa);
+    const control = TestBed.inject(HttpTestingController);
+    const f = TestBed.createComponent(Cuenta);
+    const pagina = f.nativeElement as HTMLElement;
+    const envio = (numeroSeguimiento: string, estado: string, nombreDestinatario: string) =>
+      ({ numeroSeguimiento, estado, nombreDestinatario, fechaEstimada: null, fechaEntrega: null, idPedido: null });
+    control.expectOne('/api/auth/yo').flush(empresa);
+    control.expectOne('/api/seguimiento/mios').flush([
+      envio('AMS000000007', 'en_reparto', 'Carmen Ruiz'), envio('AMS000000008', 'en_reparto', 'Raúl Ortega'), envio('AMS000000006', 'entregado', 'Raúl Ortega'),
+    ]);
+    await f.whenStable();
+    f.detectChanges();
+    const numeros = () => [...pagina.querySelectorAll('tbody a')].map((a) => a.textContent);
+    expect(numeros().length).toBe(3);
+    expect([...pagina.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['cuenta.filtro.todos', 'En reparto (2)', 'Entregado (1)']);
+
+    const estado = pagina.querySelector('select')!;
+    estado.value = 'en_reparto';
+    estado.dispatchEvent(new Event('change'));
+    const buscar = pagina.querySelector<HTMLInputElement>('input[type=search]')!;
+    buscar.value = 'raul';
+    buscar.dispatchEvent(new Event('input'));
+    f.detectChanges();
+    expect(numeros()).toEqual(['AMS000000008']);
+  });
+});
+
+describe('Reclamaciones', () => {
+  it('se elige al cliente, se registra unida a él y se enseña el número', async () => {
+    configurar(perfil({ permisos: [{ codigo: 'reclamaciones', modulo: 'ventas', nivel: 'editar' }] }));
+    const control = TestBed.inject(HttpTestingController);
+    const f = TestBed.createComponent(Reclamaciones);
+    const pagina = f.nativeElement as HTMLElement;
+    const pintar = async () => {
+      await f.whenStable();
+      f.detectChanges();
+    };
+    const escribir = (selector: string, valor: string, evento = 'input') => {
+      const campo = pagina.querySelector<HTMLInputElement>(selector)!;
+      campo.value = valor;
+      campo.dispatchEvent(new Event(evento));
+    };
+    const pulsar = (texto: string) => [...pagina.querySelectorAll('button')].find((b) => b.textContent!.trim() === texto)!.click();
+    control.expectOne('/api/reclamaciones').flush([]);
+    await pintar();
+
+    escribir('#buscar-cliente', 'lucia');
+    pulsar('Buscar cliente');
+    control.expectOne('/api/reclamaciones/clientes?buscar=lucia').flush([{ id: 1, nombre: 'Lucía', nifCif: '12345678Z', email: 'l@example.com', telefono: null }]);
+    await pintar();
+    pulsar('Elegir');
+    control.expectOne('/api/reclamaciones/clientes/1/referencias').flush([{ idPedido: 50, idPaquete: 7, numeroSeguimiento: 'AMS000000050', fecha: null }]);
+    control.expectOne('/api/reclamaciones/departamentos').flush([{ id: 2, nombre: 'Administración' }]);
+    await pintar();
+
+    pulsar('Registrar reclamación');
+    control.expectNone({ method: 'POST' });
+    escribir('[formControlName=canal]', 'telefono', 'change');
+    escribir('[formControlName=motivo]', 'retraso', 'change');
+    escribir('[formControlName=departamento]', '2', 'change');
+    escribir('[formControlName=referencia]', '0', 'change');
+    escribir('[formControlName=asunto]', 'No llega');
+    escribir('[formControlName=descripcion]', 'Lleva una semana de retraso.');
+    pulsar('Registrar reclamación');
+    const envio = control.expectOne({ method: 'POST' });
+    expect(envio.request.body).toEqual({
+      idCliente: 1, canal: 'telefono', motivo: 'retraso', asunto: 'No llega', descripcion: 'Lleva una semana de retraso.',
+      prioridad: 'media', idDepartamento: 2, idPedido: 50, idPaquete: 7,
+    });
+    envio.flush({ id: 4, numero: 'REC-2026-0004', cliente: 'Lucía' });
+    await new Promise((r) => setTimeout(r));
+    control.expectOne('/api/reclamaciones').flush([]);
+    await pintar();
+    expect(pagina.textContent).toContain('Reclamación REC-2026-0004 registrada');
   });
 });

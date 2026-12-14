@@ -3,10 +3,10 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
 import { Logo } from '../ui/logo';
+import { CarritoServicio } from '../core/carrito';
 import { SesionServicio } from '../core/sesion';
 import { T } from '../core/textos';
 import { SelectorIdioma } from '../ui/selector-idioma';
-import { CarritoServicio } from '../core/carrito';
 
 interface Enlace {
   ruta: string;

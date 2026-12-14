@@ -178,7 +178,7 @@ export class Panel extends PantallaOficina<PanelDia> {
       { n: p.correosSinLeer, texto: 'admin.panel.correos', ruta: '/correo/entrada', filtro: {}, aviso: false },
       { n: p.contactosPendientes, texto: 'admin.panel.contactos', ruta: '/lista-confianza', filtro: {}, aviso: true },
       { n: p.productosStockBajo, texto: 'admin.panel.stock_bajo', ruta: '/admin/productos', filtro: { estado: 'stock_bajo' }, aviso: true },
-      { n: p.reclamacionesAbiertas, texto: 'admin.panel.reclamaciones', ruta: '', filtro: {}, aviso: true },   // la pantalla de reclamaciones llega en la fase 9
+      { n: p.reclamacionesAbiertas, texto: 'admin.panel.reclamaciones', ruta: '/reclamaciones', filtro: {}, aviso: true },
     ];
     return todas.filter((c): c is typeof c & { n: number } => c.n !== null);
   });
