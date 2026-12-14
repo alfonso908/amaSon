@@ -167,3 +167,89 @@ export interface EstadoSimulador {
   aceleracion: number;
   desvioMaxKm: number;
 }
+
+export interface EstadoCorreo {
+  email: string | null;
+  activa: boolean;
+  puedeEscribir: boolean;
+  puedeEscribirFuera: boolean;
+  sinLeer: number;
+  pendientes: number;
+  borradores: number;
+}
+
+export interface PersonaCorreo {
+  nombre: string;
+  email: string;
+  externo: boolean;
+}
+
+export interface AdjuntoCorreo {
+  id: number;
+  nombre: string;
+  tamanoBytes: number;
+}
+
+export interface ResumenMensaje {
+  id: number;
+  carpeta: string;
+  de: PersonaCorreo;
+  para: PersonaCorreo[];
+  asunto: string;
+  extracto: string;
+  fecha: string;
+  leido: boolean;
+  adjuntos: number;
+  externo: boolean;
+}
+
+export interface MensajeCorreo {
+  id: number;
+  carpeta: string;
+  de: PersonaCorreo;
+  para: PersonaCorreo[];
+  asunto: string;
+  cuerpo: string;
+  fecha: string;
+  externo: boolean;
+  parecidoA: string | null;
+  adjuntos: AdjuntoCorreo[];
+  estadoContacto: string | null;
+}
+
+export interface DestinatarioComprobado {
+  email: string;
+  nombre: string | null;
+  tipo: 'pertenece' | 'en_lista' | 'no_pertenece';
+  puedeEnviar: boolean;
+  motivo: string | null;
+  parecidoA: string | null;
+  externo: boolean;
+}
+
+export interface BorradorGuardado {
+  id: number;
+  descartados: DestinatarioComprobado[];
+}
+
+export interface RetenidoContacto {
+  id: number;
+  para: string;
+  asunto: string;
+  cuerpo: string;
+  fecha: string;
+  adjuntos: number;
+}
+
+export interface ContactoExterno {
+  id: number;
+  email: string;
+  nombre: string | null;
+  origen: 'correo_recibido' | 'punto_recogida' | 'cliente' | 'manual';
+  estado: 'pendiente' | 'aprobado' | 'rechazado' | 'revocado';
+  fechaAlta: string;
+  revisadoPor: string | null;
+  fechaRevision: string | null;
+  parecidoA: string | null;
+  retenidos: RetenidoContacto[];
+}

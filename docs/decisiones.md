@@ -44,6 +44,19 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **Iniciar ruta.** Logística puede dar salida a una ruta planificada de hoy si su vehículo está disponible y el repartidor no está de baja ni de vacaciones. Cambiar los paquetes a "en reparto" y entregarlos es de la fase de reparto.
 - **Tiempo real.** El mapa pide las posiciones cada 5 segundos. Es suficiente para esta escala y evita añadir SignalR.
 
+## Fase 4: correo de la empresa
+
+- **Cada trabajador, su buzón.** La API solo devuelve los correos en los que el usuario es remitente o destinatario. Entre trabajadores el correo no sale de la base de datos; a fuera se envía por SMTP de Gmail con la cuenta del trabajador.
+- **Etiquetas de destinatario.** Pertenece (trabajador activo con cuenta de correo activa), En la lista (dirección de fuera aprobada en la lista de confianza; hace falta el permiso `correo_externo`) y No pertenece (no se puede enviar). Las decide la API; Angular solo las muestra.
+- **Direcciones parecidas.** Si una dirección de fuera se parece a la de un trabajador (por ejemplo `rn` por `m`, `0` por `o`, o una o dos letras cambiadas en el mismo dominio), se avisa al leer el correo, al escribirle y en la lista de confianza.
+- **Correo de remitentes no aprobados.** Se queda retenido en "Pendientes" de quien lo recibió, sin poder responder. Al aprobar la dirección pasa a su Entrada; al rechazarla se descarta, también lo que envíe después. Una dirección aprobada no se puede pasar a rechazada: se revoca.
+- **Confirmar antes de enviar fuera.** Siempre que algún destinatario es de fuera. El aviso es más fuerte si lleva adjuntos, mezcla gente de dentro y de fuera o es una respuesta a todos.
+- **Si Gmail falla.** No se pierde nada: el correo queda en Borradores y se avisa al usuario.
+- **Adjuntos.** Hasta 10 MB por fichero y 20 MB por correo. Se guardan en disco fuera del repositorio y se descargan siempre como fichero (`application/octet-stream`), nunca se abren en el navegador.
+- **Correo de fuera como texto.** Se guarda el texto del correo (si solo trae HTML, se le quitan las etiquetas) y se muestra con interpolación.
+- **Revisión del correo.** Cada `minutos_revision_imap` minutos, y a mano con "Revisar correo nuevo". La primera vez de una cuenta se leen los correos de los dos últimos días.
+- **Sin aviso al salir de un correo a medias.** Si se sale de "Escribir" sin guardar, se pierde lo escrito. Se puede añadir más adelante.
+
 ## Base de datos v9
 
 - **Carga del esquema.** El esquema no lleva `SET NAMES` y el cliente de MySQL del contenedor lo leía como latin1, rompiendo las tildes de los datos que inserta (configuración, permisos). Docker lo carga ahora con `database/01_esquema.sh`, que usa `--default-character-set=utf8mb4`. El esquema no se toca.

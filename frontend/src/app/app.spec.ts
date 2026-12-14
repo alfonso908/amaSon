@@ -14,6 +14,7 @@ import { mensajeError } from './ui/campo';
 import { textoEstado } from './ui/etiqueta-estado';
 import { BarraFases } from './ui/barra-fases';
 import { passwordSegura } from './paginas/acceso/recuperar';
+import { tamano } from './paginas/correo/correo-comun';
 
 const perfil = (cambios: Partial<Perfil> = {}): Perfil => ({
   id: 3, nombre: 'Carlos', apellidos: null, email: null, nombreUsuario: 'carlos', rol: 'ventas', esEmpleado: true,
@@ -125,5 +126,30 @@ describe('BarraFases', () => {
     expect(paradas.map((p) => p.classList.contains('hecha'))).toEqual([true, true, false, false]);
     expect(paradas[1].classList).toContain('actual');
     expect(paradas[3].textContent).toContain('Pendiente');
+  });
+});
+
+describe('BarraFases en un punto de recogida', () => {
+  it('añade la fase del punto antes de entregado', () => {
+    const f = TestBed.createComponent(BarraFases);
+    f.componentRef.setInput('tipoEntrega', 'punto_recogida');
+    f.componentRef.setInput('eventos', [
+      { estado: 'en_preparacion', fecha: '2026-11-25T19:05:00' },
+      { estado: 'en_punto_recogida', fecha: '2026-11-28T11:10:00' },
+    ]);
+    f.detectChanges();
+    const paradas = [...(f.nativeElement as HTMLElement).querySelectorAll('li')];
+    expect(paradas.length).toBe(5);
+    expect(paradas[3].textContent).toContain('En el punto de recogida');
+    expect(paradas[3].classList).toContain('actual');
+    expect(paradas[4].classList).not.toContain('hecha');
+  });
+});
+
+describe('Correo', () => {
+  it('muestra el tamaño de los adjuntos en KB o MB', () => {
+    expect(tamano(200)).toBe('1 KB');
+    expect(tamano(48 * 1024)).toBe('48 KB');
+    expect(tamano(1.25 * 1024 * 1024)).toBe('1,3 MB');
   });
 });
