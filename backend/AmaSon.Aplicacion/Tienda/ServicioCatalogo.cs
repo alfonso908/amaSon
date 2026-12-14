@@ -40,9 +40,10 @@ public sealed class ServicioCatalogo(AmasonContext bd)
 
     public async Task<List<CategoriaTienda>> CategoriasAsync(CancellationToken ct = default) =>
         await bd.Categoria.AsNoTracking()
-            .Select(c => new CategoriaTienda(c.IdCategoria, c.Nombre, c.Producto.Count(p => p.IdEmpresaNavigation.Tipo == "propia" && p.Activo != false && p.Precio != null)))
-            .Where(c => c.Productos > 0)
+            .Select(c => new { c.IdCategoria, c.Nombre, N = c.Producto.Count(p => p.IdEmpresaNavigation.Tipo == "propia" && p.Activo != false && p.Precio != null) })
+            .Where(c => c.N > 0)
             .OrderBy(c => c.Nombre)
+            .Select(c => new CategoriaTienda(c.IdCategoria, c.Nombre, c.N))
             .ToListAsync(ct);
 
     public async Task<PaginaProductos> BuscarAsync(FiltroProductos f, CancellationToken ct = default)

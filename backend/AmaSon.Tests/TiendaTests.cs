@@ -90,8 +90,10 @@ public class TiendaTests(ApiAmason api) : IClassFixture<ApiAmason>
         var pagina = await api.CreateClient().GetFromJsonAsync<PaginaProductos>("/api/tienda/productos?orden=precio_asc");
         var ajenos = await api.CreateClient().GetAsync("/api/tienda/productos/8");
         var etiquetas = await api.CreateClient().GetFromJsonAsync<FichaProducto>("/api/tienda/productos/6");
+        var categorias = await api.CreateClient().GetFromJsonAsync<List<CategoriaTienda>>("/api/tienda/categorias");
 
         Assert.NotNull(pagina);
+        Assert.Equal(7, categorias!.Sum(c => c.Productos));
         Assert.All(pagina.Productos, p => Assert.InRange(p.Id, 1, 7));
         Assert.Equal(1.09m, pagina.Productos[0].PrecioConIva);   // sobre acolchado: 0,90 + 21 %
         Assert.Equal(HttpStatusCode.NotFound, ajenos.StatusCode);
