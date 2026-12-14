@@ -6,7 +6,7 @@ Aplicación de amaSón: paquetería y tienda web propia.
 |---|---|
 | `backend/` | API REST en ASP.NET Core (.NET 10) por capas: Api, Aplicación, Dominio e Infraestructura |
 | `frontend/` | Angular (pendiente, fase 2) |
-| `database/` | Esquema (`amason_esquema_v9.sql`) y datos de prueba (`datos_prueba.sql`) |
+| `database/` | Esquema (`amason_esquema_v10.sql`) y datos de prueba (`datos_prueba.sql`) |
 | `docs/` | Enunciado, esquema, paleta y [decisiones](docs/decisiones.md) |
 
 ## Requisitos

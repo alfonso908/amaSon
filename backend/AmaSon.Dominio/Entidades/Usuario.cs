@@ -39,6 +39,8 @@ public partial class Usuario
 
     public DateTime? FechaAceptacionPrivacidad { get; set; }
 
+    public int? IdIdioma { get; set; }
+
     public string? EmailBase { get; set; }
 
     public virtual ICollection<Alerta> Alerta { get; set; } = new List<Alerta>();
@@ -50,6 +52,8 @@ public partial class Usuario
     public virtual ICollection<Configuracion> Configuracion { get; set; } = new List<Configuracion>();
 
     public virtual ICollection<ContactoExterno> ContactoExterno { get; set; } = new List<ContactoExterno>();
+
+    public virtual ICollection<ContenidoHistorial> ContenidoHistorial { get; set; } = new List<ContenidoHistorial>();
 
     public virtual CuentaCorreo? CuentaCorreo { get; set; }
 
@@ -65,11 +69,21 @@ public partial class Usuario
 
     public virtual ICollection<EventoSeguimiento> EventoSeguimiento { get; set; } = new List<EventoSeguimiento>();
 
+    public virtual Idioma? IdIdiomaNavigation { get; set; }
+
     public virtual Rol IdRolNavigation { get; set; } = null!;
+
+    public virtual ICollection<Imagen> Imagen { get; set; } = new List<Imagen>();
+
+    public virtual ICollection<ImagenTraduccion> ImagenTraduccion { get; set; } = new List<ImagenTraduccion>();
 
     public virtual ICollection<IncidenciaPaquete> IncidenciaPaquete { get; set; } = new List<IncidenciaPaquete>();
 
     public virtual ICollection<Informe> Informe { get; set; } = new List<Informe>();
+
+    public virtual ICollection<ManualSeccionTraduccion> ManualSeccionTraduccion { get; set; } = new List<ManualSeccionTraduccion>();
+
+    public virtual ICollection<ManualVersion> ManualVersion { get; set; } = new List<ManualVersion>();
 
     public virtual ICollection<Mensaje> Mensaje { get; set; } = new List<Mensaje>();
 
@@ -84,6 +98,8 @@ public partial class Usuario
     public virtual ICollection<RegistroActividad> RegistroActividad { get; set; } = new List<RegistroActividad>();
 
     public virtual ICollection<Solicitud> Solicitud { get; set; } = new List<Solicitud>();
+
+    public virtual ICollection<TextoTraduccion> TextoTraduccion { get; set; } = new List<TextoTraduccion>();
 
     public virtual ICollection<TokenUsuario> TokenUsuario { get; set; } = new List<TokenUsuario>();
 

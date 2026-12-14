@@ -1,5 +1,7 @@
+using AmaSon.Api.Seguridad;
 using AmaSon.Aplicacion.Comun;
 using AmaSon.Infraestructura.Datos;
+using Microsoft.EntityFrameworkCore;
 
 namespace AmaSon.Api.Middleware;
 
@@ -21,12 +23,38 @@ public sealed class ErroresMiddleware(RequestDelegate next, ILogger<ErroresMiddl
         }
         catch (Exception ex) when (TraductorErroresBd.Traducir(ex) is { } error)
         {
-            await Respuestas.ErrorAsync(contexto, error.Estado, error.Mensaje);
+            await Respuestas.ErrorAsync(contexto, error.Estado, await TextoAsync(contexto, error.Mensaje));
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !contexto.RequestAborted.IsCancellationRequested)
         {
             log.LogError(ex, "Error no controlado en {Metodo} {Ruta}", contexto.Request.Method, contexto.Request.Path);
             await Respuestas.ErrorAsync(contexto, 500, "Ha ocurrido un error inesperado. Inténtalo de nuevo más tarde.");
+        }
+    }
+
+    private const string SinTexto = "No se ha podido hacer el cambio: no cumple las reglas de la aplicación.";
+
+    /// <summary>
+    /// Desde la v10 los triggers devuelven una clave (error.stock.insuficiente). Su texto está en la base de datos,
+    /// en el idioma del usuario o, si no tiene, en el de por defecto.
+    /// </summary>
+    private async Task<string> TextoAsync(HttpContext contexto, string mensaje)
+    {
+        if (!TraductorErroresBd.EsClave(mensaje)) return mensaje;
+        try
+        {
+            var bd = contexto.RequestServices.GetRequiredService<AmasonContext>();
+            var idUsuario = contexto.User.IdUsuario();
+            var texto = await bd.Database
+                .SqlQuery<string>($"SELECT fn_texto({mensaje}, fn_idioma_usuario({idUsuario})) AS Value")
+                .FirstOrDefaultAsync();
+            // fn_texto devuelve la propia clave si no tiene texto: al usuario no se le enseña
+            return texto is null || texto == mensaje ? SinTexto : texto;
+        }
+        catch (Exception ex)
+        {
+            log.LogWarning(ex, "No se ha podido leer el texto de {Clave}", mensaje);
+            return SinTexto;
         }
     }
 }

@@ -1,5 +1,5 @@
 -- =====================================================================
--- amaSón · Base de datos (MySQL 8) · v9: esquema completo con gestión de reclamaciones
+-- amaSón · Base de datos (MySQL 8) · v10: contenidos multiidioma y manual de usuario en la BD
 --   v3: lugar de entrega del paquete
 --   v4: lista de trabajadores y permiso para escribir fuera
 --   v5: "+departamento" opcional al enviar y peticiones con etiqueta
@@ -16,6 +16,10 @@
 --       de recuperación de contraseña; avisos por email; alertas por departamento y tareas automáticas.
 --   v9: reclamaciones completas: producto, motivo, prioridad, departamento implicado, empleado asignado,
 --       plazo de respuesta, resolución y su historial de seguimiento.
+--   v10: todos los textos e imágenes de la aplicación se guardan en la BD, en español e inglés
+--        (idioma, pantalla, texto, texto_traduccion, imagen, imagen_traduccion, contenido_historial),
+--        y también el manual de usuario (manual_seccion, su traducción, sus imágenes y sus versiones).
+--        Los avisos, emails y mensajes de error de la BD usan claves de texto, no frases fijas.
 --
 --   Las tareas automáticas (sección 10) usan el programador de eventos de MySQL:
 --   SET GLOBAL event_scheduler = ON;   (lo ejecuta un administrador del servidor)
@@ -28,6 +32,17 @@ USE amason;
 -- ---------------------------------------------------------------------
 -- 1 · Usuarios, roles y permisos
 -- ---------------------------------------------------------------------
+
+-- Idiomas de la aplicación y del manual (español por defecto, inglés)
+CREATE TABLE idioma (
+    id_idioma      INT AUTO_INCREMENT PRIMARY KEY,
+    codigo         VARCHAR(5)  NOT NULL UNIQUE,   -- es, en…
+    nombre         VARCHAR(50) NOT NULL,          -- Español, English (en su propio idioma)
+    por_defecto    BOOLEAN     NOT NULL DEFAULT FALSE,
+    activo         BOOLEAN     NOT NULL DEFAULT TRUE,
+    defecto_unico  TINYINT     AS (IF(por_defecto, 1, NULL)) STORED,   -- solo puede haber un idioma por defecto
+    UNIQUE KEY uq_idioma_defecto (defecto_unico)
+) ENGINE=InnoDB;
 
 CREATE TABLE departamento (
     id_departamento INT AUTO_INCREMENT PRIMARY KEY,
@@ -81,12 +96,14 @@ CREATE TABLE usuario (
     intentos_fallidos           TINYINT  NOT NULL DEFAULT 0,   -- inicios de sesión fallidos seguidos
     bloqueado_hasta             DATETIME NULL,                 -- bloqueo temporal tras demasiados intentos
     fecha_aceptacion_privacidad DATETIME NULL,                 -- aceptación de la política de privacidad (RGPD)
+    id_idioma                   INT      NULL,                 -- idioma preferido (vacío: el idioma por defecto)
     -- Dirección limpia, sin "+algo" y en minúsculas: evita dar de alta dos veces el mismo buzón
     email_base     VARCHAR(150) AS (LOWER(CONCAT(
                        SUBSTRING_INDEX(SUBSTRING_INDEX(email, '@', 1), '+', 1), '@',
                        SUBSTRING_INDEX(email, '@', -1)))) STORED,
     UNIQUE KEY uq_usuario_email_base (email_base),
     CONSTRAINT fk_usuario_rol FOREIGN KEY (id_rol) REFERENCES rol (id_rol),
+    CONSTRAINT fk_usuario_idioma FOREIGN KEY (id_idioma) REFERENCES idioma (id_idioma),
     CONSTRAINT chk_usuario_acceso CHECK (email IS NOT NULL OR nombre_usuario IS NOT NULL),
     CONSTRAINT chk_usuario_tipo_email CHECK ((email IS NULL) = (tipo_email IS NULL))
 ) ENGINE=InnoDB;
@@ -914,7 +931,9 @@ CREATE TABLE alerta (
                     'incidencia_paquete', 'paquete_sin_recoger', 'contacto_pendiente',
                     'reclamacion_nueva', 'reclamacion_vencida') NOT NULL,
     id_reclamacion  INT NULL,
-    mensaje    VARCHAR(255) NOT NULL,
+    clave_texto VARCHAR(150) NULL,   -- clave del texto del aviso, para mostrarlo en el idioma de quien lo lee
+    parametros  JSON         NULL,   -- valores que se ponen en el texto ({numero}, {producto}…)
+    mensaje    VARCHAR(255) NOT NULL,   -- el aviso ya montado en el idioma del destinatario (o el de por defecto)
     id_paquete INT          NULL,
     fecha      DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     leida      BOOLEAN      NOT NULL DEFAULT FALSE,
@@ -931,6 +950,9 @@ CREATE TABLE alerta (
 CREATE TABLE notificacion_email (
     id_notificacion_email INT AUTO_INCREMENT PRIMARY KEY,
     email_destino  VARCHAR(150) NOT NULL,
+    id_idioma      INT          NULL,
+    clave_texto    VARCHAR(150) NULL,
+    parametros     JSON         NULL,
     asunto         VARCHAR(200) NOT NULL,
     cuerpo         TEXT         NOT NULL,
     id_paquete     INT          NULL,
@@ -940,6 +962,7 @@ CREATE TABLE notificacion_email (
     fecha_creacion DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     fecha_envio    DATETIME     NULL,
     CONSTRAINT fk_notificacion_paquete FOREIGN KEY (id_paquete) REFERENCES paquete (id_paquete),
+    CONSTRAINT fk_notificacion_idioma  FOREIGN KEY (id_idioma)  REFERENCES idioma (id_idioma),
     INDEX idx_notificacion_estado (estado)
 ) ENGINE=InnoDB;
 
@@ -969,6 +992,165 @@ CREATE TABLE configuracion (
     modificado_por     INT          NULL,
     fecha_modificacion DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT fk_configuracion_usuario FOREIGN KEY (modificado_por) REFERENCES usuario (id_usuario)
+) ENGINE=InnoDB;
+
+
+-- ---------------------------------------------------------------------
+-- 8 bis · Contenidos de la aplicación y manual de usuario (v10)
+-- Todos los textos e imágenes que se muestran están aquí, para cambiarlos sin tocar el código.
+-- ---------------------------------------------------------------------
+
+-- Pantallas de la aplicación (web y Android), para agrupar sus textos e imágenes
+CREATE TABLE pantalla (
+    id_pantalla INT AUTO_INCREMENT PRIMARY KEY,
+    codigo      VARCHAR(60)  NOT NULL UNIQUE,   -- inicio, seguimiento, carrito…
+    nombre      VARCHAR(100) NOT NULL,
+    area        ENUM('comun', 'publica', 'cliente', 'empresa', 'punto', 'repartidor', 'logistica', 'administracion') NOT NULL,
+    plataforma  ENUM('web', 'android', 'ambas') NOT NULL DEFAULT 'ambas',
+    ruta        VARCHAR(150) NULL,   -- dirección de la pantalla en la aplicación (/seguimiento)
+    descripcion VARCHAR(255) NULL,
+    orden       SMALLINT     NOT NULL DEFAULT 0
+) ENGINE=InnoDB;
+
+-- Cada texto de la aplicación, identificado por una clave (inicio.titulo, error.stock.insuficiente…)
+CREATE TABLE texto (
+    id_texto        INT AUTO_INCREMENT PRIMARY KEY,
+    clave           VARCHAR(150) NOT NULL UNIQUE,
+    id_pantalla     INT          NULL,   -- vacío si se usa en varias pantallas
+    tipo            ENUM('titulo', 'subtitulo', 'parrafo', 'etiqueta', 'boton', 'enlace', 'menu', 'mensaje',
+                         'error', 'ayuda', 'estado', 'aviso', 'email', 'otro') NOT NULL,
+    descripcion     VARCHAR(255) NULL,   -- dónde sale y para qué, para quien lo edita o lo traduce
+    longitud_maxima SMALLINT     NULL,   -- para que el texto quepa en su sitio
+    editable        BOOLEAN      NOT NULL DEFAULT TRUE,   -- los textos técnicos se pueden bloquear
+    activo          BOOLEAN      NOT NULL DEFAULT TRUE,
+    CONSTRAINT fk_texto_pantalla FOREIGN KEY (id_pantalla) REFERENCES pantalla (id_pantalla),
+    CONSTRAINT chk_texto_longitud CHECK (longitud_maxima IS NULL OR longitud_maxima > 0)
+) ENGINE=InnoDB;
+
+-- El texto en cada idioma. Puede llevar marcadores {nombre} que se rellenan al mostrarlo
+CREATE TABLE texto_traduccion (
+    id_texto           INT      NOT NULL,
+    id_idioma          INT      NOT NULL,
+    valor              TEXT     NOT NULL,
+    revisado           BOOLEAN  NOT NULL DEFAULT FALSE,   -- si alguien ha comprobado la traducción
+    modificado_por     INT      NULL,
+    fecha_modificacion DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id_texto, id_idioma),
+    CONSTRAINT fk_textotrad_texto   FOREIGN KEY (id_texto)       REFERENCES texto (id_texto),
+    CONSTRAINT fk_textotrad_idioma  FOREIGN KEY (id_idioma)      REFERENCES idioma (id_idioma),
+    CONSTRAINT fk_textotrad_usuario FOREIGN KEY (modificado_por) REFERENCES usuario (id_usuario)
+) ENGINE=InnoDB;
+
+-- Cada imagen de la aplicación (logos, ilustraciones, iconos, fondos…) y las capturas del manual
+CREATE TABLE imagen (
+    id_imagen          INT AUTO_INCREMENT PRIMARY KEY,
+    clave              VARCHAR(150) NOT NULL UNIQUE,   -- logo.principal, inicio.ilustracion…
+    id_pantalla        INT          NULL,
+    tipo               ENUM('logo', 'ilustracion', 'icono', 'fondo', 'foto', 'captura_manual', 'otro') NOT NULL,
+    ruta_fichero       VARCHAR(255) NOT NULL,   -- versión común a todos los idiomas
+    tipo_mime          VARCHAR(100) NOT NULL,
+    ancho_px           INT          NULL,
+    alto_px            INT          NULL,
+    tamano_bytes       BIGINT       NULL,
+    activa             BOOLEAN      NOT NULL DEFAULT TRUE,
+    subido_por         INT          NULL,
+    fecha_subida       DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    fecha_modificacion DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_imagen_pantalla FOREIGN KEY (id_pantalla) REFERENCES pantalla (id_pantalla),
+    CONSTRAINT fk_imagen_usuario  FOREIGN KEY (subido_por)  REFERENCES usuario (id_usuario),
+    CONSTRAINT chk_imagen_medidas CHECK ((ancho_px IS NULL OR ancho_px > 0) AND (alto_px IS NULL OR alto_px > 0))
+) ENGINE=InnoDB;
+
+-- Lo que cambia de una imagen según el idioma: texto alternativo, pie y, si hace falta, otra versión
+-- (por ejemplo, una captura de pantalla con los textos en inglés)
+CREATE TABLE imagen_traduccion (
+    id_imagen          INT          NOT NULL,
+    id_idioma          INT          NOT NULL,
+    texto_alternativo  VARCHAR(255) NOT NULL,   -- accesibilidad
+    pie                VARCHAR(255) NULL,       -- pie de imagen (sobre todo en el manual)
+    ruta_fichero       VARCHAR(255) NULL,       -- versión de la imagen en este idioma, si es distinta
+    modificado_por     INT          NULL,
+    fecha_modificacion DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id_imagen, id_idioma),
+    CONSTRAINT fk_imagentrad_imagen  FOREIGN KEY (id_imagen)      REFERENCES imagen (id_imagen),
+    CONSTRAINT fk_imagentrad_idioma  FOREIGN KEY (id_idioma)      REFERENCES idioma (id_idioma),
+    CONSTRAINT fk_imagentrad_usuario FOREIGN KEY (modificado_por) REFERENCES usuario (id_usuario)
+) ENGINE=InnoDB;
+
+-- Historial de cambios de textos e imágenes, para saber quién cambió qué y poder volver atrás
+CREATE TABLE contenido_historial (
+    id_contenido_historial BIGINT AUTO_INCREMENT PRIMARY KEY,
+    id_texto       INT      NULL,
+    id_imagen      INT      NULL,
+    id_idioma      INT      NULL,   -- vacío si el cambio no depende del idioma (fichero común de una imagen)
+    campo          VARCHAR(50) NOT NULL,   -- valor, ruta_fichero, texto_alternativo…
+    valor_anterior TEXT     NULL,
+    valor_nuevo    TEXT     NULL,
+    id_usuario     INT      NULL,
+    fecha          DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_conthist_texto   FOREIGN KEY (id_texto)   REFERENCES texto (id_texto),
+    CONSTRAINT fk_conthist_imagen  FOREIGN KEY (id_imagen)  REFERENCES imagen (id_imagen),
+    CONSTRAINT fk_conthist_idioma  FOREIGN KEY (id_idioma)  REFERENCES idioma (id_idioma),
+    CONSTRAINT fk_conthist_usuario FOREIGN KEY (id_usuario) REFERENCES usuario (id_usuario),
+    CONSTRAINT chk_conthist_uno CHECK ((id_texto IS NULL) <> (id_imagen IS NULL)),
+    INDEX idx_conthist_fecha (fecha)
+) ENGINE=InnoDB;
+
+-- Manual de usuario: secciones en árbol (capítulos y apartados), cada una sobre un área o una pantalla
+CREATE TABLE manual_seccion (
+    id_manual_seccion  INT AUTO_INCREMENT PRIMARY KEY,
+    id_seccion_padre   INT          NULL,   -- vacío en los capítulos principales
+    codigo             VARCHAR(80)  NOT NULL UNIQUE,
+    orden              SMALLINT     NOT NULL DEFAULT 1,
+    area               ENUM('general', 'publica', 'cliente', 'empresa', 'punto', 'repartidor', 'logistica',
+                            'administracion', 'gestion_contenidos') NOT NULL,
+    plataforma         ENUM('web', 'android', 'ambas') NOT NULL DEFAULT 'ambas',
+    id_pantalla        INT          NULL,   -- pantalla que explica, si es una sola
+    publicada          BOOLEAN      NOT NULL DEFAULT FALSE,
+    fecha_modificacion DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_manual_padre    FOREIGN KEY (id_seccion_padre) REFERENCES manual_seccion (id_manual_seccion),
+    CONSTRAINT fk_manual_pantalla FOREIGN KEY (id_pantalla)      REFERENCES pantalla (id_pantalla),
+    INDEX idx_manual_padre_orden (id_seccion_padre, orden)
+) ENGINE=InnoDB;
+
+-- Título y contenido de cada sección en cada idioma (el contenido va en Markdown)
+CREATE TABLE manual_seccion_traduccion (
+    id_manual_seccion  INT          NOT NULL,
+    id_idioma          INT          NOT NULL,
+    titulo             VARCHAR(200) NOT NULL,
+    resumen            VARCHAR(255) NULL,
+    contenido          MEDIUMTEXT   NOT NULL,
+    revisado           BOOLEAN      NOT NULL DEFAULT FALSE,
+    modificado_por     INT          NULL,
+    fecha_modificacion DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id_manual_seccion, id_idioma),
+    CONSTRAINT fk_manualtrad_seccion FOREIGN KEY (id_manual_seccion) REFERENCES manual_seccion (id_manual_seccion),
+    CONSTRAINT fk_manualtrad_idioma  FOREIGN KEY (id_idioma)         REFERENCES idioma (id_idioma),
+    CONSTRAINT fk_manualtrad_usuario FOREIGN KEY (modificado_por)    REFERENCES usuario (id_usuario)
+) ENGINE=InnoDB;
+
+-- Capturas e imágenes de cada sección del manual, en orden (el pie va en imagen_traduccion)
+CREATE TABLE manual_seccion_imagen (
+    id_manual_seccion INT      NOT NULL,
+    id_imagen         INT      NOT NULL,
+    orden             SMALLINT NOT NULL DEFAULT 1,
+    PRIMARY KEY (id_manual_seccion, id_imagen),
+    CONSTRAINT fk_manualimg_seccion FOREIGN KEY (id_manual_seccion) REFERENCES manual_seccion (id_manual_seccion),
+    CONSTRAINT fk_manualimg_imagen  FOREIGN KEY (id_imagen)         REFERENCES imagen (id_imagen)
+) ENGINE=InnoDB;
+
+-- Versiones publicadas del manual (por ejemplo, el PDF generado en cada idioma)
+CREATE TABLE manual_version (
+    id_manual_version INT AUTO_INCREMENT PRIMARY KEY,
+    id_idioma         INT          NOT NULL,
+    version           VARCHAR(20)  NOT NULL,   -- 1.0, 1.1…
+    fecha_publicacion DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    ruta_fichero      VARCHAR(255) NULL,       -- PDF exportado
+    notas             TEXT         NULL,       -- qué ha cambiado
+    publicado_por     INT          NULL,
+    UNIQUE KEY uq_manual_version (id_idioma, version),
+    CONSTRAINT fk_manualver_idioma  FOREIGN KEY (id_idioma)     REFERENCES idioma (id_idioma),
+    CONSTRAINT fk_manualver_usuario FOREIGN KEY (publicado_por) REFERENCES usuario (id_usuario)
 ) ENGINE=InnoDB;
 
 -- Caja negra: también registra los accesos a documentos (tabla_afectada = 'documento')
@@ -1007,7 +1189,9 @@ INSERT INTO configuracion (clave, valor, descripcion) VALUES
 -- Permisos del correo (los asigna el administrador)
 INSERT INTO permiso (codigo, modulo, descripcion) VALUES
     ('correo_externo',   'correo', 'Escribir correos a contactos externos aprobados'),
-    ('lista_confianza',  'correo', 'Aprobar, rechazar y revocar contactos externos de la lista de confianza');
+    ('lista_confianza',  'correo', 'Aprobar, rechazar y revocar contactos externos de la lista de confianza'),
+    ('gestionar_contenidos', 'contenidos', 'Editar los textos e imágenes de la aplicación'),
+    ('gestionar_manual',     'contenidos', 'Editar y publicar el manual de usuario');
 
 -- ---------------------------------------------------------------------
 -- 9 · Reglas que no se pueden expresar con CHECK
@@ -1046,7 +1230,7 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM usuario u JOIN empleado e ON e.id_usuario = u.id_usuario
                    WHERE u.id_usuario = NEW.id_usuario AND u.tipo_email = 'corporativo'
                      AND u.email_base = fn_correo_base(NEW.email)) THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'La cuenta de correo debe ser el correo corporativo de un empleado';
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.correo.cuenta_no_corporativa';
     END IF;
     SET NEW.email = fn_correo_base(NEW.email);
 END//
@@ -1057,7 +1241,7 @@ FOR EACH ROW
 BEGIN
     IF NEW.tipo_email = 'corporativo'
        AND NOT EXISTS (SELECT 1 FROM empleado WHERE id_usuario = NEW.id_usuario) THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Solo los empleados pueden tener un correo corporativo';
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.usuario.correo_corporativo_solo_empleados';
     END IF;
     -- Si cambia el buzón, la cuenta deja de estar validada
     IF NOT (NEW.email <=> OLD.email) AND NOT (fn_correo_base(NEW.email) <=> OLD.email_base) THEN
@@ -1071,7 +1255,7 @@ FOR EACH ROW
 BEGIN
     IF NEW.id_usuario IS NOT NULL
        AND (SELECT tipo_email FROM usuario WHERE id_usuario = NEW.id_usuario) = 'corporativo' THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Un cliente no puede tener un correo corporativo';
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.cliente.correo_corporativo';
     END IF;
 END//
 
@@ -1079,7 +1263,7 @@ CREATE TRIGGER trg_punto_tipo_email BEFORE INSERT ON punto_colaborador
 FOR EACH ROW
 BEGIN
     IF (SELECT tipo_email FROM usuario WHERE id_usuario = NEW.id_usuario) = 'corporativo' THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Un punto de recogida se registra con su correo personal';
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.punto.correo_personal';
     END IF;
 END//
 
@@ -1104,7 +1288,7 @@ BEGIN
     SET NEW.email = fn_correo_base(NEW.email);
     IF EXISTS (SELECT 1 FROM usuario u JOIN empleado e ON e.id_usuario = u.id_usuario
                WHERE u.email_base = NEW.email) THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Ese correo es de un empleado, no de un contacto externo';
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.correo.contacto_es_empleado';
     END IF;
 END//
 
@@ -1113,10 +1297,10 @@ FOR EACH ROW
 BEGIN
     IF NEW.estado <> OLD.estado THEN
         IF NEW.revisado_por IS NULL THEN
-            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Hay que indicar quién aprueba, rechaza o revoca el contacto';
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.correo.falta_revisor';
         END IF;
         IF NEW.estado = 'revocado' AND OLD.estado <> 'aprobado' THEN
-            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Solo se puede revocar un contacto aprobado';
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.correo.revocar_solo_aprobado';
         END IF;
         SET NEW.fecha_revision = NOW();
     END IF;
@@ -1193,7 +1377,7 @@ CREATE TRIGGER trg_paquete_estado_upd BEFORE UPDATE ON paquete
 FOR EACH ROW
 BEGIN
     IF NEW.estado <> OLD.estado AND @cambio_por_evento IS NULL THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'El estado de un paquete solo cambia escaneando su QR (registrando un evento)';
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.paquete.estado_solo_por_qr';
     END IF;
 END//
 
@@ -1214,27 +1398,27 @@ BEGIN
     IF NEW.estado = v_actual THEN
         -- Solo se admite repetir el estado en el primer evento del paquete
         IF EXISTS (SELECT 1 FROM evento_seguimiento WHERE id_paquete = NEW.id_paquete) THEN
-            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'El paquete ya está en ese estado';
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.paquete.mismo_estado';
         END IF;
     ELSEIF NOT fn_transicion_valida(v_actual, NEW.estado, v_tipo_entrega) THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Ese cambio de estado no es posible para este paquete';
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.paquete.transicion_no_valida';
     END IF;
 
     -- Llega al punto de recogida: si lo escanea un punto, tiene que ser el suyo
     IF NEW.estado = 'en_punto_recogida' AND NEW.id_usuario IS NOT NULL
        AND EXISTS (SELECT 1 FROM punto_colaborador WHERE id_usuario = NEW.id_usuario)
        AND NEW.id_usuario <> v_punto THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Este paquete no es para este punto de recogida';
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.paquete.punto_incorrecto';
     END IF;
 
     IF NEW.estado = 'entregado' THEN
         -- Recogido por la persona: hacen falta su DNI y su firma
         IF v_dni IS NULL OR v_firma IS NULL THEN
-            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Para entregar el paquete hacen falta el DNI y la firma de quien lo recoge';
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.paquete.falta_dni_firma';
         END IF;
         -- En un punto, solo lo entrega ese punto
         IF v_actual = 'en_punto_recogida' AND (NEW.id_usuario IS NULL OR NEW.id_usuario <> v_punto) THEN
-            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Un paquete que está en un punto de recogida solo lo puede entregar ese punto';
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.paquete.solo_entrega_el_punto';
         END IF;
     END IF;
 END//
@@ -1249,7 +1433,8 @@ BEGIN
     DECLARE v_email_destinatario VARCHAR(150);
     DECLARE v_seguimiento VARCHAR(20);
     DECLARE v_repartidor INT;
-    DECLARE v_texto VARCHAR(100);
+    DECLARE v_clave VARCHAR(150);
+    DECLARE v_param JSON;
 
     SELECT p.estado, c.id_usuario, c.email, p.email_destinatario, p.numero_seguimiento, r.id_repartidor
       INTO v_actual, v_usuario_cliente, v_email_cliente, v_email_destinatario, v_seguimiento, v_repartidor
@@ -1270,36 +1455,34 @@ BEGIN
          WHERE id_paquete = NEW.id_paquete;
         SET @cambio_por_evento = NULL;
 
-        SET v_texto = CASE NEW.estado
-                        WHEN 'enviado'           THEN 'Tu paquete ha salido del almacén'
-                        WHEN 'en_reparto'        THEN 'Tu paquete está en reparto'
-                        WHEN 'en_punto_recogida' THEN 'Tu paquete ya está en el punto de recogida'
-                        WHEN 'entregado'         THEN 'Tu paquete se ha entregado'
-                        WHEN 'cancelado'         THEN 'Tu pedido se ha cancelado'
-                        ELSE 'Tu paquete se ha devuelto'
-                      END;
+        SET v_clave = CONCAT('aviso.paquete.', NEW.estado);
+        SET v_param = JSON_OBJECT('numero', v_seguimiento);
 
         -- Aviso al cliente: en la aplicación si tiene cuenta; por email si no la tiene
         IF v_usuario_cliente IS NOT NULL THEN
-            INSERT INTO alerta (id_usuario, tipo, mensaje, id_paquete)
-            VALUES (v_usuario_cliente, 'cambio_estado_paquete', v_texto, NEW.id_paquete);
+            INSERT INTO alerta (id_usuario, tipo, clave_texto, parametros, mensaje, id_paquete)
+            VALUES (v_usuario_cliente, 'cambio_estado_paquete', v_clave, v_param,
+                    fn_formatear(v_clave, fn_idioma_usuario(v_usuario_cliente), v_param), NEW.id_paquete);
         ELSEIF v_email_cliente IS NOT NULL THEN
-            INSERT INTO notificacion_email (email_destino, asunto, cuerpo, id_paquete)
-            VALUES (v_email_cliente, CONCAT('amaSón · ', v_texto),
-                    CONCAT(v_texto, '. Número de seguimiento: ', v_seguimiento), NEW.id_paquete);
+            INSERT INTO notificacion_email (email_destino, id_idioma, clave_texto, parametros, asunto, cuerpo, id_paquete)
+            VALUES (v_email_cliente, fn_idioma_defecto(), v_clave, v_param,
+                    fn_formatear(CONCAT(v_clave, '.asunto'), NULL, v_param),
+                    fn_formatear(CONCAT(v_clave, '.cuerpo'), NULL, v_param), NEW.id_paquete);
         END IF;
 
         -- Aviso por email al destinatario, si se conoce su email y no es el mismo cliente
         IF v_email_destinatario IS NOT NULL AND NOT (v_email_destinatario <=> v_email_cliente) THEN
-            INSERT INTO notificacion_email (email_destino, asunto, cuerpo, id_paquete)
-            VALUES (v_email_destinatario, CONCAT('amaSón · ', v_texto),
-                    CONCAT(v_texto, '. Número de seguimiento: ', v_seguimiento), NEW.id_paquete);
+            INSERT INTO notificacion_email (email_destino, id_idioma, clave_texto, parametros, asunto, cuerpo, id_paquete)
+            VALUES (v_email_destinatario, fn_idioma_defecto(), v_clave, v_param,
+                    fn_formatear(CONCAT(v_clave, '.asunto'), NULL, v_param),
+                    fn_formatear(CONCAT(v_clave, '.cuerpo'), NULL, v_param), NEW.id_paquete);
         END IF;
 
         -- Aviso al repartidor si se cancela un paquete de su ruta
         IF NEW.estado = 'cancelado' AND v_actual = 'en_reparto' AND v_repartidor IS NOT NULL THEN
-            INSERT INTO alerta (id_usuario, tipo, mensaje, id_paquete)
-            VALUES (v_repartidor, 'pedido_cancelado', 'Paquete cancelado: no lo entregues y devuélvelo al almacén', NEW.id_paquete);
+            INSERT INTO alerta (id_usuario, tipo, clave_texto, parametros, mensaje, id_paquete)
+            VALUES (v_repartidor, 'pedido_cancelado', 'alerta.paquete_cancelado_repartidor', JSON_OBJECT('numero', v_seguimiento),
+                    fn_formatear('alerta.paquete_cancelado_repartidor', fn_idioma_usuario(v_repartidor), JSON_OBJECT('numero', v_seguimiento)), NEW.id_paquete);
         END IF;
     END IF;
 END//
@@ -1309,7 +1492,7 @@ CREATE TRIGGER trg_retenido_ins BEFORE INSERT ON mensaje_retenido
 FOR EACH ROW
 BEGIN
     IF (SELECT estado FROM contacto_externo WHERE id_contacto_externo = NEW.id_contacto_externo) = 'aprobado' THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'El remitente está aprobado: el mensaje va a la bandeja, no a pendientes';
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.correo.remitente_aprobado';
     END IF;
 END//
 
@@ -1319,13 +1502,13 @@ FOR EACH ROW
 BEGIN
     IF NEW.sentido = 'entrante'
        AND (SELECT estado FROM contacto_externo WHERE id_contacto_externo = NEW.id_contacto_externo) <> 'aprobado' THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'El remitente no está aprobado: el mensaje debe quedar retenido';
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.correo.remitente_no_aprobado';
     END IF;
     IF NEW.sentido = 'saliente' AND NOT EXISTS (
         SELECT 1 FROM usuario u JOIN empleado e ON e.id_usuario = u.id_usuario
         JOIN cuenta_correo c ON c.id_usuario = u.id_usuario
         WHERE u.id_usuario = NEW.id_remitente AND u.activo = TRUE AND c.activa = TRUE) THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Solo un empleado activo con cuenta de correo puede enviar mensajes';
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.correo.remitente_sin_cuenta';
     END IF;
 END//
 
@@ -1333,13 +1516,13 @@ END//
 CREATE TRIGGER trg_registro_no_update BEFORE UPDATE ON registro_actividad
 FOR EACH ROW
 BEGIN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'El registro de actividad no se puede modificar';
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.actividad.no_se_puede_modificar';
 END//
 
 CREATE TRIGGER trg_registro_no_delete BEFORE DELETE ON registro_actividad
 FOR EACH ROW
 BEGIN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'El registro de actividad no se puede borrar';
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.actividad.no_se_puede_borrar';
 END//
 
 -- A quién se puede enviar (solo se comprueba en los mensajes salientes):
@@ -1356,19 +1539,19 @@ BEGIN
     IF NEW.id_usuario IS NOT NULL THEN
         IF NOT EXISTS (SELECT 1 FROM usuario u JOIN empleado e ON e.id_usuario = u.id_usuario
                        WHERE u.id_usuario = NEW.id_usuario AND u.activo = TRUE AND u.tipo_email = 'corporativo') THEN
-            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'El destinatario no es un empleado activo con correo';
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.correo.destinatario_no_empleado';
         END IF;
         SET NEW.direccion_envio = fn_direccion_envio(NEW.id_usuario);
     ELSE
         IF v_sentido = 'entrante' THEN
-            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Un mensaje entrante solo puede ir a un empleado';
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.correo.entrante_solo_empleados';
         END IF;
         IF (SELECT estado FROM contacto_externo WHERE id_contacto_externo = NEW.id_contacto_externo) <> 'aprobado' THEN
-            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'El contacto no está aprobado en la lista de confianza';
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.correo.contacto_no_aprobado';
         END IF;
         IF NOT EXISTS (SELECT 1 FROM usuario_permiso up JOIN permiso p ON p.id_permiso = up.id_permiso
                        WHERE up.id_usuario = v_remitente AND p.codigo = 'correo_externo') THEN
-            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'No tienes permiso para escribir fuera de la empresa';
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.correo.sin_permiso_externo';
         END IF;
         SET NEW.direccion_envio = (SELECT email FROM contacto_externo WHERE id_contacto_externo = NEW.id_contacto_externo);
     END IF;
@@ -1380,10 +1563,10 @@ FOR EACH ROW
 BEGIN
     IF (SELECT tipo FROM empresa WHERE id_empresa = NEW.id_empresa) = 'propia' THEN
         IF NEW.precio IS NULL OR NEW.stock IS NULL OR NEW.id_proveedor IS NULL THEN
-            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Los productos propios necesitan precio, stock y proveedor';
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.producto.propio_requiere_precio';
         END IF;
     ELSEIF NEW.precio IS NOT NULL OR NEW.stock IS NOT NULL OR NEW.stock_minimo IS NOT NULL OR NEW.id_proveedor IS NOT NULL THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Los productos de otras empresas no llevan precio, stock ni proveedor';
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.producto.ajeno_sin_precio';
     END IF;
 END//
 
@@ -1392,10 +1575,10 @@ FOR EACH ROW
 BEGIN
     IF (SELECT tipo FROM empresa WHERE id_empresa = NEW.id_empresa) = 'propia' THEN
         IF NEW.precio IS NULL OR NEW.stock IS NULL OR NEW.id_proveedor IS NULL THEN
-            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Los productos propios necesitan precio, stock y proveedor';
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.producto.propio_requiere_precio';
         END IF;
     ELSEIF NEW.precio IS NOT NULL OR NEW.stock IS NOT NULL OR NEW.stock_minimo IS NOT NULL OR NEW.id_proveedor IS NOT NULL THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Los productos de otras empresas no llevan precio, stock ni proveedor';
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.producto.ajeno_sin_precio';
     END IF;
 END//
 
@@ -1426,10 +1609,10 @@ CREATE TRIGGER trg_movimiento_validar BEFORE INSERT ON movimiento_stock
 FOR EACH ROW
 BEGIN
     IF NOT fn_es_producto_propio(NEW.id_producto) THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Solo los productos propios tienen stock';
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.stock.solo_productos_propios';
     END IF;
     IF (SELECT stock FROM producto WHERE id_producto = NEW.id_producto) + NEW.cantidad < 0 THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'No hay stock suficiente de este producto';
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.stock.insuficiente';
     END IF;
 END//
 
@@ -1448,16 +1631,18 @@ BEGIN
        AND NOT (OLD.stock < OLD.stock_minimo) THEN
         SET v_dep = fn_departamento_alertas('departamento_alertas_stock');
         IF v_dep IS NOT NULL THEN
-            INSERT INTO alerta (id_departamento, tipo, mensaje)
-            VALUES (v_dep, 'stock_bajo', CONCAT('Stock bajo: ', NEW.nombre, ' (quedan ', NEW.stock, ')'));
+            INSERT INTO alerta (id_departamento, tipo, clave_texto, parametros, mensaje)
+            VALUES (v_dep, 'stock_bajo', 'alerta.stock_bajo', JSON_OBJECT('producto', NEW.nombre, 'stock', NEW.stock),
+                    fn_formatear('alerta.stock_bajo', NULL, JSON_OBJECT('producto', NEW.nombre, 'stock', NEW.stock)));
         END IF;
     END IF;
     IF NOT (NEW.nombre <=> OLD.nombre AND NEW.precio <=> OLD.precio AND NEW.iva_porcentaje <=> OLD.iva_porcentaje
             AND NEW.id_proveedor <=> OLD.id_proveedor AND NEW.activo <=> OLD.activo AND NEW.sku <=> OLD.sku) THEN
         SET v_dep = fn_departamento_alertas('departamento_alertas_datos');
         IF v_dep IS NOT NULL THEN
-            INSERT INTO alerta (id_departamento, tipo, mensaje)
-            VALUES (v_dep, 'cambio_datos', CONCAT('Se han modificado los datos del producto ', NEW.nombre));
+            INSERT INTO alerta (id_departamento, tipo, clave_texto, parametros, mensaje)
+            VALUES (v_dep, 'cambio_datos', 'alerta.cambio_datos.producto', JSON_OBJECT('nombre', NEW.nombre),
+                    fn_formatear('alerta.cambio_datos.producto', NULL, JSON_OBJECT('nombre', NEW.nombre)));
         END IF;
     END IF;
 END//
@@ -1473,8 +1658,9 @@ BEGIN
             AND NEW.especial <=> OLD.especial AND NEW.activo <=> OLD.activo) THEN
         SET v_dep = fn_departamento_alertas('departamento_alertas_datos');
         IF v_dep IS NOT NULL THEN
-            INSERT INTO alerta (id_departamento, tipo, mensaje)
-            VALUES (v_dep, 'cambio_datos', CONCAT('Se han modificado los datos del cliente ', NEW.nombre));
+            INSERT INTO alerta (id_departamento, tipo, clave_texto, parametros, mensaje)
+            VALUES (v_dep, 'cambio_datos', 'alerta.cambio_datos.cliente', JSON_OBJECT('nombre', NEW.nombre),
+                    fn_formatear('alerta.cambio_datos.cliente', NULL, JSON_OBJECT('nombre', NEW.nombre)));
         END IF;
     END IF;
 END//
@@ -1487,8 +1673,9 @@ BEGIN
             AND NEW.telefono <=> OLD.telefono AND NEW.direccion <=> OLD.direccion AND NEW.activo <=> OLD.activo) THEN
         SET v_dep = fn_departamento_alertas('departamento_alertas_datos');
         IF v_dep IS NOT NULL THEN
-            INSERT INTO alerta (id_departamento, tipo, mensaje)
-            VALUES (v_dep, 'cambio_datos', CONCAT('Se han modificado los datos del proveedor ', NEW.nombre));
+            INSERT INTO alerta (id_departamento, tipo, clave_texto, parametros, mensaje)
+            VALUES (v_dep, 'cambio_datos', 'alerta.cambio_datos.proveedor', JSON_OBJECT('nombre', NEW.nombre),
+                    fn_formatear('alerta.cambio_datos.proveedor', NULL, JSON_OBJECT('nombre', NEW.nombre)));
         END IF;
     END IF;
 END//
@@ -1498,10 +1685,10 @@ CREATE TRIGGER trg_linea_compra_validar BEFORE INSERT ON linea_compra
 FOR EACH ROW
 BEGIN
     IF NOT fn_es_producto_propio(NEW.id_producto) THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Solo se compran productos propios';
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.compra.solo_productos_propios';
     END IF;
     IF (SELECT estado FROM compra WHERE id_compra = NEW.id_compra) IN ('recibida', 'cancelada') THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'No se pueden añadir productos a una compra recibida o cancelada';
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.compra.cerrada_sin_lineas';
     END IF;
 END//
 
@@ -1509,7 +1696,7 @@ CREATE TRIGGER trg_compra_upd BEFORE UPDATE ON compra
 FOR EACH ROW
 BEGIN
     IF OLD.estado IN ('recibida', 'cancelada') AND NEW.estado <> OLD.estado THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Una compra recibida o cancelada ya no cambia de estado';
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.compra.cerrada_sin_cambios';
     END IF;
     IF NEW.estado = 'recibida' AND OLD.estado <> 'recibida' AND NEW.fecha_recepcion IS NULL THEN
         SET NEW.fecha_recepcion = NOW();
@@ -1521,7 +1708,7 @@ FOR EACH ROW
 BEGIN
     IF NEW.estado = 'recibida' AND OLD.estado <> 'recibida' THEN
         INSERT INTO movimiento_stock (id_producto, tipo, cantidad, motivo, id_compra, id_usuario)
-            SELECT id_producto, 'entrada', cantidad, CONCAT('Compra ', NEW.numero), NEW.id_compra, NEW.registrado_por
+            SELECT id_producto, 'entrada', cantidad, fn_formatear('stock.motivo.compra', NULL, JSON_OBJECT('numero', NEW.numero)), NEW.id_compra, NEW.registrado_por
             FROM linea_compra WHERE id_compra = NEW.id_compra;
     END IF;
 END//
@@ -1532,10 +1719,10 @@ FOR EACH ROW
 BEGIN
     IF NOT fn_es_producto_propio(NEW.id_producto)
        OR NOT (SELECT activo FROM producto WHERE id_producto = NEW.id_producto) THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Solo se venden productos propios y activos';
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.pedido.solo_productos_propios';
     END IF;
     IF (SELECT tipo FROM pedido WHERE id_pedido = NEW.id_pedido) <> 'compra' THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Un pedido de envío no lleva productos';
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.pedido.envio_sin_productos';
     END IF;
 END//
 
@@ -1545,11 +1732,11 @@ FOR EACH ROW
 BEGIN
     IF NEW.tipo = 'compra' AND NEW.estado = 'en_curso' AND OLD.estado = 'pendiente' THEN
         INSERT INTO movimiento_stock (id_producto, tipo, cantidad, motivo, id_pedido, id_usuario)
-            SELECT id_producto, 'salida', -cantidad, CONCAT('Pedido ', NEW.id_pedido), NEW.id_pedido, NEW.revisado_por
+            SELECT id_producto, 'salida', -cantidad, fn_formatear('stock.motivo.pedido', NULL, JSON_OBJECT('numero', NEW.id_pedido)), NEW.id_pedido, NEW.revisado_por
             FROM linea_pedido WHERE id_pedido = NEW.id_pedido;
     ELSEIF NEW.tipo = 'compra' AND NEW.estado = 'cancelado' AND OLD.estado = 'en_curso' THEN
         INSERT INTO movimiento_stock (id_producto, tipo, cantidad, motivo, id_pedido, id_usuario)
-            SELECT id_producto, 'entrada', cantidad, CONCAT('Cancelación del pedido ', NEW.id_pedido), NEW.id_pedido, NEW.revisado_por
+            SELECT id_producto, 'entrada', cantidad, fn_formatear('stock.motivo.cancelacion', NULL, JSON_OBJECT('numero', NEW.id_pedido)), NEW.id_pedido, NEW.revisado_por
             FROM linea_pedido WHERE id_pedido = NEW.id_pedido;
     END IF;
 END//
@@ -1575,13 +1762,13 @@ BEGIN
     SELECT id_pedido INTO v_pedido FROM albaran WHERE id_albaran = NEW.id_albaran;
     SELECT cantidad INTO v_pedida FROM linea_pedido WHERE id_pedido = v_pedido AND id_producto = NEW.id_producto;
     IF v_pedida IS NULL THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Ese producto no está en el pedido del albarán';
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.albaran.producto_no_esta_en_pedido';
     END IF;
     SELECT COALESCE(SUM(la.cantidad), 0) INTO v_servida
       FROM linea_albaran la JOIN albaran a ON a.id_albaran = la.id_albaran
      WHERE a.id_pedido = v_pedido AND la.id_producto = NEW.id_producto;
     IF v_servida + NEW.cantidad > v_pedida THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Los albaranes superan la cantidad pedida';
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.albaran.supera_cantidad';
     END IF;
 END//
 
@@ -1594,10 +1781,10 @@ BEGIN
     SELECT p.estado, p.id_cliente INTO v_estado, v_cliente
       FROM albaran a JOIN pedido p ON p.id_pedido = a.id_pedido WHERE a.id_albaran = NEW.id_albaran;
     IF v_estado <> 'entregado' THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Solo se puede facturar un pedido entregado';
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.factura.pedido_no_entregado';
     END IF;
     IF NEW.id_cliente <> v_cliente THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'La factura debe ser para el cliente del pedido';
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.factura.cliente_distinto';
     END IF;
 END//
 
@@ -1629,10 +1816,10 @@ BEGIN
     IF (SELECT disponibilidad FROM empleado WHERE id_usuario = NEW.id_repartidor) IN ('baja', 'vacaciones')
        OR EXISTS (SELECT 1 FROM ausencia_empleado WHERE id_usuario = NEW.id_repartidor
                   AND NEW.fecha BETWEEN fecha_inicio AND COALESCE(fecha_fin, NEW.fecha)) THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'El repartidor no está disponible ese día';
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.ruta.repartidor_no_disponible';
     END IF;
     IF (SELECT estado FROM vehiculo WHERE id_vehiculo = NEW.id_vehiculo) IN ('taller', 'baja') THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'El vehículo está en el taller o de baja';
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.ruta.vehiculo_no_disponible';
     END IF;
 END//
 
@@ -1673,8 +1860,9 @@ FOR EACH ROW
 BEGIN
     DECLARE v_dep INT DEFAULT fn_departamento_alertas('departamento_alertas_reparto');
     IF v_dep IS NOT NULL THEN
-        INSERT INTO alerta (id_departamento, tipo, mensaje, id_paquete)
-        VALUES (v_dep, 'incidencia_paquete', CONCAT('Incidencia en la entrega: ', NEW.tipo), NEW.id_paquete);
+        INSERT INTO alerta (id_departamento, tipo, clave_texto, parametros, mensaje, id_paquete)
+            VALUES (v_dep, 'incidencia_paquete', 'alerta.incidencia_paquete', JSON_OBJECT('tipo', NEW.tipo),
+                    fn_formatear('alerta.incidencia_paquete', NULL, JSON_OBJECT('tipo', NEW.tipo)), NEW.id_paquete);
     END IF;
 END//
 
@@ -1684,8 +1872,9 @@ FOR EACH ROW
 BEGIN
     DECLARE v_dep INT DEFAULT fn_departamento_alertas('departamento_alertas_correo');
     IF NEW.estado = 'pendiente' AND v_dep IS NOT NULL THEN
-        INSERT INTO alerta (id_departamento, tipo, mensaje)
-        VALUES (v_dep, 'contacto_pendiente', CONCAT('Contacto pendiente de aprobar: ', NEW.email));
+        INSERT INTO alerta (id_departamento, tipo, clave_texto, parametros, mensaje)
+            VALUES (v_dep, 'contacto_pendiente', 'alerta.contacto_pendiente', JSON_OBJECT('email', NEW.email),
+                    fn_formatear('alerta.contacto_pendiente', NULL, JSON_OBJECT('email', NEW.email)));
     END IF;
 END//
 
@@ -1694,8 +1883,9 @@ CREATE TRIGGER trg_solicitud_respondida AFTER UPDATE ON solicitud
 FOR EACH ROW
 BEGIN
     IF NEW.estado = 'respondida' AND OLD.estado <> 'respondida' THEN
-        INSERT INTO alerta (id_usuario, tipo, mensaje)
-        VALUES (NEW.id_usuario, 'respuesta_solicitud', CONCAT('Han respondido a tu solicitud: ', NEW.asunto));
+        INSERT INTO alerta (id_usuario, tipo, clave_texto, parametros, mensaje)
+            VALUES (NEW.id_usuario, 'respuesta_solicitud', 'alerta.respuesta_solicitud', JSON_OBJECT('asunto', NEW.asunto),
+                    fn_formatear('alerta.respuesta_solicitud', fn_idioma_usuario(NEW.id_usuario), JSON_OBJECT('asunto', NEW.asunto)));
     END IF;
 END//
 
@@ -1704,7 +1894,7 @@ FOR EACH ROW
 BEGIN
     IF NEW.estado = 'respondida' AND OLD.estado <> 'respondida' THEN
         IF NEW.respuesta IS NULL OR NEW.respondido_por IS NULL THEN
-            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Para responder una solicitud hacen falta la respuesta y quién responde';
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.solicitud.falta_respuesta';
         END IF;
         SET NEW.fecha_respuesta = COALESCE(NEW.fecha_respuesta, NOW());
     END IF;
@@ -1731,7 +1921,7 @@ CREATE TRIGGER trg_documento_version_validar BEFORE UPDATE ON documento
 FOR EACH ROW
 BEGIN
     IF NEW.version < OLD.version THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'La versión de un documento no puede bajar';
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.documento.version_no_puede_bajar';
     END IF;
     IF NEW.ruta_fichero <> OLD.ruta_fichero AND NEW.version = OLD.version THEN
         SET NEW.version = OLD.version + 1;   -- un fichero nuevo es una versión nueva
@@ -1752,17 +1942,20 @@ BEGIN
 
     -- Facturas vencidas: se avisa a contabilidad y se marcan como vencidas
     IF v_dep_facturas IS NOT NULL THEN
-        INSERT INTO alerta (id_departamento, tipo, mensaje)
-            SELECT v_dep_facturas, 'factura_pendiente', CONCAT('Factura vencida sin pagar: ', numero)
+        INSERT INTO alerta (id_departamento, tipo, clave_texto, parametros, mensaje)
+            SELECT v_dep_facturas, 'factura_pendiente', 'alerta.factura_vencida', JSON_OBJECT('numero', numero),
+                   fn_formatear('alerta.factura_vencida', NULL, JSON_OBJECT('numero', numero))
             FROM factura WHERE estado = 'pendiente' AND fecha_vencimiento < CURDATE();
     END IF;
     UPDATE factura SET estado = 'vencida' WHERE estado = 'pendiente' AND fecha_vencimiento < CURDATE();
 
     -- Paquetes que llevan demasiado tiempo esperando en un punto de recogida
     IF v_dep_reparto IS NOT NULL THEN
-        INSERT INTO alerta (id_departamento, tipo, mensaje, id_paquete)
-            SELECT v_dep_reparto, 'paquete_sin_recoger',
-                   CONCAT('Paquete ', p.numero_seguimiento, ' sin recoger desde hace más de ', v_plazo, ' días'), p.id_paquete
+        INSERT INTO alerta (id_departamento, tipo, clave_texto, parametros, mensaje, id_paquete)
+            SELECT v_dep_reparto, 'paquete_sin_recoger', 'alerta.paquete_sin_recoger',
+                   JSON_OBJECT('numero', p.numero_seguimiento, 'dias', v_plazo),
+                   fn_formatear('alerta.paquete_sin_recoger', NULL, JSON_OBJECT('numero', p.numero_seguimiento, 'dias', v_plazo)),
+                   p.id_paquete
             FROM paquete p
             WHERE p.estado = 'en_punto_recogida'
               AND (SELECT MAX(e.fecha) FROM evento_seguimiento e
@@ -1780,9 +1973,11 @@ BEGIN
      WHERE e.disponibilidad IS NOT NULL;
 
     -- Reclamaciones sin resolver que han pasado su fecha límite: aviso al departamento implicado
-    INSERT INTO alerta (id_departamento, tipo, mensaje, id_reclamacion)
-        SELECT id_departamento, 'reclamacion_vencida',
-               CONCAT('Reclamación ', numero, ' sin resolver: venció el ', DATE_FORMAT(fecha_limite, '%d/%m/%Y')), id_reclamacion
+    INSERT INTO alerta (id_departamento, tipo, clave_texto, parametros, mensaje, id_reclamacion)
+        SELECT id_departamento, 'reclamacion_vencida', 'alerta.reclamacion_vencida',
+               JSON_OBJECT('numero', numero, 'fecha', DATE_FORMAT(fecha_limite, '%d/%m/%Y')),
+               fn_formatear('alerta.reclamacion_vencida', NULL, JSON_OBJECT('numero', numero, 'fecha', DATE_FORMAT(fecha_limite, '%d/%m/%Y'))),
+               id_reclamacion
         FROM reclamacion
         WHERE estado IN ('abierta', 'en_curso') AND fecha_limite < CURDATE();
 
@@ -1801,18 +1996,18 @@ FOR EACH ROW
 BEGIN
     IF NEW.id_pedido IS NOT NULL
        AND (SELECT id_cliente FROM pedido WHERE id_pedido = NEW.id_pedido) <> NEW.id_cliente THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'El pedido no es de ese cliente';
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.reclamacion.pedido_no_es_del_cliente';
     END IF;
     IF NEW.id_paquete IS NOT NULL AND NEW.id_pedido IS NOT NULL
        AND NOT ((SELECT id_pedido FROM paquete WHERE id_paquete = NEW.id_paquete) <=> NEW.id_pedido) THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'El paquete no pertenece a ese pedido';
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.reclamacion.paquete_no_es_del_pedido';
     END IF;
     IF NEW.id_producto IS NOT NULL AND NEW.id_pedido IS NOT NULL
        AND NOT EXISTS (SELECT 1 FROM linea_pedido WHERE id_pedido = NEW.id_pedido AND id_producto = NEW.id_producto) THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'El producto no está en ese pedido';
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.reclamacion.producto_no_esta_en_pedido';
     END IF;
     IF NEW.estado <> 'abierta' THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Una reclamación nueva empieza siempre abierta';
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.reclamacion.nueva_abierta';
     END IF;
     IF NEW.fecha_limite IS NULL THEN
         SET NEW.fecha_limite = DATE(NEW.fecha) + INTERVAL
@@ -1824,12 +2019,12 @@ END//
 CREATE TRIGGER trg_reclamacion_nueva AFTER INSERT ON reclamacion
 FOR EACH ROW
 BEGIN
-    INSERT INTO alerta (id_departamento, tipo, mensaje, id_reclamacion)
-    VALUES (NEW.id_departamento, 'reclamacion_nueva',
-            CONCAT('Nueva reclamación ', NEW.numero, ' (', NEW.prioridad, '): ', NEW.asunto), NEW.id_reclamacion);
+    INSERT INTO alerta (id_departamento, tipo, clave_texto, parametros, mensaje, id_reclamacion)
+            VALUES (NEW.id_departamento, 'reclamacion_nueva', 'alerta.reclamacion_nueva', JSON_OBJECT('numero', NEW.numero, 'prioridad', NEW.prioridad, 'asunto', NEW.asunto),
+                    fn_formatear('alerta.reclamacion_nueva', NULL, JSON_OBJECT('numero', NEW.numero, 'prioridad', NEW.prioridad, 'asunto', NEW.asunto)), NEW.id_reclamacion);
     INSERT INTO reclamacion_seguimiento (id_reclamacion, id_usuario, tipo, estado_nuevo, id_departamento, asignado_a, comentario, visible_cliente)
     VALUES (NEW.id_reclamacion, NEW.registrado_por, 'cambio_estado', 'abierta', NEW.id_departamento, NEW.asignado_a,
-            'Reclamación registrada', TRUE);
+            fn_texto('reclamacion.registrada', NULL), TRUE);
 END//
 
 -- Cambios de estado: una reclamación cerrada (resuelta o rechazada) solo puede reabrirse; la fecha de resolución se pone sola
@@ -1838,7 +2033,7 @@ FOR EACH ROW
 BEGIN
     IF NEW.estado <> OLD.estado THEN
         IF OLD.estado IN ('resuelta', 'rechazada') AND NEW.estado <> 'en_curso' THEN
-            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Una reclamación cerrada solo se puede reabrir (en_curso)';
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.reclamacion.solo_reabrir';
         END IF;
         IF NEW.estado IN ('resuelta', 'rechazada') AND NEW.fecha_resolucion IS NULL THEN
             SET NEW.fecha_resolucion = NOW();
@@ -1862,16 +2057,669 @@ BEGIN
         INSERT INTO reclamacion_seguimiento (id_reclamacion, id_usuario, tipo, id_departamento, asignado_a)
         VALUES (NEW.id_reclamacion, @id_usuario_app, 'reasignacion', NEW.id_departamento, NEW.asignado_a);
         IF NOT (NEW.id_departamento <=> OLD.id_departamento) THEN
-            INSERT INTO alerta (id_departamento, tipo, mensaje, id_reclamacion)
-            VALUES (NEW.id_departamento, 'reclamacion_nueva',
-                    CONCAT('Te han pasado la reclamación ', NEW.numero, ': ', NEW.asunto), NEW.id_reclamacion);
+            INSERT INTO alerta (id_departamento, tipo, clave_texto, parametros, mensaje, id_reclamacion)
+            VALUES (NEW.id_departamento, 'reclamacion_nueva', 'alerta.reclamacion_reasignada', JSON_OBJECT('numero', NEW.numero, 'asunto', NEW.asunto),
+                    fn_formatear('alerta.reclamacion_reasignada', NULL, JSON_OBJECT('numero', NEW.numero, 'asunto', NEW.asunto)), NEW.id_reclamacion);
         END IF;
         IF NEW.asignado_a IS NOT NULL AND NOT (NEW.asignado_a <=> OLD.asignado_a) THEN
-            INSERT INTO alerta (id_usuario, tipo, mensaje, id_reclamacion)
-            VALUES (NEW.asignado_a, 'reclamacion_nueva',
-                    CONCAT('Tienes asignada la reclamación ', NEW.numero, ': ', NEW.asunto), NEW.id_reclamacion);
+            INSERT INTO alerta (id_usuario, tipo, clave_texto, parametros, mensaje, id_reclamacion)
+            VALUES (NEW.asignado_a, 'reclamacion_nueva', 'alerta.reclamacion_asignada', JSON_OBJECT('numero', NEW.numero, 'asunto', NEW.asunto),
+                    fn_formatear('alerta.reclamacion_asignada', fn_idioma_usuario(NEW.asignado_a), JSON_OBJECT('numero', NEW.numero, 'asunto', NEW.asunto)), NEW.id_reclamacion);
         END IF;
     END IF;
 END//
 
+
+-- ---------------------------------------------------------------------
+-- 13 · Contenidos multiidioma y manual (v10)
+-- ---------------------------------------------------------------------
+
+CREATE FUNCTION fn_idioma_defecto()
+RETURNS INT READS SQL DATA
+BEGIN
+    RETURN (SELECT id_idioma FROM idioma WHERE por_defecto = TRUE LIMIT 1);
+END//
+
+-- Idioma de un usuario: el suyo o, si no tiene, el de por defecto
+CREATE FUNCTION fn_idioma_usuario(p_id_usuario INT)
+RETURNS INT READS SQL DATA
+BEGIN
+    RETURN COALESCE((SELECT id_idioma FROM usuario WHERE id_usuario = p_id_usuario), fn_idioma_defecto());
+END//
+
+-- Texto de una clave en un idioma. Si falta, se usa el idioma por defecto; si tampoco existe, la propia clave
+CREATE FUNCTION fn_texto(p_clave VARCHAR(150), p_id_idioma INT)
+RETURNS TEXT READS SQL DATA
+BEGIN
+    DECLARE v_valor TEXT;
+    SELECT tt.valor INTO v_valor FROM texto t JOIN texto_traduccion tt ON tt.id_texto = t.id_texto
+     WHERE t.clave = p_clave AND t.activo = TRUE AND tt.id_idioma = COALESCE(p_id_idioma, fn_idioma_defecto());
+    IF v_valor IS NULL THEN
+        SELECT tt.valor INTO v_valor FROM texto t JOIN texto_traduccion tt ON tt.id_texto = t.id_texto
+         WHERE t.clave = p_clave AND t.activo = TRUE AND tt.id_idioma = fn_idioma_defecto();
+    END IF;
+    RETURN COALESCE(v_valor, p_clave);
+END//
+
+-- Texto con sus marcadores rellenos: fn_formatear('alerta.stock_bajo', NULL, '{"producto":"Mochila","stock":2}')
+CREATE FUNCTION fn_formatear(p_clave VARCHAR(150), p_id_idioma INT, p_parametros JSON)
+RETURNS TEXT READS SQL DATA
+BEGIN
+    DECLARE v_texto TEXT DEFAULT fn_texto(p_clave, p_id_idioma);
+    DECLARE v_claves JSON;
+    DECLARE v_clave VARCHAR(100);
+    DECLARE i INT DEFAULT 0;
+    IF p_parametros IS NOT NULL THEN
+        SET v_claves = JSON_KEYS(p_parametros);
+        WHILE i < JSON_LENGTH(v_claves) DO
+            SET v_clave = JSON_UNQUOTE(JSON_EXTRACT(v_claves, CONCAT('$[', i, ']')));
+            SET v_texto = REPLACE(v_texto, CONCAT('{', v_clave, '}'),
+                                  COALESCE(JSON_UNQUOTE(JSON_EXTRACT(p_parametros, CONCAT('$."', v_clave, '"'))), ''));
+            SET i = i + 1;
+        END WHILE;
+    END IF;
+    RETURN v_texto;
+END//
+
+-- Un texto no puede pasar de su longitud máxima, y los textos bloqueados no se editan
+CREATE TRIGGER trg_texto_trad_ins BEFORE INSERT ON texto_traduccion
+FOR EACH ROW
+BEGIN
+    IF CHAR_LENGTH(NEW.valor) > COALESCE((SELECT longitud_maxima FROM texto WHERE id_texto = NEW.id_texto), 65535) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.contenido.texto_demasiado_largo';
+    END IF;
+END//
+
+CREATE TRIGGER trg_texto_trad_upd BEFORE UPDATE ON texto_traduccion
+FOR EACH ROW
+BEGIN
+    IF NEW.valor <> OLD.valor THEN
+        IF NOT (SELECT editable FROM texto WHERE id_texto = NEW.id_texto) THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.contenido.texto_no_editable';
+        END IF;
+        IF CHAR_LENGTH(NEW.valor) > COALESCE((SELECT longitud_maxima FROM texto WHERE id_texto = NEW.id_texto), 65535) THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.contenido.texto_demasiado_largo';
+        END IF;
+        SET NEW.revisado = FALSE;   -- un texto cambiado hay que volver a revisarlo
+    END IF;
+END//
+
+-- Historial de cambios de textos e imágenes
+CREATE TRIGGER trg_texto_trad_historial AFTER UPDATE ON texto_traduccion
+FOR EACH ROW
+BEGIN
+    IF NEW.valor <> OLD.valor THEN
+        INSERT INTO contenido_historial (id_texto, id_idioma, campo, valor_anterior, valor_nuevo, id_usuario)
+        VALUES (NEW.id_texto, NEW.id_idioma, 'valor', OLD.valor, NEW.valor, NEW.modificado_por);
+    END IF;
+END//
+
+CREATE TRIGGER trg_imagen_historial AFTER UPDATE ON imagen
+FOR EACH ROW
+BEGIN
+    IF NEW.ruta_fichero <> OLD.ruta_fichero THEN
+        INSERT INTO contenido_historial (id_imagen, campo, valor_anterior, valor_nuevo, id_usuario)
+        VALUES (NEW.id_imagen, 'ruta_fichero', OLD.ruta_fichero, NEW.ruta_fichero, NEW.subido_por);
+    END IF;
+END//
+
+CREATE TRIGGER trg_imagen_trad_historial AFTER UPDATE ON imagen_traduccion
+FOR EACH ROW
+BEGIN
+    IF NOT (NEW.texto_alternativo <=> OLD.texto_alternativo) THEN
+        INSERT INTO contenido_historial (id_imagen, id_idioma, campo, valor_anterior, valor_nuevo, id_usuario)
+        VALUES (NEW.id_imagen, NEW.id_idioma, 'texto_alternativo', OLD.texto_alternativo, NEW.texto_alternativo, NEW.modificado_por);
+    END IF;
+    IF NOT (NEW.pie <=> OLD.pie) THEN
+        INSERT INTO contenido_historial (id_imagen, id_idioma, campo, valor_anterior, valor_nuevo, id_usuario)
+        VALUES (NEW.id_imagen, NEW.id_idioma, 'pie', OLD.pie, NEW.pie, NEW.modificado_por);
+    END IF;
+    IF NOT (NEW.ruta_fichero <=> OLD.ruta_fichero) THEN
+        INSERT INTO contenido_historial (id_imagen, id_idioma, campo, valor_anterior, valor_nuevo, id_usuario)
+        VALUES (NEW.id_imagen, NEW.id_idioma, 'ruta_fichero', OLD.ruta_fichero, NEW.ruta_fichero, NEW.modificado_por);
+    END IF;
+END//
+
+-- No se puede desactivar una imagen que usa el manual
+CREATE TRIGGER trg_imagen_desactivar BEFORE UPDATE ON imagen
+FOR EACH ROW
+BEGIN
+    IF NEW.activa = FALSE AND OLD.activa = TRUE
+       AND EXISTS (SELECT 1 FROM manual_seccion_imagen WHERE id_imagen = NEW.id_imagen) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.contenido.imagen_en_manual';
+    END IF;
+END//
+
+-- El idioma por defecto no se puede desactivar
+CREATE TRIGGER trg_idioma_upd BEFORE UPDATE ON idioma
+FOR EACH ROW
+BEGIN
+    IF NEW.por_defecto = TRUE AND NEW.activo = FALSE THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.contenido.idioma_defecto_inactivo';
+    END IF;
+END//
+
+-- Manual: una sección no puede colgar de sí misma ni de una de sus subsecciones
+CREATE TRIGGER trg_manual_seccion_upd BEFORE UPDATE ON manual_seccion
+FOR EACH ROW
+BEGIN
+    DECLARE v_actual INT DEFAULT NEW.id_seccion_padre;
+    DECLARE v_pasos INT DEFAULT 0;
+    WHILE v_actual IS NOT NULL AND v_pasos < 50 DO
+        IF v_actual = NEW.id_manual_seccion THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.manual.seccion_circular';
+        END IF;
+        SET v_actual = (SELECT id_seccion_padre FROM manual_seccion WHERE id_manual_seccion = v_actual);
+        SET v_pasos = v_pasos + 1;
+    END WHILE;
+END//
+
+-- Manual: solo se publica una sección que tiene su texto en el idioma por defecto
+CREATE TRIGGER trg_manual_publicar BEFORE UPDATE ON manual_seccion
+FOR EACH ROW
+BEGIN
+    IF NEW.publicada = TRUE AND OLD.publicada = FALSE
+       AND NOT EXISTS (SELECT 1 FROM manual_seccion_traduccion
+                       WHERE id_manual_seccion = NEW.id_manual_seccion AND id_idioma = fn_idioma_defecto()) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.manual.sin_texto_defecto';
+    END IF;
+END//
+
 DELIMITER ;
+
+-- ---------------------------------------------------------------------
+-- 14 · Vistas de contenidos
+-- ---------------------------------------------------------------------
+
+-- Todos los textos en todos los idiomas activos, con el idioma por defecto cuando falta la traducción
+CREATE VIEW v_texto AS
+SELECT t.clave, i.codigo AS idioma, p.codigo AS pantalla, t.tipo,
+       COALESCE(tt.valor, td.valor, t.clave) AS valor,
+       (tt.valor IS NULL) AS sin_traducir
+FROM texto t
+CROSS JOIN idioma i
+LEFT JOIN pantalla p          ON p.id_pantalla = t.id_pantalla
+LEFT JOIN texto_traduccion tt ON tt.id_texto = t.id_texto AND tt.id_idioma = i.id_idioma
+LEFT JOIN texto_traduccion td ON td.id_texto = t.id_texto
+                             AND td.id_idioma = (SELECT id_idioma FROM idioma WHERE por_defecto = TRUE)
+WHERE t.activo = TRUE AND i.activo = TRUE;
+
+-- Lo que falta por traducir o revisar, en textos, imágenes y manual
+CREATE VIEW v_contenido_pendiente AS
+SELECT 'texto' AS tipo, t.clave AS elemento, i.codigo AS idioma,
+       IF(tt.id_texto IS NULL, 'sin_traducir', 'sin_revisar') AS situacion
+FROM texto t CROSS JOIN idioma i
+LEFT JOIN texto_traduccion tt ON tt.id_texto = t.id_texto AND tt.id_idioma = i.id_idioma
+WHERE t.activo = TRUE AND i.activo = TRUE AND (tt.id_texto IS NULL OR tt.revisado = FALSE)
+UNION ALL
+SELECT 'imagen', im.clave, i.codigo, 'sin_texto_alternativo'
+FROM imagen im CROSS JOIN idioma i
+LEFT JOIN imagen_traduccion it ON it.id_imagen = im.id_imagen AND it.id_idioma = i.id_idioma
+WHERE im.activa = TRUE AND i.activo = TRUE AND it.id_imagen IS NULL
+UNION ALL
+SELECT 'manual', ms.codigo, i.codigo,
+       IF(mt.id_manual_seccion IS NULL, 'sin_traducir', 'sin_revisar')
+FROM manual_seccion ms CROSS JOIN idioma i
+LEFT JOIN manual_seccion_traduccion mt ON mt.id_manual_seccion = ms.id_manual_seccion AND mt.id_idioma = i.id_idioma
+WHERE i.activo = TRUE AND (mt.id_manual_seccion IS NULL OR mt.revisado = FALSE);
+
+-- ---------------------------------------------------------------------
+-- 15 · Datos iniciales de contenidos: idiomas y textos que usa la propia base de datos
+--      (errores de los triggers, avisos y emails). El resto de textos de las pantallas
+--      se cargan con los datos de la aplicación.
+-- ---------------------------------------------------------------------
+
+INSERT INTO idioma (codigo, nombre, por_defecto) VALUES ('es', 'Español', TRUE), ('en', 'English', FALSE);
+
+INSERT INTO texto (clave, tipo, descripcion, editable) VALUES
+    ('error.correo.contacto_no_aprobado', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.correo.destinatario_no_empleado', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.paquete.estado_solo_por_qr', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.reclamacion.paquete_no_es_del_pedido', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.paquete.mismo_estado', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.reclamacion.pedido_no_es_del_cliente', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.reclamacion.producto_no_esta_en_pedido', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.actividad.no_se_puede_borrar', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.actividad.no_se_puede_modificar', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.correo.remitente_aprobado', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.correo.remitente_no_aprobado', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.ruta.repartidor_no_disponible', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.ruta.vehiculo_no_disponible', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.paquete.transicion_no_valida', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.correo.contacto_es_empleado', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.albaran.producto_no_esta_en_pedido', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.paquete.punto_incorrecto', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.correo.falta_revisor', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.correo.cuenta_no_corporativa', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.factura.cliente_distinto', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.documento.version_no_puede_bajar', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.albaran.supera_cantidad', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.producto.ajeno_sin_precio', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.producto.propio_requiere_precio', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.stock.insuficiente', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.compra.cerrada_sin_lineas', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.correo.sin_permiso_externo', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.paquete.falta_dni_firma', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.solicitud.falta_respuesta', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.usuario.correo_corporativo_solo_empleados', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.stock.solo_productos_propios', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.compra.solo_productos_propios', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.factura.pedido_no_entregado', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.correo.revocar_solo_aprobado', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.pedido.solo_productos_propios', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.correo.remitente_sin_cuenta', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.cliente.correo_corporativo', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.correo.entrante_solo_empleados', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.paquete.solo_entrega_el_punto', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.pedido.envio_sin_productos', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.punto.correo_personal', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.compra.cerrada_sin_cambios', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.reclamacion.solo_reabrir', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.reclamacion.nueva_abierta', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.contenido.texto_demasiado_largo', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.contenido.texto_no_editable', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.contenido.imagen_en_manual', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.contenido.idioma_defecto_inactivo', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.manual.seccion_circular', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.manual.sin_texto_defecto', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('aviso.paquete.enviado', 'aviso', 'Aviso al cliente cuando cambia el estado de su paquete', TRUE),
+    ('aviso.paquete.enviado.asunto', 'email', 'Asunto del email de cambio de estado', TRUE),
+    ('aviso.paquete.enviado.cuerpo', 'email', 'Cuerpo del email de cambio de estado ({numero} = número de seguimiento)', TRUE),
+    ('aviso.paquete.en_reparto', 'aviso', 'Aviso al cliente cuando cambia el estado de su paquete', TRUE),
+    ('aviso.paquete.en_reparto.asunto', 'email', 'Asunto del email de cambio de estado', TRUE),
+    ('aviso.paquete.en_reparto.cuerpo', 'email', 'Cuerpo del email de cambio de estado ({numero} = número de seguimiento)', TRUE),
+    ('aviso.paquete.en_punto_recogida', 'aviso', 'Aviso al cliente cuando cambia el estado de su paquete', TRUE),
+    ('aviso.paquete.en_punto_recogida.asunto', 'email', 'Asunto del email de cambio de estado', TRUE),
+    ('aviso.paquete.en_punto_recogida.cuerpo', 'email', 'Cuerpo del email de cambio de estado ({numero} = número de seguimiento)', TRUE),
+    ('aviso.paquete.entregado', 'aviso', 'Aviso al cliente cuando cambia el estado de su paquete', TRUE),
+    ('aviso.paquete.entregado.asunto', 'email', 'Asunto del email de cambio de estado', TRUE),
+    ('aviso.paquete.entregado.cuerpo', 'email', 'Cuerpo del email de cambio de estado ({numero} = número de seguimiento)', TRUE),
+    ('aviso.paquete.cancelado', 'aviso', 'Aviso al cliente cuando cambia el estado de su paquete', TRUE),
+    ('aviso.paquete.cancelado.asunto', 'email', 'Asunto del email de cambio de estado', TRUE),
+    ('aviso.paquete.cancelado.cuerpo', 'email', 'Cuerpo del email de cambio de estado ({numero} = número de seguimiento)', TRUE),
+    ('aviso.paquete.devuelto', 'aviso', 'Aviso al cliente cuando cambia el estado de su paquete', TRUE),
+    ('aviso.paquete.devuelto.asunto', 'email', 'Asunto del email de cambio de estado', TRUE),
+    ('aviso.paquete.devuelto.cuerpo', 'email', 'Cuerpo del email de cambio de estado ({numero} = número de seguimiento)', TRUE),
+    ('aviso.paquete.en_preparacion', 'aviso', 'Aviso al cliente cuando cambia el estado de su paquete', TRUE),
+    ('aviso.paquete.en_preparacion.asunto', 'email', 'Asunto del email de cambio de estado', TRUE),
+    ('aviso.paquete.en_preparacion.cuerpo', 'email', 'Cuerpo del email de cambio de estado ({numero} = número de seguimiento)', TRUE),
+    ('alerta.paquete_cancelado_repartidor', 'aviso', 'Aviso al repartidor ({numero})', TRUE),
+    ('alerta.stock_bajo', 'aviso', 'Alerta a compras ({producto}, {stock})', TRUE),
+    ('alerta.cambio_datos.producto', 'aviso', 'Alerta de cambio de datos ({nombre})', TRUE),
+    ('alerta.cambio_datos.cliente', 'aviso', 'Alerta de cambio de datos ({nombre})', TRUE),
+    ('alerta.cambio_datos.proveedor', 'aviso', 'Alerta de cambio de datos ({nombre})', TRUE),
+    ('alerta.incidencia_paquete', 'aviso', 'Alerta a logística ({tipo})', TRUE),
+    ('alerta.contacto_pendiente', 'aviso', 'Alerta de contacto externo ({email})', TRUE),
+    ('alerta.respuesta_solicitud', 'aviso', 'Aviso al que envió la solicitud ({asunto})', TRUE),
+    ('alerta.factura_vencida', 'aviso', 'Alerta a contabilidad ({numero})', TRUE),
+    ('alerta.paquete_sin_recoger', 'aviso', 'Alerta a logística ({numero}, {dias})', TRUE),
+    ('alerta.reclamacion_nueva', 'aviso', 'Alerta de reclamación nueva ({numero}, {prioridad}, {asunto})', TRUE),
+    ('alerta.reclamacion_reasignada', 'aviso', 'Alerta al nuevo departamento ({numero}, {asunto})', TRUE),
+    ('alerta.reclamacion_asignada', 'aviso', 'Alerta al empleado asignado ({numero}, {asunto})', TRUE),
+    ('alerta.reclamacion_vencida', 'aviso', 'Alerta de reclamación vencida ({numero}, {fecha})', TRUE),
+    ('reclamacion.registrada', 'mensaje', 'Primera entrada del historial de una reclamación', TRUE),
+    ('stock.motivo.compra', 'mensaje', 'Motivo de un movimiento de stock ({numero})', TRUE),
+    ('stock.motivo.pedido', 'mensaje', 'Motivo de un movimiento de stock ({numero})', TRUE),
+    ('stock.motivo.cancelacion', 'mensaje', 'Motivo de un movimiento de stock ({numero})', TRUE);
+
+INSERT INTO texto_traduccion (id_texto, id_idioma, valor, revisado)
+SELECT t.id_texto, i.id_idioma, v.valor, TRUE
+FROM (
+    SELECT 'error.correo.contacto_no_aprobado' AS clave, 'es' AS idioma, 'El contacto no está aprobado en la lista de confianza' AS valor
+    UNION ALL
+    SELECT 'error.correo.contacto_no_aprobado', 'en', 'The contact is not approved in the trusted list'
+    UNION ALL
+    SELECT 'error.correo.destinatario_no_empleado' AS clave, 'es' AS idioma, 'El destinatario no es un empleado activo con correo' AS valor
+    UNION ALL
+    SELECT 'error.correo.destinatario_no_empleado', 'en', 'The recipient is not an active employee with email'
+    UNION ALL
+    SELECT 'error.paquete.estado_solo_por_qr' AS clave, 'es' AS idioma, 'El estado de un paquete solo cambia escaneando su QR (registrando un evento)' AS valor
+    UNION ALL
+    SELECT 'error.paquete.estado_solo_por_qr', 'en', 'A parcel status can only change by scanning its QR code'
+    UNION ALL
+    SELECT 'error.reclamacion.paquete_no_es_del_pedido' AS clave, 'es' AS idioma, 'El paquete no pertenece a ese pedido' AS valor
+    UNION ALL
+    SELECT 'error.reclamacion.paquete_no_es_del_pedido', 'en', 'The parcel does not belong to that order'
+    UNION ALL
+    SELECT 'error.paquete.mismo_estado' AS clave, 'es' AS idioma, 'El paquete ya está en ese estado' AS valor
+    UNION ALL
+    SELECT 'error.paquete.mismo_estado', 'en', 'The parcel is already in that status'
+    UNION ALL
+    SELECT 'error.reclamacion.pedido_no_es_del_cliente' AS clave, 'es' AS idioma, 'El pedido no es de ese cliente' AS valor
+    UNION ALL
+    SELECT 'error.reclamacion.pedido_no_es_del_cliente', 'en', 'The order does not belong to that customer'
+    UNION ALL
+    SELECT 'error.reclamacion.producto_no_esta_en_pedido' AS clave, 'es' AS idioma, 'El producto no está en ese pedido' AS valor
+    UNION ALL
+    SELECT 'error.reclamacion.producto_no_esta_en_pedido', 'en', 'The product is not in that order'
+    UNION ALL
+    SELECT 'error.actividad.no_se_puede_borrar' AS clave, 'es' AS idioma, 'El registro de actividad no se puede borrar' AS valor
+    UNION ALL
+    SELECT 'error.actividad.no_se_puede_borrar', 'en', 'The activity log cannot be deleted'
+    UNION ALL
+    SELECT 'error.actividad.no_se_puede_modificar' AS clave, 'es' AS idioma, 'El registro de actividad no se puede modificar' AS valor
+    UNION ALL
+    SELECT 'error.actividad.no_se_puede_modificar', 'en', 'The activity log cannot be modified'
+    UNION ALL
+    SELECT 'error.correo.remitente_aprobado' AS clave, 'es' AS idioma, 'El remitente está aprobado: el mensaje va a la bandeja, no a pendientes' AS valor
+    UNION ALL
+    SELECT 'error.correo.remitente_aprobado', 'en', 'The sender is approved: the message goes to the inbox, not to pending'
+    UNION ALL
+    SELECT 'error.correo.remitente_no_aprobado' AS clave, 'es' AS idioma, 'El remitente no está aprobado: el mensaje debe quedar retenido' AS valor
+    UNION ALL
+    SELECT 'error.correo.remitente_no_aprobado', 'en', 'The sender is not approved: the message must be held'
+    UNION ALL
+    SELECT 'error.ruta.repartidor_no_disponible' AS clave, 'es' AS idioma, 'El repartidor no está disponible ese día' AS valor
+    UNION ALL
+    SELECT 'error.ruta.repartidor_no_disponible', 'en', 'The driver is not available on that day'
+    UNION ALL
+    SELECT 'error.ruta.vehiculo_no_disponible' AS clave, 'es' AS idioma, 'El vehículo está en el taller o de baja' AS valor
+    UNION ALL
+    SELECT 'error.ruta.vehiculo_no_disponible', 'en', 'The vehicle is in the workshop or decommissioned'
+    UNION ALL
+    SELECT 'error.paquete.transicion_no_valida' AS clave, 'es' AS idioma, 'Ese cambio de estado no es posible para este paquete' AS valor
+    UNION ALL
+    SELECT 'error.paquete.transicion_no_valida', 'en', 'That status change is not possible for this parcel'
+    UNION ALL
+    SELECT 'error.correo.contacto_es_empleado' AS clave, 'es' AS idioma, 'Ese correo es de un empleado, no de un contacto externo' AS valor
+    UNION ALL
+    SELECT 'error.correo.contacto_es_empleado', 'en', 'That email belongs to an employee, not to an external contact'
+    UNION ALL
+    SELECT 'error.albaran.producto_no_esta_en_pedido' AS clave, 'es' AS idioma, 'Ese producto no está en el pedido del albarán' AS valor
+    UNION ALL
+    SELECT 'error.albaran.producto_no_esta_en_pedido', 'en', 'That product is not in the order of the delivery note'
+    UNION ALL
+    SELECT 'error.paquete.punto_incorrecto' AS clave, 'es' AS idioma, 'Este paquete no es para este punto de recogida' AS valor
+    UNION ALL
+    SELECT 'error.paquete.punto_incorrecto', 'en', 'This parcel is not for this pickup point'
+    UNION ALL
+    SELECT 'error.correo.falta_revisor' AS clave, 'es' AS idioma, 'Hay que indicar quién aprueba, rechaza o revoca el contacto' AS valor
+    UNION ALL
+    SELECT 'error.correo.falta_revisor', 'en', 'You must indicate who approves, rejects or revokes the contact'
+    UNION ALL
+    SELECT 'error.correo.cuenta_no_corporativa' AS clave, 'es' AS idioma, 'La cuenta de correo debe ser el correo corporativo de un empleado' AS valor
+    UNION ALL
+    SELECT 'error.correo.cuenta_no_corporativa', 'en', 'The mail account must be the corporate email of an employee'
+    UNION ALL
+    SELECT 'error.factura.cliente_distinto' AS clave, 'es' AS idioma, 'La factura debe ser para el cliente del pedido' AS valor
+    UNION ALL
+    SELECT 'error.factura.cliente_distinto', 'en', 'The invoice must be for the customer of the order'
+    UNION ALL
+    SELECT 'error.documento.version_no_puede_bajar' AS clave, 'es' AS idioma, 'La versión de un documento no puede bajar' AS valor
+    UNION ALL
+    SELECT 'error.documento.version_no_puede_bajar', 'en', 'A document version cannot go down'
+    UNION ALL
+    SELECT 'error.albaran.supera_cantidad' AS clave, 'es' AS idioma, 'Los albaranes superan la cantidad pedida' AS valor
+    UNION ALL
+    SELECT 'error.albaran.supera_cantidad', 'en', 'The delivery notes exceed the ordered quantity'
+    UNION ALL
+    SELECT 'error.producto.ajeno_sin_precio' AS clave, 'es' AS idioma, 'Los productos de otras empresas no llevan precio, stock ni proveedor' AS valor
+    UNION ALL
+    SELECT 'error.producto.ajeno_sin_precio', 'en', 'Products from other companies have no price, stock or supplier'
+    UNION ALL
+    SELECT 'error.producto.propio_requiere_precio' AS clave, 'es' AS idioma, 'Los productos propios necesitan precio, stock y proveedor' AS valor
+    UNION ALL
+    SELECT 'error.producto.propio_requiere_precio', 'en', 'Own products need a price, stock and supplier'
+    UNION ALL
+    SELECT 'error.stock.insuficiente' AS clave, 'es' AS idioma, 'No hay stock suficiente de este producto' AS valor
+    UNION ALL
+    SELECT 'error.stock.insuficiente', 'en', 'There is not enough stock of this product'
+    UNION ALL
+    SELECT 'error.compra.cerrada_sin_lineas' AS clave, 'es' AS idioma, 'No se pueden añadir productos a una compra recibida o cancelada' AS valor
+    UNION ALL
+    SELECT 'error.compra.cerrada_sin_lineas', 'en', 'Products cannot be added to a received or cancelled purchase'
+    UNION ALL
+    SELECT 'error.correo.sin_permiso_externo' AS clave, 'es' AS idioma, 'No tienes permiso para escribir fuera de la empresa' AS valor
+    UNION ALL
+    SELECT 'error.correo.sin_permiso_externo', 'en', 'You do not have permission to write outside the company'
+    UNION ALL
+    SELECT 'error.paquete.falta_dni_firma' AS clave, 'es' AS idioma, 'Para entregar el paquete hacen falta el DNI y la firma de quien lo recoge' AS valor
+    UNION ALL
+    SELECT 'error.paquete.falta_dni_firma', 'en', 'To deliver the parcel, the ID and signature of the recipient are required'
+    UNION ALL
+    SELECT 'error.solicitud.falta_respuesta' AS clave, 'es' AS idioma, 'Para responder una solicitud hacen falta la respuesta y quién responde' AS valor
+    UNION ALL
+    SELECT 'error.solicitud.falta_respuesta', 'en', 'To answer a request, the answer and who answers are required'
+    UNION ALL
+    SELECT 'error.usuario.correo_corporativo_solo_empleados' AS clave, 'es' AS idioma, 'Solo los empleados pueden tener un correo corporativo' AS valor
+    UNION ALL
+    SELECT 'error.usuario.correo_corporativo_solo_empleados', 'en', 'Only employees can have a corporate email'
+    UNION ALL
+    SELECT 'error.stock.solo_productos_propios' AS clave, 'es' AS idioma, 'Solo los productos propios tienen stock' AS valor
+    UNION ALL
+    SELECT 'error.stock.solo_productos_propios', 'en', 'Only own products have stock'
+    UNION ALL
+    SELECT 'error.compra.solo_productos_propios' AS clave, 'es' AS idioma, 'Solo se compran productos propios' AS valor
+    UNION ALL
+    SELECT 'error.compra.solo_productos_propios', 'en', 'Only own products can be purchased'
+    UNION ALL
+    SELECT 'error.factura.pedido_no_entregado' AS clave, 'es' AS idioma, 'Solo se puede facturar un pedido entregado' AS valor
+    UNION ALL
+    SELECT 'error.factura.pedido_no_entregado', 'en', 'Only a delivered order can be invoiced'
+    UNION ALL
+    SELECT 'error.correo.revocar_solo_aprobado' AS clave, 'es' AS idioma, 'Solo se puede revocar un contacto aprobado' AS valor
+    UNION ALL
+    SELECT 'error.correo.revocar_solo_aprobado', 'en', 'Only an approved contact can be revoked'
+    UNION ALL
+    SELECT 'error.pedido.solo_productos_propios' AS clave, 'es' AS idioma, 'Solo se venden productos propios y activos' AS valor
+    UNION ALL
+    SELECT 'error.pedido.solo_productos_propios', 'en', 'Only own and active products are sold'
+    UNION ALL
+    SELECT 'error.correo.remitente_sin_cuenta' AS clave, 'es' AS idioma, 'Solo un empleado activo con cuenta de correo puede enviar mensajes' AS valor
+    UNION ALL
+    SELECT 'error.correo.remitente_sin_cuenta', 'en', 'Only an active employee with a mail account can send messages'
+    UNION ALL
+    SELECT 'error.cliente.correo_corporativo' AS clave, 'es' AS idioma, 'Un cliente no puede tener un correo corporativo' AS valor
+    UNION ALL
+    SELECT 'error.cliente.correo_corporativo', 'en', 'A customer cannot have a corporate email'
+    UNION ALL
+    SELECT 'error.correo.entrante_solo_empleados' AS clave, 'es' AS idioma, 'Un mensaje entrante solo puede ir a un empleado' AS valor
+    UNION ALL
+    SELECT 'error.correo.entrante_solo_empleados', 'en', 'An incoming message can only go to an employee'
+    UNION ALL
+    SELECT 'error.paquete.solo_entrega_el_punto' AS clave, 'es' AS idioma, 'Un paquete que está en un punto de recogida solo lo puede entregar ese punto' AS valor
+    UNION ALL
+    SELECT 'error.paquete.solo_entrega_el_punto', 'en', 'A parcel at a pickup point can only be delivered by that point'
+    UNION ALL
+    SELECT 'error.pedido.envio_sin_productos' AS clave, 'es' AS idioma, 'Un pedido de envío no lleva productos' AS valor
+    UNION ALL
+    SELECT 'error.pedido.envio_sin_productos', 'en', 'A shipping order has no products'
+    UNION ALL
+    SELECT 'error.punto.correo_personal' AS clave, 'es' AS idioma, 'Un punto de recogida se registra con su correo personal' AS valor
+    UNION ALL
+    SELECT 'error.punto.correo_personal', 'en', 'A pickup point registers with its personal email'
+    UNION ALL
+    SELECT 'error.compra.cerrada_sin_cambios' AS clave, 'es' AS idioma, 'Una compra recibida o cancelada ya no cambia de estado' AS valor
+    UNION ALL
+    SELECT 'error.compra.cerrada_sin_cambios', 'en', 'A received or cancelled purchase can no longer change status'
+    UNION ALL
+    SELECT 'error.reclamacion.solo_reabrir' AS clave, 'es' AS idioma, 'Una reclamación cerrada solo se puede reabrir (en_curso)' AS valor
+    UNION ALL
+    SELECT 'error.reclamacion.solo_reabrir', 'en', 'A closed claim can only be reopened (in progress)'
+    UNION ALL
+    SELECT 'error.reclamacion.nueva_abierta' AS clave, 'es' AS idioma, 'Una reclamación nueva empieza siempre abierta' AS valor
+    UNION ALL
+    SELECT 'error.reclamacion.nueva_abierta', 'en', 'A new claim always starts open'
+    UNION ALL
+    SELECT 'error.contenido.texto_demasiado_largo' AS clave, 'es' AS idioma, 'El texto supera la longitud máxima permitida' AS valor
+    UNION ALL
+    SELECT 'error.contenido.texto_demasiado_largo', 'en', 'The text exceeds the maximum length allowed'
+    UNION ALL
+    SELECT 'error.contenido.texto_no_editable' AS clave, 'es' AS idioma, 'Este texto no se puede editar' AS valor
+    UNION ALL
+    SELECT 'error.contenido.texto_no_editable', 'en', 'This text cannot be edited'
+    UNION ALL
+    SELECT 'error.contenido.imagen_en_manual' AS clave, 'es' AS idioma, 'No se puede desactivar una imagen que se usa en el manual' AS valor
+    UNION ALL
+    SELECT 'error.contenido.imagen_en_manual', 'en', 'An image used in the manual cannot be deactivated'
+    UNION ALL
+    SELECT 'error.contenido.idioma_defecto_inactivo' AS clave, 'es' AS idioma, 'El idioma por defecto no se puede desactivar' AS valor
+    UNION ALL
+    SELECT 'error.contenido.idioma_defecto_inactivo', 'en', 'The default language cannot be deactivated'
+    UNION ALL
+    SELECT 'error.manual.seccion_circular' AS clave, 'es' AS idioma, 'Una sección no puede estar dentro de sí misma' AS valor
+    UNION ALL
+    SELECT 'error.manual.seccion_circular', 'en', 'A section cannot be inside itself'
+    UNION ALL
+    SELECT 'error.manual.sin_texto_defecto' AS clave, 'es' AS idioma, 'La sección necesita su texto en el idioma por defecto para publicarse' AS valor
+    UNION ALL
+    SELECT 'error.manual.sin_texto_defecto', 'en', 'The section needs its text in the default language to be published'
+    UNION ALL
+    SELECT 'aviso.paquete.enviado' AS clave, 'es' AS idioma, 'Tu paquete ha salido del almacén' AS valor
+    UNION ALL
+    SELECT 'aviso.paquete.enviado', 'en', 'Your parcel has left the warehouse'
+    UNION ALL
+    SELECT 'aviso.paquete.enviado.asunto' AS clave, 'es' AS idioma, 'amaSón · Tu paquete ha salido del almacén' AS valor
+    UNION ALL
+    SELECT 'aviso.paquete.enviado.asunto', 'en', 'amaSón · Your parcel has left the warehouse'
+    UNION ALL
+    SELECT 'aviso.paquete.enviado.cuerpo' AS clave, 'es' AS idioma, 'Tu paquete ha salido del almacén. Número de seguimiento: {numero}' AS valor
+    UNION ALL
+    SELECT 'aviso.paquete.enviado.cuerpo', 'en', 'Your parcel has left the warehouse. Tracking number: {numero}'
+    UNION ALL
+    SELECT 'aviso.paquete.en_reparto' AS clave, 'es' AS idioma, 'Tu paquete está en reparto' AS valor
+    UNION ALL
+    SELECT 'aviso.paquete.en_reparto', 'en', 'Your parcel is out for delivery'
+    UNION ALL
+    SELECT 'aviso.paquete.en_reparto.asunto' AS clave, 'es' AS idioma, 'amaSón · Tu paquete está en reparto' AS valor
+    UNION ALL
+    SELECT 'aviso.paquete.en_reparto.asunto', 'en', 'amaSón · Your parcel is out for delivery'
+    UNION ALL
+    SELECT 'aviso.paquete.en_reparto.cuerpo' AS clave, 'es' AS idioma, 'Tu paquete está en reparto. Número de seguimiento: {numero}' AS valor
+    UNION ALL
+    SELECT 'aviso.paquete.en_reparto.cuerpo', 'en', 'Your parcel is out for delivery. Tracking number: {numero}'
+    UNION ALL
+    SELECT 'aviso.paquete.en_punto_recogida' AS clave, 'es' AS idioma, 'Tu paquete ya está en el punto de recogida' AS valor
+    UNION ALL
+    SELECT 'aviso.paquete.en_punto_recogida', 'en', 'Your parcel is ready at the pickup point'
+    UNION ALL
+    SELECT 'aviso.paquete.en_punto_recogida.asunto' AS clave, 'es' AS idioma, 'amaSón · Tu paquete ya está en el punto de recogida' AS valor
+    UNION ALL
+    SELECT 'aviso.paquete.en_punto_recogida.asunto', 'en', 'amaSón · Your parcel is ready at the pickup point'
+    UNION ALL
+    SELECT 'aviso.paquete.en_punto_recogida.cuerpo' AS clave, 'es' AS idioma, 'Tu paquete ya está en el punto de recogida. Número de seguimiento: {numero}' AS valor
+    UNION ALL
+    SELECT 'aviso.paquete.en_punto_recogida.cuerpo', 'en', 'Your parcel is ready at the pickup point. Tracking number: {numero}'
+    UNION ALL
+    SELECT 'aviso.paquete.entregado' AS clave, 'es' AS idioma, 'Tu paquete se ha entregado' AS valor
+    UNION ALL
+    SELECT 'aviso.paquete.entregado', 'en', 'Your parcel has been delivered'
+    UNION ALL
+    SELECT 'aviso.paquete.entregado.asunto' AS clave, 'es' AS idioma, 'amaSón · Tu paquete se ha entregado' AS valor
+    UNION ALL
+    SELECT 'aviso.paquete.entregado.asunto', 'en', 'amaSón · Your parcel has been delivered'
+    UNION ALL
+    SELECT 'aviso.paquete.entregado.cuerpo' AS clave, 'es' AS idioma, 'Tu paquete se ha entregado. Número de seguimiento: {numero}' AS valor
+    UNION ALL
+    SELECT 'aviso.paquete.entregado.cuerpo', 'en', 'Your parcel has been delivered. Tracking number: {numero}'
+    UNION ALL
+    SELECT 'aviso.paquete.cancelado' AS clave, 'es' AS idioma, 'Tu pedido se ha cancelado' AS valor
+    UNION ALL
+    SELECT 'aviso.paquete.cancelado', 'en', 'Your order has been cancelled'
+    UNION ALL
+    SELECT 'aviso.paquete.cancelado.asunto' AS clave, 'es' AS idioma, 'amaSón · Tu pedido se ha cancelado' AS valor
+    UNION ALL
+    SELECT 'aviso.paquete.cancelado.asunto', 'en', 'amaSón · Your order has been cancelled'
+    UNION ALL
+    SELECT 'aviso.paquete.cancelado.cuerpo' AS clave, 'es' AS idioma, 'Tu pedido se ha cancelado. Número de seguimiento: {numero}' AS valor
+    UNION ALL
+    SELECT 'aviso.paquete.cancelado.cuerpo', 'en', 'Your order has been cancelled. Tracking number: {numero}'
+    UNION ALL
+    SELECT 'aviso.paquete.devuelto' AS clave, 'es' AS idioma, 'Tu paquete se ha devuelto' AS valor
+    UNION ALL
+    SELECT 'aviso.paquete.devuelto', 'en', 'Your parcel has been returned'
+    UNION ALL
+    SELECT 'aviso.paquete.devuelto.asunto' AS clave, 'es' AS idioma, 'amaSón · Tu paquete se ha devuelto' AS valor
+    UNION ALL
+    SELECT 'aviso.paquete.devuelto.asunto', 'en', 'amaSón · Your parcel has been returned'
+    UNION ALL
+    SELECT 'aviso.paquete.devuelto.cuerpo' AS clave, 'es' AS idioma, 'Tu paquete se ha devuelto. Número de seguimiento: {numero}' AS valor
+    UNION ALL
+    SELECT 'aviso.paquete.devuelto.cuerpo', 'en', 'Your parcel has been returned. Tracking number: {numero}'
+    UNION ALL
+    SELECT 'aviso.paquete.en_preparacion' AS clave, 'es' AS idioma, 'Tu paquete se está preparando' AS valor
+    UNION ALL
+    SELECT 'aviso.paquete.en_preparacion', 'en', 'Your parcel is being prepared'
+    UNION ALL
+    SELECT 'aviso.paquete.en_preparacion.asunto' AS clave, 'es' AS idioma, 'amaSón · Tu paquete se está preparando' AS valor
+    UNION ALL
+    SELECT 'aviso.paquete.en_preparacion.asunto', 'en', 'amaSón · Your parcel is being prepared'
+    UNION ALL
+    SELECT 'aviso.paquete.en_preparacion.cuerpo' AS clave, 'es' AS idioma, 'Tu paquete se está preparando. Número de seguimiento: {numero}' AS valor
+    UNION ALL
+    SELECT 'aviso.paquete.en_preparacion.cuerpo', 'en', 'Your parcel is being prepared. Tracking number: {numero}'
+    UNION ALL
+    SELECT 'alerta.paquete_cancelado_repartidor' AS clave, 'es' AS idioma, 'Paquete {numero} cancelado: no lo entregues y devuélvelo al almacén' AS valor
+    UNION ALL
+    SELECT 'alerta.paquete_cancelado_repartidor', 'en', 'Parcel {numero} cancelled: do not deliver it and return it to the warehouse'
+    UNION ALL
+    SELECT 'alerta.stock_bajo' AS clave, 'es' AS idioma, 'Stock bajo: {producto} (quedan {stock})' AS valor
+    UNION ALL
+    SELECT 'alerta.stock_bajo', 'en', 'Low stock: {producto} ({stock} left)'
+    UNION ALL
+    SELECT 'alerta.cambio_datos.producto' AS clave, 'es' AS idioma, 'Se han modificado los datos del producto {nombre}' AS valor
+    UNION ALL
+    SELECT 'alerta.cambio_datos.producto', 'en', 'The details of product {nombre} have been changed'
+    UNION ALL
+    SELECT 'alerta.cambio_datos.cliente' AS clave, 'es' AS idioma, 'Se han modificado los datos del cliente {nombre}' AS valor
+    UNION ALL
+    SELECT 'alerta.cambio_datos.cliente', 'en', 'The details of customer {nombre} have been changed'
+    UNION ALL
+    SELECT 'alerta.cambio_datos.proveedor' AS clave, 'es' AS idioma, 'Se han modificado los datos del proveedor {nombre}' AS valor
+    UNION ALL
+    SELECT 'alerta.cambio_datos.proveedor', 'en', 'The details of supplier {nombre} have been changed'
+    UNION ALL
+    SELECT 'alerta.incidencia_paquete' AS clave, 'es' AS idioma, 'Incidencia en la entrega: {tipo}' AS valor
+    UNION ALL
+    SELECT 'alerta.incidencia_paquete', 'en', 'Delivery incident: {tipo}'
+    UNION ALL
+    SELECT 'alerta.contacto_pendiente' AS clave, 'es' AS idioma, 'Contacto pendiente de aprobar: {email}' AS valor
+    UNION ALL
+    SELECT 'alerta.contacto_pendiente', 'en', 'Contact pending approval: {email}'
+    UNION ALL
+    SELECT 'alerta.respuesta_solicitud' AS clave, 'es' AS idioma, 'Han respondido a tu solicitud: {asunto}' AS valor
+    UNION ALL
+    SELECT 'alerta.respuesta_solicitud', 'en', 'Your request has been answered: {asunto}'
+    UNION ALL
+    SELECT 'alerta.factura_vencida' AS clave, 'es' AS idioma, 'Factura vencida sin pagar: {numero}' AS valor
+    UNION ALL
+    SELECT 'alerta.factura_vencida', 'en', 'Overdue unpaid invoice: {numero}'
+    UNION ALL
+    SELECT 'alerta.paquete_sin_recoger' AS clave, 'es' AS idioma, 'Paquete {numero} sin recoger desde hace más de {dias} días' AS valor
+    UNION ALL
+    SELECT 'alerta.paquete_sin_recoger', 'en', 'Parcel {numero} not collected for more than {dias} days'
+    UNION ALL
+    SELECT 'alerta.reclamacion_nueva' AS clave, 'es' AS idioma, 'Nueva reclamación {numero} ({prioridad}): {asunto}' AS valor
+    UNION ALL
+    SELECT 'alerta.reclamacion_nueva', 'en', 'New claim {numero} ({prioridad}): {asunto}'
+    UNION ALL
+    SELECT 'alerta.reclamacion_reasignada' AS clave, 'es' AS idioma, 'Te han pasado la reclamación {numero}: {asunto}' AS valor
+    UNION ALL
+    SELECT 'alerta.reclamacion_reasignada', 'en', 'Claim {numero} has been passed to you: {asunto}'
+    UNION ALL
+    SELECT 'alerta.reclamacion_asignada' AS clave, 'es' AS idioma, 'Tienes asignada la reclamación {numero}: {asunto}' AS valor
+    UNION ALL
+    SELECT 'alerta.reclamacion_asignada', 'en', 'You have been assigned claim {numero}: {asunto}'
+    UNION ALL
+    SELECT 'alerta.reclamacion_vencida' AS clave, 'es' AS idioma, 'Reclamación {numero} sin resolver: venció el {fecha}' AS valor
+    UNION ALL
+    SELECT 'alerta.reclamacion_vencida', 'en', 'Claim {numero} unresolved: it was due on {fecha}'
+    UNION ALL
+    SELECT 'reclamacion.registrada' AS clave, 'es' AS idioma, 'Reclamación registrada' AS valor
+    UNION ALL
+    SELECT 'reclamacion.registrada', 'en', 'Claim registered'
+    UNION ALL
+    SELECT 'stock.motivo.compra' AS clave, 'es' AS idioma, 'Compra {numero}' AS valor
+    UNION ALL
+    SELECT 'stock.motivo.compra', 'en', 'Purchase {numero}'
+    UNION ALL
+    SELECT 'stock.motivo.pedido' AS clave, 'es' AS idioma, 'Pedido {numero}' AS valor
+    UNION ALL
+    SELECT 'stock.motivo.pedido', 'en', 'Order {numero}'
+    UNION ALL
+    SELECT 'stock.motivo.cancelacion' AS clave, 'es' AS idioma, 'Cancelación del pedido {numero}' AS valor
+    UNION ALL
+    SELECT 'stock.motivo.cancelacion', 'en', 'Cancellation of order {numero}'
+) v
+JOIN texto t  ON t.clave = v.clave
+JOIN idioma i ON i.codigo = v.idioma;

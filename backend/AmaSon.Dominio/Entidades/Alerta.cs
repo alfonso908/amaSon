@@ -15,6 +15,10 @@ public partial class Alerta
 
     public int? IdReclamacion { get; set; }
 
+    public string? ClaveTexto { get; set; }
+
+    public string? Parametros { get; set; }
+
     public string Mensaje { get; set; } = null!;
 
     public int? IdPaquete { get; set; }

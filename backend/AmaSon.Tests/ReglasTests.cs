@@ -25,9 +25,17 @@ public class NivelesPermisoTests
 public class TraductorErroresBdTests
 {
     [Fact]
-    public void El_error_45000_de_un_trigger_es_un_409_con_su_mensaje() =>
-        Assert.Equal((409, "El contacto no está aprobado en la lista de confianza"),
-            TraductorErroresBd.Traducir("45000", 1644, "El contacto no está aprobado en la lista de confianza"));
+    public void El_error_45000_de_un_trigger_es_un_409_con_su_clave() =>
+        Assert.Equal((409, "error.correo.contacto_no_aprobado"),
+            TraductorErroresBd.Traducir("45000", 1644, "error.correo.contacto_no_aprobado"));
+
+    [Theory]
+    [InlineData("error.stock.insuficiente", true)]
+    [InlineData("error.usuario.correo_corporativo_solo_empleados", true)]
+    [InlineData("No hay stock suficiente.", false)]
+    [InlineData("sin_punto", false)]
+    public void Se_distingue_una_clave_de_texto_de_una_frase(string mensaje, bool esClave) =>
+        Assert.Equal(esClave, TraductorErroresBd.EsClave(mensaje));
 
     [Theory]
     [InlineData(1062, 409)]

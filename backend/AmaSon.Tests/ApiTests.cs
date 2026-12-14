@@ -162,11 +162,11 @@ public class ApiTests(ApiAmason api) : IClassFixture<ApiAmason>
         var ex = await Assert.ThrowsAnyAsync<Exception>(() =>
             bd.Database.ExecuteSqlRawAsync("UPDATE registro_actividad SET detalle = 'cambiado' WHERE id_registro = 1"));
 
-        Assert.Equal((409, "El registro de actividad no se puede modificar"), TraductorErroresBd.Traducir(ex));
+        Assert.Equal((409, "error.actividad.no_se_puede_modificar"), TraductorErroresBd.Traducir(ex));
     }
 
     [FactBd]
-    public async Task El_error_de_un_trigger_llega_como_409_con_su_mensaje()
+    public async Task El_error_de_un_trigger_llega_como_409_con_su_clave_de_texto()
     {
         using var bd = api.Bd();
         bd.ContactoExterno.Add(new AmaSon.Dominio.Entidades.ContactoExterno
@@ -178,6 +178,6 @@ public class ApiTests(ApiAmason api) : IClassFixture<ApiAmason>
 
         var ex = await Assert.ThrowsAnyAsync<Exception>(() => bd.SaveChangesAsync());
 
-        Assert.Equal((409, "Ese correo es de un empleado, no de un contacto externo"), TraductorErroresBd.Traducir(ex));
+        Assert.Equal((409, "error.correo.contacto_es_empleado"), TraductorErroresBd.Traducir(ex));
     }
 }

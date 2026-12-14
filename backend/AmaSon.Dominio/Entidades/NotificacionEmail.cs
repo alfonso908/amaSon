@@ -9,6 +9,12 @@ public partial class NotificacionEmail
 
     public string EmailDestino { get; set; } = null!;
 
+    public int? IdIdioma { get; set; }
+
+    public string? ClaveTexto { get; set; }
+
+    public string? Parametros { get; set; }
+
     public string Asunto { get; set; } = null!;
 
     public string Cuerpo { get; set; } = null!;
@@ -24,6 +30,8 @@ public partial class NotificacionEmail
     public DateTime FechaCreacion { get; set; }
 
     public DateTime? FechaEnvio { get; set; }
+
+    public virtual Idioma? IdIdiomaNavigation { get; set; }
 
     public virtual Paquete? IdPaqueteNavigation { get; set; }
 }

@@ -17,7 +17,7 @@ public static class TraductorErroresBd
 
     public static (int Estado, string Mensaje)? Traducir(string? sqlState, int numero, string mensaje) => (sqlState, numero) switch
     {
-        // SIGNAL de los triggers: el mensaje ya está escrito para el usuario
+        // SIGNAL de los triggers: desde la v10 es una clave de texto (ver EsClave), que la API pasa a su texto
         ("45000", _) => (409, mensaje),
         (_, 1062) => (409, "Ya existe un registro con ese dato."),
         (_, 3819) => (400, "Los datos no cumplen las reglas de la base de datos."),
@@ -27,4 +27,8 @@ public static class TraductorErroresBd
         (_, 1406) => (400, "Uno de los datos es demasiado largo."),
         _ => null
     };
+
+    /// <summary>Es una clave de la tabla texto (error.paquete.mismo_estado), no una frase.</summary>
+    public static bool EsClave(string mensaje) =>
+        mensaje.Length <= 150 && mensaje.Contains('.') && mensaje.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c is '.' or '_');
 }

@@ -1,6 +1,6 @@
 # Decisiones
 
-Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos. El esquema (`amason_esquema_v9.sql`) no se modifica.
+Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos. El esquema (`amason_esquema_v10.sql`) no se modifica.
 
 ## Aprobadas
 
@@ -65,3 +65,9 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **Tokens.** Cada token de refresco y de recuperación se guarda en `token_usuario` como hash SHA-256, nunca el token. El de refresco sirve una sola vez (se cambia por uno nuevo), deja de valer al cerrar sesión y al cambiar la contraseña. El de recuperación se marca como usado.
 - **Privacidad.** Al registrarse hay que marcar la casilla de la política de privacidad; se guarda la fecha en `usuario.fecha_aceptacion_privacidad`. Falta el texto de la política: la casilla lo describe en una frase.
 - **Adjuntos.** `adjunto.tipo_mime` se rellena por la extensión del fichero, al adjuntar y al recibir.
+
+## Base de datos v10
+
+- **Errores de los triggers.** Desde la v10 los triggers devuelven una clave (`error.stock.insuficiente`) y no una frase. La API la cambia por su texto con `fn_texto`, en el idioma del usuario (`usuario.id_idioma`) o, si no tiene, en el de por defecto (español). Si la clave no tiene texto, se muestra un mensaje general y no la clave.
+- **Avisos.** Las alertas que crea la API (desvío de ruta) siguen guardando el texto en `mensaje`; `clave_texto` y `parametros` se quedan vacíos porque ese texto aún no tiene clave en la tabla `texto`.
+- **Textos de las pantallas y manual.** Las tablas de contenidos (`pantalla`, `texto`, `imagen`, `manual_seccion`…) ya están en el modelo, pero las pantallas siguen con sus textos en el código hasta decidir cómo se cargan y quién los edita.
