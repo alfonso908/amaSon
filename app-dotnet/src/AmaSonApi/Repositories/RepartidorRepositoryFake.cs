@@ -6,7 +6,7 @@ namespace AmaSonApi.Repositories;
 // Usuarios de PRUEBA mientras no tenemos la base de datos.
 // Son los mismos que los del archivo de datos de prueba (amason_datos_prueba.sql),
 // solo los que pueden entrar en la app: el administrador y los repartidores.
-// Contraseña de todos: amason1234
+// Contraseña de los ejemplos originales: amason1234
 //
 // Además, usuarios cortos para probar rápido (contraseña 1234):
 //   repartidor@amason.es → Repartidor      admin@amason.es → Administrador
@@ -29,7 +29,14 @@ public class RepartidorRepositoryFake : IRepartidorRepository
         Crear(98, "Repartidor de prueba", "repartidor@amason.es", "1234", Roles.Repartidor),
         Crear(99, "Administrador de prueba", "admin@amason.es", "1234", Roles.Administrador),
         // Punto de recogida de las rutas de demostración (ver PuntoRecogidaRepositoryDemo)
-        Crear(97, "Kiosco Alameda", "punto@amason.es", "1234", Roles.PuntoRecogida)
+        Crear(97, "Kiosco Alameda", "punto@amason.es", "1234", Roles.PuntoRecogida),
+
+        // Rutas de prueba en Málaga
+        Crear(101, "Repartidor 1", "repartidor1@amason.es", "1234", Roles.Repartidor),
+        Crear(102, "Repartidor 2", "repartidor2@amason.es", "1234", Roles.Repartidor),
+        Crear(103, "Repartidor 3", "repartidor3@amason.es", "1234", Roles.Repartidor),
+        Crear(104, "Repartidor 4", "repartidor4@amason.es", "1234", Roles.Repartidor),
+        Crear(105, "Repartidor 5", "repartidor5@amason.es", "1234", Roles.Repartidor)
     ];
 
     private static Repartidor Crear(int id, string nombre, string email, string password, string rol) => new()

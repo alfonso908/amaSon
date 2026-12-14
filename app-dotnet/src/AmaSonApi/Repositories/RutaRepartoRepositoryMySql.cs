@@ -3,59 +3,18 @@ using MySqlConnector;
 
 namespace AmaSonApi.Repositories;
 
-internal sealed class RutaRepartoRepositoryMySql(MySqlDataSource mysql) : IRutaRepartoRepository
+internal sealed partial class RutaRepartoRepositoryMySql(MySqlDataSource mysql) : IRutaRepartoRepository
 {
     public async Task<RutaRepartoDto?> BuscarActualAsync(int idRepartidor, CancellationToken cancellationToken)
     {
-        const string sql = """
-            SELECT r.id_ruta, r.fecha, r.estado, v.matricula,
-                   p.id_paquete, p.id_pedido, p.codigo_qr,
-                   COALESCE(pc.direccion, p.direccion_destino),
-                   COALESCE(pc.codigo_postal, p.cp_destino)
-            FROM (
-                SELECT id_ruta, fecha, estado, id_vehiculo
-                FROM ruta
-                WHERE id_repartidor = @repartidor
-                  AND (estado = 'en_curso' OR (estado = 'planificada' AND fecha >= CURRENT_DATE))
-                ORDER BY CASE WHEN estado = 'en_curso' THEN 0 ELSE 1 END,
-                         CASE WHEN estado = 'en_curso' THEN fecha END DESC,
-                         fecha, hora_inicio, id_ruta
-                LIMIT 1
-            ) r
-            JOIN vehiculo v ON v.id_vehiculo = r.id_vehiculo
-            LEFT JOIN paquete p ON p.id_ruta = r.id_ruta AND p.estado IN ('registrado', 'en_reparto')
-            LEFT JOIN punto_colaborador pc ON pc.id_usuario = p.id_punto_recogida
-            ORDER BY p.id_paquete
-            """;
-
         await using var conexion = await mysql.OpenConnectionAsync(cancellationToken);
-        await using var comando = new MySqlCommand(sql, conexion);
-        comando.Parameters.AddWithValue("@repartidor", idRepartidor);
-        await using var lector = await comando.ExecuteReaderAsync(cancellationToken);
-        if (!await lector.ReadAsync(cancellationToken))
-            return null;
-
-        var entregas = new List<EntregaDto>();
-        var ruta = new RutaRepartoDto(
-            lector.GetInt32(0), DateOnly.FromDateTime(lector.GetDateTime(1)),
-            lector.GetString(2), lector.GetString(3), entregas);
-        do
-        {
-            if (!lector.IsDBNull(4))
-            {
-                entregas.Add(new EntregaDto(
-                    lector.GetInt32(4), lector.IsDBNull(5) ? null : lector.GetInt32(5),
-                    lector.GetString(6), lector.GetString(7), lector.GetString(8)));
-            }
-        } while (await lector.ReadAsync(cancellationToken));
-
-        return ruta;
+        var id = await BuscarIdAsync(conexion, null, idRepartidor, cancellationToken);
+        return id is int idRuta ? await LeerRutaAsync(conexion, null, idRuta, cancellationToken) : null;
     }
 
     public async Task<IReadOnlyList<RutaAsignada>> ListarActualesAsync(CancellationToken cancellationToken)
     {
-        // La misma regla que BuscarActualAsync, pero para todos los repartidores a la vez:
-        // ROW_NUMBER numera las rutas de cada uno y nos quedamos con la primera (n = 1).
+        // El mapa de administración muestra una ruta activa o planificada por repartidor.
         const string sql = """
             WITH actuales AS (
                 SELECT id_ruta, id_repartidor, fecha, estado, id_vehiculo,
@@ -72,11 +31,18 @@ internal sealed class RutaRepartoRepositoryMySql(MySqlDataSource mysql) : IRutaR
                    (SELECT COUNT(*) FROM paquete e WHERE e.id_ruta = a.id_ruta AND e.estado = 'entregado'),
                    p.id_paquete, p.id_pedido, p.codigo_qr,
                    COALESCE(pc.direccion, p.direccion_destino),
-                   COALESCE(pc.codigo_postal, p.cp_destino)
+                   COALESCE(pc.codigo_postal, p.cp_destino), pc.nombre_comercial
             FROM actuales a
             JOIN vehiculo v ON v.id_vehiculo = a.id_vehiculo
             JOIN usuario u ON u.id_usuario = a.id_repartidor
             LEFT JOIN paquete p ON p.id_ruta = a.id_ruta AND p.estado IN ('registrado', 'en_reparto')
+                AND NOT EXISTS (
+                    SELECT 1 FROM evento_seguimiento e WHERE e.id_evento = (
+                        SELECT MAX(ultimo.id_evento) FROM evento_seguimiento ultimo
+                        WHERE ultimo.id_paquete = p.id_paquete
+                          AND ultimo.estado LIKE CONCAT('jr:', a.id_ruta, ':%')
+                    ) AND e.estado LIKE CONCAT('jr:', a.id_ruta, ':1:%')
+                )
             LEFT JOIN punto_colaborador pc ON pc.id_usuario = p.id_punto_recogida
             WHERE a.n = 1
             ORDER BY u.nombre, u.apellidos, a.id_repartidor, p.id_paquete
@@ -104,7 +70,11 @@ internal sealed class RutaRepartoRepositoryMySql(MySqlDataSource mysql) : IRutaR
             {
                 entregas!.Add(new EntregaDto(
                     lector.GetInt32(7), lector.IsDBNull(8) ? null : lector.GetInt32(8),
-                    lector.GetString(9), lector.GetString(10), lector.GetString(11)));
+                    lector.GetString(9), lector.GetString(10), lector.GetString(11),
+                    lector.IsDBNull(12) ? TipoEntrega.Cliente : TipoEntrega.PuntoRecogida)
+                {
+                    NombrePunto = lector.IsDBNull(12) ? null : lector.GetString(12)
+                });
             }
         }
         return rutas;

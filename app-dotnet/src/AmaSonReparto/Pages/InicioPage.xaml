@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="AmaSonReparto.Pages.InicioPage"
+             Title="Inicio" Shell.NavBarIsVisible="False">
+    <ContentPage.Resources>
+        <Style x:Key="Contador" TargetType="Button">
+            <Setter Property="BackgroundColor" Value="{StaticResource FondoSuave}" />
+            <Setter Property="TextColor" Value="{StaticResource Marca}" />
+            <Setter Property="FontFamily" Value="BricolageBold" />
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="MinimumHeightRequest" Value="56" />
+            <Setter Property="Padding" Value="8,4" />
+            <Setter Property="CornerRadius" Value="14" />
+        </Style>
+    </ContentPage.Resources>
+    <RefreshView x:Name="Actualizar" Refreshing="OnActualizar">
+        <ScrollView>
+            <VerticalStackLayout Padding="16,24,16,24" Spacing="16">
+                <VerticalStackLayout Spacing="3" Margin="4,0">
+                    <Label Text="Tu jornada" Style="{StaticResource Titulo}" SemanticProperties.HeadingLevel="Level1" />
+                    <Label x:Name="Fecha" Style="{StaticResource Subtitulo}" />
+                </VerticalStackLayout>
+
+                <Border Style="{StaticResource TarjetaMarca}" Padding="20">
+                    <VerticalStackLayout Spacing="9">
+                        <Label x:Name="Estado" Text="RUTA DE REPARTO" TextColor="{StaticResource Boton}"
+                               FontFamily="BricolageBold" FontSize="13" CharacterSpacing="1.3" />
+                        <Label x:Name="AccionTitulo" Text="Cargando tu ruta…" TextColor="{StaticResource Base}"
+                               FontFamily="BricolageBold" FontSize="28" SemanticProperties.HeadingLevel="Level2" />
+                        <Label x:Name="Detalle" TextColor="{StaticResource Base}" FontSize="16" IsVisible="False" />
+                        <Label x:Name="Codigo" TextColor="{StaticResource Boton}" FontFamily="BricolageBold"
+                               FontSize="17" IsVisible="False" />
+                        <Button x:Name="Accion" Style="{StaticResource BotonMarca}" Margin="0,6,0,0"
+                                MinimumHeightRequest="52" IsVisible="False" Clicked="OnAccion" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <Border x:Name="Resumen" Style="{StaticResource Tarjeta}" IsVisible="False" Padding="16">
+                    <VerticalStackLayout Spacing="10">
+                        <Label Text="Progreso de la ruta" Style="{StaticResource Seccion}"
+                               SemanticProperties.HeadingLevel="Level2" />
+                        <Label x:Name="ProgresoTexto" Style="{StaticResource Subtitulo}" />
+                        <ProgressBar x:Name="Progreso" ProgressColor="{StaticResource Marca}" />
+                        <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="8" Margin="0,4,0,0">
+                            <Button x:Name="Entregados" Style="{StaticResource Contador}" CommandParameter="Entregados" Clicked="OnPedidos" />
+                            <Button x:Name="Pendientes" Grid.Column="1" Style="{StaticResource Contador}" CommandParameter="Pendientes" Clicked="OnPedidos" />
+                            <Button x:Name="Incidencias" Grid.Row="1" Style="{StaticResource Contador}" CommandParameter="Incidencias" Clicked="OnPedidos" />
+                            <Button x:Name="Devoluciones" Grid.Row="1" Grid.Column="1" Style="{StaticResource Contador}" CommandParameter="Devoluciones" Clicked="OnPedidos" />
+                        </Grid>
+                    </VerticalStackLayout>
+                </Border>
+                <Label x:Name="Aviso" Style="{StaticResource Subtitulo}" IsVisible="False" Margin="4,0" />
+            </VerticalStackLayout>
+        </ScrollView>
+    </RefreshView>
+</ContentPage>
