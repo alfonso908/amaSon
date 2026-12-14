@@ -17,13 +17,17 @@ public sealed record CorreoSaliente(
     IReadOnlyList<AdjuntoSaliente>? Adjuntos = null,
     string? MessageId = null);
 
-/// <summary>Envía por SMTP con la cuenta de Gmail indicada y su contraseña de aplicación.</summary>
+/// <summary>
+/// Envía por SMTP con el buzón de Gmail indicado y su contraseña de aplicación.
+/// <paramref name="direccionRemitente"/> es la dirección que se ve (buzon+etiqueta@gmail.com); si es null, el propio buzón.
+/// </summary>
 public class EnviadorSmtp(IOptions<OpcionesCorreo> opciones)
 {
-    public virtual async Task<string> EnviarAsync(string cuenta, string passwordApp, string nombreRemitente, CorreoSaliente correo, CancellationToken ct = default)
+    public virtual async Task<string> EnviarAsync(string cuenta, string passwordApp, string nombreRemitente, CorreoSaliente correo, string? direccionRemitente = null, CancellationToken ct = default)
     {
+        var de = new MailboxAddress(nombreRemitente, direccionRemitente ?? cuenta);
         var mensaje = new MimeMessage();
-        mensaje.From.Add(new MailboxAddress(nombreRemitente, cuenta));
+        mensaje.From.Add(de);
         foreach (var para in correo.Para)
             mensaje.To.Add(MailboxAddress.Parse(para));
         mensaje.MessageId = correo.MessageId?.Trim('<', '>') ?? MimeKit.Utils.MimeUtils.GenerateMessageId();
@@ -40,7 +44,7 @@ public class EnviadorSmtp(IOptions<OpcionesCorreo> opciones)
         if (correo.Envio is null)
             await smtp.SendAsync(mensaje, ct);
         else
-            await smtp.SendAsync(mensaje, new MailboxAddress(nombreRemitente, cuenta), correo.Envio.Select(MailboxAddress.Parse), ct);
+            await smtp.SendAsync(mensaje, de, correo.Envio.Select(MailboxAddress.Parse), ct);
         await smtp.DisconnectAsync(true, ct);
         return $"<{mensaje.MessageId}>";
     }

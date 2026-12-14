@@ -2,7 +2,6 @@ using AmaSon.Infraestructura.Correo;
 using AmaSon.Infraestructura.Datos;
 using AmaSon.Infraestructura.Geo;
 using AmaSon.Infraestructura.Pagos;
-using AmaSon.Infraestructura.Seguridad;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -31,7 +30,6 @@ public static class DependenciasInfraestructura
             dp.ProtectKeysWithDpapi();
 
         servicios.Configure<OpcionesCorreo>(config.GetSection("Correo"));
-        servicios.AddSingleton<CifradoCorreo>();
         servicios.AddSingleton<EnviadorSmtp>();
         servicios.AddSingleton<LectorImap>();
         servicios.AddSingleton<AlmacenAdjuntos>();

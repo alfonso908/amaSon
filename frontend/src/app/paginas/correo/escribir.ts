@@ -40,6 +40,9 @@ const MAX_FICHERO = 10 * 1024 * 1024;
           @if (guardado(); as g) {
             <app-aviso tipo="exito" [titulo]="g" />
           }
+          @if (mezcla()) {
+            <app-aviso tipo="alerta" [titulo]="'correo_escribir.mezcla' | t">{{ 'correo_escribir.mezcla.texto' | t }}</app-aviso>
+          }
           @if (descartados().length) {
             <app-aviso tipo="alerta" [titulo]="'correo_escribir.descartados' | t">
               {{ 'correo_escribir.no_se_puede' | t: { emails: listaEmails(descartados()) } }}
@@ -188,6 +191,11 @@ export class Escribir {
   protected readonly enviando = signal(false);
   protected readonly subiendo = signal(false);
   protected readonly guardando = signal(false);
+  /** Un correo va solo a compañeros o solo a contactos de fuera: la API no deja mezclarlos. */
+  protected readonly mezcla = computed(() => {
+    const validos = this.destinatarios().filter((d) => d.puedeEnviar);
+    return validos.some((d) => d.tipo === 'en_lista') && validos.some((d) => d.tipo === 'pertenece');
+  });
   protected readonly ocupado = computed(() => this.enviando() || this.subiendo() || this.guardando());
   private esRespuestaATodos = false;
   private temporizador?: ReturnType<typeof setTimeout>;

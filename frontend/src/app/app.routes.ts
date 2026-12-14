@@ -40,14 +40,14 @@ export const routes: Routes = [
       { path: 'recuperar', title: 'titulo.recuperar', canActivate: [sinSesion], loadComponent: () => import('./paginas/acceso/recuperar').then((m) => m.Recuperar) },
       { path: 'restablecer', title: 'titulo.restablecer', loadComponent: () => import('./paginas/acceso/recuperar').then((m) => m.Restablecer) },
 
-      { path: 'cuenta', title: 'titulo.cuenta', canActivate: [conRol('cliente', 'empresa', 'punto_colaborador')], loadComponent: () => import('./paginas/cuenta').then((m) => m.Cuenta) },
-      { path: 'cuenta/pedidos', title: 'titulo.mis_pedidos', canActivate: [conRol('cliente', 'empresa')], loadComponent: () => compra().then((m) => m.MisPedidos) },
-      { path: 'cuenta/pedidos/:id', title: 'titulo.mis_pedidos', canActivate: [conRol('cliente', 'empresa')], loadComponent: () => compra().then((m) => m.MisPedidos) },
+      { path: 'cuenta', title: 'titulo.cuenta', canActivate: [conRol('cliente', 'puntorecogida')], loadComponent: () => import('./paginas/cuenta').then((m) => m.Cuenta) },
+      { path: 'cuenta/pedidos', title: 'titulo.mis_pedidos', canActivate: [conRol('cliente')], loadComponent: () => compra().then((m) => m.MisPedidos) },
+      { path: 'cuenta/pedidos/:id', title: 'titulo.mis_pedidos', canActivate: [conRol('cliente')], loadComponent: () => compra().then((m) => m.MisPedidos) },
 
       { path: 'productos', title: 'titulo.productos', loadComponent: () => tienda().then((m) => m.Productos) },
       { path: 'productos/:id', title: 'titulo.producto', loadComponent: () => tienda().then((m) => m.FichaProducto) },
       { path: 'carrito', title: 'titulo.carrito', loadComponent: () => tienda().then((m) => m.Carrito) },
-      { path: 'pedido', title: 'titulo.pedido', canActivate: [conRol('cliente', 'empresa')], loadComponent: () => compra().then((m) => m.Pedido) },
+      { path: 'pedido', title: 'titulo.pedido', canActivate: [conRol('cliente')], loadComponent: () => compra().then((m) => m.Pedido) },
       { path: 'pedido/resultado', title: 'titulo.pedido_resultado', loadComponent: () => compra().then((m) => m.ResultadoPago) },
     ],
   },

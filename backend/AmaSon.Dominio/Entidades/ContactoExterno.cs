@@ -9,6 +9,8 @@ public partial class ContactoExterno
 
     public string Email { get; set; } = null!;
 
+    public string? EmailBase { get; set; }
+
     public string? Nombre { get; set; }
 
     public string Origen { get; set; } = null!;
@@ -16,6 +18,10 @@ public partial class ContactoExterno
     public int? IdUsuario { get; set; }
 
     public int? IdCliente { get; set; }
+
+    public int? SolicitadoPor { get; set; }
+
+    public string? Motivo { get; set; }
 
     public string Estado { get; set; } = null!;
 
@@ -36,4 +42,6 @@ public partial class ContactoExterno
     public virtual ICollection<MensajeRetenido> MensajeRetenido { get; set; } = new List<MensajeRetenido>();
 
     public virtual Empleado? RevisadoPorNavigation { get; set; }
+
+    public virtual Empleado? SolicitadoPorNavigation { get; set; }
 }

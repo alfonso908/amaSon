@@ -2,9 +2,7 @@ using AmaSon.Aplicacion.CajaNegra;
 using AmaSon.Aplicacion.Comun;
 using AmaSon.Aplicacion.Permisos;
 using AmaSon.Dominio.Entidades;
-using AmaSon.Infraestructura.Correo;
 using AmaSon.Infraestructura.Datos;
-using AmaSon.Infraestructura.Seguridad;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -30,9 +28,8 @@ public sealed class ServicioAutenticacion(
     ServicioTokens tokens,
     ServicioPermisos permisos,
     ServicioCajaNegra cajaNegra,
-    CifradoCorreo cifrado,
-    EnviadorSmtp smtp,
-    IOptions<OpcionesCorreo> opcionesCorreo,
+    CorreoSistema correoSistema,
+    IOptions<AmaSon.Infraestructura.Correo.OpcionesCorreo> opcionesCorreo,
     ILogger<ServicioAutenticacion> log)
 {
     public const int LongitudMinimaPassword = 8;
@@ -62,15 +59,10 @@ public sealed class ServicioAutenticacion(
         var verificacion = hasher.VerifyHashedPassword(u, u.PasswordHash, p.Password);
         if (verificacion == PasswordVerificationResult.Failed || u.Activo == false)
         {
-            // Demasiados intentos seguidos: la cuenta se bloquea un rato (configuracion: intentos_login_maximos, minutos_bloqueo_login)
-            var maximos = await ConfiguracionAsync("intentos_login_maximos", 5, ct);
+            // Demasiados intentos seguidos: el trigger bloquea la cuenta un rato (configuracion: intentos_login_maximos, minutos_bloqueo_login)
             u.IntentosFallidos = (sbyte)Math.Min(u.IntentosFallidos + 1, sbyte.MaxValue);
-            if (u.IntentosFallidos >= maximos)
-            {
-                u.BloqueadoHasta = DateTime.Now.AddMinutes(await ConfiguracionAsync("minutos_bloqueo_login", 15, ct));
-                u.IntentosFallidos = 0;
-            }
             await bd.SaveChangesAsync(ct);
+            await bd.Entry(u).ReloadAsync(ct);
             throw new ExcepcionNegocio(u.BloqueadoHasta > DateTime.Now ? 429 : 401,
                 u.BloqueadoHasta > DateTime.Now ? BloqueoTexto(u.BloqueadoHasta.Value) : MensajeLoginIncorrecto);
         }
@@ -132,14 +124,10 @@ public sealed class ServicioAutenticacion(
         var enlace = $"{opcionesCorreo.Value.UrlRestablecer}?token={Uri.EscapeDataString(token.Token)}";
         try
         {
-            var cuentaSistema = opcionesCorreo.Value.CuentaSistema;
-            var cuenta = await bd.CuentaCorreo.FirstOrDefaultAsync(c => c.Email == cuentaSistema && c.Activa != false, ct)
-                ?? throw new InvalidOperationException($"No hay una cuenta de correo activa para {cuentaSistema}.");
-            await smtp.EnviarAsync(cuenta.Email, cifrado.Descifrar(cuenta.PasswordAppCifrada), "amaSón", new CorreoSaliente(
+            await correoSistema.EnviarAsync(u.Email!,
                 "Cambia tu contraseña de amaSón",
                 $"Hola, {u.Nombre}:\n\nPara elegir una contraseña nueva, abre este enlace (caduca en 30 minutos):\n\n{enlace}\n\n" +
-                "Si no lo has pedido tú, ignora este correo: tu contraseña no cambia.\n\namaSón",
-                [u.Email!]), ct);
+                "Si no lo has pedido tú, ignora este correo: tu contraseña no cambia.\n\namaSón", ct);
         }
         catch (Exception ex)
         {
@@ -177,7 +165,7 @@ public sealed class ServicioAutenticacion(
             throw new ExcepcionNegocio(400, $"La contraseña debe tener al menos {LongitudMinimaPassword} caracteres, con letras y números.");
     }
 
-    /// <summary>Igual que fn_correo_base: sin "+algo" y en minúsculas. Null si no parece un correo.</summary>
+    /// <summary>Igual que fn_correo_base: sin "+algo", en minúsculas y, en Gmail, sin puntos. Null si no parece un correo.</summary>
     public static string? CorreoBase(string? email)
     {
         var e = email?.Trim().ToLowerInvariant();
@@ -186,7 +174,9 @@ public sealed class ServicioAutenticacion(
             return null;
         var local = e[..arroba];
         var mas = local.IndexOf('+');
-        return (mas >= 0 ? local[..mas] : local) + e[arroba..];
+        if (mas >= 0) local = local[..mas];
+        var dominio = e[(arroba + 1)..];
+        return dominio is "gmail.com" or "googlemail.com" ? local.Replace(".", "") + "@gmail.com" : local + "@" + dominio;
     }
 
     private async Task<RespuestaSesion> SesionAsync(Usuario u, CancellationToken ct)
@@ -214,9 +204,6 @@ public sealed class ServicioAutenticacion(
         return bd.TokenUsuario.FirstOrDefaultAsync(t => t.TokenHash == hash && t.Tipo == tipo && !t.Revocado
                                                          && t.FechaUso == null && t.FechaCaducidad > DateTime.Now, ct);
     }
-
-    private async Task<int> ConfiguracionAsync(string clave, int porDefecto, CancellationToken ct) =>
-        int.TryParse(await bd.Configuracion.Where(c => c.Clave == clave).Select(c => c.Valor).FirstOrDefaultAsync(ct), out var v) && v > 0 ? v : porDefecto;
 
     private static string BloqueoTexto(DateTime hasta) =>
         $"Has fallado la contraseña demasiadas veces. Vuelve a intentarlo a partir de las {hasta:HH:mm}.";

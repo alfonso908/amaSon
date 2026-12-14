@@ -44,6 +44,7 @@ public sealed class ApiAmason : WebApplicationFactory<Program>
             ["Simulador:EnSegundoPlano"] = "false",
             // Nada de Gmail en las pruebas: ni se revisa por IMAP ni se envía por SMTP (ver EnviadorFalso)
             ["Correo:RevisarImap"] = "false",
+            ["Correo:PasswordApp"] = "clave-de-prueba",   // Gmail no se toca: el enviador es falso
             ["Limites:SesionPorMinuto"] = "1000",
             ["Redsys:CodigoComercio"] = "999008881",
             ["Redsys:Clave"] = TiendaTests.ClavePrueba,
@@ -78,7 +79,7 @@ public class ApiTests(ApiAmason api) : IClassFixture<ApiAmason>
     {
         var cliente = api.CreateClient();
 
-        var porEmail = await cliente.PostAsJsonAsync("/api/auth/login", new PeticionLogin("carlos.amason@gmail.com", ApiAmason.PasswordPrueba));
+        var porEmail = await cliente.PostAsJsonAsync("/api/auth/login", new PeticionLogin("carlos@amason.com", ApiAmason.PasswordPrueba));
         var repartidor = await cliente.PostAsJsonAsync("/api/auth/login", new PeticionLogin("pedro.reparto", ApiAmason.PasswordPrueba));
 
         Assert.True(porEmail.IsSuccessStatusCode, await porEmail.Content.ReadAsStringAsync());
@@ -177,14 +178,14 @@ public class ApiTests(ApiAmason api) : IClassFixture<ApiAmason>
         using var bd = api.Bd();
         bd.ContactoExterno.Add(new AmaSon.Dominio.Entidades.ContactoExterno
         {
-            Email = "Carlos.Amason+ventas@gmail.com",   // es un empleado: el trigger lo rechaza
+            Email = "Amason.Empresa+ventas@gmail.com",   // es el buzón de empresa: el trigger lo rechaza
             Origen = "manual",
             Estado = "pendiente"
         });
 
         var ex = await Assert.ThrowsAnyAsync<Exception>(() => bd.SaveChangesAsync());
 
-        Assert.Equal((409, "error.correo.contacto_es_empleado"), TraductorErroresBd.Traducir(ex));
+        Assert.Equal((409, "error.correo.contacto_es_cuenta_empresa"), TraductorErroresBd.Traducir(ex));
     }
 }
 

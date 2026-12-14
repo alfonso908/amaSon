@@ -805,6 +805,7 @@ INSERT INTO t_texto VALUES
     ('correo.sin_leer',            'correo', 'etiqueta', 'sin leer', 'unread'),
     ('correo.no_leido',            'correo', 'estado',   'Sin leer', 'Unread'),
     ('correo.sin_cuenta',          'correo', 'mensaje',  'Sin cuenta de correo', 'No email account'),
+    ('correo.direccion_externa',   'correo', 'mensaje',  'Desde fuera te escriben a {email}', 'People outside write to you at {email}'),
     ('correo.revisando',           'correo', 'mensaje',  'Revisando…', 'Checking…'),
     ('correo.revisar',             'correo', 'boton',    'Revisar correo nuevo', 'Check for new email'),
     ('correo.inactiva',            'correo', 'titulo',   'Tu cuenta de correo no está activa', 'Your email account is not active'),
@@ -846,6 +847,8 @@ INSERT INTO t_texto VALUES
     ('correo_escribir.no_puedes',        'correo_escribir', 'titulo',   'No puedes escribir correos', 'You cannot write emails'),
     ('correo_escribir.no_puedes.texto',  'correo_escribir', 'aviso',    'Tu cuenta solo permite leer el correo. Si lo necesitas, pide el permiso a tu responsable.', 'Your account can only read email. If you need to write, ask your manager for permission.'),
     ('correo_escribir.descartados',      'correo_escribir', 'titulo',   'Algunos destinatarios no se han guardado en el borrador', 'Some recipients were not saved in the draft'),
+    ('correo_escribir.mezcla',           'correo_escribir', 'titulo',   'Mezclas compañeros y contactos de fuera', 'You are mixing colleagues and outside contacts'),
+    ('correo_escribir.mezcla.texto',     'correo_escribir', 'mensaje',  'Un correo va solo a cuentas de amaSón o solo a contactos de fuera. Quita unos y escribe otro correo para ellos.', 'An email goes only to amaSón accounts or only to outside contacts. Remove one group and write them another email.'),
     ('correo_escribir.no_se_puede',      'correo_escribir', 'aviso',    '{emails}: no se les puede escribir.', '{emails}: you cannot write to them.'),
     ('correo_escribir.para.ayuda',       'correo_escribir', 'ayuda',    'Escribe el correo o el nombre y pulsa Intro. Puedes poner varios.', 'Type the email or the name and press Enter. You can add several.'),
     ('correo_escribir.destinatarios',    'correo_escribir', 'etiqueta', 'Destinatarios', 'Recipients'),
@@ -924,6 +927,9 @@ INSERT INTO t_texto VALUES
     ('lista_confianza.rechazado.hecho',  'lista_confianza', 'mensaje',  '{email}: rechazada.', '{email}: rejected.'),
     ('lista_confianza.revocado.hecho',   'lista_confianza', 'mensaje',  '{email}: revocada.', '{email}: revoked.'),
     ('lista_confianza.anadida',          'lista_confianza', 'mensaje',  '{email}: añadida y aprobada.', '{email}: added and approved.'),
+    ('lista_confianza.entregar_a',       'lista_confianza', 'etiqueta', 'Entregar a', 'Deliver to'),
+    ('lista_confianza.entregar',         'lista_confianza', 'boton',    'Entregar', 'Deliver'),
+    ('lista_confianza.entregado',        'lista_confianza', 'mensaje',  'Correo entregado a {nombre}.', 'Email delivered to {nombre}.'),
     ('lista_confianza.error.cargar',     'lista_confianza', 'error',    'No se ha podido cargar la lista.', 'The list could not be loaded.'),
     ('lista_confianza.error.sin_email',  'lista_confianza', 'error',    'Escribe el correo que quieres añadir.', 'Type the email you want to add.');
 

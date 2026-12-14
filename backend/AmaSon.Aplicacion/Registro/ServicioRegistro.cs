@@ -22,8 +22,8 @@ public sealed record PeticionRegistroPunto(
 /// </summary>
 public sealed class ServicioRegistro(AmasonContext bd, IPasswordHasher<Usuario> hasher, GeocodificadorNominatim geo)
 {
-    public const string RolCliente = "cliente";
-    public const string RolPunto = "punto_colaborador";
+    public const string RolCliente = "Cliente";
+    public const string RolPunto = "PuntoRecogida";
 
     public async Task<int> RegistrarClienteAsync(PeticionRegistroCliente p, CancellationToken ct = default)
     {

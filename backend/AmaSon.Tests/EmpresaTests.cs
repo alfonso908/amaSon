@@ -84,8 +84,8 @@ public sealed class ApiEnMemoria : WebApplicationFactory<Program>
     {
         using var bd = Bd();
         bd.Database.EnsureCreated();
-        bd.Rol.AddRange(new Rol { IdRol = 8, Nombre = "cliente" }, new Rol { IdRol = 3, Nombre = "ventas" }, new Rol { IdRol = 10, Nombre = "punto_colaborador" });
-        foreach (var (id, rol) in new[] { (UsuarioCliente, 8), (UsuarioEmpleado, 3), (UsuarioPunto, 10), (UsuarioPuntoPendiente, 10) })
+        bd.Rol.AddRange(new Rol { IdRol = 7, Nombre = "Cliente" }, new Rol { IdRol = 8, Nombre = "Ventas" }, new Rol { IdRol = 6, Nombre = "PuntoRecogida" });
+        foreach (var (id, rol) in new[] { (UsuarioCliente, 7), (UsuarioEmpleado, 8), (UsuarioPunto, 6), (UsuarioPuntoPendiente, 6) })
             bd.Usuario.Add(new Usuario { IdUsuario = id, Nombre = "Usuario", PasswordHash = "x", IdRol = rol, Activo = true });
         bd.Cliente.Add(new Cliente
         {
@@ -129,7 +129,7 @@ public sealed class EnviosEmpresaTests : IDisposable
     public EnviosEmpresaTests()
     {
         using var bd = api.Bd();
-        bd.Usuario.Add(new Usuario { IdUsuario = UsuarioEmpresa, Nombre = "Moda Sur", PasswordHash = "x", IdRol = 8, Activo = true });
+        bd.Usuario.Add(new Usuario { IdUsuario = UsuarioEmpresa, Nombre = "Moda Sur", PasswordHash = "x", IdRol = 7, Activo = true });
         bd.Cliente.Add(new Cliente
         {
             IdCliente = 4, IdUsuario = UsuarioEmpresa, Tipo = "empresa", Nombre = "Moda Sur", NifCif = "B41000004",

@@ -11,6 +11,10 @@ public partial class MensajeRetenido
 
     public int IdContactoExterno { get; set; }
 
+    public int? IdDestinatario { get; set; }
+
+    public string DireccionPara { get; set; } = null!;
+
     public string Asunto { get; set; } = null!;
 
     public string? Cuerpo { get; set; }
@@ -28,6 +32,8 @@ public partial class MensajeRetenido
     public virtual ContactoExterno IdContactoExternoNavigation { get; set; } = null!;
 
     public virtual CuentaCorreo IdCuentaCorreoNavigation { get; set; } = null!;
+
+    public virtual Empleado? IdDestinatarioNavigation { get; set; }
 
     public virtual Mensaje? IdMensajeNavigation { get; set; }
 }

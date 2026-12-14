@@ -3,46 +3,39 @@ using AmaSon.Aplicacion.Comun;
 using AmaSon.Dominio.Entidades;
 using AmaSon.Infraestructura.Correo;
 using AmaSon.Infraestructura.Datos;
-using AmaSon.Infraestructura.Seguridad;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 namespace AmaSon.Aplicacion.Correo;
 
 /// <summary>
-/// Trae por IMAP los correos nuevos de cada cuenta y los reparte:
-/// de un trabajador o de un contacto aprobado → bandeja de entrada; de cualquier otro → retenido en pendientes.
+/// Trae por IMAP los correos nuevos del buzón de empresa y los reparte por la etiqueta de la dirección
+/// (amason.empresa+juan@gmail.com → juan): de un contacto aprobado → bandeja de entrada de ese trabajador;
+/// de cualquier otro, o sin una etiqueta válida → retenido en pendientes.
 /// </summary>
 public sealed class ServicioRecepcion(
-    AmasonContext bd, CifradoCorreo cifrado, LectorImap imap, AlmacenAdjuntos almacen, ILogger<ServicioRecepcion> log)
+    AmasonContext bd, BuzonEmpresa buzon, ServicioDestinatarios destinatarios, LectorImap imap, AlmacenAdjuntos almacen,
+    ILogger<ServicioRecepcion> log)
 {
     public async Task<int> RevisarTodasAsync(CancellationToken ct = default)
     {
-        var ids = await bd.CuentaCorreo.Where(c => c.Activa != false && c.IdUsuarioNavigation.Activo != false)
-            .Select(c => c.IdUsuario).ToListAsync(ct);
-        var nuevos = 0;
-        foreach (var id in ids)
-        {
-            try { nuevos += await RevisarAsync(id, ct); }
-            catch (ExcepcionNegocio ex) { log.LogInformation("Correo del usuario {Id} sin revisar: {Motivo}", id, ex.Message); }
-        }
-        return nuevos;
+        try { return await RevisarAsync(ct); }
+        catch (ExcepcionNegocio ex) { log.LogInformation("Buzón de empresa sin revisar: {Motivo}", ex.Message); return 0; }
     }
 
-    /// <summary>Revisa la cuenta de un trabajador. Devuelve cuántos correos nuevos han llegado.</summary>
-    public async Task<int> RevisarAsync(int idUsuario, CancellationToken ct = default)
+    /// <summary>Revisa el buzón de empresa. Devuelve cuántos correos nuevos han llegado.</summary>
+    public async Task<int> RevisarAsync(CancellationToken ct = default)
     {
-        var cuenta = await bd.CuentaCorreo.FirstOrDefaultAsync(c => c.IdUsuario == idUsuario && c.Activa != false, ct)
-                     ?? throw new ExcepcionNegocio(403, "No tienes una cuenta de correo activa.");
+        var (cuenta, password) = await buzon.ParaGmailAsync(ct);
         IReadOnlyList<CorreoEntrante> correos;
         try
         {
-            correos = await imap.LeerNuevosAsync(cuenta.Email, cifrado.Descifrar(cuenta.PasswordAppCifrada), cuenta.UltimoUidImap, ct);
+            correos = await imap.LeerNuevosAsync(cuenta.Email, password, cuenta.UltimoUidImap, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             log.LogDebug(ex, "IMAP de {Cuenta}", cuenta.Email);
-            throw new ExcepcionNegocio(502, "Gmail no ha dejado revisar la cuenta. Pide a administración que compruebe su contraseña de aplicación.");
+            throw new ExcepcionNegocio(502, "Gmail no ha dejado revisar el buzón de empresa. Pide a administración que compruebe su contraseña de aplicación.");
         }
 
         foreach (var correo in correos.OrderBy(c => c.Uid))
@@ -63,53 +56,47 @@ public sealed class ServicioRecepcion(
     public async Task ImportarAsync(CuentaCorreo cuenta, CorreoEntrante correo, CancellationToken ct = default)
     {
         var de = ServicioAutenticacion.CorreoBase(correo.DeEmail);
-        if (de is null) return;
+        if (de is null || de == cuenta.EmailBase) return;   // lo que el propio buzón se manda no se reparte
         var asunto = Recortar(correo.Asunto, 200);
         var cuerpo = Recortar(correo.Cuerpo, 60000);
 
-        // El mismo correo puede llegar a varias cuentas (varios trabajadores en copia)
+        // A quién iba: la primera dirección del buzón con etiqueta. Si no hay, se queda sin destinatario.
+        var direccionPara = (correo.Para ?? []).FirstOrDefault(d => BuzonEmpresa.Etiqueta(cuenta.Email, d) is not null) ?? cuenta.Email;
+        var etiqueta = BuzonEmpresa.Etiqueta(cuenta.Email, direccionPara);
+        int? destinatario = etiqueta is null ? null
+            : await destinatarios.ConCorreoExterno().Where(u => u.EtiquetaCorreo == etiqueta).Select(u => (int?)u.IdUsuario).FirstOrDefaultAsync(ct);
+
+        // El mismo correo puede llegar varias veces (varios trabajadores en copia): se añade el destinatario
         var existente = correo.MessageId is null ? null
             : await bd.Mensaje.Include(m => m.MensajeDestinatario).FirstOrDefaultAsync(m => m.MessageId == correo.MessageId, ct);
         if (existente is not null)
         {
-            if (existente.Sentido == "entrante" && existente.MensajeDestinatario.All(d => d.IdUsuario != cuenta.IdUsuario))
+            if (existente.Sentido == "entrante" && destinatario is { } d && existente.MensajeDestinatario.All(x => x.IdUsuario != d))
             {
-                existente.MensajeDestinatario.Add(new MensajeDestinatario { IdUsuario = cuenta.IdUsuario });
+                existente.MensajeDestinatario.Add(new MensajeDestinatario { IdUsuario = d });
                 await bd.SaveChangesAsync(ct);
             }
             return;
         }
 
-        // De un trabajador: solo puede salir de la aplicación, pero si llega por fuera se trata como suyo
-        var empleado = await bd.Usuario.AsNoTracking().FirstOrDefaultAsync(u => u.EmailBase == de && u.Empleado != null, ct);
-        if (empleado is not null)
-        {
-            var interno = new Mensaje { Sentido = "saliente", IdRemitente = empleado.IdUsuario, Asunto = asunto, Cuerpo = cuerpo, Fecha = correo.Fecha, MessageId = correo.MessageId };
-            interno.MensajeDestinatario.Add(new MensajeDestinatario { IdUsuario = cuenta.IdUsuario });
-            await GuardarAdjuntosAsync(correo, a => interno.Adjunto.Add(a), ct);
-            bd.Mensaje.Add(interno);
-            await bd.SaveChangesAsync(ct);
-            return;
-        }
-
-        var contacto = await bd.ContactoExterno.FirstOrDefaultAsync(c => c.Email == de, ct);
+        var contacto = await bd.ContactoExterno.FirstOrDefaultAsync(c => c.EmailBase == de, ct);
         if (contacto is null)
         {
             var usuario = await bd.Usuario.AsNoTracking().Include(u => u.Cliente).FirstOrDefaultAsync(u => u.EmailBase == de, ct);
             contacto = new ContactoExterno
             {
-                Email = de, Nombre = Recortar(correo.DeNombre, 150) is { Length: > 0 } n ? n : null, Origen = "correo_recibido",
-                IdCliente = usuario?.Cliente?.IdCliente, IdUsuario = usuario?.Cliente is null ? usuario?.IdUsuario : null,
+                Email = correo.DeEmail.Trim().ToLowerInvariant(), Nombre = Recortar(correo.DeNombre, 150) is { Length: > 0 } n ? n : null,
+                Origen = "correo_recibido", IdCliente = usuario?.Cliente?.IdCliente, IdUsuario = usuario?.Cliente is null ? usuario?.IdUsuario : null,
                 Estado = "pendiente", FechaAlta = DateTime.Now,
             };
             bd.ContactoExterno.Add(contacto);
             await bd.SaveChangesAsync(ct);
         }
 
-        if (contacto.Estado == "aprobado")
+        if (contacto.Estado == "aprobado" && destinatario is not null)
         {
-            var entrante = new Mensaje { Sentido = "entrante", IdContactoExterno = contacto.IdContactoExterno, Asunto = asunto, Cuerpo = cuerpo, Fecha = correo.Fecha, MessageId = correo.MessageId };
-            entrante.MensajeDestinatario.Add(new MensajeDestinatario { IdUsuario = cuenta.IdUsuario });
+            var entrante = new Mensaje { Sentido = "entrante", IdContactoExterno = contacto.IdContactoExterno, Asunto = asunto, Cuerpo = cuerpo, Fecha = correo.Fecha, MessageId = correo.MessageId, CarpetaRemitente = "enviados" };
+            entrante.MensajeDestinatario.Add(new MensajeDestinatario { IdUsuario = destinatario.Value });
             await GuardarAdjuntosAsync(correo, a => entrante.Adjunto.Add(a), ct);
             bd.Mensaje.Add(entrante);
         }
@@ -118,8 +105,10 @@ public sealed class ServicioRecepcion(
             var repetido = correo.MessageId is not null && await bd.MensajeRetenido.AnyAsync(r => r.MessageId == correo.MessageId, ct);
             var retenido = new MensajeRetenido
             {
-                IdCuentaCorreo = cuenta.IdCuentaCorreo, IdContactoExterno = contacto.IdContactoExterno, Asunto = asunto, Cuerpo = cuerpo,
-                FechaRecepcion = correo.Fecha, MessageId = repetido ? null : correo.MessageId,
+                IdCuentaCorreo = cuenta.IdCuentaCorreo, IdContactoExterno = contacto.IdContactoExterno,
+                // De un contacto aprobado solo se retiene si no tiene a quién ir: lo reparte administración
+                IdDestinatario = contacto.Estado == "aprobado" ? null : destinatario, DireccionPara = Recortar(direccionPara, 150),
+                Asunto = asunto, Cuerpo = cuerpo, FechaRecepcion = correo.Fecha, MessageId = repetido ? null : correo.MessageId,
                 Estado = contacto.Estado == "rechazado" ? "descartado" : "retenido",
             };
             await GuardarAdjuntosAsync(correo, a => retenido.Adjunto.Add(a), ct);

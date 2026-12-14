@@ -38,8 +38,6 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(origenes).Al
 
 var app = builder.Build();
 
-if (args is ["establecer-clave-correo", var email])
-    return await EstablecerClaveCorreo.EjecutarAsync(app.Services, email);
 if (args is ["vincular-empresa", var cif])
     return await VincularEmpresa.EjecutarAsync(app.Services, cif);
 

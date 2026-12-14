@@ -4,7 +4,7 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { mensajeDeError } from '../../core/errores';
-import { ContactoExterno } from '../../core/modelos';
+import { ContactoExterno, RetenidoContacto, TrabajadorCorreo } from '../../core/modelos';
 import { SesionServicio } from '../../core/sesion';
 import { Aviso } from '../../ui/aviso';
 import { Confirmacion } from '../../ui/confirmacion';
@@ -90,6 +90,17 @@ type Filtro = 'pendiente' | 'aprobado' | 'rechazado' | 'revocado' | '';
                       <p><strong>{{ r.asunto || ('correo.sin_asunto' | t) }}</strong></p>
                       <p class="pequeno secundario">{{ 'lista_confianza.retenido.para' | t: { para: r.para, fecha: (r.fecha | date: ('formato.dia_hora' | t)) } }}@if (r.adjuntos) {, {{ (r.adjuntos === 1 ? 'correo.adjunto' : 'correo.adjuntos.n') | t: { n: r.adjuntos } }}}</p>
                       <pre class="cuerpo">{{ r.cuerpo }}</pre>
+                      @if (r.sinDestinatario && c.estado === 'aprobado' && puedeEditar) {
+                        <form class="entregar" (submit)="$event.preventDefault(); entregar(r, elegido.value)">
+                          <div>
+                            <label [for]="'entregar-' + r.id">{{ 'lista_confianza.entregar_a' | t }}</label>
+                            <select #elegido [id]="'entregar-' + r.id">
+                              @for (p of trabajadores(); track p.id) {<option [value]="p.id">{{ p.nombre }} ({{ p.email }})</option>}
+                            </select>
+                          </div>
+                          <button type="submit" class="boton" [disabled]="ocupado() || !trabajadores().length">{{ 'lista_confianza.entregar' | t }}</button>
+                        </form>
+                      }
                     </li>
                   }
                 </ul>
@@ -132,7 +143,8 @@ type Filtro = 'pendiente' | 'aprobado' | 'rechazado' | 'revocado' | '';
     summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 500; color: var(--verde-medio); text-decoration: underline; }
     .retenidos { display: grid; gap: 0.75rem; padding-left: 1rem; border-left: 4px solid var(--borde); }
     .cuerpo { margin: 0.25rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: inherit; max-height: 12rem; overflow: auto; }
-    .acciones { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+    .acciones, .entregar { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: end; }
+    .entregar div { display: grid; gap: 0.375rem; }
   `,
 })
 export class ListaConfianza {
@@ -142,6 +154,7 @@ export class ListaConfianza {
 
   protected readonly filtro = signal<Filtro>('pendiente');
   protected readonly contactos = signal<ContactoExterno[]>([]);
+  protected readonly trabajadores = signal<TrabajadorCorreo[]>([]);
   protected readonly cargando = signal(true);
   protected readonly error = signal<string | null>(null);
   protected readonly errorAccion = signal<string | null>(null);
@@ -152,6 +165,18 @@ export class ListaConfianza {
 
   constructor() {
     void this.cargar();
+    if (this.puedeEditar)
+      this.http.get<TrabajadorCorreo[]>('/api/lista-confianza/trabajadores').subscribe({ next: (l) => this.trabajadores.set(l), error: () => undefined });
+  }
+
+  /** Un correo de un contacto aprobado que llegó sin una etiqueta válida: se entrega a quien se elija. */
+  protected async entregar(r: RetenidoContacto, idUsuario: string): Promise<void> {
+    const quien = this.trabajadores().find((p) => p.id === Number(idUsuario));
+    if (!quien) return;
+    await this.accion(async () => {
+      await firstValueFrom(this.http.post(`/api/lista-confianza/retenidos/${r.id}/entregar`, { idUsuario: quien.id }));
+      this.hecho.set(t('lista_confianza.entregado', { nombre: quien.nombre }));
+    });
   }
 
   protected filtrar(f: Filtro): void {

@@ -120,7 +120,7 @@ public sealed class CorreoController(ServicioCorreo correo, ServicioDestinatario
     [HttpPost("revisar")]
     [Accion("revisar_correo", "cuenta_correo")]
     [Permiso("correo", NivelPermiso.Leer)]
-    public async Task<IActionResult> Revisar(CancellationToken ct) => Ok(new { nuevos = await recepcion.RevisarAsync(Yo, ct) });
+    public async Task<IActionResult> Revisar(CancellationToken ct) => Ok(new { nuevos = await recepcion.RevisarAsync(ct) });
 }
 
 [ApiController]
@@ -145,4 +145,19 @@ public sealed class ListaConfianzaController(ServicioListaConfianza lista) : Con
     [Permiso("lista_confianza", NivelPermiso.Editar)]
     public async Task<IActionResult> Anadir(PeticionContacto p, CancellationToken ct) =>
         Ok(new { id = await lista.AnadirAsync(p, User.IdUsuario()!.Value, ct) });
+
+    [HttpGet("trabajadores")]
+    [Permiso("lista_confianza", NivelPermiso.Leer)]
+    public Task<List<TrabajadorCorreo>> Trabajadores(CancellationToken ct) => lista.TrabajadoresAsync(ct);
+
+    [HttpPost("retenidos/{id:int}/entregar")]
+    [Accion("entregar_retenido", "mensaje_retenido")]
+    [Permiso("lista_confianza", NivelPermiso.Editar)]
+    public async Task<IActionResult> Entregar(int id, PeticionEntregar p, CancellationToken ct)
+    {
+        await lista.EntregarAsync(id, p.IdUsuario, ct);
+        return NoContent();
+    }
 }
+
+public sealed record PeticionEntregar(int IdUsuario);

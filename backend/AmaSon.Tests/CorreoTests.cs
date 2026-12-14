@@ -4,7 +4,6 @@ using AmaSon.Aplicacion.Comun;
 using AmaSon.Aplicacion.Correo;
 using AmaSon.Infraestructura.Correo;
 using AmaSon.Infraestructura.Datos;
-using AmaSon.Infraestructura.Seguridad;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -17,10 +16,14 @@ public sealed class EnviadorFalso() : EnviadorSmtp(Options.Create(new OpcionesCo
     public List<CorreoSaliente> Enviados { get; } = [];
     public bool Fallar { get; set; }
 
-    public override Task<string> EnviarAsync(string cuenta, string passwordApp, string nombreRemitente, CorreoSaliente correo, CancellationToken ct = default)
+    public List<string> Remitentes { get; } = [];
+
+    public override Task<string> EnviarAsync(string cuenta, string passwordApp, string nombreRemitente, CorreoSaliente correo,
+        string? direccionRemitente = null, CancellationToken ct = default)
     {
         if (Fallar) throw new IOException("Gmail no responde");
         Enviados.Add(correo);
+        Remitentes.Add(direccionRemitente ?? cuenta);
         return Task.FromResult(correo.MessageId ?? "<prueba@amason.local>");
     }
 }
@@ -28,6 +31,18 @@ public sealed class EnviadorFalso() : EnviadorSmtp(Options.Create(new OpcionesCo
 public class ParecidosTests
 {
     private static readonly string[] Empleados = ["carlos.amason@gmail.com", "laura.amason@gmail.com"];
+
+    [Theory]
+    [InlineData("amason.empresa+carlos@gmail.com", "carlos")]
+    [InlineData("Amason.Empresa+Laura@Gmail.com", "laura")]
+    [InlineData("amason.empresa@gmail.com", null)]
+    [InlineData("otro+carlos@gmail.com", null)]
+    public void La_etiqueta_sale_de_la_direccion_del_buzon(string direccion, string? esperada) =>
+        Assert.Equal(esperada, BuzonEmpresa.Etiqueta("amason.empresa@gmail.com", direccion));
+
+    [Fact]
+    public void La_direccion_externa_lleva_la_etiqueta() =>
+        Assert.Equal("amason.empresa+carlos@gmail.com", BuzonEmpresa.DireccionExterna("amason.empresa@gmail.com", "carlos"));
 
     [Theory]
     [InlineData("carlos.amas0n@gmail.com", "carlos.amason@gmail.com")]
@@ -56,18 +71,17 @@ public class CorreoTests(ApiAmason api) : IClassFixture<ApiAmason>
     {
         var carlos = await api.ClienteDeAsync("carlos");
         var elena = await api.ClienteDeAsync("elena");
-        string[] direcciones = ["laura.amason+administracion@gmail.com", "lucia.fernandez@gmail.com", "ofertas@promo-envios.com", "carlos.amas0n@gmail.com", "elena.amason@gmail.com", "no es un correo"];
+        string[] direcciones = ["Laura@amason.com", "lucia.fernandez@gmail.com", "ofertas@promo-envios.com", "carlos.amas0n@gmail.com", "no es un correo"];
 
         var r = await (await carlos.PostAsJsonAsync("/api/correo/destinatarios/comprobar", new { direcciones })).Content.ReadFromJsonAsync<List<DestinatarioComprobado>>();
         var sinPermiso = await (await elena.PostAsJsonAsync("/api/correo/destinatarios/comprobar", new { direcciones = new[] { "lucia.fernandez@gmail.com" } }))
             .Content.ReadFromJsonAsync<List<DestinatarioComprobado>>();
 
-        Assert.Equal(["pertenece", "en_lista", "no_pertenece", "no_pertenece", "no_pertenece", "no_pertenece"], r!.Select(d => d.Tipo));
-        Assert.Equal("laura.amason@gmail.com", r[0].Email);
+        Assert.Equal(["pertenece", "en_lista", "no_pertenece", "no_pertenece", "no_pertenece"], r!.Select(d => d.Tipo));
+        Assert.Equal("laura@amason.com", r[0].Email);
         Assert.True(r[1].PuedeEnviar);
         Assert.Contains("pendiente", r[2].Motivo);
-        Assert.Equal("carlos.amason@gmail.com", r[3].ParecidoA);
-        Assert.Contains("ya no tiene activo", r[4].Motivo);   // Elena tiene la cuenta de correo desactivada
+        Assert.Equal("amason.empresa@gmail.com", Parecidos.Buscar("amas0n.empresa@gmail.com", ["amason.empresa@gmail.com"]));
         Assert.False(sinPermiso!.Single().PuedeEnviar);
     }
 
@@ -75,13 +89,13 @@ public class CorreoTests(ApiAmason api) : IClassFixture<ApiAmason>
     public async Task Cada_uno_ve_solo_su_correo_y_lo_de_fuera_viene_marcado()
     {
         var carlos = await api.ClienteDeAsync("carlos");
-        var elena = await api.ClienteDeAsync("elena");
+        var sergio = await api.ClienteDeAsync("sergio");
         var marta = await api.ClienteDeAsync("marta");
 
         var entrada = await carlos.GetFromJsonAsync<List<ResumenMensaje>>("/api/correo/carpetas/entrada");
         var pendientes = await carlos.GetFromJsonAsync<List<ResumenMensaje>>("/api/correo/carpetas/pendientes");
         var ajeno = await marta.GetAsync("/api/correo/mensajes/1");
-        var sinCuenta = await elena.GetAsync("/api/correo/carpetas/entrada");
+        var sinCuenta = await sergio.GetAsync("/api/correo/carpetas/entrada");   // recién llegado, sin permisos
 
         Assert.Contains(entrada!, m => m.Asunto == "Pedidos pendientes de revisar" && !m.Externo);
         Assert.Contains(entrada!, m => m.Asunto == "Consulta sobre un envío" && m.Externo && m.De.Email == "pedidos@modasur.es");
@@ -96,16 +110,23 @@ public class CorreoTests(ApiAmason api) : IClassFixture<ApiAmason>
         using var ambito = api.Services.CreateScope();
         var (bd, correo) = await PrepararAsync(ambito);
         await using var t = await bd.Database.BeginTransactionAsync();
-        await ConClaveAsync(bd, ambito, 2);
         api.Smtp.Enviados.Clear();
+        api.Smtp.Remitentes.Clear();
 
-        var id = await correo.EnviarAsync(2, null, new PeticionCorreo(["carlos.amason@gmail.com", "lucia.fernandez@gmail.com"], "Prueba de envío", "Hola"));
+        var interno = await correo.EnviarAsync(2, null, new PeticionCorreo(["carlos@amason.com"], "Prueba interna", "Hola"));
+        Assert.Empty(api.Smtp.Enviados);   // lo interno no pasa por Gmail
+        var externo = await correo.EnviarAsync(2, null, new PeticionCorreo(["lucia.fernandez@gmail.com"], "Prueba de envío", "Hola"));
+        var mezcla = await Assert.ThrowsAsync<ExcepcionNegocio>(() =>
+            correo.EnviarAsync(2, null, new PeticionCorreo(["carlos@amason.com", "lucia.fernandez@gmail.com"], "Mezcla", "Hola")));
 
         var enviado = Assert.Single(api.Smtp.Enviados);
-        Assert.Equal(["lucia.fernandez@gmail.com"], enviado.Envio);   // a Carlos no se le manda por Gmail
-        Assert.Contains(enviado.Para, p => p.StartsWith("carlos.amason"));
-        Assert.Contains(await correo.ListarAsync(3, "entrada"), m => m.Id == id);
-        Assert.Contains(await correo.ListarAsync(2, "enviados"), m => m.Id == id);
+        Assert.Equal(["lucia.fernandez@gmail.com"], enviado.Para);
+        Assert.Equal("amason.empresa+laura@gmail.com", Assert.Single(api.Smtp.Remitentes));
+        Assert.Equal(400, mezcla.Estado);
+        Assert.Contains(await correo.ListarAsync(3, "entrada"), m => m.Id == interno);
+        Assert.Contains(await correo.ListarAsync(2, "enviados"), m => m.Id == interno);
+        Assert.Contains(await correo.ListarAsync(2, "enviados"), m => m.Id == externo);
+        Assert.Equal("interno", (await bd.Mensaje.FindAsync(interno))!.Sentido);
     }
 
     [FactBd]
@@ -114,16 +135,15 @@ public class CorreoTests(ApiAmason api) : IClassFixture<ApiAmason>
         using var ambito = api.Services.CreateScope();
         var (bd, correo) = await PrepararAsync(ambito);
         await using var t = await bd.Database.BeginTransactionAsync();
-        await ConClaveAsync(bd, ambito, 2);
         api.Smtp.Fallar = true;
 
         try
         {
             var error = await Assert.ThrowsAsync<ExcepcionNegocio>(() =>
-                correo.EnviarAsync(2, null, new PeticionCorreo(["carlos.amason@gmail.com", "lucia.fernandez@gmail.com"], "No sale", "Hola")));
+                correo.EnviarAsync(2, null, new PeticionCorreo(["lucia.fernandez@gmail.com"], "No sale", "Hola")));
 
             Assert.Equal(502, error.Estado);
-            Assert.DoesNotContain(await correo.ListarAsync(3, "entrada"), m => m.Asunto == "No sale");
+            Assert.DoesNotContain(await correo.ListarAsync(2, "enviados"), m => m.Asunto == "No sale");
             Assert.Contains(await correo.ListarAsync(2, "borradores"), m => m.Asunto == "No sale");
         }
         finally
@@ -139,7 +159,7 @@ public class CorreoTests(ApiAmason api) : IClassFixture<ApiAmason>
         var (_, correo) = await PrepararAsync(ambito);
 
         var fuera = await Assert.ThrowsAsync<ExcepcionNegocio>(() => correo.EnviarAsync(3, null, new PeticionCorreo(["ofertas@promo-envios.com"], "Hola", "")));
-        var soloLeer = await Assert.ThrowsAsync<ExcepcionNegocio>(() => correo.EnviarAsync(5, null, new PeticionCorreo(["carlos.amason@gmail.com"], "Hola", "")));
+        var soloLeer = await Assert.ThrowsAsync<ExcepcionNegocio>(() => correo.EnviarAsync(5, null, new PeticionCorreo(["carlos@amason.com"], "Hola", "")));
 
         Assert.Equal(400, fuera.Estado);
         Assert.Contains("ofertas@promo-envios.com", fuera.Message);
@@ -153,9 +173,9 @@ public class CorreoTests(ApiAmason api) : IClassFixture<ApiAmason>
         var (bd, correo) = await PrepararAsync(ambito);
         await using var t = await bd.Database.BeginTransactionAsync();
 
-        var borrador = await correo.GuardarBorradorAsync(2, null, new PeticionCorreo(["carlos.amason@gmail.com", "nadie@ejemplo.com"], "Con adjunto", "Va el fichero"));
+        var borrador = await correo.GuardarBorradorAsync(2, null, new PeticionCorreo(["carlos@amason.com", "nadie@ejemplo.com"], "Con adjunto", "Va el fichero"));
         var adjunto = await correo.AdjuntarAsync(2, borrador.Id, "notas.txt", 4, new MemoryStream("hola"u8.ToArray()));
-        await correo.EnviarAsync(2, borrador.Id, new PeticionCorreo(["carlos.amason@gmail.com"], "Con adjunto", "Va el fichero"));
+        await correo.EnviarAsync(2, borrador.Id, new PeticionCorreo(["carlos@amason.com"], "Con adjunto", "Va el fichero"));
 
         Assert.Equal("nadie@ejemplo.com", Assert.Single(borrador.Descartados).Email);
         var (nombre, ruta) = await correo.AdjuntoAsync(3, adjunto.Id);
@@ -172,12 +192,14 @@ public class CorreoTests(ApiAmason api) : IClassFixture<ApiAmason>
         var recepcion = ambito.ServiceProvider.GetRequiredService<ServicioRecepcion>();
         var lista = ambito.ServiceProvider.GetRequiredService<ServicioListaConfianza>();
         await using var t = await bd.Database.BeginTransactionAsync();
-        var cuenta = await bd.CuentaCorreo.FirstAsync(c => c.IdUsuario == 3);
-        CorreoEntrante De(string email, string asunto) => new(1, $"<{Guid.NewGuid():N}@fuera>", email, null, asunto, "Texto", DateTime.Now, []);
+        var cuenta = await bd.CuentaCorreo.FirstAsync(c => c.Activa == true);
+        CorreoEntrante De(string email, string asunto, string para = "amason.empresa+carlos@gmail.com") =>
+            new(1, $"<{Guid.NewGuid():N}@fuera>", email, null, asunto, "Texto", DateTime.Now, [], [para]);
 
         await recepcion.ImportarAsync(cuenta, De("pedidos@modasur.es", "De un contacto aprobado"));
         await recepcion.ImportarAsync(cuenta, De("alguien.nuevo@ejemplo.com", "De alguien nuevo"));
         await recepcion.ImportarAsync(cuenta, De("carlos.amas0n@gmail.com", "Del rechazado"));
+        await recepcion.ImportarAsync(cuenta, De("pedidos@modasur.es", "Sin etiqueta", "amason.empresa+nadie@gmail.com"));
 
         Assert.Contains(await correo.ListarAsync(3, "entrada"), m => m.Asunto == "De un contacto aprobado");
         Assert.Contains(await correo.ListarAsync(3, "pendientes"), m => m.Asunto == "De alguien nuevo");
@@ -189,6 +211,12 @@ public class CorreoTests(ApiAmason api) : IClassFixture<ApiAmason>
         Assert.Contains(await correo.ListarAsync(3, "entrada"), m => m.Asunto == "De alguien nuevo" && m.Externo);
         var revocar = await Assert.ThrowsAsync<ExcepcionNegocio>(() => lista.CambiarEstadoAsync(nuevo.IdContactoExterno, "rechazado", 2));
         Assert.Equal(409, revocar.Estado);
+
+        // Sin una etiqueta válida no tiene a quién ir: administración lo entrega a mano
+        var sinEtiqueta = await bd.MensajeRetenido.AsNoTracking().FirstAsync(r => r.Asunto == "Sin etiqueta");
+        Assert.Null(sinEtiqueta.IdDestinatario);
+        await lista.EntregarAsync(sinEtiqueta.IdMensajeRetenido, 4);
+        Assert.Contains(await correo.ListarAsync(4, "entrada"), m => m.Asunto == "Sin etiqueta");
     }
 
     [FactBd]
@@ -207,11 +235,4 @@ public class CorreoTests(ApiAmason api) : IClassFixture<ApiAmason>
 
     private static Task<(AmasonContext, ServicioCorreo)> PrepararAsync(IServiceScope ambito) => Task.FromResult((
         ambito.ServiceProvider.GetRequiredService<AmasonContext>(), ambito.ServiceProvider.GetRequiredService<ServicioCorreo>()));
-
-    /// <summary>Los datos de prueba no traen contraseñas de Gmail válidas: se pone una, dentro de la transacción.</summary>
-    private static Task ConClaveAsync(AmasonContext bd, IServiceScope ambito, int idUsuario)
-    {
-        var cifrada = ambito.ServiceProvider.GetRequiredService<CifradoCorreo>().Cifrar("clave-de-prueba");
-        return bd.CuentaCorreo.Where(c => c.IdUsuario == idUsuario).ExecuteUpdateAsync(c => c.SetProperty(x => x.PasswordAppCifrada, cifrada));
-    }
 }

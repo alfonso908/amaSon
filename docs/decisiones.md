@@ -122,3 +122,13 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **Número.** `REC-año-0001`, seguido dentro de cada año.
 - **Permiso.** `reclamaciones`. La v11 no lo trae: se añade con `database/permiso_reclamaciones.sql`.
 - **Pendiente.** Cambiar el estado, reasignarlas y resolverlas.
+
+## Base de datos v11
+
+- El proyecto usa `amason_esquema_v11.sql` (Docker, entidades regeneradas). `permiso_reclamaciones.sql` se queda para bases de datos que ya existen; los datos de prueba ya traen ese permiso.
+- La v11 trae sus departamentos (Dirección 1, Administración 2, Logística 3, Reparto 4, Compras 5, Contabilidad 6) y roles (Ceo, JefeAdministracion, JefeLogistica, Logistica, Repartidor, PuntoRecogida, Cliente). Los datos de prueba solo añaden el departamento Ventas (7) y los roles Ventas, Compras y Contable (8–10). Las empresas entran con el rol Cliente (`cliente.tipo = 'empresa'`); el rol que ve Angular es el nombre en minúsculas (`cliente`, `puntorecogida`, `repartidor`...).
+- Los trabajadores de prueba tienen cuenta `nombre@amason.com`, también los repartidores (el trigger de `empleado` lo exige). Su contraseña de prueba ya está cambiada (`debe_cambiar_password = FALSE`). Obligar a cambiarla al entrar queda para la pantalla de empleados (fase 9).
+- Correo: un mensaje es interno (solo cuentas amaSón) o externo (solo contactos de fuera). Si se mezclan, la API no lo envía y Angular lo avisa antes. Lo externo sale por el buzón de empresa con la dirección `+etiqueta` del remitente.
+- La contraseña de aplicación del buzón va en `Correo:PasswordApp` (user-secrets o variable de entorno). Se quitan el cifrado de contraseñas por cuenta y el comando `establecer-clave-correo`.
+- Al recibir, la etiqueta sale de `Delivered-To`, `Para` o `Copia`. Si el remitente está aprobado pero la etiqueta no es de nadie que pueda recibir correo de fuera, el correo se retiene sin destinatario y administración lo entrega desde la lista de confianza (`sp_entregar_retenido`).
+- El bloqueo por intentos fallidos lo hace ya el trigger de `usuario`: la API solo suma el intento y relee el usuario. `uid_validity_imap` todavía no se usa.

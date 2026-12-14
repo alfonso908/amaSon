@@ -6,7 +6,7 @@ Aplicación de amaSón: paquetería y tienda web propia.
 |---|---|
 | `backend/` | API REST en ASP.NET Core (.NET 10) por capas: Api, Aplicación, Dominio e Infraestructura |
 | `frontend/` | Angular (pendiente, fase 2) |
-| `database/` | Esquema (`amason_esquema_v10.sql`), datos de prueba (`datos_prueba.sql`) y textos de las pantallas en español e inglés (`textos.sql`) |
+| `database/` | Esquema (`amason_esquema_v11.sql`), datos de prueba (`datos_prueba.sql`) y textos de las pantallas en español e inglés (`textos.sql`) |
 | `docs/` | Enunciado, esquema, paleta y [decisiones](docs/decisiones.md) |
 
 ## Requisitos
@@ -91,18 +91,20 @@ La web queda en `http://localhost:4200` y pasa las llamadas a `/api` a la API (v
 
 ## 4. Cuentas de correo (Gmail)
 
-El correo se envía y se recibe por SMTP e IMAP de Gmail, con la cuenta de cada trabajador. Para cada cuenta de `cuenta_correo`:
+Cada trabajador tiene una cuenta amaSón (`nombre@amason.com`). Con ella entra en la aplicación y se escribe con sus compañeros: ese correo interno se queda en la base de datos y no pasa por Gmail.
 
-1. En la cuenta de Google, activa la verificación en dos pasos y crea una **contraseña de aplicación**.
-2. Guárdala cifrada en la base de datos (la pide por la consola, nunca pasa por Git):
+El correo de fuera sale y entra por un único buzón de Gmail de la empresa (el activo de `cuenta_correo`, `amason.empresa@gmail.com` en los datos de prueba). Cada trabajador tiene en él su dirección con etiqueta, `amason.empresa+nombre@gmail.com`: es la que ven los de fuera y por la que la API sabe a quién va lo que llega.
+
+1. En la cuenta de Google del buzón, activa la verificación en dos pasos y crea una **contraseña de aplicación**.
+2. Guárdala en los secretos de la API (nunca en Git ni en la base de datos):
 
 ```powershell
-dotnet run --project backend/AmaSon.Api -- establecer-clave-correo amason.empresa@gmail.com
+dotnet user-secrets set "Correo:PasswordApp" "LA_CONTRASEÑA_DE_APLICACION" --project backend/AmaSon.Api
 ```
 
-En los datos de prueba, las contraseñas de aplicación son bytes de relleno: hasta que no se guarde una real con este comando, esa cuenta no puede enviar ni recibir. La cuenta `amason.empresa@gmail.com` es también la que envía los correos de recuperar contraseña (`Correo:CuentaSistema`).
+Sin ella, el correo interno funciona, pero no sale ni entra nada de fuera. El mismo buzón envía los correos de recuperar contraseña y los enlaces de pago.
 
-La API revisa el correo nuevo de todas las cuentas cada `minutos_revision_imap` minutos (`configuracion`); en la bandeja también se puede pedir con "Revisar correo nuevo". Para no hacerlo en local, pon `Correo:RevisarImap` a `false`. Los adjuntos se guardan fuera del repositorio, en `Adjuntos:Carpeta` (por defecto, `%LOCALAPPDATA%\amason\adjuntos`).
+La API revisa el correo nuevo del buzón cada `minutos_revision_imap` minutos (`configuracion`); en la bandeja también se puede pedir con "Revisar correo nuevo". Para no hacerlo en local, pon `Correo:RevisarImap` a `false`. Los adjuntos se guardan fuera del repositorio, en `Adjuntos:Carpeta` (por defecto, `%LOCALAPPDATA%\amason\adjuntos`).
 
 ## 4b. Vincular una empresa colaboradora
 
@@ -130,16 +132,16 @@ Todos tienen la contraseña **`Amason2026!`** (solo para desarrollo). Se entra c
 
 | Rol | Usuario | Correo | Notas |
 |---|---|---|---|
-| Director general | `direccion` | amason.empresa@gmail.com | Todos los permisos |
-| Administrador | `laura` | laura.amason@gmail.com | Todos los permisos, lista de confianza |
-| Ventas | `carlos` | carlos.amason@gmail.com | Puede escribir fuera |
-| Compras | `marta` | marta.amason@gmail.com | |
-| Contable | `javier` | javier.amason@gmail.com | |
-| Jefa de logística | `elena` | elena.amason@gmail.com | Su cuenta de Gmail está desactivada |
-| Repartidor | `pedro.reparto` | — | Ruta 1 de hoy, en curso |
-| Repartidor | `luis.reparto` | — | Ruta 2 de hoy, planificada |
-| Repartidora | `ana.reparto` | — | De vacaciones |
-| Ventas sin permisos | `sergio` | sergio.amason@gmail.com | Solo ve el aviso |
+| Director general | `direccion` | rosa@amason.com | Todos los permisos |
+| Administrador | `laura` | laura@amason.com | Todos los permisos, lista de confianza |
+| Ventas | `carlos` | carlos@amason.com | Puede escribir fuera |
+| Compras | `marta` | marta@amason.com | Puede escribir fuera |
+| Contable | `javier` | javier@amason.com | |
+| Jefa de logística | `elena` | elena@amason.com | Sin permiso para escribir fuera |
+| Repartidor | `pedro.reparto` | pedro@amason.com | Ruta 1 de hoy, en curso |
+| Repartidor | `luis.reparto` | luis@amason.com | Ruta 2 de hoy, planificada |
+| Repartidora | `ana.reparto` | ana@amason.com | De vacaciones |
+| Ventas sin permisos | `sergio` | sergio@amason.com | Solo ve el aviso |
 | Cliente particular | — | lucia.fernandez@gmail.com | |
 | Cliente especial | — | sofia.martin@yahoo.es | Formas de pago especiales |
 | Empresa colaboradora | — | pedidos@modasur.es | Cobro acumulado el día 5 |

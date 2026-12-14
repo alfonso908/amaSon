@@ -594,20 +594,26 @@ public partial class AmasonContext : DbContext
 
             entity.ToTable("contacto_externo");
 
-            entity.HasIndex(e => e.Email, "email").IsUnique();
-
             entity.HasIndex(e => e.IdCliente, "fk_contacto_cliente");
 
             entity.HasIndex(e => e.RevisadoPor, "fk_contacto_revisado");
+
+            entity.HasIndex(e => e.SolicitadoPor, "fk_contacto_solicitado");
 
             entity.HasIndex(e => e.IdUsuario, "fk_contacto_usuario");
 
             entity.HasIndex(e => e.Estado, "idx_contacto_estado");
 
+            entity.HasIndex(e => e.EmailBase, "uq_contacto_email_base").IsUnique();
+
             entity.Property(e => e.IdContactoExterno).HasColumnName("id_contacto_externo");
             entity.Property(e => e.Email)
                 .HasMaxLength(150)
                 .HasColumnName("email");
+            entity.Property(e => e.EmailBase)
+                .HasMaxLength(150)
+                .HasComputedColumnSql("if((lower(substring_index(trim(`email`),_utf8mb4'@',-(1))) in (_utf8mb4'gmail.com',_utf8mb4'googlemail.com')),concat(replace(lower(substring_index(substring_index(trim(`email`),_utf8mb4'@',1),_utf8mb4'+',1)),_utf8mb4'.',_utf8mb4''),_utf8mb4'@gmail.com'),lower(concat(substring_index(substring_index(trim(`email`),_utf8mb4'@',1),_utf8mb4'+',1),_utf8mb4'@',substring_index(trim(`email`),_utf8mb4'@',-(1)))))", true)
+                .HasColumnName("email_base");
             entity.Property(e => e.Estado)
                 .HasDefaultValueSql("'pendiente'")
                 .HasColumnType("enum('pendiente','aprobado','rechazado','revocado')")
@@ -621,13 +627,17 @@ public partial class AmasonContext : DbContext
                 .HasColumnName("fecha_revision");
             entity.Property(e => e.IdCliente).HasColumnName("id_cliente");
             entity.Property(e => e.IdUsuario).HasColumnName("id_usuario");
+            entity.Property(e => e.Motivo)
+                .HasMaxLength(255)
+                .HasColumnName("motivo");
             entity.Property(e => e.Nombre)
                 .HasMaxLength(150)
                 .HasColumnName("nombre");
             entity.Property(e => e.Origen)
-                .HasColumnType("enum('correo_recibido','punto_recogida','cliente','manual')")
+                .HasColumnType("enum('correo_recibido','punto_recogida','cliente','manual','solicitud_empleado')")
                 .HasColumnName("origen");
             entity.Property(e => e.RevisadoPor).HasColumnName("revisado_por");
+            entity.Property(e => e.SolicitadoPor).HasColumnName("solicitado_por");
 
             entity.HasOne(d => d.IdClienteNavigation).WithMany(p => p.ContactoExterno)
                 .HasForeignKey(d => d.IdCliente)
@@ -637,9 +647,13 @@ public partial class AmasonContext : DbContext
                 .HasForeignKey(d => d.IdUsuario)
                 .HasConstraintName("fk_contacto_usuario");
 
-            entity.HasOne(d => d.RevisadoPorNavigation).WithMany(p => p.ContactoExterno)
+            entity.HasOne(d => d.RevisadoPorNavigation).WithMany(p => p.ContactoExternoRevisadoPorNavigation)
                 .HasForeignKey(d => d.RevisadoPor)
                 .HasConstraintName("fk_contacto_revisado");
+
+            entity.HasOne(d => d.SolicitadoPorNavigation).WithMany(p => p.ContactoExternoSolicitadoPorNavigation)
+                .HasForeignKey(d => d.SolicitadoPor)
+                .HasConstraintName("fk_contacto_solicitado");
         });
 
         modelBuilder.Entity<ContenidoHistorial>(entity =>
@@ -700,31 +714,30 @@ public partial class AmasonContext : DbContext
 
             entity.ToTable("cuenta_correo");
 
-            entity.HasIndex(e => e.Email, "email").IsUnique();
+            entity.HasIndex(e => e.ActivaUnica, "uq_cuenta_correo_activa").IsUnique();
 
-            entity.HasIndex(e => e.IdUsuario, "id_usuario").IsUnique();
+            entity.HasIndex(e => e.EmailBase, "uq_cuenta_correo_email_base").IsUnique();
 
             entity.Property(e => e.IdCuentaCorreo).HasColumnName("id_cuenta_correo");
             entity.Property(e => e.Activa)
                 .IsRequired()
                 .HasDefaultValueSql("'1'")
                 .HasColumnName("activa");
+            entity.Property(e => e.ActivaUnica)
+                .HasComputedColumnSql("if(`activa`,1,NULL)", true)
+                .HasColumnName("activa_unica");
             entity.Property(e => e.Email)
                 .HasMaxLength(150)
                 .HasColumnName("email");
-            entity.Property(e => e.IdUsuario).HasColumnName("id_usuario");
-            entity.Property(e => e.PasswordAppCifrada)
-                .HasMaxLength(512)
-                .HasColumnName("password_app_cifrada");
+            entity.Property(e => e.EmailBase)
+                .HasMaxLength(150)
+                .HasComputedColumnSql("if((lower(substring_index(trim(`email`),_utf8mb4'@',-(1))) in (_utf8mb4'gmail.com',_utf8mb4'googlemail.com')),concat(replace(lower(substring_index(substring_index(trim(`email`),_utf8mb4'@',1),_utf8mb4'+',1)),_utf8mb4'.',_utf8mb4''),_utf8mb4'@gmail.com'),lower(concat(substring_index(substring_index(trim(`email`),_utf8mb4'@',1),_utf8mb4'+',1),_utf8mb4'@',substring_index(trim(`email`),_utf8mb4'@',-(1)))))", true)
+                .HasColumnName("email_base");
+            entity.Property(e => e.UidValidityImap).HasColumnName("uid_validity_imap");
             entity.Property(e => e.UltimaSincronizacion)
                 .HasColumnType("datetime")
                 .HasColumnName("ultima_sincronizacion");
             entity.Property(e => e.UltimoUidImap).HasColumnName("ultimo_uid_imap");
-
-            entity.HasOne(d => d.IdUsuarioNavigation).WithOne(p => p.CuentaCorreo)
-                .HasForeignKey<CuentaCorreo>(d => d.IdUsuario)
-                .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("fk_cuentacorreo_usuario");
         });
 
         modelBuilder.Entity<Departamento>(entity =>
@@ -733,14 +746,9 @@ public partial class AmasonContext : DbContext
 
             entity.ToTable("departamento");
 
-            entity.HasIndex(e => e.AliasCorreo, "alias_correo").IsUnique();
-
             entity.HasIndex(e => e.Nombre, "nombre").IsUnique();
 
             entity.Property(e => e.IdDepartamento).HasColumnName("id_departamento");
-            entity.Property(e => e.AliasCorreo)
-                .HasMaxLength(30)
-                .HasColumnName("alias_correo");
             entity.Property(e => e.Descripcion)
                 .HasMaxLength(255)
                 .HasColumnName("descripcion");
@@ -1704,7 +1712,9 @@ public partial class AmasonContext : DbContext
 
             entity.HasIndex(e => e.IdContactoExterno, "fk_mensaje_contacto");
 
-            entity.HasIndex(e => e.IdRemitente, "fk_mensaje_remitente");
+            entity.HasIndex(e => e.IdRespuestaA, "fk_mensaje_respuesta");
+
+            entity.HasIndex(e => new { e.IdRemitente, e.CarpetaRemitente }, "idx_mensaje_remitente");
 
             entity.HasIndex(e => e.MessageId, "message_id").IsUnique();
 
@@ -1713,6 +1723,10 @@ public partial class AmasonContext : DbContext
                 .HasMaxLength(200)
                 .HasColumnName("asunto");
             entity.Property(e => e.Borrador).HasColumnName("borrador");
+            entity.Property(e => e.CarpetaRemitente)
+                .HasDefaultValueSql("'enviados'")
+                .HasColumnType("enum('enviados','archivados','papelera')")
+                .HasColumnName("carpeta_remitente");
             entity.Property(e => e.Cuerpo)
                 .HasColumnType("text")
                 .HasColumnName("cuerpo");
@@ -1722,9 +1736,10 @@ public partial class AmasonContext : DbContext
                 .HasColumnName("fecha");
             entity.Property(e => e.IdContactoExterno).HasColumnName("id_contacto_externo");
             entity.Property(e => e.IdRemitente).HasColumnName("id_remitente");
+            entity.Property(e => e.IdRespuestaA).HasColumnName("id_respuesta_a");
             entity.Property(e => e.MessageId).HasColumnName("message_id");
             entity.Property(e => e.Sentido)
-                .HasColumnType("enum('saliente','entrante')")
+                .HasColumnType("enum('interno','saliente','entrante')")
                 .HasColumnName("sentido");
 
             entity.HasOne(d => d.IdContactoExternoNavigation).WithMany(p => p.Mensaje)
@@ -1734,6 +1749,10 @@ public partial class AmasonContext : DbContext
             entity.HasOne(d => d.IdRemitenteNavigation).WithMany(p => p.Mensaje)
                 .HasForeignKey(d => d.IdRemitente)
                 .HasConstraintName("fk_mensaje_remitente");
+
+            entity.HasOne(d => d.IdRespuestaANavigation).WithMany(p => p.InverseIdRespuestaANavigation)
+                .HasForeignKey(d => d.IdRespuestaA)
+                .HasConstraintName("fk_mensaje_respuesta");
         });
 
         modelBuilder.Entity<MensajeDestinatario>(entity =>
@@ -1785,7 +1804,11 @@ public partial class AmasonContext : DbContext
 
             entity.HasIndex(e => e.IdCuentaCorreo, "fk_retenido_cuenta");
 
+            entity.HasIndex(e => e.IdDestinatario, "fk_retenido_destinatario");
+
             entity.HasIndex(e => e.IdMensaje, "fk_retenido_mensaje");
+
+            entity.HasIndex(e => new { e.Estado, e.IdDestinatario }, "idx_retenido_estado");
 
             entity.HasIndex(e => e.MessageId, "message_id").IsUnique();
 
@@ -1796,6 +1819,9 @@ public partial class AmasonContext : DbContext
             entity.Property(e => e.Cuerpo)
                 .HasColumnType("text")
                 .HasColumnName("cuerpo");
+            entity.Property(e => e.DireccionPara)
+                .HasMaxLength(150)
+                .HasColumnName("direccion_para");
             entity.Property(e => e.Estado)
                 .HasDefaultValueSql("'retenido'")
                 .HasColumnType("enum('retenido','entregado','descartado')")
@@ -1806,6 +1832,7 @@ public partial class AmasonContext : DbContext
                 .HasColumnName("fecha_recepcion");
             entity.Property(e => e.IdContactoExterno).HasColumnName("id_contacto_externo");
             entity.Property(e => e.IdCuentaCorreo).HasColumnName("id_cuenta_correo");
+            entity.Property(e => e.IdDestinatario).HasColumnName("id_destinatario");
             entity.Property(e => e.IdMensaje).HasColumnName("id_mensaje");
             entity.Property(e => e.MessageId).HasColumnName("message_id");
 
@@ -1818,6 +1845,10 @@ public partial class AmasonContext : DbContext
                 .HasForeignKey(d => d.IdCuentaCorreo)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("fk_retenido_cuenta");
+
+            entity.HasOne(d => d.IdDestinatarioNavigation).WithMany(p => p.MensajeRetenido)
+                .HasForeignKey(d => d.IdDestinatario)
+                .HasConstraintName("fk_retenido_destinatario");
 
             entity.HasOne(d => d.IdMensajeNavigation).WithMany(p => p.MensajeRetenido)
                 .HasForeignKey(d => d.IdMensaje)
@@ -3000,6 +3031,8 @@ public partial class AmasonContext : DbContext
 
             entity.HasIndex(e => e.Email, "email").IsUnique();
 
+            entity.HasIndex(e => e.EtiquetaCorreo, "etiqueta_correo").IsUnique();
+
             entity.HasIndex(e => e.IdIdioma, "fk_usuario_idioma");
 
             entity.HasIndex(e => e.IdRol, "fk_usuario_rol");
@@ -3019,6 +3052,7 @@ public partial class AmasonContext : DbContext
             entity.Property(e => e.BloqueadoHasta)
                 .HasColumnType("datetime")
                 .HasColumnName("bloqueado_hasta");
+            entity.Property(e => e.DebeCambiarPassword).HasColumnName("debe_cambiar_password");
             entity.Property(e => e.Dni)
                 .HasMaxLength(9)
                 .HasColumnName("dni");
@@ -3027,8 +3061,11 @@ public partial class AmasonContext : DbContext
                 .HasColumnName("email");
             entity.Property(e => e.EmailBase)
                 .HasMaxLength(150)
-                .HasComputedColumnSql("lower(concat(substring_index(substring_index(`email`,_utf8mb4'@',1),_utf8mb4'+',1),_utf8mb4'@',substring_index(`email`,_utf8mb4'@',-(1))))", true)
+                .HasComputedColumnSql("if((lower(substring_index(trim(`email`),_utf8mb4'@',-(1))) in (_utf8mb4'gmail.com',_utf8mb4'googlemail.com')),concat(replace(lower(substring_index(substring_index(trim(`email`),_utf8mb4'@',1),_utf8mb4'+',1)),_utf8mb4'.',_utf8mb4''),_utf8mb4'@gmail.com'),lower(concat(substring_index(substring_index(trim(`email`),_utf8mb4'@',1),_utf8mb4'+',1),_utf8mb4'@',substring_index(trim(`email`),_utf8mb4'@',-(1)))))", true)
                 .HasColumnName("email_base");
+            entity.Property(e => e.EtiquetaCorreo)
+                .HasMaxLength(64)
+                .HasColumnName("etiqueta_correo");
             entity.Property(e => e.FechaAceptacionPrivacidad)
                 .HasColumnType("datetime")
                 .HasColumnName("fecha_aceptacion_privacidad");
@@ -3048,6 +3085,9 @@ public partial class AmasonContext : DbContext
             entity.Property(e => e.PasswordHash)
                 .HasMaxLength(255)
                 .HasColumnName("password_hash");
+            entity.Property(e => e.SelloSeguridad)
+                .HasMaxLength(64)
+                .HasColumnName("sello_seguridad");
             entity.Property(e => e.Telefono)
                 .HasMaxLength(20)
                 .HasColumnName("telefono");

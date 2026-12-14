@@ -41,6 +41,12 @@ public partial class Usuario
 
     public int? IdIdioma { get; set; }
 
+    public bool DebeCambiarPassword { get; set; }
+
+    public string? SelloSeguridad { get; set; }
+
+    public string? EtiquetaCorreo { get; set; }
+
     public string? EmailBase { get; set; }
 
     public virtual ICollection<Alerta> Alerta { get; set; } = new List<Alerta>();
@@ -54,8 +60,6 @@ public partial class Usuario
     public virtual ICollection<ContactoExterno> ContactoExterno { get; set; } = new List<ContactoExterno>();
 
     public virtual ICollection<ContenidoHistorial> ContenidoHistorial { get; set; } = new List<ContenidoHistorial>();
-
-    public virtual CuentaCorreo? CuentaCorreo { get; set; }
 
     public virtual ICollection<Documento> Documento { get; set; } = new List<Documento>();
 

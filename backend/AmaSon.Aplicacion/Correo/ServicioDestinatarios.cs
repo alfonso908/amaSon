@@ -1,5 +1,6 @@
 using AmaSon.Aplicacion.Autenticacion;
 using AmaSon.Aplicacion.Permisos;
+using AmaSon.Dominio.Entidades;
 using AmaSon.Infraestructura.Datos;
 using Microsoft.EntityFrameworkCore;
 
@@ -34,9 +35,9 @@ public sealed class ServicioDestinatarios(AmasonContext bd, ServicioPermisos per
 
         var empleados = await bd.Usuario.AsNoTracking()
             .Where(u => u.EmailBase != null && bases.Contains(u.EmailBase) && u.Empleado != null)
-            .Select(u => new { u.IdUsuario, u.EmailBase, u.Nombre, u.Apellidos, u.Activo, u.TipoEmail, Cuenta = u.CuentaCorreo != null && u.CuentaCorreo.Activa != false })
+            .Select(u => new { u.IdUsuario, u.EmailBase, u.Nombre, u.Apellidos, u.Activo, u.TipoEmail })
             .ToListAsync(ct);
-        var contactos = await bd.ContactoExterno.AsNoTracking().Where(c => bases.Contains(c.Email)).ToListAsync(ct);
+        var contactos = await bd.ContactoExterno.AsNoTracking().Where(c => bases.Contains(c.EmailBase!)).ToListAsync(ct);
         var correosEmpleados = await CorreosEmpleadosAsync(ct);
 
         var resultado = new List<DestinatarioComprobado>();
@@ -52,14 +53,14 @@ public sealed class ServicioDestinatarios(AmasonContext bd, ServicioPermisos per
             if (empleados.FirstOrDefault(e => e.EmailBase == b) is { } e)
             {
                 var nombre = $"{e.Nombre} {e.Apellidos}".Trim();
-                resultado.Add(e.Activo != false && e.TipoEmail == "corporativo" && e.Cuenta
+                resultado.Add(e.Activo != false && e.TipoEmail == "corporativo"
                     ? new(b, nombre, TipoDestinatario.Pertenece, true, null, null, IdUsuario: e.IdUsuario)
-                    : new(b, nombre, TipoDestinatario.NoPertenece, false, $"{nombre} ya no tiene activo el correo de la empresa.", null));
+                    : new(b, nombre, TipoDestinatario.NoPertenece, false, $"{nombre} ya no tiene activa su cuenta de amaSón.", null));
             }
-            else if (contactos.FirstOrDefault(c => c.Email == b) is { } c)
+            else if (contactos.FirstOrDefault(c => c.EmailBase == b) is { } c)
             {
                 resultado.Add(c.Estado == "aprobado"
-                    ? new(b, c.Nombre, TipoDestinatario.EnLista, puedeFuera,
+                    ? new(c.Email, c.Nombre, TipoDestinatario.EnLista, puedeFuera,
                         puedeFuera ? null : "No tienes permiso para escribir fuera de la empresa.", parecido, IdContacto: c.IdContactoExterno)
                     : new(b, c.Nombre, TipoDestinatario.NoPertenece, false, c.Estado switch
                     {
@@ -81,7 +82,6 @@ public sealed class ServicioDestinatarios(AmasonContext bd, ServicioPermisos per
         if (texto.Length < 2) return [];
         var empleados = await bd.Usuario.AsNoTracking()
             .Where(u => u.Empleado != null && u.Activo != false && u.TipoEmail == "corporativo"
-                        && u.CuentaCorreo != null && u.CuentaCorreo.Activa != false
                         && (u.Nombre.Contains(texto) || (u.Apellidos ?? "").Contains(texto) || (u.Email ?? "").Contains(texto)))
             .OrderBy(u => u.Nombre).Take(8).Select(u => u.EmailBase!).ToListAsync(ct);
         var contactos = await bd.ContactoExterno.AsNoTracking()
@@ -90,8 +90,14 @@ public sealed class ServicioDestinatarios(AmasonContext bd, ServicioPermisos per
         return await ComprobarAsync(idRemitente, empleados.Concat(contactos), ct);
     }
 
-    public Task<List<string>> CorreosEmpleadosAsync(CancellationToken ct = default) =>
-        bd.Usuario.AsNoTracking().Where(u => u.Empleado != null && u.EmailBase != null).Select(u => u.EmailBase!).ToListAsync(ct);
+    /// <summary>Igual que fn_puede_correo_externo: cuenta amaSón activa y permiso para escribir fuera.</summary>
+    public IQueryable<Usuario> ConCorreoExterno() => bd.Usuario.Where(u => u.Empleado != null && u.Activo != false
+        && u.TipoEmail == "corporativo" && u.UsuarioPermisoIdUsuarioNavigation.Any(p => p.IdPermisoNavigation.Codigo == "correo_externo"));
+
+    /// <summary>Correos con los que comparar para avisar de imitaciones: las cuentas amaSón y sus direcciones del buzón.</summary>
+    public async Task<List<string>> CorreosEmpleadosAsync(CancellationToken ct = default) =>
+        (await bd.Usuario.AsNoTracking().Where(u => u.Empleado != null && u.EmailBase != null).Select(u => u.EmailBase!).ToListAsync(ct))
+        .Concat(await bd.CuentaCorreo.AsNoTracking().Where(c => c.EmailBase != null).Select(c => c.Email).ToListAsync(ct)).ToList();
 }
 
 /// <summary>Direcciones que imitan a la de un trabajador: cambian una o dos letras, o usan 0 por o, 1 por l...</summary>

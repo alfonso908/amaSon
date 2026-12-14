@@ -89,7 +89,8 @@ public class ServicioTokensTests
 public class ReglasAutenticacionTests
 {
     [Theory]
-    [InlineData("Juan.Amason+Ventas@Gmail.com", "juan.amason@gmail.com")]
+    [InlineData("Juan.Amason+Ventas@Gmail.com", "juanamason@gmail.com")]
+    [InlineData("Juan.Perez+ventas@empresa.es", "juan.perez@empresa.es")]
     [InlineData(" lucia@gmail.com ", "lucia@gmail.com")]
     [InlineData("sin-arroba", null)]
     [InlineData("a@b@c", null)]

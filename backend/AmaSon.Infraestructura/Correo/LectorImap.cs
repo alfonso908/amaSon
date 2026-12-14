@@ -11,7 +11,7 @@ public sealed record AdjuntoEntrante(string Nombre, byte[] Contenido);
 
 public sealed record CorreoEntrante(
     long Uid, string? MessageId, string DeEmail, string? DeNombre, string Asunto, string Cuerpo, DateTime Fecha,
-    IReadOnlyList<AdjuntoEntrante> Adjuntos);
+    IReadOnlyList<AdjuntoEntrante> Adjuntos, IReadOnlyList<string>? Para = null);
 
 /// <summary>Lee por IMAP los correos nuevos de la bandeja de entrada de una cuenta de Gmail.</summary>
 public class LectorImap(IOptions<OpcionesCorreo> opciones)
@@ -43,11 +43,17 @@ public class LectorImap(IOptions<OpcionesCorreo> opciones)
                 adjuntos.Add(new AdjuntoEntrante(parte.FileName ?? "adjunto", ms.ToArray()));
             }
             correos.Add(new CorreoEntrante(uid.Id, m.MessageId is null ? null : $"<{m.MessageId}>", de.Address, de.Name,
-                m.Subject ?? "(sin asunto)", TextoPlano(m), m.Date.LocalDateTime, adjuntos));
+                m.Subject ?? "(sin asunto)", TextoPlano(m), m.Date.LocalDateTime, adjuntos, Destinos(m)));
         }
         await imap.DisconnectAsync(true, ct);
         return correos;
     }
+
+    /// <summary>Direcciones a las que iba: Delivered-To (la de verdad, también en copia oculta), Para y Copia.</summary>
+    private static List<string> Destinos(MimeMessage m) =>
+        m.Headers.Where(h => h.Field == "Delivered-To").Select(h => h.Value.Trim())
+            .Concat(m.To.Mailboxes.Concat(m.Cc.Mailboxes).Select(x => x.Address))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
     /// <summary>Solo texto: si el correo viene en HTML se le quitan las etiquetas. Nunca se guarda HTML.</summary>
     private static string TextoPlano(MimeMessage m) => m.TextBody ?? (m.HtmlBody is { } html ? SinEtiquetas(html) : "");

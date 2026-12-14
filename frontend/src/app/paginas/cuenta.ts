@@ -34,7 +34,7 @@ import { T, t } from '../core/textos';
           </nav>
         }
 
-        @if (p.rol === 'punto_colaborador') {
+        @if (p.rol === 'puntorecogida') {
           @switch (p.estadoPunto) {
             @case ('pendiente') {
               <app-aviso tipo="info" [titulo]="'cuenta.punto.pendiente' | t">
@@ -150,7 +150,7 @@ export class Cuenta {
   protected readonly error = signal<string | null>(null);
 
   constructor() {
-    if (this.sesion.perfil()?.rol !== 'punto_colaborador') this.cargar();
+    if (this.sesion.perfil()?.rol !== 'puntorecogida') this.cargar();
     // El perfil (el estado del punto, si es empresa) puede haber cambiado desde que inició sesión
     void this.sesion.actualizarPerfil().catch(() => undefined);
   }

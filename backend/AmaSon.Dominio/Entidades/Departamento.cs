@@ -11,8 +11,6 @@ public partial class Departamento
 
     public string? Descripcion { get; set; }
 
-    public string? AliasCorreo { get; set; }
-
     public virtual ICollection<Alerta> Alerta { get; set; } = new List<Alerta>();
 
     public virtual ICollection<Documento> Documento { get; set; } = new List<Documento>();

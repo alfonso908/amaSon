@@ -23,7 +23,9 @@ public partial class Empleado
 
     public virtual ICollection<Compra> Compra { get; set; } = new List<Compra>();
 
-    public virtual ICollection<ContactoExterno> ContactoExterno { get; set; } = new List<ContactoExterno>();
+    public virtual ICollection<ContactoExterno> ContactoExternoRevisadoPorNavigation { get; set; } = new List<ContactoExterno>();
+
+    public virtual ICollection<ContactoExterno> ContactoExternoSolicitadoPorNavigation { get; set; } = new List<ContactoExterno>();
 
     public virtual ICollection<Devolucion> Devolucion { get; set; } = new List<Devolucion>();
 
@@ -36,6 +38,8 @@ public partial class Empleado
     public virtual ICollection<Empleado> InverseIdResponsableNavigation { get; set; } = new List<Empleado>();
 
     public virtual ICollection<MantenimientoVehiculo> MantenimientoVehiculo { get; set; } = new List<MantenimientoVehiculo>();
+
+    public virtual ICollection<MensajeRetenido> MensajeRetenido { get; set; } = new List<MensajeRetenido>();
 
     public virtual ICollection<Pedido> PedidoRegistradoPorNavigation { get; set; } = new List<Pedido>();
 

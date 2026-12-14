@@ -19,7 +19,7 @@ public sealed class ReclamacionesTests : IDisposable
         bd.Permiso.Add(new Permiso { IdPermiso = 1, Codigo = "reclamaciones", Modulo = "ventas" });
         foreach (var (id, nivel) in new[] { (Administrativo, "editar"), (SoloLectura, "leer") })
         {
-            bd.Usuario.Add(new Usuario { IdUsuario = id, Nombre = "Laura", Apellidos = "Molina", PasswordHash = "x", IdRol = 3, Activo = true });
+            bd.Usuario.Add(new Usuario { IdUsuario = id, Nombre = "Laura", Apellidos = "Molina", PasswordHash = "x", IdRol = 8, Activo = true });
             bd.Empleado.Add(new Empleado { IdUsuario = id, IdDepartamento = 2, Puesto = "Administrativo" });
             bd.UsuarioPermiso.Add(new UsuarioPermiso { IdUsuario = id, IdPermiso = 1, Nivel = nivel, AsignadoPor = id });
         }

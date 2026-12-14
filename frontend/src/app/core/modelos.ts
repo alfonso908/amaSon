@@ -179,6 +179,8 @@ export interface EstadoCorreo {
   sinLeer: number;
   pendientes: number;
   borradores: number;
+  /** Dirección que ven los de fuera (amason.empresa+etiqueta@gmail.com). */
+  direccionExterna?: string | null;
 }
 
 export interface PersonaCorreo {
@@ -242,6 +244,14 @@ export interface RetenidoContacto {
   cuerpo: string;
   fecha: string;
   adjuntos: number;
+  /** Llegó sin una etiqueta válida: administración elige a quién entregarlo. */
+  sinDestinatario?: boolean;
+}
+
+export interface TrabajadorCorreo {
+  id: number;
+  nombre: string;
+  email: string;
 }
 
 export interface ContactoExterno {

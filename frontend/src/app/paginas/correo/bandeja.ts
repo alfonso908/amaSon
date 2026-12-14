@@ -25,7 +25,10 @@ const RECIBIDOS = ['entrada', 'archivados', 'papelera'];
     <div class="cabecera">
       <h1>{{ 'correo.titulo' | t }}</h1>
       @if (correo.estado(); as e) {
-        <p class="secundario">{{ e.email ?? ('correo.sin_cuenta' | t) }}</p>
+        <p class="secundario">
+          {{ e.email ?? ('correo.sin_cuenta' | t) }}
+          @if (e.direccionExterna) {<br />{{ 'correo.direccion_externa' | t: { email: e.direccionExterna } }}}
+        </p>
       }
       <button type="button" class="boton" (click)="revisar()" [disabled]="revisando()">
         {{ (revisando() ? 'correo.revisando' : 'correo.revisar') | t }}

@@ -15,26 +15,16 @@ SET @hash = 'AQAAAAIAAYagAAAAEPN+LVzlU9Qt+pCeDeekQzaftWV0RDegX2PSYnqScNeoPHWK233
 -- 1 · Departamentos, roles y permisos
 -- ---------------------------------------------------------------------
 
-INSERT INTO departamento (id_departamento, nombre, descripcion, alias_correo) VALUES
-    (1, 'Dirección',      'Dirección general',                         NULL),
-    (2, 'Administración', 'Gestión general de la empresa',             'administracion'),
-    (3, 'Ventas',         'Pedidos, clientes y reclamaciones',         'ventas'),
-    (4, 'Compras',        'Productos y proveedores',                   'compras'),
-    (5, 'Contabilidad',   'Albaranes, facturas y pagos',               'contabilidad'),
-    (6, 'Logística',      'Rutas, vehículos y puntos de recogida',     'logistica'),
-    (7, 'Reparto',        'Repartidores',                              NULL);
+-- La v11 ya trae Dirección (1), Administración (2), Logística (3), Reparto (4), Compras (5) y Contabilidad (6)
+INSERT INTO departamento (id_departamento, nombre, descripcion) VALUES
+    (7, 'Ventas', 'Pedidos, clientes y reclamaciones');
 
+-- La v11 ya trae Ceo (1), JefeAdministracion (2), JefeLogistica (3), Logistica (4), Repartidor (5),
+-- PuntoRecogida (6) y Cliente (7). Las empresas entran con el rol Cliente (cliente.tipo = 'empresa').
 INSERT INTO rol (id_rol, nombre, descripcion, id_departamento, es_de_sistema) VALUES
-    (1,  'direccion',         'Director general',                 1,    TRUE),
-    (2,  'administrador',     'Jefe de administración',           2,    TRUE),
-    (3,  'ventas',            'Personal de ventas',               3,    TRUE),
-    (4,  'compras',           'Personal de compras',              4,    TRUE),
-    (5,  'contable',          'Personal de contabilidad',         5,    TRUE),
-    (6,  'logistica',         'Jefe de logística',                6,    TRUE),
-    (7,  'repartidor',        'Repartidor',                       7,    TRUE),
-    (8,  'cliente',           'Cliente particular',               NULL, TRUE),
-    (9,  'empresa',           'Empresa colaboradora',             NULL, TRUE),
-    (10, 'punto_colaborador', 'Punto de recogida colaborador',    NULL, TRUE);
+    (8,  'Ventas',   'Personal de ventas',       7, TRUE),
+    (9,  'Compras',  'Personal de compras',      5, TRUE),
+    (10, 'Contable', 'Personal de contabilidad', 6, TRUE);
 
 -- El esquema ya trae correo_externo y lista_confianza
 INSERT INTO permiso (codigo, modulo, descripcion) VALUES
@@ -64,26 +54,26 @@ INSERT INTO permiso (codigo, modulo, descripcion) VALUES
     ('ajustes',        'administracion', 'Ajustes generales y tarifas');
 
 -- Plantillas por rol (el administrador las copia a mano a cada usuario)
-INSERT INTO rol_permiso (id_rol, id_permiso, nivel)
+INSERT IGNORE INTO rol_permiso (id_rol, id_permiso, nivel)   -- la v11 ya trae parte
 SELECT 2, id_permiso, 'total' FROM permiso;                       -- administrador: todo
-INSERT INTO rol_permiso (id_rol, id_permiso, nivel)
+INSERT IGNORE INTO rol_permiso (id_rol, id_permiso, nivel)
 SELECT 1, id_permiso, 'leer' FROM permiso;                        -- dirección: consultar todo
 INSERT INTO rol_permiso (id_rol, id_permiso, nivel)
-SELECT 3, id_permiso, 'editar' FROM permiso
+SELECT 8, id_permiso, 'editar' FROM permiso
 WHERE codigo IN ('panel', 'correo', 'correo_externo', 'pedidos', 'clientes', 'empresas', 'reclamaciones');
 INSERT INTO rol_permiso (id_rol, id_permiso, nivel)
-SELECT 4, id_permiso, 'editar' FROM permiso
+SELECT 9, id_permiso, 'editar' FROM permiso
 WHERE codigo IN ('panel', 'correo', 'correo_externo', 'productos', 'proveedores');
 INSERT INTO rol_permiso (id_rol, id_permiso, nivel)
-SELECT 5, id_permiso, CASE WHEN codigo IN ('albaranes', 'facturas', 'pagos', 'informes') THEN 'total' ELSE 'leer' END
+SELECT 10, id_permiso, CASE WHEN codigo IN ('albaranes', 'facturas', 'pagos', 'informes') THEN 'total' ELSE 'leer' END
 FROM permiso
 WHERE codigo IN ('panel', 'correo', 'pedidos', 'clientes', 'productos', 'proveedores',
                  'albaranes', 'facturas', 'pagos', 'informes');
 INSERT INTO rol_permiso (id_rol, id_permiso, nivel)
-SELECT 6, id_permiso, 'total' FROM permiso
+SELECT 3, id_permiso, 'total' FROM permiso
 WHERE codigo IN ('panel', 'correo', 'paquetes', 'rutas', 'vehiculos', 'repartidores', 'puntos', 'solicitudes');
 INSERT INTO rol_permiso (id_rol, id_permiso, nivel)
-SELECT 7, id_permiso, 'editar' FROM permiso WHERE codigo IN ('reparto');
+SELECT 5, id_permiso, 'editar' FROM permiso WHERE codigo IN ('reparto');
 
 -- ---------------------------------------------------------------------
 -- 2 · Usuarios
@@ -91,41 +81,44 @@ SELECT 7, id_permiso, 'editar' FROM permiso WHERE codigo IN ('reparto');
 
 INSERT INTO usuario (id_usuario, nombre_usuario, email, tipo_email, password_hash, nombre, apellidos, dni, telefono, id_rol, activo, validado, fecha_alta) VALUES
     -- Trabajadores
-    (1,  'direccion',     'amason.empresa@gmail.com',  'corporativo', @hash, 'Rosa',    'Navarro Prieto',  '11111111H', '910000001', 1,  TRUE,  TRUE,  '2026-01-07 09:00:00'),
-    (2,  'laura',         'laura.amason@gmail.com',    'corporativo', @hash, 'Laura',   'Molina Castro',   '22222222J', '910000002', 2,  TRUE,  TRUE,  '2026-01-07 09:30:00'),
-    (3,  'carlos',        'carlos.amason@gmail.com',   'corporativo', @hash, 'Carlos',  'Vidal Ortiz',     '33333333P', '910000003', 3,  TRUE,  TRUE,  '2026-01-12 09:00:00'),
-    (4,  'marta',         'marta.amason@gmail.com',    'corporativo', @hash, 'Marta',   'Iglesias Rubio',  '44444444A', '910000004', 4,  TRUE,  TRUE,  '2026-01-12 09:15:00'),
-    (5,  'javier',        'javier.amason@gmail.com',   'corporativo', @hash, 'Javier',  'Santos León',     '55555555K', '910000005', 5,  TRUE,  TRUE,  '2026-01-12 09:30:00'),
-    (6,  'elena',         'elena.amason@gmail.com',    'corporativo', @hash, 'Elena',   'Cano Herrero',    '66666666Q', '910000006', 6,  TRUE,  TRUE,  '2026-01-12 10:00:00'),
-    (7,  'pedro.reparto', NULL,                        NULL,          @hash, 'Pedro',   'Marín Gallego',   '77777777B', '600000007', 7,  TRUE,  TRUE,  '2026-02-02 08:00:00'),
-    (8,  'luis.reparto',  NULL,                        NULL,          @hash, 'Luis',    'Pascual Moreno',  '88888888Y', '600000008', 7,  TRUE,  TRUE,  '2026-02-02 08:00:00'),
-    (9,  'ana.reparto',   NULL,                        NULL,          @hash, 'Ana',     'Crespo Vega',     '99999999R', '600000009', 7,  TRUE,  TRUE,  '2026-03-02 08:00:00'),
-    (10, 'sergio',        'sergio.amason@gmail.com',   'corporativo', @hash, 'Sergio',  'Lorenzo Pardo',   '10101010P', '910000010', 3,  TRUE,  TRUE,  '2026-12-09 09:00:00'),
+    (1,  'direccion',     'rosa@amason.com',  'corporativo', @hash, 'Rosa',    'Navarro Prieto',  '11111111H', '910000001', 1,  TRUE,  TRUE,  '2026-01-07 09:00:00'),
+    (2,  'laura',         'laura@amason.com',    'corporativo', @hash, 'Laura',   'Molina Castro',   '22222222J', '910000002', 2,  TRUE,  TRUE,  '2026-01-07 09:30:00'),
+    (3,  'carlos',        'carlos@amason.com',   'corporativo', @hash, 'Carlos',  'Vidal Ortiz',     '33333333P', '910000003', 8,  TRUE,  TRUE,  '2026-01-12 09:00:00'),
+    (4,  'marta',         'marta@amason.com',    'corporativo', @hash, 'Marta',   'Iglesias Rubio',  '44444444A', '910000004', 9,  TRUE,  TRUE,  '2026-01-12 09:15:00'),
+    (5,  'javier',        'javier@amason.com',   'corporativo', @hash, 'Javier',  'Santos León',     '55555555K', '910000005', 10,  TRUE,  TRUE,  '2026-01-12 09:30:00'),
+    (6,  'elena',         'elena@amason.com',    'corporativo', @hash, 'Elena',   'Cano Herrero',    '66666666Q', '910000006', 3,  TRUE,  TRUE,  '2026-01-12 10:00:00'),
+    (7,  'pedro.reparto', 'pedro@amason.com',                        'corporativo',          @hash, 'Pedro',   'Marín Gallego',   '77777777B', '600000007', 5,  TRUE,  TRUE,  '2026-02-02 08:00:00'),
+    (8,  'luis.reparto',  'luis@amason.com',                        'corporativo',          @hash, 'Luis',    'Pascual Moreno',  '88888888Y', '600000008', 5,  TRUE,  TRUE,  '2026-02-02 08:00:00'),
+    (9,  'ana.reparto',   'ana@amason.com',                        'corporativo',          @hash, 'Ana',     'Crespo Vega',     '99999999R', '600000009', 5,  TRUE,  TRUE,  '2026-03-02 08:00:00'),
+    (10, 'sergio',        'sergio@amason.com',   'corporativo', @hash, 'Sergio',  'Lorenzo Pardo',   '10101010P', '910000010', 8,  TRUE,  TRUE,  '2026-12-09 09:00:00'),
     -- Clientes particulares
-    (11, NULL, 'lucia.fernandez@gmail.com',  'personal', @hash, 'Lucía',  'Fernández Gil',  '12345678Z', '600111222', 8,  TRUE, TRUE,  '2026-03-15 18:20:00'),
-    (12, NULL, 'david.romero@hotmail.com',   'personal', @hash, 'David',  'Romero Sáez',    '23456789D', '600333444', 8,  TRUE, TRUE,  '2026-05-04 11:05:00'),
-    (13, NULL, 'sofia.martin@yahoo.es',      'personal', @hash, 'Sofía',  'Martín Reyes',   '34567890V', '600555666', 8,  TRUE, TRUE,  '2026-06-20 20:45:00'),
+    (11, NULL, 'lucia.fernandez@gmail.com',  'personal', @hash, 'Lucía',  'Fernández Gil',  '12345678Z', '600111222', 7,  TRUE, TRUE,  '2026-03-15 18:20:00'),
+    (12, NULL, 'david.romero@hotmail.com',   'personal', @hash, 'David',  'Romero Sáez',    '23456789D', '600333444', 7,  TRUE, TRUE,  '2026-05-04 11:05:00'),
+    (13, NULL, 'sofia.martin@yahoo.es',      'personal', @hash, 'Sofía',  'Martín Reyes',   '34567890V', '600555666', 7,  TRUE, TRUE,  '2026-06-20 20:45:00'),
     -- Empresas colaboradoras
-    (14, NULL, 'pedidos@modasur.es',         'personal', @hash, 'Moda Sur',     NULL, NULL, '912345001', 9, TRUE, TRUE, '2026-02-10 10:00:00'),
-    (15, NULL, 'envios@librosnorte.es',      'personal', @hash, 'Libros Norte', NULL, NULL, '912345002', 9, TRUE, TRUE, '2026-04-01 10:00:00'),
+    (14, NULL, 'pedidos@modasur.es',         'personal', @hash, 'Moda Sur',     NULL, NULL, '912345001', 7, TRUE, TRUE, '2026-02-10 10:00:00'),
+    (15, NULL, 'envios@librosnorte.es',      'personal', @hash, 'Libros Norte', NULL, NULL, '912345002', 7, TRUE, TRUE, '2026-04-01 10:00:00'),
     -- Puntos colaboradores
-    (16, NULL, 'kiosco.sol@gmail.com',       'personal', @hash, 'Kiosco Sol',       NULL, NULL, '913000016', 10, TRUE, TRUE,  '2026-02-15 12:00:00'),
-    (17, NULL, 'estanco.plaza@gmail.com',    'personal', @hash, 'Estanco La Plaza', NULL, NULL, '913000017', 10, TRUE, TRUE,  '2026-02-20 12:00:00'),
-    (18, NULL, 'papeleria.rio@gmail.com',    'personal', @hash, 'Papelería Río',    NULL, NULL, '913000018', 10, TRUE, TRUE,  '2026-11-28 12:00:00'),
-    (19, NULL, 'bazar.luna@gmail.com',       'personal', @hash, 'Bazar Luna',       NULL, NULL, '913000019', 10, TRUE, FALSE, '2026-12-08 17:00:00'),
-    (20, NULL, 'tienda.mar@gmail.com',       'personal', @hash, 'Tienda Mar',       NULL, NULL, '913000020', 10, TRUE, FALSE, '2026-11-20 16:00:00');
+    (16, NULL, 'kiosco.sol@gmail.com',       'personal', @hash, 'Kiosco Sol',       NULL, NULL, '913000016', 6, TRUE, TRUE,  '2026-02-15 12:00:00'),
+    (17, NULL, 'estanco.plaza@gmail.com',    'personal', @hash, 'Estanco La Plaza', NULL, NULL, '913000017', 6, TRUE, TRUE,  '2026-02-20 12:00:00'),
+    (18, NULL, 'papeleria.rio@gmail.com',    'personal', @hash, 'Papelería Río',    NULL, NULL, '913000018', 6, TRUE, TRUE,  '2026-11-28 12:00:00'),
+    (19, NULL, 'bazar.luna@gmail.com',       'personal', @hash, 'Bazar Luna',       NULL, NULL, '913000019', 6, TRUE, FALSE, '2026-12-08 17:00:00'),
+    (20, NULL, 'tienda.mar@gmail.com',       'personal', @hash, 'Tienda Mar',       NULL, NULL, '913000020', 6, TRUE, FALSE, '2026-11-20 16:00:00');
 
 INSERT INTO empleado (id_usuario, id_departamento, puesto, id_responsable, fecha_contratacion, disponibilidad) VALUES
     (1,  1, 'Directora general',          NULL, '2026-01-07', NULL),
     (2,  2, 'Jefa de administración',     1,    '2026-01-07', NULL),
-    (3,  3, 'Comercial',                  2,    '2026-01-12', NULL),
-    (4,  4, 'Responsable de compras',     2,    '2026-01-12', NULL),
-    (5,  5, 'Contable',                   2,    '2026-01-12', NULL),
-    (6,  6, 'Jefa de logística',          1,    '2026-01-12', NULL),
-    (7,  7, 'Repartidor',                 6,    '2026-02-02', 'disponible'),
-    (8,  7, 'Repartidor',                 6,    '2026-02-02', 'disponible'),
-    (9,  7, 'Repartidora',                6,    '2026-03-02', 'vacaciones'),
-    (10, 3, 'Comercial (recién llegado)', 2,    '2026-12-09', NULL);
+    (3,  7, 'Comercial',                  2,    '2026-01-12', NULL),
+    (4,  5, 'Responsable de compras',     2,    '2026-01-12', NULL),
+    (5,  6, 'Contable',                   2,    '2026-01-12', NULL),
+    (6,  3, 'Jefa de logística',          1,    '2026-01-12', NULL),
+    (7,  4, 'Repartidor',                 6,    '2026-02-02', 'disponible'),
+    (8,  4, 'Repartidor',                 6,    '2026-02-02', 'disponible'),
+    (9,  4, 'Repartidora',                6,    '2026-03-02', 'vacaciones'),
+    (10, 7, 'Comercial (recién llegado)', 2,    '2026-12-09', NULL);
+
+-- El trigger obliga a cambiar la contraseña provisional; en las pruebas ya está cambiada
+UPDATE usuario SET debe_cambiar_password = FALSE WHERE id_usuario BETWEEN 1 AND 10;
 
 -- Permisos reales. Sergio (10) todavía no tiene ninguno: solo ve el aviso.
 INSERT INTO usuario_permiso (id_usuario, id_permiso, nivel, asignado_por, fecha_asignacion)
@@ -133,16 +126,16 @@ SELECT 1, id_permiso, 'total', 1, '2026-01-07 09:00:00' FROM permiso;
 INSERT INTO usuario_permiso (id_usuario, id_permiso, nivel, asignado_por, fecha_asignacion)
 SELECT 2, id_permiso, 'total', 1, '2026-01-07 09:30:00' FROM permiso;
 INSERT INTO usuario_permiso (id_usuario, id_permiso, nivel, asignado_por, fecha_asignacion)
-SELECT 3, rp.id_permiso, rp.nivel, 2, '2026-01-12 09:00:00' FROM rol_permiso rp WHERE rp.id_rol = 3;
+SELECT 3, rp.id_permiso, rp.nivel, 2, '2026-01-12 09:00:00' FROM rol_permiso rp WHERE rp.id_rol = 8;
 INSERT INTO usuario_permiso (id_usuario, id_permiso, nivel, asignado_por, fecha_asignacion)
-SELECT 4, rp.id_permiso, rp.nivel, 2, '2026-01-12 09:15:00' FROM rol_permiso rp WHERE rp.id_rol = 4;
+SELECT 4, rp.id_permiso, rp.nivel, 2, '2026-01-12 09:15:00' FROM rol_permiso rp WHERE rp.id_rol = 9;
 INSERT INTO usuario_permiso (id_usuario, id_permiso, nivel, asignado_por, fecha_asignacion)
-SELECT 5, rp.id_permiso, rp.nivel, 2, '2026-01-12 09:30:00' FROM rol_permiso rp WHERE rp.id_rol = 5;
+SELECT 5, rp.id_permiso, rp.nivel, 2, '2026-01-12 09:30:00' FROM rol_permiso rp WHERE rp.id_rol = 10;
 INSERT INTO usuario_permiso (id_usuario, id_permiso, nivel, asignado_por, fecha_asignacion)
-SELECT 6, rp.id_permiso, rp.nivel, 2, '2026-01-12 10:00:00' FROM rol_permiso rp WHERE rp.id_rol = 6;
+SELECT 6, rp.id_permiso, rp.nivel, 2, '2026-01-12 10:00:00' FROM rol_permiso rp WHERE rp.id_rol = 3;
 INSERT INTO usuario_permiso (id_usuario, id_permiso, nivel, asignado_por, fecha_asignacion)
 SELECT u.id_usuario, rp.id_permiso, rp.nivel, 2, '2026-02-02 08:00:00'
-FROM rol_permiso rp CROSS JOIN (SELECT 7 AS id_usuario UNION SELECT 8 UNION SELECT 9) u WHERE rp.id_rol = 7;
+FROM rol_permiso rp CROSS JOIN (SELECT 7 AS id_usuario UNION SELECT 8 UNION SELECT 9) u WHERE rp.id_rol = 5;
 
 -- Puntos colaboradores (Madrid)
 INSERT INTO punto_colaborador (id_usuario, nombre_comercial, cif, direccion, ciudad, codigo_postal, latitud, longitud, telefono, horario, propio, porcentaje_comision, activo, estado, fecha_solicitud, fecha_aprobacion, aprobado_por) VALUES
@@ -434,24 +427,24 @@ INSERT INTO comision (id_comision, id_punto, id_paquete, importe, fecha, pagada)
 -- ---------------------------------------------------------------------
 
 INSERT INTO documento (id_documento, nombre, tipo, ruta_fichero, id_departamento, subido_por, fecha_subida, version, eliminado) VALUES
-    (1, 'Factura FAC-2026-0002',              'factura',     'documentos/FAC-2026-0002.pdf',          5, 5, '2026-11-23 10:00:00', 1, FALSE),
-    (2, 'Albarán ALB-2026-0002',              'albaran',     'documentos/ALB-2026-0002.pdf',          5, 5, '2026-11-21 10:00:00', 1, FALSE),
-    (3, 'Reclamación 1 - Lucía Fernández',    'reclamacion', 'documentos/reclamacion-1.txt',          3, 3, '2026-11-24 12:00:00', 1, FALSE),
-    (4, 'Reclamación 2 - David Romero',       'reclamacion', 'documentos/reclamacion-2.txt',          3, 3, '2026-12-11 10:15:00', 1, FALSE),
-    (5, 'Reclamación 3 - Sofía Martín',       'reclamacion', 'documentos/reclamacion-3.txt',          3, 3, '2026-12-01 09:00:00', 1, FALSE),
-    (6, 'Reclamación 4 - Moda Sur',           'reclamacion', 'documentos/reclamacion-4.txt',          3, 3, '2026-12-11 10:30:00', 1, FALSE),
-    (7, 'Reclamación 5 - Antonio Gil',        'reclamacion', 'documentos/reclamacion-5.txt',          3, 3, '2026-12-11 09:50:00', 1, FALSE),
-    (8, 'Manual de reparto',                  'otro',        'documentos/manual-reparto.pdf',         6, 6, '2026-02-01 09:00:00', 2, FALSE),
-    (9, 'Contrato Cartonajes Levante',        'otro',        'documentos/contrato-cartonajes.pdf',    4, 4, '2026-01-20 09:00:00', 1, FALSE),
+    (1, 'Factura FAC-2026-0002',              'factura',     'documentos/FAC-2026-0002.pdf',          6, 5, '2026-11-23 10:00:00', 1, FALSE),
+    (2, 'Albarán ALB-2026-0002',              'albaran',     'documentos/ALB-2026-0002.pdf',          6, 5, '2026-11-21 10:00:00', 1, FALSE),
+    (3, 'Reclamación 1 - Lucía Fernández',    'reclamacion', 'documentos/reclamacion-1.txt',          7, 3, '2026-11-24 12:00:00', 1, FALSE),
+    (4, 'Reclamación 2 - David Romero',       'reclamacion', 'documentos/reclamacion-2.txt',          7, 3, '2026-12-11 10:15:00', 1, FALSE),
+    (5, 'Reclamación 3 - Sofía Martín',       'reclamacion', 'documentos/reclamacion-3.txt',          7, 3, '2026-12-01 09:00:00', 1, FALSE),
+    (6, 'Reclamación 4 - Moda Sur',           'reclamacion', 'documentos/reclamacion-4.txt',          7, 3, '2026-12-11 10:30:00', 1, FALSE),
+    (7, 'Reclamación 5 - Antonio Gil',        'reclamacion', 'documentos/reclamacion-5.txt',          7, 3, '2026-12-11 09:50:00', 1, FALSE),
+    (8, 'Manual de reparto',                  'otro',        'documentos/manual-reparto.pdf',         3, 6, '2026-02-01 09:00:00', 2, FALSE),
+    (9, 'Contrato Cartonajes Levante',        'otro',        'documentos/contrato-cartonajes.pdf',    5, 4, '2026-01-20 09:00:00', 1, FALSE),
     (10,'Tarifas 2026 (antiguo)',             'otro',        'documentos/tarifas-2026-v1.pdf',        2, 2, '2026-01-08 09:00:00', 1, TRUE);
 
 -- v9: toda reclamación nace abierta (el trigger calcula la fecha límite, avisa al departamento y abre el historial)
 INSERT INTO reclamacion (id_reclamacion, numero, id_cliente, id_pedido, id_paquete, id_producto, canal, motivo, asunto, descripcion, prioridad, id_departamento, asignado_a, fecha, registrado_por, id_documento) VALUES
-    (1, 'REC-2026-0001', 1, 10, 10,   5,    'telefono', 'producto_defectuoso', 'Báscula que no enciende',        'La báscula llegó y no enciende.',                        'media', 3, 3, '2026-11-24 12:00:00', 3, 3),
-    (2, 'REC-2026-0002', 2, 6,  5,    NULL, 'email',    'cobro_incorrecto',    'Reembolso de un pedido cancelado','Cancelé el pedido y todavía no veo el reembolso.',        'alta',  5, 5, '2026-12-11 10:15:00', 3, 4),
-    (3, 'REC-2026-0003', 3, 3,  3,    NULL, 'email',    'retraso',             'Entrega con un día de retraso',   'El paquete tardó un día más de lo previsto.',             'baja',  6, 6, '2026-12-01 09:00:00', 3, 5),
-    (4, 'REC-2026-0004', 4, 8,  8,    NULL, 'telefono', 'retraso',             'Bulto sin salir del almacén',     'Uno de los dos bultos sigue sin salir del almacén.',      'media', 6, NULL, '2026-12-11 10:30:00', 3, 6),
-    (5, 'REC-2026-0005', 6, 5,  NULL, NULL, 'telefono', 'otro',                'Cambio de dirección de entrega',  'Quiere cambiar la dirección de entrega antes del envío.', 'media', 3, 3, '2026-12-11 09:50:00', 3, 7);
+    (1, 'REC-2026-0001', 1, 10, 10,   5,    'telefono', 'producto_defectuoso', 'Báscula que no enciende',        'La báscula llegó y no enciende.',                        'media', 7, 3, '2026-11-24 12:00:00', 3, 3),
+    (2, 'REC-2026-0002', 2, 6,  5,    NULL, 'email',    'cobro_incorrecto',    'Reembolso de un pedido cancelado','Cancelé el pedido y todavía no veo el reembolso.',        'alta',  6, 5, '2026-12-11 10:15:00', 3, 4),
+    (3, 'REC-2026-0003', 3, 3,  3,    NULL, 'email',    'retraso',             'Entrega con un día de retraso',   'El paquete tardó un día más de lo previsto.',             'baja',  3, 6, '2026-12-01 09:00:00', 3, 5),
+    (4, 'REC-2026-0004', 4, 8,  8,    NULL, 'telefono', 'retraso',             'Bulto sin salir del almacén',     'Uno de los dos bultos sigue sin salir del almacén.',      'media', 3, NULL, '2026-12-11 10:30:00', 3, 6),
+    (5, 'REC-2026-0005', 6, 5,  NULL, NULL, 'telefono', 'otro',                'Cambio de dirección de entrega',  'Quiere cambiar la dirección de entrega antes del envío.', 'media', 7, 3, '2026-12-11 09:50:00', 3, 7);
 
 SET @id_usuario_app = 3;   -- quién hace los cambios, para el historial
 UPDATE reclamacion SET estado = 'resuelta', tipo_resolucion = 'reembolso', resolucion = 'Se devuelve el importe de la báscula.', fecha_resolucion = '2026-11-30 12:30:00' WHERE id_reclamacion = 1;
@@ -465,16 +458,11 @@ UPDATE alerta a JOIN reclamacion r ON r.id_reclamacion = a.id_reclamacion SET a.
 
 -- ---------------------------------------------------------------------
 -- 9 · Correo: cuentas, lista de confianza, mensajes y retenidos
--- password_app_cifrada: relleno; la API lo sustituye por la contraseña ficticia cifrada con su clave
+-- La contraseña de aplicación del buzón no está en la base de datos: va en los secretos de la API
 -- ---------------------------------------------------------------------
 
-INSERT INTO cuenta_correo (id_cuenta_correo, id_usuario, email, password_app_cifrada, activa, ultima_sincronizacion, ultimo_uid_imap) VALUES
-    (1, 1, 'amason.empresa@gmail.com', UNHEX('00'), TRUE,  '2026-12-11 09:59:00', 120),
-    (2, 2, 'laura.amason@gmail.com',   UNHEX('00'), TRUE,  '2026-12-11 09:59:00', 85),
-    (3, 3, 'carlos.amason@gmail.com',  UNHEX('00'), TRUE,  '2026-12-11 09:59:00', 64),
-    (4, 4, 'marta.amason@gmail.com',   UNHEX('00'), TRUE,  '2026-12-11 09:59:00', 30),
-    (5, 5, 'javier.amason@gmail.com',  UNHEX('00'), TRUE,  '2026-12-11 09:59:00', 22),
-    (6, 6, 'elena.amason@gmail.com',   UNHEX('00'), FALSE, '2026-12-01 18:00:00', 41);
+-- La v11 trae el buzón de empresa (amason.empresa@gmail.com); aquí solo su estado de sincronización
+UPDATE cuenta_correo SET ultima_sincronizacion = '2026-12-11 09:59:00', ultimo_uid_imap = 120 WHERE activa = TRUE;
 
 INSERT INTO contacto_externo (id_contacto_externo, email, nombre, origen, id_usuario, id_cliente, estado, fecha_alta, revisado_por, fecha_revision) VALUES
     (1, 'kiosco.sol@gmail.com',            'Kiosco Sol',              'punto_recogida',  16,   NULL, 'aprobado',  '2026-02-17 10:00:00', 2, '2026-02-17 12:00:00'),
@@ -489,11 +477,11 @@ INSERT INTO contacto_externo (id_contacto_externo, email, nombre, origen, id_usu
 
 -- Mensajes salientes: los triggers comprueban el remitente y cada destinatario
 INSERT INTO mensaje (id_mensaje, sentido, id_remitente, id_contacto_externo, asunto, cuerpo, fecha, borrador, message_id) VALUES
-    (1, 'saliente', 2, NULL, 'Pedidos pendientes de revisar', 'Carlos, hay un pedido por teléfono de Antonio Gil pendiente de revisar.', '2026-12-11 09:55:00', FALSE, '<m1.20261211@amason.local>'),
+    (1, 'interno',  2, NULL, 'Pedidos pendientes de revisar', 'Carlos, hay un pedido por teléfono de Antonio Gil pendiente de revisar.', '2026-12-11 09:55:00', FALSE, NULL),
     (2, 'saliente', 3, NULL, 'Su reclamación',                'Hola, Lucía: hemos tramitado el reembolso de la báscula. Un saludo.',    '2026-11-30 12:30:00', FALSE, '<m2.20261130@amason.local>'),
-    (3, 'saliente', 1, NULL, 'Rutas de mañana',               'Elena, revisa la ruta de Luis antes de las 8.',                        '2026-12-10 19:00:00', FALSE, '<m3.20261210@amason.local>'),
+    (3, 'interno',  1, NULL, 'Rutas de mañana',               'Elena, revisa la ruta de Luis antes de las 8.',                        '2026-12-10 19:00:00', FALSE, NULL),
     (4, 'entrante', NULL, 5, 'Consulta sobre un envío',       'Buenos días, ¿cuándo sale el segundo bulto del pedido 8?',              '2026-12-11 08:40:00', FALSE, '<a91f@modasur.es>'),
-    (5, 'saliente', 2, NULL, 'Informe mensual (borrador)',    'Resumen de noviembre: ',                                               '2026-12-11 10:20:00', TRUE,  NULL),
+    (5, 'interno',  2, NULL, 'Informe mensual (borrador)',    'Resumen de noviembre: ',                                               '2026-12-11 10:20:00', TRUE,  NULL),
     (6, 'entrante', NULL, 1, 'Horario de Navidad',            'El 24 y el 31 cerramos a las 14:00.',                                  '2026-12-09 12:00:00', FALSE, '<k77@gmail.com>');
 
 INSERT INTO mensaje_destinatario (id_mensaje, id_usuario, id_contacto_externo, leido, carpeta) VALUES
@@ -505,12 +493,12 @@ INSERT INTO mensaje_destinatario (id_mensaje, id_usuario, id_contacto_externo, l
     (5, 1,    NULL, FALSE, 'entrada'),
     (6, 2,    NULL, TRUE,  'papelera');
 
-INSERT INTO mensaje_retenido (id_mensaje_retenido, id_cuenta_correo, id_contacto_externo, asunto, cuerpo, fecha_recepcion, message_id, estado, id_mensaje) VALUES
-    (1, 3, 6, 'Oferta de cajas al por mayor', 'Precios especiales en cajas de cartón. Responda a este correo.', '2026-12-10 16:20:00', '<p1@promo-envios.com>',  'retenido',   NULL),
-    (2, 3, 7, 'Urgente: cambio de cuenta',    'Soy Carlos, cambia la cuenta de cobro a esta: ES00 0000 0000.',  '2026-12-02 08:00:00', '<x1@gmail.com>',         'descartado', NULL),
-    (3, 4, 8, 'Nuevas tarifas 2027',          'Le adjuntamos las tarifas del próximo año.',                    '2026-12-05 09:00:00', '<t27@cartonajeslevante.es>', 'retenido', NULL),
-    (4, 2, 3, 'Alta como punto de recogida',  'Gracias por aprobarnos, ¿cuándo empezamos?',                    '2026-12-10 12:00:00', '<r1@gmail.com>',         'retenido',   NULL),
-    (5, 3, 9, 'Pregunta por mi reembolso',    '¿Cuándo me devuelven el dinero del pedido 6?',                  '2026-12-11 10:10:00', '<d1@hotmail.com>',       'retenido',   NULL);
+INSERT INTO mensaje_retenido (id_mensaje_retenido, id_cuenta_correo, id_destinatario, direccion_para, id_contacto_externo, asunto, cuerpo, fecha_recepcion, message_id, estado, id_mensaje) VALUES
+    (1, 1, 3, 'amason.empresa+carlos@gmail.com', 6, 'Oferta de cajas al por mayor', 'Precios especiales en cajas de cartón. Responda a este correo.', '2026-12-10 16:20:00', '<p1@promo-envios.com>',  'retenido',   NULL),
+    (2, 1, 3, 'amason.empresa+carlos@gmail.com', 7, 'Urgente: cambio de cuenta',    'Soy Carlos, cambia la cuenta de cobro a esta: ES00 0000 0000.',  '2026-12-02 08:00:00', '<x1@gmail.com>',         'descartado', NULL),
+    (3, 1, 4, 'amason.empresa+marta@gmail.com', 8, 'Nuevas tarifas 2027',          'Le adjuntamos las tarifas del próximo año.',                    '2026-12-05 09:00:00', '<t27@cartonajeslevante.es>', 'retenido', NULL),
+    (4, 1, 2, 'amason.empresa+laura@gmail.com', 3, 'Alta como punto de recogida',  'Gracias por aprobarnos, ¿cuándo empezamos?',                    '2026-12-10 12:00:00', '<r1@gmail.com>',         'retenido',   NULL),
+    (5, 1, 3, 'amason.empresa+carlos@gmail.com', 9, 'Pregunta por mi reembolso',    '¿Cuándo me devuelven el dinero del pedido 6?',                  '2026-12-11 10:10:00', '<d1@hotmail.com>',       'retenido',   NULL);
 
 INSERT INTO adjunto (id_adjunto, id_mensaje, id_mensaje_retenido, nombre_fichero, ruta_fichero, tamano_bytes) VALUES
     (1, 2,    NULL, 'justificante-reembolso.pdf', 'adjuntos/1-justificante-reembolso.pdf', 48213),
