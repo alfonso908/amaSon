@@ -13,7 +13,8 @@ namespace AmaSonApi.Controllers;
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [Route("api/reparto")]
 public sealed class RepartoController(
-    IRutaRepartoRepository rutas, PlanificadorRutas planificador, PosicionesFurgonetas posiciones) : ControllerBase
+    IRutaRepartoRepository rutas, PlanificadorRutas planificador, PosicionesFurgonetas posiciones,
+    VigilanciaRutas vigilancia) : ControllerBase
 {
     [HttpGet("ruta-actual")]
     public async Task<ActionResult<RutaRepartoDto>> RutaActual(CancellationToken cancellationToken)
@@ -22,7 +23,12 @@ public sealed class RepartoController(
             return Unauthorized();
 
         var ruta = await rutas.BuscarActualAsync(idRepartidor, cancellationToken);
-        return ruta is null ? NoContent() : Ok(await planificador.PlanificarAsync(ruta, cancellationToken));
+        if (ruta is null)
+            return NoContent();
+
+        var planificada = await planificador.PlanificarAsync(ruta, cancellationToken);
+        vigilancia.Registrar(idRepartidor, planificada);   // Para saber si luego se sale de ella
+        return Ok(planificada);
     }
 
     // PUT api/reparto/posicion   con un JSON: { "latitud", "longitud", "rumbo" }
@@ -38,6 +44,7 @@ public sealed class RepartoController(
 
         var rumbo = peticion.Rumbo is double grados && double.IsFinite(grados) ? (grados % 360 + 360) % 360 : (double?)null;
         posiciones.Guardar(idRepartidor, peticion.Latitud, peticion.Longitud, rumbo);
+        vigilancia.Comprobar(idRepartidor, peticion.Latitud, peticion.Longitud);
         return NoContent();
     }
 }

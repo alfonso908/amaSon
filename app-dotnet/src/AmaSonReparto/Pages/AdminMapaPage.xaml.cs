@@ -27,6 +27,8 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
     private readonly MemoryLayer _capaFurgonetas = new("Furgonetas") { Style = null };
     private readonly IDispatcherTimer _temporizador;
     private List<PosicionFurgonetaDto> _posiciones = [];
+    private List<PosicionFurgonetaDto> _desviadas = [];   // Las que se han salido de su ruta
+    private string _firmaTarjetas = "";
     private CancellationTokenSource? _pantalla;
     private bool _pidiendoPosiciones;
     private List<RutaAdminDto> _rutas = [];
@@ -87,6 +89,16 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
     private async void OnRecargarClicked(object? sender, EventArgs e) => await CargarAsync();
 
     private void OnVerTodasClicked(object? sender, EventArgs e) => Seleccionar(null);
+
+    // Tocar el aviso acerca el mapa a la furgoneta desviada (si hay varias, va pasando de una a otra)
+    private void OnDesvioTocado(object? sender, TappedEventArgs e)
+    {
+        if (_desviadas.Count == 0)
+            return;
+
+        var actual = _desviadas.FindIndex(posicion => posicion.IdRepartidor == _repartidorSeleccionado);
+        Seleccionar(_desviadas[(actual + 1) % _desviadas.Count].IdRepartidor);
+    }
 
     private void OnTarjetaTocada(object? sender, TappedEventArgs e)
     {
@@ -180,7 +192,8 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
             var marcador = new PointFeature(APunto(new(posicion.Latitud, posicion.Longitud)));
             marcador.Styles.Add(new ImageStyle
             {
-                Image = "svg-content://" + SvgFurgoneta(ColoresRuta[indice % ColoresRuta.Length], posicion.Rumbo is not null),
+                Image = "svg-content://" + SvgFurgoneta(ColoresRuta[indice % ColoresRuta.Length], posicion.Rumbo is not null,
+                    posicion.DesviadoDesde is not null),
                 SymbolRotation = posicion.Rumbo ?? 0,
                 Opacity = apagada ? 0.4f : 1f
             });
@@ -188,6 +201,7 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
         }
         _capaFurgonetas.Features = elementos;
         Mapa.Map.RefreshGraphics();
+        MostrarDesvios();
 
         DirectoLabel.Text = elementos.Count switch
         {
@@ -195,6 +209,47 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
             1 => "● 1 furgoneta en directo",
             var numero => $"● {numero} furgonetas en directo"
         };
+    }
+
+    // ---- Desvíos ----
+
+    private void MostrarDesvios()
+    {
+        _desviadas = _posiciones
+            .Where(posicion => posicion.DesviadoDesde is not null && _rutas.Any(ruta => ruta.IdRepartidor == posicion.IdRepartidor))
+            .OrderBy(posicion => posicion.DesviadoDesde)
+            .ToList();
+
+        DesvioBorder.IsVisible = _desviadas.Count > 0;
+        if (_desviadas.Count == 1)
+        {
+            var desviada = _desviadas[0];
+            DesvioTitulo.Text = $"{desviada.Repartidor} se ha salido de su ruta";
+            DesvioDetalle.Text = $"{TextoDesvio(desviada)} · Toca para verla";
+        }
+        else if (_desviadas.Count > 1)
+        {
+            DesvioTitulo.Text = $"{_desviadas.Count} furgonetas fuera de su ruta";
+            DesvioDetalle.Text = string.Join(", ", _desviadas.Select(posicion => posicion.Repartidor)) + " · Toca para verlas";
+        }
+
+        // Las tarjetas solo se rehacen si ha cambiado algo de los desvíos (cada 5 s llegan posiciones)
+        var firma = string.Join(";", _desviadas.Select(posicion =>
+            $"{posicion.IdRepartidor}:{Math.Round((posicion.DistanciaRuta ?? 0) / 50)}"));
+        if (firma != _firmaTarjetas)
+        {
+            _firmaTarjetas = firma;
+            ActualizarTarjetas();
+        }
+    }
+
+    // "A 320 m de la ruta desde las 10:42"
+    internal static string TextoDesvio(PosicionFurgonetaDto posicion)
+    {
+        var distancia = posicion.DistanciaRuta is double metros
+            ? metros >= 1000 ? $"A {metros / 1000:0.0} km de la ruta" : $"A {metros:0} m de la ruta"
+            : "Fuera de la ruta";
+        return posicion.DesviadoDesde is { } desde ? $"{distancia} desde las {desde.ToLocalTime():HH:mm}" : distancia;
     }
 
     private static string Resumen(IReadOnlyCollection<RutaAdminDto> rutas)
@@ -224,7 +279,6 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
             Mapa.Map.Layers.Remove(capa);
         _capas.Clear();
 
-        var tarjetas = new List<TarjetaRuta>();
         CoordenadaDto? almacen = null;
         for (var i = 0; i < _rutas.Count; i++)
         {
@@ -233,7 +287,6 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
             var seleccionada = asignada.IdRepartidor == _repartidorSeleccionado;
             // Con una ruta elegida, las demás se ven más claras para que destaque
             var apagada = _repartidorSeleccionado is not null && !seleccionada;
-            tarjetas.Add(TarjetaRuta.Crear(asignada, color, seleccionada));
 
             var elementos = new List<IFeature>();
             if (asignada.Ruta.Plan is { } plan)
@@ -276,10 +329,18 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
         Mapa.Map.Layers.Add(_capaFurgonetas);
         DibujarFurgonetas();
 
-        BindableLayout.SetItemsSource(Tarjetas, tarjetas);
+        ActualizarTarjetas();
         VerTodasButton.IsVisible = _repartidorSeleccionado is not null;
         Mapa.Map.RefreshGraphics();
         Encuadrar();
+    }
+
+    private void ActualizarTarjetas()
+    {
+        var tarjetas = _rutas.Select((asignada, i) => TarjetaRuta.Crear(asignada, ColoresRuta[i % ColoresRuta.Length],
+            asignada.IdRepartidor == _repartidorSeleccionado,
+            _desviadas.FirstOrDefault(posicion => posicion.IdRepartidor == asignada.IdRepartidor))).ToList();
+        BindableLayout.SetItemsSource(Tarjetas, tarjetas);
     }
 
     private RutaAdminDto? Seleccionada() =>
@@ -334,14 +395,19 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
     }
 
     // Furgoneta: círculo del color de su ruta con borde blanco y, si se sabe hacia dónde va,
-    // una flecha lima apuntando hacia allí (el marcador se gira con el rumbo)
-    private static string SvgFurgoneta(string color, bool conRumbo) =>
-        "<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'>" +
-        "<circle cx='20' cy='20' r='19' fill='#FFFFFF'/>" +
-        $"<circle cx='20' cy='20' r='15.5' fill='{color}'/>" +
+    // una flecha lima apuntando hacia allí (el marcador se gira con el rumbo).
+    // Si se ha salido de su ruta, lleva además un anillo grande del color de aviso.
+    private static string SvgFurgoneta(string color, bool conRumbo, bool desviada) =>
+        "<svg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 56 56'>" +
+        (desviada
+            ? "<circle cx='28' cy='28' r='27' fill='#FF9A76' fill-opacity='0.35'/>" +
+              "<circle cx='28' cy='28' r='23' fill='none' stroke='#FF9A76' stroke-width='4'/>"
+            : "") +
+        "<circle cx='28' cy='28' r='19' fill='#FFFFFF'/>" +
+        $"<circle cx='28' cy='28' r='15.5' fill='{color}'/>" +
         (conRumbo
-            ? "<polygon points='20,9 28.5,28 20,23.5 11.5,28' fill='#C8F04B'/>"
-            : "<circle cx='20' cy='20' r='5.5' fill='#C8F04B'/>") +
+            ? "<polygon points='28,17 36.5,36 28,31.5 19.5,36' fill='#C8F04B'/>"
+            : "<circle cx='28' cy='28' r='5.5' fill='#C8F04B'/>") +
         "</svg>";
 
     // Parada pendiente: círculo blanco con borde del color de la ruta
@@ -383,7 +449,7 @@ public sealed class TarjetaRuta
     public ColorMaui ColorBorde { get; init; } = Colors.Transparent;
     public double GrosorBorde { get; init; }
 
-    public static TarjetaRuta Crear(RutaAdminDto asignada, string color, bool seleccionada)
+    public static TarjetaRuta Crear(RutaAdminDto asignada, string color, bool seleccionada, PosicionFurgonetaDto? desvio)
     {
         var ruta = asignada.Ruta;
         var total = ruta.Entregas.Count + asignada.Entregadas;
@@ -399,11 +465,13 @@ public sealed class TarjetaRuta
             ColorTextoEstado = ColorMaui.FromArgb(enCurso ? "#C8F04B" : "#0F3D2E"),
             Progreso = total == 0 ? "Sin paquetes" : $"{asignada.Entregadas}/{total}",
             Avance = total == 0 ? 0 : (double)asignada.Entregadas / total,
-            Aviso = ruta.AvisoPlan ?? "",
+            // El desvío es lo más urgente, así que va antes que cualquier otro aviso
+            Aviso = desvio is not null ? $"⚠ {AdminMapaPage.TextoDesvio(desvio)}" : ruta.AvisoPlan ?? "",
             Color = ColorMaui.FromArgb(color),
-            // La tarjeta elegida lleva un borde de su color
-            ColorBorde = seleccionada ? ColorMaui.FromArgb(color) : ColorMaui.FromArgb("#E3E8DE"),
-            GrosorBorde = seleccionada ? 2.5 : 1
+            // La tarjeta elegida lleva un borde de su color; la desviada, uno del color de aviso
+            ColorBorde = desvio is not null ? ColorMaui.FromArgb("#FF9A76")
+                : seleccionada ? ColorMaui.FromArgb(color) : ColorMaui.FromArgb("#E3E8DE"),
+            GrosorBorde = desvio is not null || seleccionada ? 2.5 : 1
         };
     }
 }

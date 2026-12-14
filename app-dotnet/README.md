@@ -157,8 +157,12 @@ dotnet build src/AmaSonReparto -f net10.0-android
 La cadena de conexión **no se sube a Git** porque lleva la contraseña de MySQL. Cada uno la guarda en su equipo con **user-secrets**:
 
 ```powershell
-dotnet user-secrets set "ConnectionStrings:AmaSonDb" "Server=HOST;Port=3306;Database=USERS_TEMP;User=USUARIO;Password=CLAVE;" --project src/AmaSonApi
+dotnet user-secrets set "ConnectionStrings:AmaSonDb" "Server=HOST;Port=3306;Database=NOMBRE_BD;User=USUARIO;Password=CLAVE;" --project src/AmaSonApi
 ```
+
+`NOMBRE_BD` es la base a la que tu usuario de MySQL tiene permiso (en el servidor de clase, `1DAM_alumnoXX`). Si la contraseña lleva `;`, `'` o `"`, escríbela entre comillas simples: `Password='mi;clave';` (y una `'` dentro se pone doble: `''`).
+
+En la base real no existe el rol `Administrador`: los usuarios con rol **Ceo** o **Logistica** entran en la app como administradores.
 
 Para ver qué tienes guardado:
 
@@ -210,16 +214,6 @@ Al usar el SQL de `bdTest`, las contraseñas de prueba con SHA-256 funcionan en 
 ### Furgoneta, entregas y recorrido
 
 Entra con `ana.lopez@amason.com` para ver la furgoneta `1234LMN` y los dos paquetes de la ruta de prueba. Entra con `luis.sanchez@amason.com` para ver la furgoneta `5678KJH` con una ruta planificada sin paquetes. En modo de prueba en memoria, también puedes usar `repartidor@amason.es` con `1234` para probar dos entregas de ejemplo en Málaga.
-Las cuentas de prueba de Málaga usan la contraseña `1234` y están disponibles en modo Desarrollo. Si usas MySQL, carga `bdTest/amason_datos_prueba.sql` al preparar la base de pruebas.
-
-| Correo | Furgoneta | Entregas pendientes |
-| --- | --- | ---: |
-| `repartidor1@amason.es` | `6101LMB` | 2 |
-| `repartidor2@amason.es` | `6102LMB` | 3 |
-| `repartidor3@amason.es` | `6103LMB` | 4 |
-| `repartidor4@amason.es` | `6104LMB` | 5 |
-| `repartidor5@amason.es` | `6105LMB` | 5 |
-
 
 **Pedidos** muestra la matrícula y los paquetes pendientes del repartidor autenticado. **Mapa** abre la primera parada del recorrido. Toca otra entrega en **Pedidos** para navegar a esa dirección. En Android se usa el GPS para seguir el trayecto y recalcularlo si te desvías. En Windows, usa **Simular** para ver las indicaciones y el avance.
 
@@ -240,7 +234,7 @@ Reinicia la API tras configurar los secretos. La clave anterior `Rutas:ApiKey` t
 
 Entra con `admin@amason.es` (`1234`) o `ernesto.cazzo@amason.com` para ver la barra del administrador:
 
-- **Rutas**: las rutas actuales de todos los repartidores en un mapa, cada una de un color, con el almacén y las paradas. Toca una tarjeta de abajo para acercarte a esa ruta (y otra vez, o **Ver todas las rutas**, para volver). Las líneas necesitan la clave de OpenRouteService, igual que el mapa del repartidor.
+- **Rutas**: las rutas actuales de todos los repartidores en un mapa, cada una de un color, con el almacén y las paradas. Toca una tarjeta de abajo para acercarte a esa ruta (y otra vez, o **Ver todas las rutas**, para volver). Si una furgoneta se aleja más de 150 m de su recorrido (se cambia con `Rutas:DesvioMetros`), sale un aviso naranja bajo el resumen con el repartidor, la distancia y desde qué hora; su furgoneta lleva un anillo naranja y su tarjeta se marca. Tocar el aviso acerca el mapa a ella. Necesita el recorrido calculado (clave de OpenRouteService) y no avisa cuando ya ha hecho todas las entregas y vuelve al almacén. Las líneas necesitan la clave de OpenRouteService, igual que el mapa del repartidor.
 - **Repartidores**: la lista con la furgoneta y el progreso de cada uno. **+ Nuevo** da de alta a un repartidor (la contraseña se guarda con BCrypt y debe tener al menos 8 caracteres). **Dar de baja** impide que vuelva a iniciar sesión, pero no borra sus rutas ni sus entregas; **Reactivar** lo deshace.
 - **Pedidos**: los pedidos de los clientes, del más reciente al más antiguo, con buscador (cliente o número) y filtro por estado. Al tocar uno se ven sus productos (cantidad, precio e importe), los totales, el cliente, la forma de pago y los paquetes en los que se envía.
 - **Puntos**: los puntos de recogida con su dirección, su QR y cuántos paquetes tienen en el punto y en camino. **+ Nuevo** da de alta una tienda o kiosco: sus datos (nombre comercial, CIF, dirección, horario y teléfono) y el email y la contraseña con los que entrará en la app como punto de recogida.
@@ -270,11 +264,7 @@ La API queda escuchando en `http://localhost:5164`.
 
 ### 5.2 La app en el emulador o en el móvil
 
-Para un **móvil Android**, activa la depuración USB, conéctalo al PC y acepta el aviso de autorización en el móvil. Haz doble clic en `iniciar-movil.bat`. El lanzador arranca la API, compila el código actual, instala el APK y abre la app. Mantén conectado el USB y deja abierta la ventana de la API mientras la usas.
-
-Para el **emulador**:
-
-1. Arranca el emulador desde Android Studio y la API como en el paso 5.1.
+1. Arranca el emulador desde Android Studio, o conecta el móvil por USB con la **depuración USB** activada.
 2. Comprueba que aparece el dispositivo:
    ```powershell
    & "$env:ANDROID_HOME\platform-tools\adb.exe" devices
@@ -288,9 +278,9 @@ Para el **emulador**:
 
 La dirección se cambia en `src/AmaSonReparto/Constantes.cs`:
 
-- Desde el **emulador**, el PC se ve como `10.0.2.2`, así que la URL es `http://10.0.2.2:5164`.
+- Desde el **emulador**, el PC se ve como `10.0.2.2`, así que la URL es `http://10.0.2.2:5164`. La app la elige sola en Android.
 - En **Windows** (sección 5.3) la app usa `http://localhost:5164`, también de forma automática.
-- Desde un **móvil real**, la app usa `http://localhost:5164` y `iniciar-movil.bat` reenvía ese puerto al PC por USB.
+- Desde un **móvil real**, usa la IP del PC en la Wi-Fi (por ejemplo, `http://192.168.1.50:5164`). El móvil y el PC tienen que estar en la misma red, y el Firewall de Windows tiene que permitir el puerto.
 
 ### 5.3 Probar la app en el PC (Windows), sin emulador
 
@@ -340,7 +330,7 @@ dotnet tool install --global dotnet-ef --version 9.0.23
 | `XA0031` / error de versión de Java                                     | `JAVA_HOME` apunta a un JDK que no vale (24, 27…). Ve al paso 2.4 y usa el 17 o el 21                                    |
 | `XA5300` / no encuentra el Android SDK                                   | Falta `ANDROID_HOME` o el SDK no tiene API 36. Ve a los pasos 2.3 y 2.4                                                   |
 | Errores de EF Core al compilar la API                                      | Alguien ha subido EF Core a 10.x. Pomelo 9 solo funciona con EF Core 9                                                      |
-| La app no conecta con la API                                               | Comprueba que la API está abierta. Si reconectaste el móvil, vuelve a ejecutar `iniciar-movil.bat`.                   |
+| La app no conecta con la API                                               | En el emulador usa `10.0.2.2`, no `localhost`. En un móvil real, revisa la IP y el firewall                            |
 | El SDK usado no es el 10                                                   | `global.json` exige .NET 10: instálalo (paso 2.1)                                                                        |
 | `NETSDK1147 ... maui-tizen` (u otro workload raro)                       | Los workloads de .NET 10 se instalaron a medias (pasa si los instaló Visual Studio). Repite el paso 2.2 como administrador |
 | `Solo se permite un uso de cada dirección de socket` al arrancar la API | Ya hay otra API abierta en el puerto 5164. Ciérrala: `Stop-Process -Name AmaSonApi`                                      |

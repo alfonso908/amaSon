@@ -55,7 +55,7 @@ if %errorlevel%==0 (
 
 rem 4. Compilar, instalar y abrir la app en el movil (-d = el movil del cable, no el emulador)
 echo Compilando e instalando la app en el movil (la primera vez tarda varios minutos)...
-call :compilar_android
+dotnet build src\AmaSonReparto -t:Run -f net10.0-android -p:AndroidSdkDirectory="%SDK%" -p:AdbTarget=-d
 if errorlevel 1 (
     rem A veces falla porque otra compilacion, por ejemplo iniciar.bat, usaba la misma carpeta obj.
     rem Se borran los archivos temporales de Android y se intenta otra vez.
@@ -75,44 +75,3 @@ echo.
 echo Listo: la app esta abierta en el movil.
 echo Deja el cable conectado y la ventana "amaSon API" abierta mientras la usas.
 pause
-
-exit /b 0
-
-:compilar_android
-setlocal
-rem aapt2 necesita rutas cortas y sin acentos para el proyecto y el SDK.
-call :asignar_unidad PROYECTO "%CD%"
-if errorlevel 1 exit /b 1
-call :asignar_unidad PERFIL "%USERPROFILE%"
-if errorlevel 1 (
-    subst %PROYECTO% /d
-    exit /b 1
-)
-
-set "SDK_COMPILACION=%SDK%"
-if /i "%SDK%"=="%USERPROFILE%\AppData\Local\Android\Sdk" set "SDK_COMPILACION=%PERFIL%\AppData\Local\Android\Sdk"
-if not defined NUGET_PACKAGES set "NUGET_PACKAGES=%PERFIL%\.nuget\packages"
-set "TEMP=%PROYECTO%\artifacts\android-temp"
-set "TMP=%TEMP%"
-if not exist "%TEMP%\." mkdir "%TEMP%"
-
-pushd "%PROYECTO%\"
-dotnet build src\AmaSonReparto -t:Run -f net10.0-android --artifacts-path "%PROYECTO%\artifacts\android-usb" --disable-build-servers -p:AndroidSdkDirectory="%SDK_COMPILACION%" -p:AdbTarget=-d
-set "RESULTADO=%ERRORLEVEL%"
-popd
-subst %PERFIL% /d
-subst %PROYECTO% /d
-exit /b %RESULTADO%
-
-:asignar_unidad
-for %%D in (R S T U V W X Y Z) do (
-    if not exist "%%D:\." (
-        subst %%D: "%~2" >nul 2>&1
-        if not errorlevel 1 (
-            set "%~1=%%D:"
-            exit /b 0
-        )
-    )
-)
-echo ERROR: no se pudo asignar una unidad temporal para "%~2".
-exit /b 1

@@ -17,7 +17,7 @@ namespace AmaSonApi.Controllers;
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class AdminController(
     IRutaRepartoRepository rutas, IRepartidorRepository repartidores, PlanificadorRutas planificador,
-    PosicionesFurgonetas posiciones) : ControllerBase
+    PosicionesFurgonetas posiciones, VigilanciaRutas vigilancia) : ControllerBase
 {
     private const int LongitudMinimaPassword = 8;
 
@@ -32,13 +32,14 @@ public sealed class AdminController(
         foreach (var asignada in await rutas.ListarActualesAsync(cancellationToken))
         {
             var planificada = await planificador.PlanificarAsync(asignada.Ruta, cancellationToken);
+            vigilancia.Registrar(asignada.IdRepartidor, planificada);
             resultado.Add(new(asignada.IdRepartidor, asignada.Repartidor, planificada, asignada.Entregadas));
         }
         return resultado;
     }
 
     // GET api/admin/posiciones
-    // Dónde está ahora cada furgoneta con ruta asignada. La app del administrador lo pide cada pocos
+    // Dónde está ahora cada furgoneta con ruta asignada, y si se ha salido de su ruta. La app del administrador lo pide cada pocos
     // segundos para moverlas por el mapa. Las que no han mandado posición hace rato no salen.
     [HttpGet("posiciones")]
     public async Task<IReadOnlyList<PosicionFurgonetaDto>> Posiciones(CancellationToken cancellationToken)
@@ -46,9 +47,19 @@ public sealed class AdminController(
         var resultado = new List<PosicionFurgonetaDto>();
         foreach (var asignada in await rutas.ListarActualesAsync(cancellationToken))
         {
-            if (posiciones.Buscar(asignada.IdRepartidor) is { } posicion)
-                resultado.Add(new(asignada.IdRepartidor, asignada.Repartidor, asignada.Ruta.Matricula,
-                    posicion.Latitud, posicion.Longitud, posicion.Rumbo, posicion.Hora));
+            if (posiciones.Buscar(asignada.IdRepartidor) is not { } posicion)
+                continue;
+
+            // Con todas las entregas hechas vuelve al almacén por donde quiera: ya no hay ruta que seguir
+            var (distancia, desviadoDesde) = asignada.Ruta.Entregas.Count > 0
+                ? vigilancia.Buscar(asignada.IdRepartidor, asignada.Ruta.Id)
+                : (null, null);
+            resultado.Add(new(asignada.IdRepartidor, asignada.Repartidor, asignada.Ruta.Matricula,
+                posicion.Latitud, posicion.Longitud, posicion.Rumbo, posicion.Hora)
+            {
+                DistanciaRuta = distancia is double metros ? Math.Round(metros) : null,
+                DesviadoDesde = desviadoDesde
+            });
         }
         return resultado;
     }
