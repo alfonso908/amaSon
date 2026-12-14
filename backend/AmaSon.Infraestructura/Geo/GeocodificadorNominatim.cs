@@ -12,16 +12,25 @@ public sealed record Coordenadas(decimal Latitud, decimal Longitud);
 /// Si falla, devuelve null: nunca bloquea la operación que lo pide.
 /// shortcut: el servicio público admite 1 petición por segundo; si el volumen crece, usar un Nominatim propio.
 /// </summary>
-public sealed class GeocodificadorNominatim(HttpClient http, ILogger<GeocodificadorNominatim> log)
+public class GeocodificadorNominatim(HttpClient http, ILogger<GeocodificadorNominatim> log)
 {
-    public async Task<Coordenadas?> BuscarAsync(string direccion, string codigoPostal, string ciudad, CancellationToken ct = default)
+    private static readonly SemaphoreSlim Turno = new(1, 1);
+    private static DateTime ultima = DateTime.MinValue;
+
+    /// <param name="ciudad">Vacía si no se sabe (los paquetes solo guardan el código postal).</param>
+    public virtual async Task<Coordenadas?> BuscarAsync(string direccion, string codigoPostal, string ciudad, CancellationToken ct = default)
     {
+        await Turno.WaitAsync(ct);
         try
         {
+            // Nominatim admite una petición por segundo
+            var espera = ultima.AddSeconds(1.1) - DateTime.UtcNow;
+            if (espera > TimeSpan.Zero) await Task.Delay(espera, ct);
+            ultima = DateTime.UtcNow;
             var url = "search?format=jsonv2&limit=1&countrycodes=es"
                       + $"&street={Uri.EscapeDataString(direccion)}"
                       + $"&postalcode={Uri.EscapeDataString(codigoPostal)}"
-                      + $"&city={Uri.EscapeDataString(ciudad)}";
+                      + (string.IsNullOrWhiteSpace(ciudad) ? "" : $"&city={Uri.EscapeDataString(ciudad)}");
             var resultados = await http.GetFromJsonAsync<List<ResultadoNominatim>>(url, ct);
             var r = resultados?.FirstOrDefault();
             return r is null ? null : new Coordenadas(
@@ -32,6 +41,10 @@ public sealed class GeocodificadorNominatim(HttpClient http, ILogger<Geocodifica
         {
             log.LogWarning(ex, "No se ha podido geocodificar una dirección");
             return null;
+        }
+        finally
+        {
+            Turno.Release();
         }
     }
 

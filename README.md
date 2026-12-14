@@ -168,6 +168,15 @@ Todos tienen la contraseña **`Amason2026!`** (solo para desarrollo). Se entra c
 | GET | `/api/reclamaciones/clientes?buscar=`, `/api/reclamaciones/clientes/{id}/referencias`, `/api/reclamaciones/departamentos` | Permiso `reclamaciones` (editar) |
 | GET | `/api/logistica/mapa?fecha=` | Permiso `rutas` (leer) |
 | POST | `/api/logistica/rutas/{id}/iniciar` | Permiso `rutas` (editar) |
+| GET | `/api/logistica/planificacion?fecha=` | Permiso `rutas` (leer): rutas, sin ruta, repartidores y vehículos |
+| POST | `/api/logistica/rutas/proponer?fecha=`, `/api/logistica/rutas/{id}/revisar`, `.../paradas`, `.../paradas/quitar` | Permiso `rutas` (editar) |
+| PUT, DELETE | `/api/logistica/rutas/{id}` | Permiso `rutas` (cambiar: editar; borrar: total), solo rutas planificadas |
+| POST | `/api/logistica/vehiculos/{id}/taller`, `.../taller/salida` | Permiso `vehiculos` (editar) |
+| PUT | `/api/logistica/repartidores/{id}/disponibilidad` | Permiso `repartidores` (editar) |
+| GET | `/api/logistica/pruebas-entrega?numero=`, `/api/logistica/paquetes/{id}/firma` | Permiso `paquetes` (leer); queda en la caja negra |
+| GET | `/api/reparto/hoy` | Permiso `reparto` (leer): su ruta de hoy y avisos de cancelados |
+| POST | `/api/reparto/rutas/{id}/empezar`, `.../terminar`, `/api/reparto/escanear`, `/api/reparto/paquetes/{id}/entregar`, `.../incidencia`, `/api/reparto/devoluciones/{id}/recoger`, `/api/reparto/avisos/{id}/leido` | Permiso `reparto` (editar), solo su ruta de hoy |
+| GET, POST | `/api/solicitudes/mias`, `/api/solicitudes` | Con sesión, solo las suyas |
 | GET, POST | `/api/logistica/simulador` | Permiso `rutas` (leer para ver, editar para encender o parar) |
 | POST | `/api/logistica/simulador/rutas/{id}/desvio`, `.../reiniciar` | Permiso `rutas` (editar) |
 | GET | `/api/correo/estado`, `/api/correo/carpetas/{carpeta}`, `/api/correo/mensajes/{id}`, `/api/correo/pendientes/{id}`, `/api/correo/adjuntos/{id}` | Permiso `correo` (leer), solo su buzón |
@@ -206,3 +215,12 @@ Todos tienen la contraseña **`Amason2026!`** (solo para desarrollo). Se entra c
 En el área de empleado, quien tiene el permiso `rutas` (por ejemplo, `elena`) entra en **Mapa de logística** y pulsa **Poner en marcha el simulador**. Las rutas de hoy en curso empiezan a moverse; con **Simular un desvío** la furgoneta se sale de su ruta y llega el aviso a logística. Los ajustes (velocidad, intervalo, desvío permitido, velocidad media para la hora estimada) están en la tabla `configuracion`.
 
 Los datos de prueba tienen las rutas del 11/12/2026: para verlas moverse otro día, cambia la fecha de la ruta 1 a hoy.
+
+## Rutas del día y reparto
+
+1. Entra con `elena` en **Rutas del día** y pulsa **Proponer rutas**: reparte lo que no tiene ruta (paquetes 8 y 11 y dos devoluciones) entre Pedro y Luis. Las direcciones se buscan en Nominatim (OpenStreetMap), así que hace falta conexión.
+2. Revisa cada ruta (**Dar por revisada**). Se puede cambiar el repartidor o el vehículo, quitar o añadir paradas, llevar vehículos al taller y cambiar la disponibilidad de los repartidores.
+3. Entra con `pedro.reparto` (mejor en el móvil) en **Reparto**: escanea el QR de cada paquete al cargarlo (o escribe su número), empieza la ruta, entrega con el código de 4 cifras, el DNI y la firma, y termina la ruta.
+4. Con `elena`, **Pruebas de entrega** muestra el DNI, la hora, la firma y el historial de un paquete.
+
+La cámara para leer el QR usa `BarcodeDetector` (Chrome en Android) y necesita HTTPS o `localhost`; si no está, se escribe el número.

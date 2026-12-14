@@ -56,6 +56,9 @@ public sealed class ApiAmason : WebApplicationFactory<Program>
             s.AddSingleton<EnviadorSmtp>(Smtp);
             s.RemoveAll<ClienteRedsys>();
             s.AddSingleton<ClienteRedsys>(sp => new RedsysFalso(sp.GetRequiredService<IOptions<OpcionesRedsys>>()));
+            // Nada de Nominatim en las pruebas: las direcciones caen alrededor del almacén según su código postal
+            s.RemoveAll<AmaSon.Infraestructura.Geo.GeocodificadorNominatim>();
+            s.AddSingleton<AmaSon.Infraestructura.Geo.GeocodificadorNominatim>(new GeocodificadorFalso());
         });
     }
 
@@ -220,5 +223,18 @@ public class TextosTests(ApiAmason api) : IClassFixture<ApiAmason>
         {
             await elena.PutAsJsonAsync("/api/textos/mi-idioma", new { codigo = "es" });
         }
+    }
+}
+
+public sealed class GeocodificadorFalso() : AmaSon.Infraestructura.Geo.GeocodificadorNominatim(new HttpClient(),
+    Microsoft.Extensions.Logging.Abstractions.NullLogger<AmaSon.Infraestructura.Geo.GeocodificadorNominatim>.Instance)
+{
+    /// <summary>"Calle Perdida" no se encuentra; el resto, en un círculo alrededor del almacén según su código postal.</summary>
+    public override Task<AmaSon.Infraestructura.Geo.Coordenadas?> BuscarAsync(string direccion, string codigoPostal, string ciudad, CancellationToken ct = default)
+    {
+        if (direccion.Contains("Perdida")) return Task.FromResult<AmaSon.Infraestructura.Geo.Coordenadas?>(null);
+        var angulo = int.Parse(codigoPostal) % 360 * Math.PI / 180;
+        return Task.FromResult<AmaSon.Infraestructura.Geo.Coordenadas?>(new(
+            (decimal)(40.3925 + 0.03 * Math.Sin(angulo)), (decimal)(-3.695 + 0.03 * Math.Cos(angulo))));
     }
 }

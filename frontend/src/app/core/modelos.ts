@@ -447,3 +447,147 @@ export interface Reclamacion {
   registradoPor: string | null;
   tieneDocumento: boolean;
 }
+
+// Fase 7: rutas del día y reparto
+
+export type TipoParada = 'paquete' | 'devolucion';
+
+export interface ParadaPlan {
+  tipo: TipoParada;
+  id: number;
+  orden: number;
+  numero: string;
+  estado: string;
+  tipoEntrega: string;
+  destinatario: string;
+  direccion: string;
+  horaEstimada: string | null;
+  pesoKg: number;
+  latitud: number | null;
+  longitud: number | null;
+}
+
+export interface RutaPlan {
+  id: number;
+  estado: 'planificada' | 'en_curso' | 'finalizada';
+  idRepartidor: number;
+  repartidor: string;
+  idVehiculo: number;
+  matricula: string;
+  capacidadKg: number;
+  cargaKg: number;
+  distanciaKm: number | null;
+  revisadaPor: string | null;
+  paradas: ParadaPlan[];
+  recorrido: [number, number][];
+}
+
+export interface PendientePlan {
+  tipo: TipoParada;
+  id: number;
+  numero: string;
+  estado: string;
+  destinatario: string;
+  direccion: string;
+  pesoKg: number;
+}
+
+export interface RepartidorPlan {
+  id: number;
+  nombre: string;
+  disponibilidad: string | null;
+  ausente: boolean;
+  idRuta: number | null;
+}
+
+export interface VehiculoPlan {
+  id: number;
+  matricula: string;
+  tipo: string;
+  estado: string;
+  capacidadKg: number;
+  kilometros: number;
+  idRuta: number | null;
+  motivoTaller: string | null;
+}
+
+export interface Planificacion {
+  fecha: string;
+  almacen: [number, number] | null;
+  rutas: RutaPlan[];
+  sinRuta: PendientePlan[];
+  repartidores: RepartidorPlan[];
+  vehiculos: VehiculoPlan[];
+}
+
+export interface ResultadoPropuesta {
+  rutas: number;
+  paradas: number;
+  sinSitio: string[];
+  sinCoordenadas: string[];
+}
+
+export interface PruebaEntrega {
+  id: number;
+  numero: string;
+  estado: string;
+  destinatario: string;
+  fechaEntrega: string | null;
+  entregadoEn: string | null;
+  dniReceptor: string | null;
+  tieneFirma: boolean;
+  repartidor: string | null;
+  eventos: { fecha: string; estado: string; origen: string; quien: string | null }[];
+}
+
+export interface ParadaReparto {
+  tipo: TipoParada;
+  id: number;
+  orden: number;
+  numero: string;
+  estado: string;
+  tipoEntrega: string;
+  destinatario: string;
+  direccion: string;
+  telefono: string | null;
+  punto: string | null;
+  horaEstimada: string | null;
+  latitud: number | null;
+  longitud: number | null;
+}
+
+export interface AvisoReparto {
+  id: number;
+  claveTexto: string | null;
+  parametros: string | null;
+  mensaje: string;
+  numero: string | null;
+  fecha: string;
+}
+
+export interface RepartoHoy {
+  ruta: {
+    id: number;
+    fecha: string;
+    estado: 'planificada' | 'en_curso' | 'finalizada';
+    revisada: boolean;
+    matricula: string;
+    horaInicio: string | null;
+    horaFin: string | null;
+    distanciaKm: number | null;
+    recorrido: [number, number][];
+    paradas: ParadaReparto[];
+  } | null;
+  avisos: AvisoReparto[];
+}
+
+export interface Solicitud {
+  id: number;
+  etiqueta: string;
+  asunto: string;
+  mensaje: string;
+  fecha: string;
+  estado: string;
+  respuesta: string | null;
+  fechaRespuesta: string | null;
+}

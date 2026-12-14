@@ -4,10 +4,6 @@ import { LayoutPublico } from './marco/layout-publico';
 import { LayoutEmpleado } from './marco/layout-empleado';
 
 /** Los títulos son claves de texto: los traduce TituloTraducido (core/textos.ts) y les añade "· amaSón". */
-const proximamente = (titulo: string) => ({
-  loadComponent: () => import('./paginas/publico/informativas').then((m) => m.Proximamente),
-  data: { titulo },
-});
 const tienda = () => import('./paginas/tienda/tienda');
 const compra = () => import('./paginas/tienda/compra');
 const panel = () => import('./paginas/admin/panel');
@@ -58,6 +54,8 @@ export const routes: Routes = [
     children: [
       { path: 'empleado', title: 'titulo.empleado', loadComponent: () => import('./paginas/cuenta').then((m) => m.EmpleadoInicio) },
       { path: 'logistica', title: 'mapa_logistica.titulo', canActivate: [conPermiso('rutas')], loadComponent: () => import('./paginas/logistica/mapa-logistica').then((m) => m.MapaLogistica) },
+      { path: 'logistica/rutas', title: 'rutas.titulo', canActivate: [conPermiso('rutas')], loadComponent: () => import('./paginas/logistica/rutas-dia').then((m) => m.RutasDia) },
+      { path: 'logistica/pruebas-entrega', title: 'pruebas.titulo', canActivate: [conPermiso('paquetes')], loadComponent: () => import('./paginas/logistica/rutas-dia').then((m) => m.PruebasEntrega) },
       { path: 'correo', pathMatch: 'full', redirectTo: 'correo/entrada' },
       { path: 'correo/escribir', title: 'correo.escribir', canActivate: [conPermiso('correo')], loadComponent: () => import('./paginas/correo/escribir').then((m) => m.Escribir) },
       { path: 'correo/:carpeta', title: 'correo.titulo', canActivate: [conPermiso('correo')], loadComponent: () => import('./paginas/correo/bandeja').then((m) => m.Bandeja) },
@@ -84,7 +82,7 @@ export const routes: Routes = [
       { path: 'admin/compras/nueva', title: 'admin.compras.nueva', canActivate: [conPermiso('proveedores', 'editar')], loadComponent: () => compras().then((m) => m.NuevaCompra) },
       { path: 'admin/compras/:id', title: 'admin.compras.titulo', canActivate: [conPermiso('proveedores')], loadComponent: () => compras().then((m) => m.CompraFicha) },
       { path: 'reclamaciones', title: 'titulo.reclamaciones', canActivate: [conPermiso('reclamaciones')], loadComponent: () => import('./paginas/reclamaciones').then((m) => m.Reclamaciones) },
-      { path: 'reparto', title: 'titulo.reparto', canActivate: [conRol('repartidor')], ...proximamente('proximamente.reparto') },
+      { path: 'reparto', title: 'titulo.reparto', canActivate: [conRol('repartidor')], loadComponent: () => import('./paginas/reparto/reparto').then((m) => m.Reparto) },
     ],
   },
   {

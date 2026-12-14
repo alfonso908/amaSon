@@ -132,3 +132,15 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - La contraseña de aplicación del buzón va en `Correo:PasswordApp` (user-secrets o variable de entorno). Se quitan el cifrado de contraseñas por cuenta y el comando `establecer-clave-correo`.
 - Al recibir, la etiqueta sale de `Delivered-To`, `Para` o `Copia`. Si el remitente está aprobado pero la etiqueta no es de nadie que pueda recibir correo de fuera, el correo se retiene sin destinatario y administración lo entrega desde la lista de confianza (`sp_entregar_retenido`).
 - El bloqueo por intentos fallidos lo hace ya el trigger de `usuario`: la API solo suma el intento y relee el usuario. `uid_validity_imap` todavía no se usa.
+
+## Fase 7: rutas del día y reparto
+
+- **Propuesta.** Se usan los repartidores disponibles sin ausencia ni ruta ese día, y los vehículos libres (hoy, solo los que están en el almacén). Las paradas se ordenan por su ángulo alrededor del almacén y se reparten a partes iguales sin pasar del peso del vehículo; cada ruta va siempre a la parada más cercana. Es un reparto sencillo, no un optimizador.
+- **Coordenadas.** Las de los puntos de recogida salen de la base de datos; las direcciones de los clientes, de Nominatim (una petición por segundo, como pide su política). Lo que no se encuentra se queda sin ruta y se avisa. Las coordenadas de cada parada se guardan en `ruta.recorrido_previsto` (posición 0 el almacén, posición i la parada i), porque `paquete` no tiene columnas de posición.
+- **Revisión.** El repartidor no puede empezar una ruta sin revisar. Cambiar el repartidor, el vehículo o las paradas la deja otra vez sin revisar. Solo se tocan rutas planificadas.
+- **Escaneo.** En el almacén, escanear un paquete lo pasa a "enviado" (cargado). Al empezar la ruta, los cargados pasan a "en reparto". Con la ruta en marcha, escanear un paquete de un punto lo deja "en punto de recogida". La entrega en el domicilio no se hace escaneando: pide el código de 4 cifras, el DNI o NIE y la firma.
+- **Firma.** PNG de como mucho 300 KB, guardado en la carpeta `firmas` del servidor (junto a los adjuntos). Solo se ve con el permiso de paquetes y cada consulta queda en la caja negra.
+- **Terminar.** Lo no entregado se queda en la ruta para que logística lo vea; las devoluciones recogidas pasan a "recibida" y, si el paquete estaba entregado, a "devuelto". El vehículo vuelve a estar disponible y suma los km previstos de la ruta.
+- **Incidencias.** "No se ha podido entregar" guarda una `incidencia_paquete` (el trigger avisa a logística). El paquete sigue en la ruta.
+- **Solicitudes.** Cualquier usuario con sesión puede escribir a la oficina y ver solo las suyas. El repartidor lo hace desde su pantalla; responderlas queda para la fase 9.
+- **Pruebas.** "Pruebas de entrega" se ha entendido como la pantalla de prueba de entrega (DNI, firma, historial), además de las pruebas automáticas de rutas y reparto.
