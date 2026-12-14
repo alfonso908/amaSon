@@ -14,6 +14,8 @@ import { mensajeError } from './ui/campo';
 import { textoEstado } from './ui/etiqueta-estado';
 import { BarraFases } from './ui/barra-fases';
 import { passwordSegura } from './paginas/acceso/recuperar';
+import { CarritoServicio } from './core/carrito';
+import { Tramitar } from './paginas/tienda/tramitar';
 import { tamano } from './paginas/correo/correo-comun';
 
 const perfil = (cambios: Partial<Perfil> = {}): Perfil => ({
@@ -151,5 +153,50 @@ describe('Correo', () => {
     expect(tamano(200)).toBe('1 KB');
     expect(tamano(48 * 1024)).toBe('48 KB');
     expect(tamano(1.25 * 1024 * 1024)).toBe('1,3 MB');
+  });
+});
+
+describe('Carrito', () => {
+  it('suma las unidades, limita la cantidad y se guarda en el navegador', () => {
+    configurar(null);
+    const carrito = TestBed.inject(CarritoServicio);
+    carrito.poner(1, 2);
+    carrito.poner(5, 5000);
+    carrito.poner(1, NaN);
+    expect(carrito.lineas()).toEqual([{ idProducto: 1, cantidad: 1 }, { idProducto: 5, cantidad: 999 }]);
+    carrito.quitar(5);
+    expect(carrito.unidades()).toBe(1);
+    expect(JSON.parse(localStorage.getItem('amason.carrito')!)).toEqual([{ idProducto: 1, cantidad: 1 }]);
+  });
+});
+
+describe('Tramitar pedido', () => {
+  it('crea el pedido con los datos de la pantalla, vacía el carrito y enseña el seguimiento', async () => {
+    configurar(perfil({ rol: 'cliente', esEmpleado: false, idCliente: 1, permisos: [] }));
+    const carrito = TestBed.inject(CarritoServicio);
+    carrito.poner(1, 2);
+    const control = TestBed.inject(HttpTestingController);
+    const f = TestBed.createComponent(Tramitar);
+    const pagina = f.nativeElement as HTMLElement;
+
+    control.expectOne('/api/tienda/datos-envio')
+      .flush({ nombre: 'Lucía', telefono: '600111222', direccion: 'Calle de Alcalá 120', ciudad: 'Madrid', codigoPostal: '28009' });
+    control.expectOne('/api/publico/puntos').flush([]);
+    const resumen = control.expectOne('/api/tienda/resumen');
+    expect(resumen.request.body).toEqual({ lineas: [{ idProducto: 1, cantidad: 2 }], tipoEntrega: 'domicilio' });
+    resumen.flush({ lineas: [], subtotal: 3, costeEnvio: 4.95, impuestos: 1.67, total: 9.62 });
+    f.detectChanges();
+
+    pagina.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+    const pedido = control.expectOne('/api/tienda/pedidos');
+    expect(pedido.request.body).toEqual(jasmine.objectContaining({
+      direccion: 'Calle de Alcalá 120', idPunto: null, formaPago: 'tarjeta', totalVisto: 9.62,
+    }));
+    pedido.flush({ idPedido: 12, numeroSeguimiento: 'AMS123456789', total: 9.62, fechaEstimada: '2026-12-17T10:00:00' });
+    await f.whenStable();
+    f.detectChanges();
+
+    expect(pagina.textContent).toContain('AMS123456789');
+    expect(carrito.unidades()).toBe(0);
   });
 });

@@ -54,7 +54,7 @@ import { EstadoVista } from '../../ui/estado-vista';
       </a>
       <a routerLink="/productos" class="acceso">
         <span class="acceso__titulo">Comprar en la tienda</span>
-        <span class="acceso__texto">Productos de amaSón y de empresas colaboradoras, con el envío incluido en el seguimiento.</span>
+        <span class="acceso__texto">Cajas, sobres y todo lo necesario para embalar, con seguimiento del envío.</span>
       </a>
       <a routerLink="/registro" [queryParams]="{ tipo: 'empresa' }" class="acceso">
         <span class="acceso__titulo">Para empresas</span>

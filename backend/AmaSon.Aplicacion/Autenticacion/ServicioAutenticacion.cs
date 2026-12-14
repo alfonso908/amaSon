@@ -229,7 +229,7 @@ public sealed class ServicioAutenticacion(
         var idCliente = await bd.Cliente.Where(c => c.IdUsuario == u.IdUsuario).Select(c => (int?)c.IdCliente).FirstOrDefaultAsync(ct);
         var lista = esEmpleado ? await permisos.DeUsuarioAsync(u.IdUsuario, ct) : [];
 
-        return new PerfilUsuario(u.IdUsuario, u.Nombre, u.Apellidos, u.Email, u.NombreUsuario, u.IdRolNavigation.Nombre,
+        return new PerfilUsuario(u.IdUsuario, u.Nombre, u.Apellidos, u.Email, u.NombreUsuario, u.IdRolNavigation.Nombre.ToLowerInvariant(),
             esEmpleado, departamento, estadoPunto, idCliente, lista);
     }
 }

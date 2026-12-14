@@ -65,3 +65,13 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **Tokens.** Cada token de refresco y de recuperación se guarda en `token_usuario` como hash SHA-256, nunca el token. El de refresco sirve una sola vez (se cambia por uno nuevo), deja de valer al cerrar sesión y al cambiar la contraseña. El de recuperación se marca como usado.
 - **Privacidad.** Al registrarse hay que marcar la casilla de la política de privacidad; se guarda la fecha en `usuario.fecha_aceptacion_privacidad`. Falta el texto de la política: la casilla lo describe en una frase.
 - **Adjuntos.** `adjunto.tipo_mime` se rellena por la extensión del fichero, al adjuntar y al recibir.
+
+## Pedidos desde la web
+
+- **Solo compras.** El pedido web es siempre de tipo `compra`, con productos propios (ver "Sin 'Enviar un paquete'").
+- **Un pedido, un paquete.** Al confirmar se guardan a la vez el pedido (`pendiente`), sus líneas, su paquete (`en_preparacion`) y un pago `pendiente`: o todo o nada. La tarifa del paquete es la más pequeña de tipo `paquete` en la que cabe el peso; si no cabe en ninguna, se pide dividir el pedido.
+- **Importes.** Los calcula siempre la API: cada producto con su IVA y el envío con `iva_general`. El coste de envío sale de `coste_envio_domicilio` y `coste_envio_punto`. Si el total ha cambiado desde que el cliente lo vio, no se crea el pedido y se le enseña el nuevo.
+- **Stock.** Se comprueba al hacer el pedido, pero no se reserva: lo descuenta la base de datos cuando la oficina lo confirma.
+- **Pago.** Se elige tarjeta o efectivo y queda pendiente. Faltan la pasarela REDSYS y las formas de pago especiales.
+- **Destino.** `paquete` no tiene columna de ciudad: se guarda junto a la dirección. Si se recoge en un punto, el destino es la dirección del punto.
+- **Carrito.** De momento vive solo en el navegador, también con la sesión iniciada. Falta pasarlo a las tablas `carrito` y `linea_carrito`.

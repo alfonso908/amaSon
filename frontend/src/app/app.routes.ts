@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { conPermiso, conRol, sinSesion, soloEmpleados } from './core/guards';
+import { conPermiso, conRol, conSesion, sinSesion, soloEmpleados } from './core/guards';
 import { LayoutPublico } from './marco/layout-publico';
 import { LayoutEmpleado } from './marco/layout-empleado';
 
@@ -29,10 +29,10 @@ export const routes: Routes = [
 
       { path: 'cuenta', title: 'Mi cuenta · amaSón', canActivate: [conRol('cliente', 'empresa', 'punto_colaborador')], loadComponent: () => import('./paginas/cuenta').then((m) => m.Cuenta) },
 
-      // Fases posteriores
-      { path: 'productos', title: 'Productos · amaSón', ...proximamente('Productos') },
-      { path: 'productos/:id', title: 'Productos · amaSón', ...proximamente('Productos') },
-      { path: 'carrito', title: 'Carrito · amaSón', ...proximamente('Carrito') },
+      { path: 'productos', title: 'Productos · amaSón', loadComponent: () => import('./paginas/tienda/productos').then((m) => m.Productos) },
+      { path: 'productos/:id', title: 'Productos · amaSón', loadComponent: () => import('./paginas/tienda/productos').then((m) => m.Productos) },
+      { path: 'carrito', title: 'Carrito · amaSón', loadComponent: () => import('./paginas/tienda/carrito').then((m) => m.Carrito) },
+      { path: 'tramitar', title: 'Tramitar pedido · amaSón', canActivate: [conSesion], loadComponent: () => import('./paginas/tienda/tramitar').then((m) => m.Tramitar) },
     ],
   },
   {

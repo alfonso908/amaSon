@@ -253,3 +253,49 @@ export interface ContactoExterno {
   parecidoA: string | null;
   retenidos: RetenidoContacto[];
 }
+
+export interface ProductoTienda {
+  id: number;
+  nombre: string;
+  descripcion: string | null;
+  categoria: string | null;
+  imagenUrl: string | null;
+  precio: number;
+  ivaPorcentaje: number;
+  stock: number;
+  pesoKg: number;
+  altoCm: number | null;
+  anchoCm: number | null;
+  largoCm: number | null;
+  fragil: boolean;
+}
+
+export interface LineaPedida {
+  idProducto: number;
+  cantidad: number;
+}
+
+export type TipoEntrega = 'domicilio' | 'punto_recogida';
+
+export interface ResumenPedido {
+  lineas: { idProducto: number; nombre: string; cantidad: number; precioUnitario: number; importe: number }[];
+  subtotal: number;
+  costeEnvio: number;
+  impuestos: number;
+  total: number;
+}
+
+export interface DatosEnvio {
+  nombre: string;
+  telefono: string | null;
+  direccion: string | null;
+  ciudad: string | null;
+  codigoPostal: string | null;
+}
+
+export interface PedidoCreado {
+  idPedido: number;
+  numeroSeguimiento: string;
+  total: number;
+  fechaEstimada: string;
+}

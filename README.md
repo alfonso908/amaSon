@@ -33,6 +33,12 @@ La primera vez se cargan el esquema y los datos de prueba. Para empezar de cero:
 docker compose down -v
 ```
 
+### Usar una base de datos que ya existe
+
+Si la base de datos ya está en un servidor, no hace falta Docker: rellena en `.env` los datos `BD_SERVIDOR`, `BD_PUERTO`, `BD_NOMBRE`, `BD_USUARIO` y `BD_PASSWORD` y reinicia la API. Si están rellenos, mandan sobre `ConnectionStrings:Amason`; si están vacíos, se usa esa cadena (apartado 2). `Jwt:Clave` hace falta en los dos casos. Las pruebas no leen nunca estos datos.
+
+Para crear pedidos, la base de datos necesita al menos una empresa `propia` con productos activos y con stock, y una tarifa activa de tipo `paquete`.
+
 ## 2. Secretos del backend
 
 Los secretos no van en Git: se guardan con `user-secrets` (o en variables de entorno). Usa el usuario y la contraseña de MySQL de tu `.env`:
@@ -135,6 +141,10 @@ Todos tienen la contraseña **`Amason2026!`** (solo para desarrollo). Se entra c
 | GET | `/api/seguimiento/{numero}` | Cualquiera (sin sesión solo se ve la ciudad) |
 | GET | `/api/seguimiento/mios` | Con sesión |
 | GET | `/api/publico/puntos`, `/api/publico/mas-vendidos`, `/api/publico/contacto` | Cualquiera |
+| GET | `/api/tienda/productos` | Cualquiera |
+| POST | `/api/tienda/resumen` | Cualquiera: importes del carrito, sin guardar nada |
+| GET | `/api/tienda/datos-envio` | Cliente con sesión |
+| POST | `/api/tienda/pedidos` | Cliente con sesión: crea el pedido, su paquete y el pago pendiente |
 | GET | `/api/logistica/mapa?fecha=` | Permiso `rutas` (leer) |
 | POST | `/api/logistica/rutas/{id}/iniciar` | Permiso `rutas` (editar) |
 | GET, POST | `/api/logistica/simulador` | Permiso `rutas` (leer para ver, editar para encender o parar) |

@@ -3,6 +3,7 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
 import { Logo } from '../ui/logo';
+import { CarritoServicio } from '../core/carrito';
 import { SesionServicio } from '../core/sesion';
 
 interface Enlace {
@@ -35,7 +36,7 @@ interface Enlace {
             }
           </ul>
           <ul class="utilidades">
-            <li><a routerLink="/carrito" routerLinkActive="activo" ariaCurrentWhenActive="page">Carrito</a></li>
+            <li><a routerLink="/carrito" routerLinkActive="activo" ariaCurrentWhenActive="page">Carrito{{ carrito.unidades() ? ' (' + carrito.unidades() + ')' : '' }}</a></li>
             <li>
               <a class="cuenta" [routerLink]="sesion.conSesion() ? sesion.inicioDe() : '/acceso'"
                  routerLinkActive="activo" ariaCurrentWhenActive="page">
@@ -110,6 +111,7 @@ interface Enlace {
 })
 export class LayoutPublico {
   protected readonly sesion = inject(SesionServicio);
+  protected readonly carrito = inject(CarritoServicio);
   protected readonly menuAbierto = signal(false);
   protected readonly secciones: Enlace[] = [
     { ruta: '/', texto: 'Inicio', exacto: true },
