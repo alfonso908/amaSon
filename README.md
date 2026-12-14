@@ -1,5 +1,5 @@
 # amaSón
-
+si
 Aplicación de amaSón: paquetería y tienda web propia.
 
 | Carpeta | Contenido |
@@ -168,6 +168,17 @@ Todos tienen la contraseña **`Amason2026!`** (solo para desarrollo). Se entra c
 | GET, POST | `/api/tienda/pedidos`, `/api/tienda/pedidos/{id}` | Clientes, solo sus pedidos |
 | POST | `/api/tienda/pedidos/{id}/pagar`, `.../cancelar` | Clientes, solo sus pedidos (cancelar: solo pendientes; lo pagado con tarjeta se devuelve) |
 | POST | `/api/tienda/redsys/respuesta`, `/api/tienda/redsys/notificacion` | REDSYS (solo vale con la firma buena) |
+| GET | `/api/admin/panel`, `/api/admin/buscar?q=`, `/api/admin/alertas?sinLeer=&todas=&pagina=` | Oficina: cada cifra según los permisos (todas las alertas, con el permiso de alertas) |
+| PUT | `/api/admin/alertas/{id}/leida` | Oficina: sus alertas y las de su departamento |
+| GET, POST | `/api/admin/pedidos`, `/api/admin/pedidos/{id}` | Permiso de pedidos (crear: editar; pedidos por teléfono) |
+| POST | `/api/admin/pedidos/{id}/confirmar`, `.../cancelar`, `.../enlace-pago`, `.../albaran` | Pedidos (editar); enlace: pagos; albarán: albaranes |
+| GET, POST | `/api/admin/albaranes`, `/api/admin/albaranes/{id}`, `.../factura` | Albaranes (factura: facturas, editar) |
+| GET, POST | `/api/admin/facturas`, `/api/admin/facturas/{id}`, `.../anular` (total), `.../pagos` (pagos) | Facturas |
+| GET, POST | `/api/admin/pagos`, `/api/admin/pagos/{id}/cobrado` | Pagos |
+| GET, POST, PUT | `/api/admin/clientes`, `/empresas`, `/proveedores`, `/productos` (+ `/{id}`, `/{id}/activo`) | Su permiso (cambiar: editar) |
+| PUT | `/api/admin/clientes/{id}/formas-pago`, POST `/api/admin/productos/{id}/stock` | Clientes / productos (editar) |
+| GET, POST, PUT, DELETE | `/api/admin/categorias` | Permiso de productos |
+| GET, POST, PUT | `/api/admin/compras`, `/api/admin/compras/{id}`, `.../estado` | Permiso de proveedores |
 | GET | `/api/textos?idioma=es`, `/api/textos/idiomas` | Público (textos de las pantallas) |
 | PUT | `/api/textos/mi-idioma` | Con sesión (guarda el idioma del usuario) |
 

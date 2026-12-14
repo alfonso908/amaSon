@@ -91,3 +91,16 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **Pantallas.** `/productos` (filtros en la dirección, para poder compartirla), `/productos/:id`, `/carrito`, `/pedido`, `/pedido/resultado` y `/cuenta/pedidos`. Para tramitar el pedido hay que iniciar sesión con una cuenta de cliente; se vuelve a `/pedido` con el carrito ya sumado. Si REDSYS no está configurado, la tarjeta (y las formas que cobran con tarjeta al pedir) salen desactivadas con un aviso.
 - **Productos sin foto.** Se muestra un hueco con la inicial del producto; si la foto no carga, también.
 - **Corrección.** `GET /api/tienda/categorias` daba 500: EF no traducía el filtro hecho sobre el record. Se filtra antes de crearlo y hay una prueba.
+
+## Fase 6: administración
+
+- **Albaranes.** Uno por pedido, con todas sus líneas, cuando el pedido está en curso o entregado. Numeración `ALB-AAAA-NNNN`.
+- **Facturas.** Del albarán, con el pedido ya entregado. Usa los importes del pedido (base = productos + envío; IVA = impuestos) y añade una línea de envío. Si lo pagado ya cubre el total, nace pagada; si no, vence a los 30 días (cliente `inmediato`) o el próximo día de cobro (`acumulado`). Numeración `FAC-AAAA-NNNN`.
+- **Cobros.** Una factura se da por pagada con los pagos del pedido más los registrados en la propia factura. Un pago de oficina no puede superar lo que falta. La tarjeta solo se cobra por REDSYS; en la oficina se marca como cobrado lo que es en efectivo o por transferencia.
+- **Anular.** Solo facturas pendientes o vencidas, con el permiso de facturas a nivel total.
+- **Enlace de pago.** Correo desde la cuenta de la empresa a `/cuenta/pedidos/:id`. Si el cliente no tiene cuenta, no se puede: su pago se registra a mano.
+- **Pedidos por teléfono.** Canal `telefono`, registrados por el empleado; no se cobra nada en el momento. La oficina puede cancelar pedidos pendientes o en curso (el aviso al repartidor es de la fase 7).
+- **Stock.** Los productos nuevos empiezan con stock 0. Una entrada suma unidades; un ajuste pone el stock real contado y necesita motivo. Las compras entran en stock al marcarlas recibidas (`COM-AAAA-NNNN`, borrador → enviada → recibida, o cancelada).
+- **Permisos.** Las compras van con el permiso de proveedores y las categorías con el de productos. Las alertas que ve cada uno son las suyas y las de su departamento; con el permiso de alertas, todas.
+- **Buscador.** Solo busca en lo que deja ver cada permiso. Sin el permiso de paquetes, de un paquete solo se sabe si está entregado o no.
+- **Para más adelante.** Reclamaciones y documentos (fase 9), reembolsos de devoluciones y cuentas de empresa (fase 8).

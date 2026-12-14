@@ -269,8 +269,9 @@ public sealed class AdminFichasController(ServicioFichas fichas, ServicioProduct
     // Productos
     [HttpGet("productos")]
     [Permiso("productos")]
-    public Task<PaginaDe<ProductoAdmin>> Productos([FromQuery] string? q, [FromQuery] int? categoria, [FromQuery] string? estado, [FromQuery] int pagina, CancellationToken ct) =>
-        productos.ListaAsync(q, categoria, estado, pagina, ct);
+    public Task<PaginaDe<ProductoAdmin>> Productos([FromQuery] string? q, [FromQuery] int? categoria, [FromQuery] string? estado, [FromQuery] int pagina,
+        [FromQuery] int? proveedor, CancellationToken ct) =>
+        productos.ListaAsync(q, categoria, estado, pagina, ct, proveedor);
 
     [HttpGet("productos/{id:int}")]
     [Permiso("productos")]

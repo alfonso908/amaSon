@@ -41,11 +41,13 @@ public sealed record PeticionEstadoCompra(string? Estado);
 /// </summary>
 public sealed class ServicioProductosAdmin(AmasonContext bd)
 {
-    public async Task<PaginaDe<ProductoAdmin>> ListaAsync(string? texto, int? idCategoria, string? estado, int pagina, CancellationToken ct = default)
+    public async Task<PaginaDe<ProductoAdmin>> ListaAsync(string? texto, int? idCategoria, string? estado, int pagina, CancellationToken ct = default,
+        int? idProveedor = null)
     {
         var q = Productos();
         if (Validaciones.Limpio(texto) is { } t) q = q.Where(p => p.Nombre.Contains(t) || p.Sku.Contains(t));
         if (idCategoria is { } c) q = q.Where(p => p.IdCategoria == c);
+        if (idProveedor is { } pr) q = q.Where(p => p.IdProveedor == pr);
         q = estado switch
         {
             "stock_bajo" => q.Where(p => p.StockMinimo != null && p.Stock < p.StockMinimo),
