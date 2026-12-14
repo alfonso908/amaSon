@@ -9,15 +9,13 @@
     <ScrollView>
         <VerticalStackLayout Padding="16,40,16,24" Spacing="28">
 
-            <!-- Logo: cuadrado redondeado verde con la "S" lima + texto amaSón -->
+            <!-- Logo: cuadrado redondeado verde con la "S" del icono de la app + texto amaSón -->
             <HorizontalStackLayout Spacing="10">
                 <Border WidthRequest="44" HeightRequest="44"
                         StrokeThickness="0"
-                        StrokeShape="RoundRectangle 10"
+                        StrokeShape="RoundRectangle 11"
                         BackgroundColor="{StaticResource Marca}">
-                    <Label Text="S" FontSize="28" FontFamily="BricolageBold"
-                           TextColor="{StaticResource Boton}"
-                           HorizontalOptions="Center" VerticalOptions="Center" />
+                    <Image Source="logo_s.png" Aspect="AspectFit" />
                 </Border>
                 <Label Text="amaSón"
                        FontSize="30" FontFamily="BricolageBold"
