@@ -99,13 +99,14 @@ public sealed class ServicioSeguimiento(AmasonContext bd, ServicioPermisos permi
                 exacto ? e.Latitud : null, exacto ? e.Longitud : null)).ToList());
     }
 
-    /// <summary>Los paquetes del cliente con sesión: los de sus pedidos y los que ha enviado él.</summary>
+    /// <summary>Los paquetes del cliente con sesión: los de sus pedidos, los que ha enviado él y, si es una empresa colaboradora, todos los suyos.</summary>
     public async Task<List<PaqueteResumen>> DelClienteAsync(int idUsuario, CancellationToken ct = default)
     {
         var idCliente = await IdClienteAsync(idUsuario, ct);
         if (idCliente is null) return [];
         return await bd.Paquete.AsNoTracking()
-            .Where(p => p.IdCliente == idCliente || (p.IdPedidoNavigation != null && p.IdPedidoNavigation.IdCliente == idCliente))
+            .Where(p => p.IdCliente == idCliente || p.IdEmpresaNavigation.IdCliente == idCliente
+                || (p.IdPedidoNavigation != null && p.IdPedidoNavigation.IdCliente == idCliente))
             .OrderByDescending(p => p.IdPaquete)
             .Select(p => new PaqueteResumen(p.NumeroSeguimiento, p.Estado, p.FechaEstimada, p.FechaEntrega, p.NombreDestinatario, p.IdPedido))
             .ToListAsync(ct);

@@ -40,6 +40,8 @@ var app = builder.Build();
 
 if (args is ["establecer-clave-correo", var email])
     return await EstablecerClaveCorreo.EjecutarAsync(app.Services, email);
+if (args is ["vincular-empresa", var cif])
+    return await VincularEmpresa.EjecutarAsync(app.Services, cif);
 
 // Falla al arrancar, y no en el primer login, si falta el secreto de JWT
 app.Services.GetRequiredService<IOptions<OpcionesJwt>>().Value.ClaveFirma();

@@ -2,6 +2,9 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using AmaSon.Aplicacion.Autenticacion;
+using AmaSon.Aplicacion.Comun;
+using AmaSon.Aplicacion.Registro;
+using AmaSon.Aplicacion.Seguimiento;
 using AmaSon.Aplicacion.Tienda;
 using AmaSon.Dominio.Entidades;
 using AmaSon.Infraestructura.Datos;
@@ -210,6 +213,67 @@ public sealed class TiendaTests : IDisposable
         var datos = await api.ClienteDe(ApiEnMemoria.UsuarioCliente).GetFromJsonAsync<DatosEnvio>("/api/tienda/datos-envio");
         Assert.Equal(new DatosEnvio("Lucía Fernández Gil", "600111222", "Calle de Alcalá 120", "Madrid", "28009"), datos);
     }
+}
+
+public sealed class EnviosEmpresaTests : IDisposable
+{
+    private const int UsuarioEmpresa = 14;
+    private readonly ApiEnMemoria api = new ApiEnMemoria().Sembrar();
+
+    public EnviosEmpresaTests()
+    {
+        using var bd = api.Bd();
+        bd.Usuario.Add(new Usuario { IdUsuario = UsuarioEmpresa, Nombre = "Moda Sur", PasswordHash = "x", IdRol = 8, Activo = true });
+        bd.Cliente.Add(new Cliente
+        {
+            IdCliente = 4, IdUsuario = UsuarioEmpresa, Tipo = "empresa", Nombre = "Moda Sur", NifCif = "B41000004",
+            Email = "pedidos@example.com", ModalidadPago = "inmediato", Activo = true
+        });
+        bd.Pedido.Add(new Pedido { IdPedido = 70, IdCliente = 4, Tipo = "envio", Canal = "web", Estado = "en_curso", FormaPago = "tarjeta", Fecha = DateTime.Now });
+        Paquete Nuevo(string numero, int empresa, int? pedido, string estado) => new()
+        {
+            NumeroSeguimiento = numero, CodigoQr = numero, CodigoRecogida = "1234", IdEmpresa = empresa, IdPedido = pedido, IdTarifa = 3,
+            TipoEntrega = "domicilio", NombreDestinatario = "Destino", DireccionDestino = "Calle 1", CpDestino = "28001", PesoKg = 1, Estado = estado
+        };
+        bd.Paquete.AddRange(
+            Nuevo("AMS000000001", 2, 70, "en_reparto"),       // de la empresa, con pedido suyo
+            Nuevo("AMS000000002", 2, null, "entregado"),      // de la empresa, sin pedido
+            Nuevo("AMS000000003", 1, null, "en_preparacion")); // ajeno
+        bd.SaveChanges();
+    }
+
+    public void Dispose() => api.Dispose();
+
+    private async Task<string[]> NumerosAsync() =>
+        [.. (await api.ClienteDe(UsuarioEmpresa).GetFromJsonAsync<List<PaqueteResumen>>("/api/seguimiento/mios"))!.Select(p => p.NumeroSeguimiento).Order()];
+
+    private ServicioRegistro Registro() => api.Services.CreateScope().ServiceProvider.GetRequiredService<ServicioRegistro>();
+
+    [Fact]
+    public async Task Al_vincularla_ve_todos_sus_envios_y_ninguno_ajeno()
+    {
+        Assert.Equal(["AMS000000001"], await NumerosAsync());
+
+        await Registro().VincularEmpresaAsync(" b41000004 ");
+
+        Assert.Equal(["AMS000000001", "AMS000000002"], await NumerosAsync());
+        var empresa = api.ClienteDe(UsuarioEmpresa);
+        var suyo = await empresa.GetFromJsonAsync<SeguimientoVista>("/api/seguimiento/AMS000000002");
+        Assert.Equal(("empresa", "Destino", null), (suyo!.Acceso, suyo.NombreDestinatario, suyo.CodigoRecogida));
+        Assert.Equal("publico", (await empresa.GetFromJsonAsync<SeguimientoVista>("/api/seguimiento/AMS000000003"))!.Acceso);
+        Assert.Equal(409, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => Registro().VincularEmpresaAsync("B41000004"))).Estado);
+    }
+
+    [Fact]
+    public async Task El_perfil_dice_si_es_empresa_aunque_su_rol_sea_cliente()
+    {
+        Assert.True((await api.ClienteDe(UsuarioEmpresa).GetFromJsonAsync<PerfilUsuario>("/api/auth/yo"))!.EsEmpresa);
+        Assert.False((await api.ClienteDe(ApiEnMemoria.UsuarioCliente).GetFromJsonAsync<PerfilUsuario>("/api/auth/yo"))!.EsEmpresa);
+    }
+
+    [Fact]
+    public async Task Solo_se_vinculan_cuentas_de_empresa_registradas() =>
+        Assert.Equal(404, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => Registro().VincularEmpresaAsync("12345678Z"))).Estado);
 }
 
 /// <summary>Lo mismo contra MySQL, con sus triggers y restricciones.</summary>

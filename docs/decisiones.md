@@ -75,3 +75,9 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **Pago.** Se elige tarjeta o efectivo y queda pendiente. Faltan la pasarela REDSYS y las formas de pago especiales.
 - **Destino.** `paquete` no tiene columna de ciudad: se guarda junto a la dirección. Si se recoge en un punto, el destino es la dirección del punto.
 - **Carrito.** De momento vive solo en el navegador, también con la sesión iniciada. Falta pasarlo a las tablas `carrito` y `linea_carrito`.
+
+## Cuenta de empresa (RF-20)
+
+- **Qué ve.** Los paquetes de su empresa colaboradora, vengan o no de un pedido, además de los de sus compras. Puede buscarlos por número o destinatario y filtrarlos por estado.
+- **Vincular la cuenta.** El registro no une la cuenta a la empresa aunque coincida el CIF: es un dato público y daría acceso a los datos de los destinatarios. Lo hace la oficina con `vincular-empresa` (ver README) hasta que haya pantalla de empresas.
+- **Cómo se reconoce.** Por `cliente.tipo = 'empresa'`, que es igual en la v9 y en la v11, y no por el rol.

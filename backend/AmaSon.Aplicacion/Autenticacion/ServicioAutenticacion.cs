@@ -19,7 +19,8 @@ public sealed record PeticionRestablecer(string Token, string Password);
 
 public sealed record PerfilUsuario(
     int Id, string Nombre, string? Apellidos, string? Email, string? NombreUsuario, string Rol,
-    bool EsEmpleado, string? Departamento, string? EstadoPunto, int? IdCliente, List<PermisoUsuario> Permisos);
+    bool EsEmpleado, string? Departamento, string? EstadoPunto, int? IdCliente, List<PermisoUsuario> Permisos,
+    bool EsEmpresa = false);
 
 public sealed record RespuestaSesion(string TokenAcceso, DateTime ExpiraAcceso, string TokenRefresh, PerfilUsuario Perfil);
 
@@ -226,10 +227,10 @@ public sealed class ServicioAutenticacion(
             .Select(e => e.IdDepartamentoNavigation.Nombre).FirstOrDefaultAsync(ct);
         var esEmpleado = departamento is not null;
         var estadoPunto = await bd.PuntoColaborador.Where(pc => pc.IdUsuario == u.IdUsuario).Select(pc => pc.Estado).FirstOrDefaultAsync(ct);
-        var idCliente = await bd.Cliente.Where(c => c.IdUsuario == u.IdUsuario).Select(c => (int?)c.IdCliente).FirstOrDefaultAsync(ct);
+        var cliente = await bd.Cliente.Where(c => c.IdUsuario == u.IdUsuario).Select(c => new { c.IdCliente, c.Tipo }).FirstOrDefaultAsync(ct);
         var lista = esEmpleado ? await permisos.DeUsuarioAsync(u.IdUsuario, ct) : [];
 
         return new PerfilUsuario(u.IdUsuario, u.Nombre, u.Apellidos, u.Email, u.NombreUsuario, u.IdRolNavigation.Nombre.ToLowerInvariant(),
-            esEmpleado, departamento, estadoPunto, idCliente, lista);
+            esEmpleado, departamento, estadoPunto, cliente?.IdCliente, lista, cliente?.Tipo == "empresa");
     }
 }

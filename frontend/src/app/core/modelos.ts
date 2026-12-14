@@ -20,6 +20,8 @@ export interface Perfil {
   estadoPunto: 'pendiente' | 'aprobada' | 'rechazada' | null;
   idCliente: number | null;
   permisos: PermisoUsuario[];
+  /** Falta en las sesiones guardadas antes de que existiera. */
+  esEmpresa?: boolean;
 }
 
 export interface Sesion {

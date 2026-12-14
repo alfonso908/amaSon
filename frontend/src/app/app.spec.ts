@@ -16,6 +16,7 @@ import { BarraFases } from './ui/barra-fases';
 import { passwordSegura } from './paginas/acceso/recuperar';
 import { CarritoServicio } from './core/carrito';
 import { Tramitar } from './paginas/tienda/tramitar';
+import { Cuenta } from './paginas/cuenta';
 import { tamano } from './paginas/correo/correo-comun';
 
 const perfil = (cambios: Partial<Perfil> = {}): Perfil => ({
@@ -198,5 +199,35 @@ describe('Tramitar pedido', () => {
 
     expect(pagina.textContent).toContain('AMS123456789');
     expect(carrito.unidades()).toBe(0);
+  });
+});
+
+describe('Envíos de una empresa', () => {
+  it('ve todos sus envíos y los filtra por estado y destinatario', async () => {
+    const empresa = perfil({ rol: 'cliente', esEmpleado: false, esEmpresa: true, idCliente: 4, permisos: [] });
+    configurar(empresa);
+    const control = TestBed.inject(HttpTestingController);
+    const f = TestBed.createComponent(Cuenta);
+    const pagina = f.nativeElement as HTMLElement;
+    const envio = (numeroSeguimiento: string, estado: string, nombreDestinatario: string) =>
+      ({ numeroSeguimiento, estado, nombreDestinatario, fechaEstimada: null, fechaEntrega: null, idPedido: null });
+    control.expectOne('/api/auth/yo').flush(empresa);
+    control.expectOne('/api/seguimiento/mios').flush([
+      envio('AMS000000007', 'en_reparto', 'Carmen Ruiz'), envio('AMS000000008', 'en_reparto', 'Raúl Ortega'), envio('AMS000000006', 'entregado', 'Raúl Ortega'),
+    ]);
+    await f.whenStable();
+    f.detectChanges();
+    const numeros = () => [...pagina.querySelectorAll('tbody a')].map((a) => a.textContent);
+    expect(numeros().length).toBe(3);
+    expect([...pagina.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['Todos (3)', 'En reparto (2)', 'Entregado (1)']);
+
+    const estado = pagina.querySelector('select')!;
+    estado.value = 'en_reparto';
+    estado.dispatchEvent(new Event('change'));
+    const buscar = pagina.querySelector<HTMLInputElement>('input[type=search]')!;
+    buscar.value = 'raul';
+    buscar.dispatchEvent(new Event('input'));
+    f.detectChanges();
+    expect(numeros()).toEqual(['AMS000000008']);
   });
 });

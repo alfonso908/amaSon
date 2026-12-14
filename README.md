@@ -92,6 +92,14 @@ En los datos de prueba, las contraseñas de aplicación son bytes de relleno: ha
 
 La API revisa el correo nuevo de todas las cuentas cada `minutos_revision_imap` minutos (`configuracion`); en la bandeja también se puede pedir con "Revisar correo nuevo". Para no hacerlo en local, pon `Correo:RevisarImap` a `false`. Los adjuntos se guardan fuera del repositorio, en `Adjuntos:Carpeta` (por defecto, `%LOCALAPPDATA%\amason\adjuntos`).
 
+## 4b. Vincular una empresa colaboradora
+
+Una empresa se registra sola en la web, pero no ve los paquetes que amaSón reparte por ella hasta que se vincula su cuenta. Comprueba antes que la cuenta es suya: verá los datos de todos los destinatarios.
+
+```powershell
+dotnet run --project backend/AmaSon.Api -- vincular-empresa CIF_DE_LA_EMPRESA
+```
+
 ## 5. Pruebas
 
 ```powershell

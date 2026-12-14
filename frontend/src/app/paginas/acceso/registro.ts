@@ -13,7 +13,7 @@ type TipoRegistro = 'particular' | 'empresa' | 'punto';
 
 const OPCIONES: { valor: TipoRegistro; titulo: string; texto: string }[] = [
   { valor: 'particular', titulo: 'Particular', texto: 'Compra en la tienda y envía paquetes.' },
-  { valor: 'empresa', titulo: 'Empresa', texto: 'Compras y envíos con factura a tu empresa.' },
+  { valor: 'empresa', titulo: 'Empresa', texto: 'Consulta el estado de los paquetes que repartimos por tu empresa.' },
   { valor: 'punto', titulo: 'Punto de recogida', texto: 'Tu tienda guarda paquetes y cobra comisión.' },
 ];
 
@@ -101,6 +101,11 @@ const OPCIONES: { valor: TipoRegistro; titulo: string; texto: string }[] = [
             </div>
           </form>
         } @else {
+          @if (tipo() === 'empresa') {
+            <app-aviso tipo="info">
+              <p>Si amaSón ya reparte los paquetes de tu empresa, la oficina comprobará tus datos y los verás en tu cuenta. Mientras tanto puedes entrar y comprar.</p>
+            </app-aviso>
+          }
           <form class="formulario" [formGroup]="cliente" (ngSubmit)="enviarCliente()" novalidate>
             <div class="formulario__fila">
               <app-campo [etiqueta]="tipo() === 'empresa' ? 'Razón social' : 'Nombre'" [control]="cliente.controls.nombre" [enviado]="enviado()">
