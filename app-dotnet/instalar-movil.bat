@@ -57,6 +57,14 @@ rem 4. Compilar, instalar y abrir la app en el movil (-d = el movil del cable, n
 echo Compilando e instalando la app en el movil (la primera vez tarda varios minutos)...
 dotnet build src\AmaSonReparto -t:Run -f net10.0-android -p:AndroidSdkDirectory="%SDK%" -p:AdbTarget=-d
 if errorlevel 1 (
+    rem A veces falla porque otra compilacion, por ejemplo iniciar.bat, usaba la misma carpeta obj.
+    rem Se borran los archivos temporales de Android y se intenta otra vez.
+    echo.
+    echo Ha fallado. Limpiando los archivos temporales de Android y reintentando...
+    rmdir /s /q "src\AmaSonReparto\obj\Debug\net10.0-android" 2>nul
+    dotnet build src\AmaSonReparto -t:Run -f net10.0-android -p:AndroidSdkDirectory="%SDK%" -p:AdbTarget=-d
+)
+if errorlevel 1 (
     echo.
     echo ERROR: no se pudo instalar la app. Revisa los mensajes de arriba.
     pause
