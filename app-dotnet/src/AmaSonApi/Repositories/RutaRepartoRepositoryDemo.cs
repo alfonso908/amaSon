@@ -12,24 +12,6 @@ internal sealed class RutaRepartoRepositoryDemo(RepartoFake reparto, IRepartidor
         return Task.FromResult(ruta is null ? null : reparto.LeerPendientes(idRepartidor, ruta));
     }
 
-    public Task<string?> ActualizarJornadaAsync(int idRepartidor, int idRuta, ActualizarJornadaRequest peticion,
-        CancellationToken cancellationToken)
-    {
-        var ruta = Rutas(idRepartidor);
-        return Task.FromResult(ruta?.Id == idRuta
-            ? reparto.ActualizarJornada(idRepartidor, ruta, peticion)
-            : "No tienes esa ruta asignada.");
-    }
-
-    public Task<(EntregaHechaDto? Entrega, string? Error)> ConfirmarEntregaAsync(
-        int idRepartidor, ConfirmarEntregaRequest peticion, CoordenadaDto posicion, CancellationToken cancellationToken)
-    {
-        var ruta = Rutas(idRepartidor);
-        return Task.FromResult(ruta is null
-            ? (null, "No tienes una ruta asignada.")
-            : reparto.Confirmar(idRepartidor, ruta, peticion, posicion));
-    }
-
     public async Task<IReadOnlyList<RutaAsignada>> ListarActualesAsync(CancellationToken cancellationToken)
     {
         var lista = new List<RutaAsignada>();
@@ -39,8 +21,7 @@ internal sealed class RutaRepartoRepositoryDemo(RepartoFake reparto, IRepartidor
                 continue;
 
             var pendientes = reparto.LeerPendientes(repartidor.Id, ruta);
-            if (pendientes.Estado != "finalizada")
-                lista.Add(new(repartidor.Id, repartidor.Nombre, pendientes, pendientes.EntregasHechas.Count));
+            lista.Add(new(repartidor.Id, repartidor.Nombre, pendientes, pendientes.EntregasHechas.Count));
         }
         return lista;
     }
@@ -62,7 +43,6 @@ internal sealed class RutaRepartoRepositoryDemo(RepartoFake reparto, IRepartidor
             [
                 new(6, null, "AMS-DEMO-000006", "Calle Mauricio Moro Pareto 2", "29002"),
                 new(7, null, "AMS-DEMO-000007", "Alameda Principal 20", "29005", TipoEntrega.PuntoRecogida)
-                    { NombrePunto = "Kiosco Alameda" }
             ]),
             101 => new(101, fecha, "en_curso", "6101LMB",
             [

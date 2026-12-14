@@ -43,8 +43,6 @@
                         Style="{StaticResource BotonMarca}"
                         HorizontalOptions="Start" Clicked="OnReintentarClicked" />
 
-                <Picker x:Name="Filtro" Title="Filtrar pedidos" SelectedIndexChanged="OnFiltroCambiado" IsVisible="False"
-                        SemanticProperties.Description="Estado de los pedidos" />
                 <Label x:Name="SeccionLabel" Text="Entregas pendientes" Style="{StaticResource Seccion}"
                        Margin="4,4,0,0" IsVisible="False" />
             </VerticalStackLayout>
@@ -54,8 +52,13 @@
             <DataTemplate x:DataType="pages:FilaPedido">
                 <Grid Padding="16,4,16,10">
                     <Border Style="{StaticResource Tarjeta}" Padding="16,14">
-                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="14">
-                            <VerticalStackLayout Spacing="4">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                            <!-- Número de parada en el recorrido -->
+                            <Border Style="{StaticResource Avatar}" WidthRequest="40" HeightRequest="40"
+                                    StrokeShape="RoundRectangle 20" VerticalOptions="Start">
+                                <Label Text="{Binding Numero}" Style="{StaticResource TextoAvatar}" FontSize="16" />
+                            </Border>
+                            <VerticalStackLayout Grid.Column="1" Spacing="4">
                                 <Label Text="{Binding Direccion}" FontSize="16" FontFamily="BricolageBold" />
                                 <Label Text="{Binding Detalle}" Style="{StaticResource Subtitulo}" FontSize="13" />
                                 <Border Style="{StaticResource Chip}" Margin="0,4,0,0"
@@ -63,12 +66,8 @@
                                     <Label Text="{Binding Tipo}" Style="{StaticResource TextoChip}" />
                                 </Border>
                             </VerticalStackLayout>
-                            <Label Grid.Column="1" Text="→" IsVisible="{Binding Navegable}" FontSize="20"
-                                   FontFamily="BricolageBold" TextColor="{StaticResource TextoSuave}" VerticalOptions="Center" />
-                            <Button Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding Accion}" Margin="0,10,0,0"
-                                    IsVisible="{Binding TieneAccion}" Style="{StaticResource BotonMarca}"
-                                    MinimumHeightRequest="44" HorizontalOptions="Start"
-                                    CommandParameter="{Binding .}" Clicked="OnGestionarClicked" />
+                            <Label Grid.Column="2" Text="→" FontSize="20" FontFamily="BricolageBold"
+                                   TextColor="{StaticResource TextoSuave}" VerticalOptions="Center" />
                         </Grid>
                     </Border>
                 </Grid>

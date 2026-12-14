@@ -35,10 +35,7 @@ public sealed class PlanificadorRutas(
                 destinos.Add(entrega.IdPaquete, new(entrega.IdPaquete, destino.Ubicacion, destino.Exacto));
             }
 
-            var reintentos = ruta.Incidencias.Where(i => i.Estado == EstadoIncidencia.Reintento)
-                .Select(i => i.Paquete.IdPaquete).ToHashSet();
-            var orden = (await ors.OptimizarAsync(salida, destinos.Values.ToArray(), plazo.Token))
-                .OrderBy(reintentos.Contains).ToArray();
+            var orden = await ors.OptimizarAsync(salida, destinos.Values.ToArray(), plazo.Token);
             var paradas = orden.Select(id => destinos[id]).ToArray();
             var trazado = await ors.TrazarAsync(paradas.Select(parada => parada.Ubicacion).Prepend(salida), plazo.Token);
             var entregas = ruta.Entregas.ToDictionary(entrega => entrega.IdPaquete);

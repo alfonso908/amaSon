@@ -7,61 +7,20 @@ namespace AmaSonApi.Services;
 public sealed class RepartoFake
 {
     private readonly Dictionary<(int Repartidor, int Ruta), List<EntregaHechaDto>> _entregas = [];
-    private readonly Dictionary<(int Repartidor, int Ruta), string> _estados = [];
-    private readonly Dictionary<(int Repartidor, int Ruta, int Paquete), IncidenciaRutaDto> _incidencias = [];
     private readonly Lock _cerrojo = new();
 
     public RutaRepartoDto LeerPendientes(int idRepartidor, RutaRepartoDto ruta)
     {
         lock (_cerrojo)
         {
-            var clave = (idRepartidor, ruta.Id);
-            var realizadas = _entregas.GetValueOrDefault(clave)?.ToArray() ?? [];
+            var realizadas = _entregas.GetValueOrDefault((idRepartidor, ruta.Id))?.ToArray() ?? [];
             var codigos = realizadas.Select(entrega => entrega.CodigoPedido).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var incidencias = _incidencias.Where(par => par.Key.Repartidor == idRepartidor && par.Key.Ruta == ruta.Id)
-                .Select(par => par.Value).ToArray();
-            var retornos = incidencias.Where(i => i.Estado != EstadoIncidencia.Reintento)
-                .Select(i => i.Paquete.IdPaquete).ToHashSet();
-            var estado = _estados.GetValueOrDefault(clave, ruta.Estado);
             return ruta with
             {
-                Estado = estado,
-                Entregas = ruta.Entregas.Where(p => !codigos.Contains(p.Codigo) && !retornos.Contains(p.IdPaquete))
-                    .OrderBy(p => _incidencias.ContainsKey((idRepartidor, ruta.Id, p.IdPaquete))).ToArray(),
+                Entregas = ruta.Entregas.Where(pedido => !codigos.Contains(pedido.Codigo)).ToArray(),
                 EntregasHechas = realizadas,
-                PaquetesEntregados = ruta.Entregas.Where(p => codigos.Contains(p.Codigo)).ToArray(),
-                Incidencias = incidencias,
-                PermiteConfirmar = estado == "en_curso"
+                PermiteConfirmar = true
             };
-        }
-    }
-
-    public string? ActualizarJornada(int idRepartidor, RutaRepartoDto ruta, ActualizarJornadaRequest peticion)
-    {
-        lock (_cerrojo)
-        {
-            var actual = LeerPendientes(idRepartidor, ruta);
-            if (Jornada.Validar(actual, peticion) is { } error)
-                return error;
-
-            var clave = (idRepartidor, ruta.Id);
-            switch (peticion.Accion)
-            {
-                case AccionJornada.Empezar:
-                    _estados[clave] = "en_curso";
-                    break;
-                case AccionJornada.Cerrar:
-                    _estados[clave] = "finalizada";
-                    break;
-                default:
-                    var paquete = ruta.Entregas.Single(p => p.IdPaquete == peticion.IdPaquete);
-                    var clavePaquete = (idRepartidor, ruta.Id, paquete.IdPaquete);
-                    var motivo = peticion.Accion == AccionJornada.ConfirmarEnBase
-                        ? _incidencias[clavePaquete].Motivo : peticion.Motivo!.Value;
-                    _incidencias[clavePaquete] = new(paquete, motivo, Jornada.EstadoDe(peticion.Accion));
-                    break;
-            }
-            return null;
         }
     }
 
@@ -78,11 +37,7 @@ public sealed class RepartoFake
             if (confirmada is not null)
                 return (confirmada, null);
 
-            var actual = LeerPendientes(idRepartidor, ruta);
-            if (!actual.PermiteConfirmar)
-                return (null, "La ruta debe estar en curso.");
-
-            var pendiente = actual.Entregas.FirstOrDefault(entrega =>
+            var pendiente = ruta.Entregas.FirstOrDefault(entrega =>
                 string.Equals(codigo, entrega.Codigo, StringComparison.OrdinalIgnoreCase));
             if (pendiente is null)
                 return (null, "El paquete no está pendiente en tu ruta.");
@@ -110,7 +65,6 @@ public sealed class RepartoFake
                 _entregas.Add(clave, entregas = []);
 
             entregas.Add(entrega);
-            _incidencias.Remove((idRepartidor, ruta.Id, pendiente.IdPaquete));
             return (entrega, null);
         }
     }

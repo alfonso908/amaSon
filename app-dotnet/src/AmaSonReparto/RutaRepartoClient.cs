@@ -17,26 +17,6 @@ internal static class RutaRepartoClient
     public static Task<RutaRepartoDto?> ObtenerRutaActualAsync(CancellationToken cancellationToken) =>
         ObtenerAsync<RutaRepartoDto>("api/reparto/ruta-actual", cancellationToken);
 
-    public static async Task<string?> ActualizarJornadaAsync(int idRuta, ActualizarJornadaRequest cambio)
-    {
-        try
-        {
-            using var peticion = await CrearPeticionAsync(HttpMethod.Post, $"api/reparto/rutas/{idRuta}/jornada");
-            peticion.Content = JsonContent.Create(cambio);
-            using var respuesta = await Api.SendAsync(peticion);
-            if (respuesta.IsSuccessStatusCode)
-                return null;
-            if (respuesta.StatusCode == HttpStatusCode.Unauthorized)
-                return "Vuelve a iniciar sesión para actualizar tu ruta.";
-            var problema = await respuesta.Content.ReadFromJsonAsync<Problema>();
-            return problema?.Detail ?? "No se pudo actualizar la ruta.";
-        }
-        catch (Exception error) when (error is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
-        {
-            return MensajeError(error);
-        }
-    }
-
     public static Task<RutaDto?> ObtenerTrayectoAsync(
         int? idPaquete, double? lat, double? lon, CancellationToken cancellationToken)
     {
