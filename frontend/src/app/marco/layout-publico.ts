@@ -60,6 +60,8 @@ interface Enlace {
           <li><a routerLink="/contacto">Contacto</a></li>
           <li><a routerLink="/sobre-nosotros">Sobre nosotros</a></li>
           <li><a routerLink="/registro" [queryParams]="{ tipo: 'punto' }">Quiero ser punto de recogida</a></li>
+          <li><a routerLink="/privacidad">Política de privacidad</a></li>
+          <li><a routerLink="/terminos">Términos y condiciones</a></li>
         </ul>
         <p class="pequeno">amaSón · Paquetería y tienda</p>
       </div>
