@@ -213,6 +213,89 @@ Content-Type: application/json
 GET {{host}}/api/contactos/solicitudes
 Authorization: Bearer {{login.response.body.$.token}}
 
+########## CORREO INTERNO (Juan escribe a Ana; token de Ana para recibir) ##########
+
+### Token de Ana
+# @name ana
+POST {{host}}/api/auth/token
+Content-Type: application/json
+
+{ "email": "ana@amason.com", "password": "{{password}}" }
+
+### A quién se puede escribir (autocompletado del "Para"); ?buscar= filtra
+GET {{host}}/api/interno/destinatarios?buscar=an
+Authorization: Bearer {{login.response.body.$.token}}
+
+### Juan envía un mensaje a Ana y a Pedro
+# @name enviado
+POST {{host}}/api/interno/mensajes
+Authorization: Bearer {{login.response.body.$.token}}
+Content-Type: application/json
+
+{ "para": ["ana@amason.com", "pedro@amason.com"], "asunto": "Pedido 42", "cuerpo": "¿Ha salido ya el pedido 42?" }
+
+### Un destinatario que no es cuenta amaSón activa -> 400 con noAutorizados (no se envía nada)
+POST {{host}}/api/interno/mensajes
+Authorization: Bearer {{login.response.body.$.token}}
+Content-Type: application/json
+
+{ "para": ["ana@amason.com", "cliente.aprobado@example.com"], "asunto": "Mezclado", "cuerpo": "" }
+
+### Ana: mensajes sin leer
+GET {{host}}/api/interno/no-leidos
+Authorization: Bearer {{ana.response.body.$.token}}
+
+### Ana: bandeja de entrada (?carpeta=Entrada|Archivados|Papelera  ?pagina=1&tamano=20)
+GET {{host}}/api/interno/recibidos
+Authorization: Bearer {{ana.response.body.$.token}}
+
+### Ana abre el mensaje (queda leído)
+GET {{host}}/api/interno/mensajes/{{enviado.response.body.$.id}}
+Authorization: Bearer {{ana.response.body.$.token}}
+
+### Ana responde (mismo hilo)
+# @name respuesta
+POST {{host}}/api/interno/mensajes
+Authorization: Bearer {{ana.response.body.$.token}}
+Content-Type: application/json
+
+{ "para": ["juan@amason.com"], "asunto": "Re: Pedido 42", "cuerpo": "Sí, salió esta mañana.", "respuestaA": {{enviado.response.body.$.id}} }
+
+### El hilo entero
+GET {{host}}/api/interno/mensajes/{{respuesta.response.body.$.id}}/hilo
+Authorization: Bearer {{login.response.body.$.token}}
+
+### Juan: enviados (?carpeta=Enviados|Archivados|Papelera)
+GET {{host}}/api/interno/enviados
+Authorization: Bearer {{login.response.body.$.token}}
+
+### Ana lo archiva / lo marca como no leído / lo borra (va a su papelera) / lo restaura
+POST {{host}}/api/interno/mensajes/{{enviado.response.body.$.id}}/archivar
+Authorization: Bearer {{ana.response.body.$.token}}
+
+###
+POST {{host}}/api/interno/mensajes/{{enviado.response.body.$.id}}/no-leido
+Authorization: Bearer {{ana.response.body.$.token}}
+
+###
+DELETE {{host}}/api/interno/mensajes/{{enviado.response.body.$.id}}
+Authorization: Bearer {{ana.response.body.$.token}}
+
+###
+POST {{host}}/api/interno/mensajes/{{enviado.response.body.$.id}}/restaurar
+Authorization: Bearer {{ana.response.body.$.token}}
+
+### Un mensaje en el que no participa -> 404 (la CEO tampoco puede leerlo)
+# @name elena
+POST {{host}}/api/auth/token
+Content-Type: application/json
+
+{ "email": "elena@amason.com", "password": "{{password}}" }
+
+###
+GET {{host}}/api/interno/mensajes/{{enviado.response.body.$.id}}
+Authorization: Bearer {{elena.response.body.$.token}}
+
 ########## PUNTOS DE RECOGIDA ##########
 
 ### Formulario público (sin token). Siempre responde 202, aunque el correo ya exista

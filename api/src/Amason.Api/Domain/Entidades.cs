@@ -78,8 +78,10 @@ public class Mensaje
     public DateTime Fecha { get; set; } = DateTime.UtcNow;
     public OrigenMensaje Origen { get; set; }
     public string? MessageIdSmtp { get; set; }
-    public int? RespuestaAId { get; set; }
+    public int? RespuestaAId { get; set; }     // mensaje al que responde (hilos)
     public Mensaje? RespuestaA { get; set; }
+    // Dónde lo ve quien lo escribió (campo carpeta_remitente de la BD)
+    public CarpetaEnviado CarpetaRemitente { get; set; } = CarpetaEnviado.Enviados;
     public List<MensajeDestinatario> Destinatarios { get; set; } = new();
 }
 
@@ -92,7 +94,9 @@ public class MensajeDestinatario
     public Usuario? Usuario { get; set; }
     public string? EmailExterno { get; set; }  // destinatario externo (Saliente)
     public bool Leido { get; set; }
-    public bool Eliminado { get; set; }
+    // Dónde lo ve cada destinatario (campo carpeta de la BD). Un mensaje no se borra nunca de
+    // verdad: lo comparten remitente y destinatarios, y cada uno lo mueve en sus carpetas.
+    public CarpetaRecibido Carpeta { get; set; } = CarpetaRecibido.Entrada;
 }
 
 // Correos recibidos que esperan a que el admin decida: remitente no aprobado, o una

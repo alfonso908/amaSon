@@ -52,6 +52,9 @@ public class AmasonDbContext(DbContextOptions<AmasonDbContext> options)
         mb.Entity<Mensaje>(e =>
         {
             e.Property(m => m.Origen).HasConversion<string>();
+            e.Property(m => m.CarpetaRemitente).HasConversion<string>();
+            e.Property(m => m.Asunto).HasMaxLength(200);
+            e.HasIndex(m => new { m.RemitenteId, m.CarpetaRemitente });
             e.HasOne(m => m.Remitente).WithMany().HasForeignKey(m => m.RemitenteId)
                 .OnDelete(DeleteBehavior.Restrict);
             e.HasOne(m => m.RespuestaA).WithMany().HasForeignKey(m => m.RespuestaAId)
@@ -61,6 +64,8 @@ public class AmasonDbContext(DbContextOptions<AmasonDbContext> options)
         mb.Entity<MensajeDestinatario>(e =>
         {
             e.HasOne(d => d.Mensaje).WithMany(m => m.Destinatarios).HasForeignKey(d => d.MensajeId);
+            e.Property(d => d.Carpeta).HasConversion<string>();
+            e.HasIndex(d => new { d.UsuarioId, d.Carpeta });
             e.HasOne(d => d.Usuario).WithMany().HasForeignKey(d => d.UsuarioId)
                 .OnDelete(DeleteBehavior.Restrict);
         });

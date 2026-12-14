@@ -167,6 +167,22 @@ main                      ← rama del grupo. NUNCA trabajar ni hacer PR directa
 - Pendiente para el paso 5: en `ListaConfianza.CambiarEstadoAsync`, al aprobar, entregar los retenidos
   del remitente; al rechazar, descartarlos.
 
+## Correo interno (paso 4, hecho)
+
+- Reglas en `Correo/CorreoInterno`:
+  - `PuedeUsarlo` exige una cuenta amaSón activa.
+  - `Visibles(usuarioId)` es el punto de partida de **toda** consulta de mensajes de un usuario, para evitar el IDOR.
+  - `EnviarAsync` comprueba cada destinatario con `PoliticaCorreo`. Si alguno falla no envía nada y
+    devuelve `noAutorizados`. Respuestas solo a mensajes visibles (si no, 404) e internos (si no, 400).
+  - `HiloAsync` sube por `RespuestaAId` hasta el primero y baja por las respuestas; devuelve solo los visibles.
+- `/api/interno`: `destinatarios`, `recibidos?carpeta=`, `enviados?carpeta=`, `no-leidos`,
+  `POST mensajes`, `GET mensajes/{id}` (marca leído), `mensajes/{id}/hilo`, `no-leido`, `archivar`,
+  `restaurar`, `DELETE` (a la papelera). Listas paginadas con `PaginaDto` (máximo 100).
+- Carpetas como en la BD:
+  - `MensajeDestinatario.Carpeta` (`CarpetaRecibido`: Entrada, Archivados, Papelera).
+  - `Mensaje.CarpetaRemitente` (`CarpetaEnviado`: Enviados, Archivados, Papelera).
+  - Cada usuario solo mueve **su** copia; un mensaje nunca se borra de la BD.
+
 ## Estructura del código
 
 ```
@@ -176,8 +192,10 @@ src/Amason.Api/
                  SesionValida.cs, ErroresIdentityEs.cs, LimitesPeticiones.cs
   Controllers/   AuthController, WebmailController (GET /api/webmail/destinatario),
                  AdminCuentasController, AdminPuntosController, PuntosController (formulario público),
-                 AdminContactosController, ContactosController, RespuestasError
+                 AdminContactosController, ContactosController, CorreoInternoController,
+                 RespuestasError
   Correo/        NormalizadorEmail, DireccionesEmpresa (etiquetas), PoliticaCorreo, ListaConfianza,
+                 CorreoInterno,
                  IEnvioCorreo / ILectorCorreo, EnvioCorreoSmtp
   Data/          AmasonDbContext, DatosPrueba (solo en Development)
   Domain/        Entidades (Usuario, PuntoColaborador, ContactoExterno, Mensaje, MensajeDestinatario,
@@ -186,7 +204,7 @@ src/Amason.Api/
 tests/Amason.Api.Tests/
   NormalizadorEmailTests, DireccionesEmpresaTests, EnvioCorreoSmtpTests,
   PoliticaCorreoTests (BD en memoria), AuthTests + WebmailTests + AdminCuentasTests +
-  PuntosRecogidaTests + ListaConfianzaTests + SolicitudesContactoTests + FabricaApi (WebApplicationFactory con SQLite temporal; ayudas
+  PuntosRecogidaTests + ListaConfianzaTests + SolicitudesContactoTests + CorreoInternoTests + FabricaApi (WebApplicationFactory con SQLite temporal; ayudas
   ClienteWebAsync, ClienteAppAsync, ConBd; SolicitudesPorHora para probar el límite)
 ```
 
@@ -213,7 +231,8 @@ dotnet run --project src/Amason.Api --launch-profile https   # https://localhost
 
 - Hecho: esqueleto, normalizador, política de correo, envío SMTP por la cuenta de empresa con
   etiqueta, login con Identity y cambio de contraseña obligatorio, paso 2 (admin gestiona cuentas
-  y puntos de recogida; sesiones que se cierran al momento), paso 3 (lista de confianza).
-- Siguiente: paso 4 (correo interno), luego 5 (correo externo, IMAP y retenidos).
+  y puntos de recogida; sesiones que se cierran al momento), paso 3 (lista de confianza),
+  paso 4 (correo interno).
+- Siguiente: paso 5 (correo externo, IMAP y retenidos).
 - Conexión con Angular: en desarrollo, usar un proxy de Angular (`proxy.conf.json` → `https://localhost:7001`)
   para que la cookie `SameSite=Strict` funcione sin CORS.

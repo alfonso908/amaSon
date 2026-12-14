@@ -42,6 +42,21 @@ public enum EstadoSolicitudPunto
     Rechazada
 }
 
+// Carpetas de quien recibe un mensaje y de quien lo envía (como en la BD)
+public enum CarpetaRecibido
+{
+    Entrada,
+    Archivados,
+    Papelera
+}
+
+public enum CarpetaEnviado
+{
+    Enviados,
+    Archivados,
+    Papelera
+}
+
 public enum OrigenMensaje
 {
     Interno,  // chat interno entre cuentas amaSón, solo en nuestra BD

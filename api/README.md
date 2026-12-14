@@ -46,11 +46,21 @@ controlado por una lista de confianza.
     - piden que se añada uno en `POST /api/contactos/solicitudes`,
     - y ven solo las suyas en `GET /api/contactos/solicitudes`.
   - Nunca pueden ser contacto las direcciones `@amason.com` ni el buzón de la empresa (con o sin etiqueta).
+- **Correo interno** (`/api/interno`, todas las cuentas amaSón; los puntos de recogida no):
+  - **Enviar:** `POST /mensajes` (con `respuestaA` para responder en el hilo). Si algún destinatario no es
+    una cuenta amaSón activa, no se envía nada y se devuelve `noAutorizados`.
+  - **Listas:** `GET /recibidos` (carpetas Entrada, Archivados y Papelera) y `GET /enviados`, por páginas;
+    `GET /no-leidos` y `GET /destinatarios` (autocompletado del "Para").
+  - **Leer:** `GET /mensajes/{id}` lo marca como leído; `GET /mensajes/{id}/hilo` da la conversación entera.
+  - **Carpetas:** `POST /mensajes/{id}/no-leido`, `/archivar` y `/restaurar`, y `DELETE /mensajes/{id}`
+    (a la papelera). Cada uno mueve solo su copia; el mensaje no se borra para los demás.
+  - Cada usuario solo ve y toca los mensajes en los que participa. Si no participa, la respuesta es 404,
+    también para la CEO.
 - **Errores**:
   - 400 con `errors: { campo: [mensajes] }`, en español.
   - 409 con `detail` si choca con algo que ya existe.
 - **Entidades y BD** (EF Core + SQLite): Usuario, PuntoColaborador, ContactoExterno, Mensaje,
-  MensajeDestinatario, MensajeRetenido.
+  MensajeDestinatario (con su carpeta), MensajeRetenido.
 - **Datos de prueba** que se cargan solos al arrancar (ver tabla).
 - **NormalizadorEmail**: pasa cualquier email a su forma canónica (en Gmail quita puntos y el "+...").
 - **DireccionesEmpresa**: crea y lee las direcciones con etiqueta (`amason.empresa+juan@gmail.com`).
@@ -151,7 +161,7 @@ Así la cookie de sesión (`SameSite=Strict`) funciona sin configurar CORS.
 2. ~~Admin: alta de cuentas amaSón (rol, departamento, permiso externo), desactivar, restablecer
    contraseña; solicitudes de puntos de recogida~~ ✔
 3. ~~Admin: lista de confianza (aprobar / rechazar / revocar clientes); los empleados piden contactos~~ ✔
-4. Chat interno: enviar, bandeja, enviados, leer, responder, eliminar.
+4. ~~Chat interno: enviar, bandeja, enviados, leer, responder, eliminar~~ ✔
 5. Correo externo: enviar y `BackgroundService` de IMAP (entregar por etiqueta, retener el resto);
    al aprobar un remitente, entregar sus retenidos; al rechazarlo, descartarlos.
 6. Cuando el modelo esté estable: cambiar `EnsureCreated` por migraciones de EF Core.

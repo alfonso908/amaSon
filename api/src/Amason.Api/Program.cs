@@ -125,6 +125,7 @@ builder.Services.AddRateLimiter(o =>
 builder.Services.Configure<OpcionesCuentaEmpresa>(builder.Configuration.GetSection("CuentaEmpresa"));
 builder.Services.AddScoped<PoliticaCorreo>();
 builder.Services.AddScoped<ListaConfianza>();
+builder.Services.AddScoped<CorreoInterno>();
 builder.Services.Configure<OpcionesSmtp>(builder.Configuration.GetSection("Smtp"));
 builder.Services.AddScoped<IEnvioCorreo, EnvioCorreoSmtp>();
 
