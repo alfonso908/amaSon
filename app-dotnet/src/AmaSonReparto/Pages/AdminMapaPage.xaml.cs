@@ -12,14 +12,23 @@ using ColorMaui = Microsoft.Maui.Graphics.Color;
 
 namespace AmaSonReparto.Pages;
 
-// Mapa del administrador: todas las rutas actuales a la vez, cada repartidor con su color.
+// Mapa del administrador: todas las rutas actuales a la vez, cada repartidor con su color,
+// y las furgonetas moviéndose en tiempo real (se pide su posición a la API cada pocos segundos).
 public partial class AdminMapaPage : ContentPage, IQueryAttributable
 {
     // Un color por ruta. El primero es el verde de marca; los demás se distinguen bien entre sí.
     private static readonly string[] ColoresRuta =
         ["#0F3D2E", "#2F6FDB", "#E0673A", "#8E44AD", "#1C9C74", "#C9A100", "#D6336C", "#5F6F68"];
 
+    // Cada cuánto se pregunta a la API dónde están las furgonetas
+    private static readonly TimeSpan EsperaEntrePosiciones = TimeSpan.FromSeconds(5);
+
     private readonly List<MemoryLayer> _capas = [];
+    private readonly MemoryLayer _capaFurgonetas = new("Furgonetas") { Style = null };
+    private readonly IDispatcherTimer _temporizador;
+    private List<PosicionFurgonetaDto> _posiciones = [];
+    private CancellationTokenSource? _pantalla;
+    private bool _pidiendoPosiciones;
     private List<RutaAdminDto> _rutas = [];
     private CancellationTokenSource? _carga;
     private int? _repartidorSeleccionado;
@@ -28,6 +37,9 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
     public AdminMapaPage()
     {
         InitializeComponent();
+        _temporizador = Dispatcher.CreateTimer();
+        _temporizador.Interval = EsperaEntrePosiciones;
+        _temporizador.Tick += async (_, _) => await ActualizarPosicionesAsync();
 
         var mapa = Mapa.Map;
         // El mismo fondo que el mapa del repartidor: OpenStreetMap "apagado" sobre el verde suave.
@@ -35,6 +47,7 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
         var fondo = OpenStreetMap.CreateTileLayer("amaSon-Reparto");
         fondo.Opacity = 0.45f;
         mapa.Layers.Add(fondo);
+        mapa.Layers.Add(_capaFurgonetas);
 
         mapa.ViewportInitialized += (_, _) => Encuadrar();
         Mapa.SizeChanged += (_, _) =>
@@ -55,12 +68,19 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
         base.OnAppearing();
         _repartidorSeleccionado = _repartidorPedido;
         _repartidorPedido = null;
+        _pantalla = new CancellationTokenSource();
+        _temporizador.Start();
         await CargarAsync();
+        await ActualizarPosicionesAsync();
     }
 
     protected override void OnDisappearing()
     {
         _carga?.Cancel();
+        _temporizador.Stop();
+        _pantalla?.Cancel();
+        _pantalla?.Dispose();
+        _pantalla = null;
         base.OnDisappearing();
     }
 
@@ -68,12 +88,11 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
 
     private void OnVerTodasClicked(object? sender, EventArgs e) => Seleccionar(null);
 
-    private void OnTarjetaSeleccionada(object? sender, SelectionChangedEventArgs e)
+    private void OnTarjetaTocada(object? sender, TappedEventArgs e)
     {
-        if (e.CurrentSelection.FirstOrDefault() is not TarjetaRuta tarjeta)
+        if (e.Parameter is not TarjetaRuta tarjeta)
             return;
 
-        Tarjetas.SelectedItem = null;
         // Tocar otra vez la misma tarjeta vuelve a enseñar todas las rutas
         Seleccionar(tarjeta.IdRepartidor == _repartidorSeleccionado ? null : tarjeta.IdRepartidor);
     }
@@ -114,6 +133,68 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
                 RecargarButton.IsEnabled = true;
             }
         }
+    }
+
+    // ---- Furgonetas en tiempo real ----
+
+    private async Task ActualizarPosicionesAsync()
+    {
+        var pantalla = _pantalla;
+        if (pantalla is null || _pidiendoPosiciones)
+            return;
+
+        _pidiendoPosiciones = true;
+        try
+        {
+            var posiciones = await AdminClient.ObtenerPosicionesAsync(pantalla.Token);
+            if (pantalla.IsCancellationRequested)
+                return;
+
+            _posiciones = posiciones;
+            DibujarFurgonetas();
+        }
+        catch (Exception) when (!pantalla.IsCancellationRequested)
+        {
+            // Sin conexión un momento: se deja la última posición y se vuelve a intentar en unos segundos
+            DirectoLabel.Text = "Sin conexión: posiciones sin actualizar";
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            _pidiendoPosiciones = false;
+        }
+    }
+
+    private void DibujarFurgonetas()
+    {
+        var elementos = new List<IFeature>();
+        foreach (var posicion in _posiciones)
+        {
+            var indice = _rutas.FindIndex(ruta => ruta.IdRepartidor == posicion.IdRepartidor);
+            if (indice < 0)
+                continue;   // Ruta nueva que aún no está en el mapa: saldrá al recargar
+
+            var apagada = _repartidorSeleccionado is not null && posicion.IdRepartidor != _repartidorSeleccionado;
+            var marcador = new PointFeature(APunto(new(posicion.Latitud, posicion.Longitud)));
+            marcador.Styles.Add(new ImageStyle
+            {
+                Image = "svg-content://" + SvgFurgoneta(ColoresRuta[indice % ColoresRuta.Length], posicion.Rumbo is not null),
+                SymbolRotation = posicion.Rumbo ?? 0,
+                Opacity = apagada ? 0.4f : 1f
+            });
+            elementos.Add(marcador);
+        }
+        _capaFurgonetas.Features = elementos;
+        Mapa.Map.RefreshGraphics();
+
+        DirectoLabel.Text = elementos.Count switch
+        {
+            0 => "Ninguna furgoneta está enviando su posición",
+            1 => "● 1 furgoneta en directo",
+            var numero => $"● {numero} furgonetas en directo"
+        };
     }
 
     private static string Resumen(IReadOnlyCollection<RutaAdminDto> rutas)
@@ -190,7 +271,12 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
             Mapa.Map.Layers.Add(capaAlmacen);
         }
 
-        Tarjetas.ItemsSource = tarjetas;
+        // Las furgonetas, siempre encima de las rutas
+        Mapa.Map.Layers.Remove(_capaFurgonetas);
+        Mapa.Map.Layers.Add(_capaFurgonetas);
+        DibujarFurgonetas();
+
+        BindableLayout.SetItemsSource(Tarjetas, tarjetas);
         VerTodasButton.IsVisible = _repartidorSeleccionado is not null;
         Mapa.Map.RefreshGraphics();
         Encuadrar();
@@ -246,6 +332,17 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
         marcador.Styles.Add(new ImageStyle { Image = "svg-content://" + svg, Opacity = opacidad });
         return marcador;
     }
+
+    // Furgoneta: círculo del color de su ruta con borde blanco y, si se sabe hacia dónde va,
+    // una flecha lima apuntando hacia allí (el marcador se gira con el rumbo)
+    private static string SvgFurgoneta(string color, bool conRumbo) =>
+        "<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'>" +
+        "<circle cx='20' cy='20' r='19' fill='#FFFFFF'/>" +
+        $"<circle cx='20' cy='20' r='15.5' fill='{color}'/>" +
+        (conRumbo
+            ? "<polygon points='20,9 28.5,28 20,23.5 11.5,28' fill='#C8F04B'/>"
+            : "<circle cx='20' cy='20' r='5.5' fill='#C8F04B'/>") +
+        "</svg>";
 
     // Parada pendiente: círculo blanco con borde del color de la ruta
     private static string SvgParada(string color) =>

@@ -14,6 +14,9 @@ internal static class AdminClient
     public static Task<List<RepartidorDto>> ObtenerRepartidoresAsync(CancellationToken cancellationToken) =>
         ObtenerListaAsync<RepartidorDto>("api/admin/repartidores", cancellationToken);
 
+    public static Task<List<PosicionFurgonetaDto>> ObtenerPosicionesAsync(CancellationToken cancellationToken) =>
+        ObtenerListaAsync<PosicionFurgonetaDto>("api/admin/posiciones", cancellationToken);
+
     // Devuelve null si ha ido bien, o el mensaje de error para enseñarlo.
     public static Task<string?> CrearRepartidorAsync(NuevoRepartidorRequest nuevo) =>
         EnviarAsync(HttpMethod.Post, "api/admin/repartidores", nuevo, "No se pudo dar de alta al repartidor.");

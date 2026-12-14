@@ -64,9 +64,10 @@
                 <DataTemplate x:DataType="pages:FilaPaquetePunto">
                     <Grid Padding="16,4,16,10">
                         <Border Style="{StaticResource Tarjeta}" Padding="16,14">
-                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                            <!-- El estado va debajo del texto: en el móvil no cabe a la derecha sin partir el código -->
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
                                 <!-- Icono: verde si ya está en el punto, suave si viene de camino -->
-                                <Border Style="{StaticResource Avatar}" WidthRequest="44" HeightRequest="44"
+                                <Border Style="{StaticResource Avatar}" WidthRequest="44" HeightRequest="44" VerticalOptions="Start"
                                         StrokeShape="RoundRectangle 14" BackgroundColor="{Binding ColorIcono}">
                                     <Label Text="{Binding Icono}" Style="{StaticResource TextoAvatar}" FontSize="18"
                                            TextColor="{Binding ColorTextoIcono}" />
@@ -74,11 +75,11 @@
                                 <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
                                     <Label Text="{Binding Codigo}" FontSize="16" FontFamily="BricolageBold" />
                                     <Label Text="{Binding Detalle}" Style="{StaticResource Subtitulo}" FontSize="13" />
+                                    <Border Style="{StaticResource Chip}" Margin="0,6,0,0"
+                                            BackgroundColor="{Binding ColorEstado}">
+                                        <Label Text="{Binding Estado}" Style="{StaticResource TextoChip}" />
+                                    </Border>
                                 </VerticalStackLayout>
-                                <Border Grid.Column="2" Style="{StaticResource Chip}" VerticalOptions="Start"
-                                        BackgroundColor="{Binding ColorEstado}">
-                                    <Label Text="{Binding Estado}" Style="{StaticResource TextoChip}" />
-                                </Border>
                             </Grid>
                         </Border>
                     </Grid>

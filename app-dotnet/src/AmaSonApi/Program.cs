@@ -19,6 +19,7 @@ builder.Services.AddControllers();
 builder.Services.AddMemoryCache();
 builder.Services.AddTransient<PlanificadorRutas>();
 builder.Services.AddSingleton<RepartoFake>();
+builder.Services.AddSingleton<PosicionesFurgonetas>();
 builder.Services.AddHttpClient<OpenRouteServiceCliente>(cliente =>
 {
     var url = builder.Configuration["OpenRouteService:Url"] ?? builder.Configuration["Rutas:Url"]

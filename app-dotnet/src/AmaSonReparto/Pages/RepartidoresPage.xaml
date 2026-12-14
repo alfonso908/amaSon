@@ -39,19 +39,19 @@
 
                     <!-- Tres cifras: activos, con ruta hoy y de baja -->
                     <Grid x:Name="Cifras" ColumnDefinitions="*,*,*" ColumnSpacing="10" IsVisible="False">
-                        <Border Style="{StaticResource TarjetaMarca}" Padding="14,12">
+                        <Border Style="{StaticResource TarjetaMarca}" Padding="12,10">
                             <VerticalStackLayout Spacing="0">
                                 <Label x:Name="ActivosLabel" Style="{StaticResource Cifra}" TextColor="{StaticResource Boton}" />
                                 <Label Text="Activos" FontSize="13" TextColor="{StaticResource Base}" />
                             </VerticalStackLayout>
                         </Border>
-                        <Border Grid.Column="1" Style="{StaticResource Tarjeta}" Padding="14,12">
+                        <Border Grid.Column="1" Style="{StaticResource Tarjeta}" Padding="12,10">
                             <VerticalStackLayout Spacing="0">
                                 <Label x:Name="EnRutaLabel" Style="{StaticResource Cifra}" />
-                                <Label Text="Con ruta hoy" Style="{StaticResource Subtitulo}" FontSize="13" />
+                                <Label Text="Con ruta" Style="{StaticResource Subtitulo}" FontSize="13" />
                             </VerticalStackLayout>
                         </Border>
-                        <Border Grid.Column="2" Style="{StaticResource Tarjeta}" Padding="14,12">
+                        <Border Grid.Column="2" Style="{StaticResource Tarjeta}" Padding="12,10">
                             <VerticalStackLayout Spacing="0">
                                 <Label x:Name="BajaLabel" Style="{StaticResource Cifra}" />
                                 <Label Text="De baja" Style="{StaticResource Subtitulo}" FontSize="13" />
@@ -83,9 +83,11 @@
                                                TextColor="{Binding ColorTextoAvatar}" />
                                     </Border>
                                     <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                                        <!-- En el móvil los nombres largos pasan a una segunda línea -->
                                         <Label Text="{Binding Nombre}"
                                                FontSize="17" FontFamily="BricolageBold"
-                                               LineBreakMode="TailTruncation" />
+                                               MaxLines="2"
+                                               LineBreakMode="WordWrap" />
                                         <Label Text="{Binding Email}" Style="{StaticResource Subtitulo}" FontSize="13"
                                                LineBreakMode="TailTruncation" />
                                     </VerticalStackLayout>
@@ -111,7 +113,9 @@
                                     </VerticalStackLayout>
                                 </Border>
 
-                                <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                                <!-- "Ver ruta" es la acción principal; dar de baja (o reactivar) queda
+                                     como un enlace pequeño a la derecha, para no pulsarlo sin querer -->
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                                     <Button Text="Ver ruta"
                                             Style="{StaticResource BotonMarca}"
                                             IsEnabled="{Binding TieneRuta}"
@@ -120,10 +124,17 @@
                                             HeightRequest="42" />
                                     <Button Grid.Column="1"
                                             Text="{Binding TextoBoton}"
-                                            Style="{StaticResource BotonSuave}"
                                             Clicked="OnCambiarActivoClicked"
                                             CommandParameter="{Binding .}"
-                                            HeightRequest="42" />
+                                            BackgroundColor="Transparent"
+                                            TextColor="{Binding ColorBoton}"
+                                            FontSize="13"
+                                            FontFamily="BricolageSemiBold"
+                                            HeightRequest="42"
+                                            MinimumWidthRequest="0"
+                                            Padding="8,0"
+                                            BorderWidth="0"
+                                            VerticalOptions="Center" />
                                 </Grid>
                             </VerticalStackLayout>
                         </Border>

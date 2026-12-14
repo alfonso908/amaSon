@@ -26,3 +26,12 @@ public sealed class NuevoRepartidorRequest
 
 // Dar de baja (Activo = false) o volver a dar de alta (Activo = true).
 public sealed record CambiarActivoRequest(bool Activo);
+
+// Dónde está ahora la furgoneta de un repartidor (la última posición que ha mandado su móvil).
+// Rumbo en grados (0 = norte), si se conoce. Hora: cuándo se tomó, en UTC.
+public sealed record PosicionFurgonetaDto(
+    int IdRepartidor, string Repartidor, string Matricula,
+    double Latitud, double Longitud, double? Rumbo, DateTimeOffset Hora);
+
+// Lo que manda el móvil del repartidor cada pocos segundos mientras sigue su ruta.
+public sealed record EnviarPosicionRequest(double Latitud, double Longitud, double? Rumbo);

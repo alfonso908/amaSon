@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <!-- Pestaña "Rutas" del administrador: las rutas actuales de todos los repartidores en un mapa,
-     cada una de un color, y abajo una tarjeta por repartidor (tócala para acercarte a su ruta). -->
+     cada una de un color, con su furgoneta moviéndose en tiempo real, y abajo una tarjeta por repartidor (tócala para acercarte a su ruta). -->
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:mapsui="clr-namespace:Mapsui.UI.Maui;assembly=Mapsui.UI.Maui"
@@ -15,29 +15,36 @@
         <!-- Arriba: resumen del día y botón para recargar -->
         <Border VerticalOptions="Start"
                 Margin="12"
-                Padding="20,16"
+                Padding="16,14"
                 Style="{StaticResource TarjetaMarca}">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                 <VerticalStackLayout Spacing="4" VerticalOptions="Center">
                     <Label Text="Rutas de hoy"
-                           FontSize="24" FontFamily="BricolageBold"
+                           FontSize="22" FontFamily="BricolageBold"
                            TextColor="{StaticResource Base}" />
                     <Label x:Name="ResumenLabel"
                            Text="Cargando rutas…"
                            FontSize="14"
                            FontFamily="BricolageSemiBold"
                            TextColor="{StaticResource Boton}" />
+                    <Label x:Name="DirectoLabel"
+                           FontSize="13"
+                           TextColor="{StaticResource Base}" />
                 </VerticalStackLayout>
+                <!-- Solo el icono: en el móvil el ancho es para el resumen -->
                 <Button x:Name="RecargarButton"
                         Grid.Column="1"
-                        Text="↻  Recargar"
+                        Text="↻"
+                        SemanticProperties.Description="Recargar las rutas"
                         Style="{StaticResource BotonPrincipal}"
                         Clicked="OnRecargarClicked"
-                        FontSize="14"
+                        FontSize="20"
+                        WidthRequest="44"
                         HeightRequest="44"
+                        MinimumHeightRequest="44"
                         CornerRadius="22"
-                        Padding="16,0"
-                        VerticalOptions="Center" />
+                        Padding="0"
+                        VerticalOptions="Start" />
             </Grid>
         </Border>
 
@@ -57,29 +64,22 @@
                 </Button.Shadow>
             </Button>
 
-            <CollectionView x:Name="Tarjetas"
-                            HeightRequest="160"
-                            SelectionMode="Single"
-                            SelectionChanged="OnTarjetaSeleccionada">
-                <CollectionView.ItemsLayout>
-                    <LinearItemsLayout Orientation="Horizontal" ItemSpacing="10" />
-                </CollectionView.ItemsLayout>
-                <CollectionView.Header>
-                    <BoxView WidthRequest="2" Color="Transparent" />
-                </CollectionView.Header>
-                <CollectionView.Footer>
-                    <BoxView WidthRequest="2" Color="Transparent" />
-                </CollectionView.Footer>
-                <CollectionView.ItemTemplate>
-                    <DataTemplate x:DataType="pages:TarjetaRuta">
-                        <!-- Margen para que se vea la sombra de la tarjeta -->
-                        <Grid Padding="0,4,0,12">
-                            <Border WidthRequest="260"
+            <!-- Fila que se desliza de lado. Su altura es la de las tarjetas (no una fija),
+                 así en el móvil no se recortan aunque alguna lleve un aviso -->
+            <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Never">
+                <HorizontalStackLayout x:Name="Tarjetas" Spacing="10" Padding="12,4,12,12">
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate x:DataType="pages:TarjetaRuta">
+                            <Border WidthRequest="250"
                                     VerticalOptions="End"
                                     Style="{StaticResource Tarjeta}"
                                     Padding="16,14"
                                     Stroke="{Binding ColorBorde}"
                                     StrokeThickness="{Binding GrosorBorde}">
+                                <!-- Tocar la tarjeta acerca el mapa a su ruta -->
+                                <Border.GestureRecognizers>
+                                    <TapGestureRecognizer Tapped="OnTarjetaTocada" CommandParameter="{Binding .}" />
+                                </Border.GestureRecognizers>
                                 <VerticalStackLayout Spacing="8">
                                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
                                         <!-- Punto del color de la ruta -->
@@ -116,10 +116,10 @@
                                            TextColor="{StaticResource Aviso}" />
                                 </VerticalStackLayout>
                             </Border>
-                        </Grid>
-                    </DataTemplate>
-                </CollectionView.ItemTemplate>
-            </CollectionView>
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </HorizontalStackLayout>
+            </ScrollView>
         </VerticalStackLayout>
     </Grid>
 </ContentPage>

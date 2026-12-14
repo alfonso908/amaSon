@@ -139,6 +139,8 @@ public sealed class FilaRepartidor
     public Color ColorAvatar => Color.FromArgb(Activo ? "#0F3D2E" : "#E3E8DE");
     public Color ColorTextoAvatar => Color.FromArgb(Activo ? "#C8F04B" : "#5F6F68");
     public string TextoBoton => Activo ? "Dar de baja" : "Reactivar";
+    // Dar de baja en gris (discreto); Reactivar en verde de marca, que es lo que se busca en un repartidor de baja
+    public Color ColorBoton => Color.FromArgb(Activo ? "#5F6F68" : "#0F3D2E");
     public double Opacidad => Activo ? 1 : 0.75;
 
     public static FilaRepartidor Crear(RepartidorDto repartidor)

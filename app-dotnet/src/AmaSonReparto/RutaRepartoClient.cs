@@ -71,6 +71,22 @@ internal static class RutaRepartoClient
         }
     }
 
+    // Manda dónde está la furgoneta para que el administrador la vea en su mapa.
+    // Si falla (sin cobertura, por ejemplo) no pasa nada: se vuelve a mandar unos segundos después.
+    public static async Task EnviarPosicionAsync(double latitud, double longitud, double? rumbo)
+    {
+        try
+        {
+            using var peticion = await CrearPeticionAsync(HttpMethod.Put, "api/reparto/posicion");
+            peticion.Content = JsonContent.Create(new EnviarPosicionRequest(latitud, longitud, rumbo));
+            using var plazo = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            using var _ = await Api.SendAsync(peticion, plazo.Token);
+        }
+        catch (Exception error) when (error is HttpRequestException or OperationCanceledException)
+        {
+        }
+    }
+
     internal static async Task<HttpRequestMessage> CrearPeticionAsync(HttpMethod metodo, string ruta)
     {
         var token = await SecureStorage.GetAsync("token");
