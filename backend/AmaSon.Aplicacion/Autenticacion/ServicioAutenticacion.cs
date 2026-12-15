@@ -20,7 +20,8 @@ public sealed record PerfilUsuario(
     bool EsEmpleado, string? Departamento, string? EstadoPunto, int? IdCliente, List<PermisoUsuario> Permisos, string? Idioma = null,
     bool EsEmpresa = false);
 
-public sealed record RespuestaSesion(string TokenAcceso, DateTime ExpiraAcceso, string TokenRefresh, PerfilUsuario Perfil);
+/// <summary>Con una contraseña provisional no hay sesión: solo TokenCambioPassword, para ponerse una propia en /restablecer.</summary>
+public sealed record RespuestaSesion(string TokenAcceso, DateTime ExpiraAcceso, string TokenRefresh, PerfilUsuario Perfil, string? TokenCambioPassword = null);
 
 public sealed class ServicioAutenticacion(
     AmasonContext bd,
@@ -74,6 +75,12 @@ public sealed class ServicioAutenticacion(
         u.BloqueadoHasta = null;
         await bd.SaveChangesAsync(ct);
 
+        if (u.DebeCambiarPassword)
+        {
+            var cambio = tokens.CrearRecuperacion(u.IdUsuario, u.PasswordHash);
+            await GuardarTokenAsync(u.IdUsuario, "recuperacion_password", cambio, ct);
+            return new RespuestaSesion("", DateTime.MinValue, "", await PerfilAsync(u, ct), cambio.Token);
+        }
         return await SesionAsync(u, ct);
     }
 
@@ -147,7 +154,10 @@ public sealed class ServicioAutenticacion(
         if (u is null || u.Activo == false || validado!.Sello != ServicioTokens.Sello(u.PasswordHash))
             throw new ExcepcionNegocio(400, "El enlace no es válido o ha caducado. Pide uno nuevo.");
 
+        if (hasher.VerifyHashedPassword(u, u.PasswordHash, p.Password) != PasswordVerificationResult.Failed)
+            throw new ExcepcionNegocio(400, "La contraseña nueva tiene que ser distinta de la anterior.");
         u.PasswordHash = hasher.HashPassword(u, p.Password);
+        u.DebeCambiarPassword = false;
         u.IntentosFallidos = 0;
         u.BloqueadoHasta = null;
         guardado!.FechaUso = DateTime.Now;

@@ -29,8 +29,10 @@ export class SesionServicio {
     return this.sesion()?.tokenAcceso ?? null;
   }
 
-  async iniciar(usuario: string, password: string): Promise<Perfil> {
+  /** Devuelve el perfil, o el token para cambiar una contraseña provisional (entonces no hay sesión). */
+  async iniciar(usuario: string, password: string): Promise<Perfil | { cambioPassword: string }> {
     const s = await firstValueFrom(this.http.post<Sesion>('/api/auth/login', { usuario, password }));
+    if (s.tokenCambioPassword) return { cambioPassword: s.tokenCambioPassword };
     this.guardar(s);
     // El idioma que eligió el usuario la otra vez (lo guarda la API)
     const idioma = s.perfil.idioma as CodigoIdioma | null;

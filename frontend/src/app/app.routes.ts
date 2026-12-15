@@ -11,6 +11,7 @@ const pedidos = () => import('./paginas/admin/pedidos');
 const facturacion = () => import('./paginas/admin/facturacion');
 const fichas = () => import('./paginas/admin/fichas');
 const compras = () => import('./paginas/admin/compras');
+const oficina = () => import('./paginas/oficina');
 /** Pantalla de fichas: la misma para clientes, empresas, categorías, proveedores y productos. */
 const ficha = (path: string, permiso: string) => ({
   path, title: `admin.${path.split('/')[1]}.titulo`, canActivate: [conPermiso(permiso)], data: { ficha: path.split('/')[1] },
@@ -84,6 +85,13 @@ export const routes: Routes = [
       { path: 'admin/compras', title: 'admin.compras.titulo', canActivate: [conPermiso('proveedores')], loadComponent: () => compras().then((m) => m.Compras) },
       { path: 'admin/compras/nueva', title: 'admin.compras.nueva', canActivate: [conPermiso('proveedores', 'editar')], loadComponent: () => compras().then((m) => m.NuevaCompra) },
       { path: 'admin/compras/:id', title: 'admin.compras.titulo', canActivate: [conPermiso('proveedores')], loadComponent: () => compras().then((m) => m.CompraFicha) },
+      { path: 'admin/documentos', title: 'oficina.documentos.titulo', canActivate: [conPermiso('documentos')], loadComponent: () => oficina().then((m) => m.Documentos) },
+      { path: 'admin/informes', title: 'oficina.informes.titulo', canActivate: [conPermiso('informes')], loadComponent: () => oficina().then((m) => m.Informes) },
+      { path: 'admin/solicitudes', title: 'oficina.solicitudes.titulo', canActivate: [conPermiso('solicitudes')], loadComponent: () => oficina().then((m) => m.BandejaSolicitudes) },
+      { path: 'admin/caja-negra', title: 'oficina.caja.titulo', canActivate: [conPermiso('caja_negra')], loadComponent: () => oficina().then((m) => m.CajaNegra) },
+      { path: 'admin/empleados', title: 'oficina.empleados.titulo', canActivate: [conPermiso('empleados')], loadComponent: () => oficina().then((m) => m.Empleados) },
+      { path: 'admin/empleados/:id', title: 'oficina.empleados.titulo', canActivate: [conPermiso('empleados')], loadComponent: () => oficina().then((m) => m.EmpleadoFicha) },
+      { path: 'admin/ajustes', title: 'oficina.ajustes.titulo', canActivate: [conPermiso('ajustes')], loadComponent: () => oficina().then((m) => m.AjustesOficina) },
       { path: 'reclamaciones', title: 'titulo.reclamaciones', canActivate: [conPermiso('reclamaciones')], loadComponent: () => import('./paginas/reclamaciones').then((m) => m.Reclamaciones) },
       { path: 'reparto', title: 'titulo.reparto', canActivate: [conRol('repartidor')], loadComponent: () => import('./paginas/reparto/reparto').then((m) => m.Reparto) },
     ],

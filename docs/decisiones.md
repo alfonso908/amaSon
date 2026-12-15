@@ -153,3 +153,14 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **Aprobación.** Hace falta el porcentaje (de 0 a 100) salvo en los puntos propios. Si el punto no tiene coordenadas, se buscan en Nominatim para que salga en el mapa. Rechazar solo vale con solicitudes pendientes y sin paquetes de camino al punto; se deja vacío `aprobado_por`.
 - **Empresas.** El seguimiento sin código y la lista de paquetes ya estaban hechos (fase 5). El próximo cobro acumulado es el `dia_cobro` de este mes si aún no ha pasado, o el del mes siguiente (el último día si el mes es más corto).
 - **Solicitudes.** Repartidor, punto y empresa usan el mismo formulario; la empresa puede además pedir un presupuesto.
+
+## Fase 9: oficina
+
+- **Documentos.** Cada trabajador ve los de su departamento y los que le dé `documento_permiso` (a él o a su departamento). Dirección y quien tiene `documentos` con nivel `total` ven todos. Solo se sube a su departamento. No hay pantalla para dar permisos sueltos: `documento_permiso` no trae datos de prueba. Eliminar es marcarlo (`eliminado`); el fichero y sus versiones se quedan.
+- **Versiones.** Una versión nueva cambia `ruta_fichero` y el trigger guarda la anterior en `documento_version`. Se puede descargar cualquier versión.
+- **Accesos.** Cada descarga queda en la caja negra con `tabla_afectada = 'documento'`, también los documentos de las reclamaciones. Si el fichero no está en el servidor, queda como error.
+- **Informes.** Historial de pedidos: todos los pedidos de esas fechas. Historial de ventas: los no cancelados, con el importe por producto (cantidad por precio). Se guardan con el mismo JSON que los datos de prueba (`{"pedidos":[...]}` y `{"por_producto":{...}}`). Como mucho un año. El CSV va separado por `;` con decimales con coma y BOM, para Excel en español, y los campos que empiezan por `= + - @` llevan un apóstrofo delante para que no se ejecuten como fórmulas.
+- **Trabajadores.** El departamento sale del rol. La contraseña provisional la escribe el administrador y no se vuelve a mostrar; al entrar con ella, la API no da la sesión sino un token de cambio (el mismo de recuperar la contraseña), y la nueva no puede ser igual. Desactivar o poner una contraseña provisional cierra sus sesiones. Nadie puede cambiar su propia cuenta ni sus permisos. Guardar permisos sustituye todos los del trabajador.
+- **Ajustes.** Cada valor mantiene su tipo (número, entero, sí o no, hora, departamento, correo). `simulador_activo` no se cambia aquí, sino desde el mapa de logística. Las tarifas se editan pero no se crean.
+- **Solicitudes.** Se pueden marcar en curso antes de responder. Una respondida ya no cambia.
+- **Pendiente.** La pantalla de reclamaciones (hecha en otra rama) tiene sus textos en el código; falta pasarlos a `textos.sql`.

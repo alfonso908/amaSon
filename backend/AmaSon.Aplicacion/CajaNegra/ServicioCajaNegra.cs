@@ -9,7 +9,7 @@ namespace AmaSon.Aplicacion.CajaNegra;
 public sealed record EntradaCajaNegra(
     int? IdUsuario, string Accion, string? Tabla, long? IdAfectado, string? Detalle, bool Correcto);
 
-public sealed record FiltroCajaNegra(DateOnly? Desde, DateOnly? Hasta, int? IdUsuario, string? Resultado, int Pagina = 1, int Tamano = 50);
+public sealed record FiltroCajaNegra(DateOnly? Desde, DateOnly? Hasta, int? IdUsuario, string? Resultado, int Pagina = 1, int Tamano = 50, string? Tabla = null);
 
 public sealed record RegistroCajaNegra(
     long Id, DateTime Fecha, int? IdUsuario, string? Usuario, string Accion, string? Tabla, long? IdAfectado, string? Detalle, string Resultado);
@@ -49,6 +49,7 @@ public sealed class ServicioCajaNegra(IServiceScopeFactory scopes, ILogger<Servi
         if (f.Hasta is { } hasta) q = q.Where(r => r.Fecha < hasta.AddDays(1).ToDateTime(TimeOnly.MinValue));
         if (f.IdUsuario is { } id) q = q.Where(r => r.IdUsuario == id);
         if (f.Resultado is "correcto" or "error") q = q.Where(r => r.Resultado == f.Resultado);
+        if (!string.IsNullOrWhiteSpace(f.Tabla)) q = q.Where(r => r.TablaAfectada == f.Tabla);
 
         var tamano = Math.Clamp(f.Tamano, 1, 200);
         var pagina = Math.Max(f.Pagina, 1);

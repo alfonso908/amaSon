@@ -34,6 +34,10 @@ public static class DependenciasAplicacion
         servicios.AddScoped<Colaboradores.ServicioPunto>();
         servicios.AddScoped<Colaboradores.ServicioEmpresa>();
         servicios.AddScoped<Colaboradores.ServicioAltaPuntos>();
+        servicios.AddScoped<Oficina.ServicioDocumentos>();
+        servicios.AddScoped<Oficina.ServicioInformes>();
+        servicios.AddScoped<Oficina.ServicioEmpleados>();
+        servicios.AddScoped<Oficina.ServicioAjustes>();
         servicios.AddScoped<Correo.ServicioDestinatarios>();
         servicios.AddScoped<Correo.ServicioCorreo>();
         servicios.AddScoped<Correo.ServicioListaConfianza>();

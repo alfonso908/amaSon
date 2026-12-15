@@ -8,7 +8,8 @@ const TONOS: Record<string, 'hecho' | 'marcha' | 'espera' | 'problema'> = {
   enviado: 'marcha', en_reparto: 'marcha', en_punto_recogida: 'espera', en_curso: 'marcha', en_ruta: 'marcha', recogida: 'marcha',
   disponible: 'hecho', pocas: 'espera', pagado_en_parte: 'marcha', activo: 'hecho', enviada: 'marcha', cancelada: 'problema',
   cancelado: 'problema', devuelto: 'problema', vencida: 'problema', anulada: 'problema', fallido: 'problema', agotado: 'problema',
-  rechazada: 'problema', rechazado: 'problema', revocado: 'problema', taller: 'problema', baja: 'problema',
+  rechazada: 'problema', rechazado: 'problema', correcto: 'hecho', error: 'problema', eliminado: 'problema',
+  inactivo: 'problema', bloqueado: 'problema', provisional: 'espera', revocado: 'problema', taller: 'problema', baja: 'problema',
 };
 
 /** Texto de un estado de la base de datos (claves estado.*). Si no tiene texto, su nombre sin guiones. */

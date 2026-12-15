@@ -25,4 +25,10 @@ export const SECCIONES: Seccion[] = [
   { ruta: '/logistica/rutas', texto: 'rutas.titulo', permiso: 'rutas' },
   { ruta: '/logistica/pruebas-entrega', texto: 'pruebas.titulo', permiso: 'paquetes' },
   { ruta: '/logistica/puntos', texto: 'altas.titulo', permiso: 'puntos' },
+  { ruta: '/admin/solicitudes', texto: 'oficina.solicitudes.titulo', permiso: 'solicitudes' },
+  { ruta: '/admin/documentos', texto: 'oficina.documentos.titulo', permiso: 'documentos' },
+  { ruta: '/admin/informes', texto: 'oficina.informes.titulo', permiso: 'informes' },
+  { ruta: '/admin/empleados', texto: 'oficina.empleados.titulo', permiso: 'empleados' },
+  { ruta: '/admin/ajustes', texto: 'oficina.ajustes.titulo', permiso: 'ajustes' },
+  { ruta: '/admin/caja-negra', texto: 'oficina.caja.titulo', permiso: 'caja_negra' },
 ];

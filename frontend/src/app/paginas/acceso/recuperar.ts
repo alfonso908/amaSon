@@ -90,6 +90,9 @@ export class Recuperar {
         @if (error()) {
           <app-aviso tipo="error">{{ error() }}</app-aviso>
         }
+        @if (provisional()) {
+          <app-aviso tipo="info">{{ 'restablecer.provisional' | t }}</app-aviso>
+        }
         <form class="formulario" [formGroup]="form" (ngSubmit)="guardar()" novalidate>
           <app-campo [etiqueta]="'restablecer.password' | t" [ayuda]="'registro.password.ayuda' | t"
                      [control]="form.controls.password" [enviado]="enviado()">
@@ -107,6 +110,8 @@ export class Recuperar {
 export class Restablecer {
   /** Desde ?token= del enlace del correo. */
   readonly token = input<string>();
+  /** Viene de entrar con una contraseña provisional. */
+  readonly provisional = input<string>();
   private readonly http = inject(HttpClient);
   protected readonly form = inject(NonNullableFormBuilder).group({ password: ['', passwordSegura] });
   protected readonly enviado = signal(false);

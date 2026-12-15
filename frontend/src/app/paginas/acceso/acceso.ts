@@ -73,6 +73,10 @@ export class Acceso {
     try {
       const { usuario, password } = this.form.getRawValue();
       const perfil = await this.sesion.iniciar(usuario.trim(), password);
+      if ('cambioPassword' in perfil) {
+        await this.router.navigate(['/restablecer'], { queryParams: { token: perfil.cambioPassword, provisional: 1 } });
+        return;
+      }
       const volver = this.volver();
       // Solo rutas internas: evita redirecciones a otras webs
       const destino = volver?.startsWith('/') && !volver.startsWith('//') ? volver : this.sesion.inicioDe(perfil);

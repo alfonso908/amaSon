@@ -1,11 +1,10 @@
 # amaSón
-si
 Aplicación de amaSón: paquetería y tienda web propia.
 
 | Carpeta | Contenido |
 |---|---|
 | `backend/` | API REST en ASP.NET Core (.NET 10) por capas: Api, Aplicación, Dominio e Infraestructura |
-| `frontend/` | Angular (pendiente, fase 2) |
+| `frontend/` | Web en Angular: tienda, área de clientes, empresas y puntos, y área de empleado |
 | `database/` | Esquema (`amason_esquema_v11.sql`), datos de prueba (`datos_prueba.sql`) y textos de las pantallas en español e inglés (`textos.sql`) |
 | `docs/` | Enunciado, esquema, paleta y [decisiones](docs/decisiones.md) |
 
@@ -158,7 +157,7 @@ Todos tienen la contraseña **`Amason2026!`** (solo para desarrollo). Se entra c
 | POST | `/api/auth/recuperar` | Cualquiera (clientes, empresas y puntos) |
 | POST | `/api/auth/restablecer` | Con el enlace del correo |
 | GET | `/api/auth/yo` | Con sesión |
-| GET | `/api/caja-negra` | Permiso `caja_negra` |
+| GET | `/api/caja-negra?desde=&hasta=&resultado=&tabla=&pagina=&tamano=` | Permiso `caja_negra` (solo lectura: la base de datos no deja cambiarla) |
 | POST | `/api/registro/cliente`, `/api/registro/punto` | Cualquiera |
 | GET | `/api/seguimiento/{numero}` | Cualquiera (sin sesión solo se ve la ciudad) |
 | GET | `/api/seguimiento/mios` | Con sesión |
@@ -212,6 +211,14 @@ Todos tienen la contraseña **`Amason2026!`** (solo para desarrollo). Se entra c
 | PUT | `/api/admin/clientes/{id}/formas-pago`, POST `/api/admin/productos/{id}/stock` | Clientes / productos (editar) |
 | GET, POST, PUT, DELETE | `/api/admin/categorias` | Permiso de productos |
 | GET, POST, PUT | `/api/admin/compras`, `/api/admin/compras/{id}`, `.../estado` | Permiso de proveedores |
+| GET | `/api/documentos?departamento=&buscar=&eliminados=`, `/api/documentos/{id}/fichero?version=`, `.../versiones`, `.../accesos` | Permiso `documentos` (leer), solo los de su departamento (Dirección o `total`: todos); abrir uno queda en la caja negra |
+| POST | `/api/documentos` (formulario con el fichero), `/api/documentos/{id}/version` | Permiso `documentos` (editar) |
+| PUT | `/api/documentos/{id}/eliminado` | Permiso `documentos` (total) |
+| GET, POST | `/api/informes`, `/api/informes/{id}`, `/api/informes/{id}/csv` | Permiso `informes` (generar: editar) |
+| GET, POST | `/api/bandeja-solicitudes?etiqueta=&estado=`, `.../{id}/en-curso`, `.../{id}/responder` | Permiso `solicitudes` (responder: editar) |
+| GET, POST, PUT | `/api/empleados?buscar=`, `/api/empleados/roles`, `/api/empleados/{id}`, `.../permisos`, `.../permisos/plantilla`, `.../desbloquear`, `.../password` | Permiso `empleados` (cambiar: editar); nadie cambia su propia cuenta |
+| PUT | `/api/empleados/{id}/activo` | Permiso `empleados` (total) |
+| GET, PUT | `/api/ajustes`, `/api/ajustes/{clave}`, `/api/ajustes/tarifas/{id}` | Permiso `ajustes` (cambiar: editar) |
 | GET | `/api/textos?idioma=es`, `/api/textos/idiomas` | Público (textos de las pantallas) |
 | PUT | `/api/textos/mi-idioma` | Con sesión (guarda el idioma del usuario) |
 
@@ -235,3 +242,30 @@ La cámara para leer el QR usa `BarcodeDetector` (Chrome en Android) y necesita 
 - **Punto de recogida** (`estanco.plaza@gmail.com`): en **Mi cuenta**, **Abrir mi punto de recogida**. Entrega los paquetes que esperan (QR o número, código de 4 cifras, DNI y firma), recibe devoluciones de paquetes ya entregados, imprime sus etiquetas con QR y ve sus comisiones (un % de la tarifa por cada entrega y devolución). El paquete 7 llega a este punto cuando Pedro lo escanea en su ruta.
 - **Empresa** (`pedidos@modasur.es`): en **Mi cuenta**, **Facturas y solicitudes**: lo pendiente, el día del próximo cobro acumulado, las facturas y los mensajes a la oficina. El seguimiento de sus envíos, sin código de recogida, ya estaba en **Mi cuenta**.
 - **Altas de puntos** (`elena`): en **Altas de puntos de recogida** se aprueba (con su comisión) o se rechaza cada solicitud. Al aprobar, la cuenta se activa y la base de datos propone el correo del punto para la lista de confianza.
+
+## Oficina: documentos, informes, solicitudes, trabajadores y ajustes
+
+- **Documentos** (`laura` ve todos; `elena`, solo los de Logística): subir, descargar, versiones anteriores, registro de accesos y eliminar o recuperar.
+- **Informes** (`javier`): historial de pedidos o de ventas entre dos fechas. Se guardan en `informe` y se descargan en CSV (separado por `;`, para Excel en español).
+- **Solicitudes** (`laura`, `elena`): las de repartidores, puntos y empresas, por tipo y estado. Al responder, al que la escribió le llega un aviso.
+- **Caja negra** (`laura`): todas las acciones con su resultado, filtradas por fecha, resultado o tabla (`documento` para ver quién ha abierto qué).
+- **Trabajadores** (`laura`): alta rápida con una contraseña provisional (se le da en persona y tendrá que cambiarla al entrar), estado de la cuenta, desbloqueo y permisos con su nivel. La plantilla del rol (`rol_permiso`) solo se copia si se pide.
+- **Ajustes** (`laura`): los valores de `configuracion` y las tarifas de envío.
+
+## Criterios de aceptación
+
+| Criterio | Estado |
+|---|---|
+| `docker compose up` carga el esquema y los datos de prueba | Sí, con MySQL. No hay Mailpit: el correo es real por Gmail (ver [decisiones](docs/decisiones.md)) |
+| El backend y el frontend arrancan siguiendo este README | Sí |
+| Cada rol solo ve y hace lo que permiten sus permisos, comprobado en la API | Sí, con pruebas de acceso por HTTP |
+| Seguimiento sin sesión, viendo solo la ciudad | Sí |
+| Pedido completo: compra, pago en sandbox, confirmación, albarán, ruta, entrega con código, DNI y firma, factura | Sí (el pago necesita las claves de prueba de REDSYS en los secretos) |
+| Cancelar un pedido en reparto (aviso al repartidor) y devolución con pago y reembolso | Sí |
+| Webmail: envía y recibe, rechaza destinatarios no permitidos, retiene y entrega al aprobar | Sí, con el buzón de Gmail en lugar de Mailpit |
+| El simulador mueve las furgonetas y salta la alerta de desvío | Sí |
+| La caja negra registra las acciones y no se puede modificar | Sí (triggers de la base de datos y pantalla de solo lectura) |
+| Los informes se guardan y se exportan a CSV | Sí |
+| Todas las pantallas cumplen el apartado 4 en ordenador y en móvil | Sí, salvo los textos de la pantalla de reclamaciones, que aún están en el código y no en `textos.sql` |
+| Pruebas de permisos, envío de correo, facturación y entrega | Sí (`dotnet test`) |
+| Sin secretos, CLAUDE.md ni rastro de autoría de una IA | En los ficheros, sí. Algunos commits antiguos de otras ramas llevan una línea de coautoría que habría que quitar reescribiendo el historial |

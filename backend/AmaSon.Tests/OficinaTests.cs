@@ -1,0 +1,170 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using AmaSon.Aplicacion.Autenticacion;
+using AmaSon.Aplicacion.Comun;
+using AmaSon.Aplicacion.Oficina;
+using AmaSon.Aplicacion.Solicitudes;
+using AmaSon.Infraestructura.Correo;
+using AmaSon.Infraestructura.Datos;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace AmaSon.Tests;
+
+public class CsvTests
+{
+    [Theory]
+    [InlineData("Moda Sur", "Moda Sur")]
+    [InlineData("=HYPERLINK(\"x\")", "\"'=HYPERLINK(\"\"x\"\")\"")]
+    [InlineData("Gil; Ramos", "\"Gil; Ramos\"")]
+    [InlineData("-5", "'-5")]
+    [InlineData(null, "")]
+    public void Los_campos_del_csv_no_rompen_columnas_ni_se_ejecutan_como_formulas(string? texto, string esperado) =>
+        Assert.Equal(esperado, ServicioInformes.Campo(texto));
+}
+
+/// <summary>Documentos, informes, solicitudes, empleados y ajustes. Lo que cambia datos va en una transacción que no se confirma.</summary>
+public class OficinaTests(ApiAmason api) : IClassFixture<ApiAmason>
+{
+    private const int Laura = 2, Carlos = 3, Elena = 6;
+
+    [FactBd]
+    public async Task Cada_uno_ve_los_documentos_de_su_departamento_y_cada_fichero_nuevo_es_una_version()
+    {
+        using var ambito = api.Services.CreateScope();
+        var s = ambito.ServiceProvider;
+        var bd = s.GetRequiredService<AmasonContext>();
+        await using var transaccion = await bd.Database.BeginTransactionAsync();
+        var documentos = s.GetRequiredService<ServicioDocumentos>();
+
+        var deElena = await documentos.ListarAsync(Elena, null, null, false);
+        Assert.False(deElena.VeTodos);
+        Assert.All(deElena.Documentos, d => Assert.Equal(3, d.IdDepartamento));
+        Assert.Contains(deElena.Documentos, d => d.Nombre == "Manual de reparto");
+        var ajeno = await Assert.ThrowsAsync<ExcepcionNegocio>(() => documentos.VersionesAsync(Elena, 1));   // factura de Contabilidad
+        Assert.Equal(404, ajeno.Estado);
+        Assert.True((await documentos.ListarAsync(Laura, null, null, false)).VeTodos);
+
+        using var fichero = new MemoryStream(Encoding.UTF8.GetBytes("v1"));
+        var subir = await Assert.ThrowsAsync<ExcepcionNegocio>(() => documentos.SubirAsync(Elena, "Plan", "otro", 6, fichero, "plan.txt", 2));
+        Assert.Equal(403, subir.Estado);
+        var id = await documentos.SubirAsync(Elena, "Plan de rutas", "otro", null, fichero, "plan.txt", 2);
+        Assert.Equal(2, await documentos.NuevaVersionAsync(Elena, id, new MemoryStream(Encoding.UTF8.GetBytes("v2")), "plan.txt", 2));
+        var versiones = await documentos.VersionesAsync(Elena, id);
+        Assert.Equal([2, 1], versiones.Select(v => v.Version));
+
+        var almacen = s.GetRequiredService<AlmacenAdjuntos>();
+        foreach (var ruta in await bd.DocumentoVersion.Where(v => v.IdDocumento == id).Select(v => v.RutaFichero).ToListAsync())
+            almacen.Borrar(ruta);
+    }
+
+    [FactBd]
+    public async Task Los_informes_se_guardan_y_las_ventas_no_cuentan_los_pedidos_cancelados()
+    {
+        using var ambito = api.Services.CreateScope();
+        var s = ambito.ServiceProvider;
+        var bd = s.GetRequiredService<AmasonContext>();
+        await using var transaccion = await bd.Database.BeginTransactionAsync();
+        var informes = s.GetRequiredService<ServicioInformes>();
+
+        var pedidos = await informes.DetalleAsync(await informes.GenerarAsync(5, new("historial_pedidos", new(2026, 11, 1), new(2026, 11, 30))));
+        Assert.Equal(3, pedidos.Informe.NumeroPedidos);
+        Assert.Equal(74.29m, pedidos.Informe.TotalVentas);
+        Assert.Equal(["1", "3", "10"], pedidos.Filas.Select(f => f.Clave));
+
+        var ventas = await informes.DetalleAsync(await informes.GenerarAsync(5, new("historial_ventas", new(2026, 12, 1), new(2026, 12, 10))));
+        Assert.Equal(5, ventas.Informe.NumeroPedidos);   // el 6 está cancelado
+        Assert.NotEmpty(ventas.Filas);
+
+        var (csv, nombre) = await informes.CsvAsync(pedidos.Informe.Id);
+        var texto = Encoding.UTF8.GetString(csv);
+        Assert.StartsWith("﻿Pedido;Fecha;Cliente;Estado;Total", texto);
+        Assert.Contains("74,29", texto);
+        Assert.EndsWith(".csv", nombre);
+        await Assert.ThrowsAsync<ExcepcionNegocio>(() => informes.GenerarAsync(5, new("historial_pedidos", new(2026, 12, 2), new(2026, 12, 1))));
+    }
+
+    [FactBd]
+    public async Task Un_empleado_nuevo_recibe_la_plantilla_de_su_rol_y_tiene_que_cambiar_la_contrasena_provisional()
+    {
+        using var ambito = api.Services.CreateScope();
+        var s = ambito.ServiceProvider;
+        var bd = s.GetRequiredService<AmasonContext>();
+        await using var transaccion = await bd.Database.BeginTransactionAsync();
+        var empleados = s.GetRequiredService<ServicioEmpleados>();
+
+        var id = await empleados.CrearAsync(Laura, new PeticionEmpleado("Nora", "Prueba", null, null, "nora.prueba", "nora", "Provisional1", 8, "Comercial"));
+        var ficha = await empleados.FichaAsync(id);
+        Assert.True(ficha.Empleado.DebeCambiarPassword);
+        Assert.Equal("Ventas", ficha.Empleado.Departamento);
+        Assert.All(ficha.Permisos, p => Assert.Equal(p.Plantilla, p.Nivel));
+        var repetida = await Assert.ThrowsAsync<ExcepcionNegocio>(() =>
+            empleados.CrearAsync(Laura, new PeticionEmpleado("Otra", null, null, null, "nora.prueba", null, "Provisional1", 8, null)));
+        Assert.Equal(409, repetida.Estado);
+
+        var auth = s.GetRequiredService<ServicioAutenticacion>();
+        var login = await auth.IniciarSesionAsync(new PeticionLogin("nora", "Provisional1"));
+        Assert.Equal("", login.TokenAcceso);
+        Assert.NotNull(login.TokenCambioPassword);
+        await Assert.ThrowsAsync<ExcepcionNegocio>(() => auth.RestablecerAsync(new PeticionRestablecer(login.TokenCambioPassword!, "Provisional1")));
+        await auth.RestablecerAsync(new PeticionRestablecer(login.TokenCambioPassword!, "MiClave2026"));
+        var despues = await auth.IniciarSesionAsync(new PeticionLogin("nora", "MiClave2026"));
+        Assert.NotEqual("", despues.TokenAcceso);
+        Assert.Null(despues.TokenCambioPassword);
+
+        await empleados.GuardarPermisosAsync(Laura, id, new PeticionPermisos([new("pedidos", "leer")]));
+        Assert.Equal(["leer"], await bd.UsuarioPermiso.Where(p => p.IdUsuario == id).Select(p => p.Nivel).ToListAsync());
+        var propia = await Assert.ThrowsAsync<ExcepcionNegocio>(() => empleados.GuardarPermisosAsync(Laura, Laura, new PeticionPermisos([])));
+        Assert.Equal(403, propia.Estado);
+    }
+
+    [FactBd]
+    public async Task La_oficina_responde_solicitudes_y_los_ajustes_mantienen_su_tipo()
+    {
+        using var ambito = api.Services.CreateScope();
+        var s = ambito.ServiceProvider;
+        var bd = s.GetRequiredService<AmasonContext>();
+        await using var transaccion = await bd.Database.BeginTransactionAsync();
+
+        var solicitudes = s.GetRequiredService<ServicioSolicitudes>();
+        var id = await solicitudes.CrearAsync(7, new PeticionSolicitud("incidencia", "Furgoneta", "Hace un ruido raro."));
+        await solicitudes.EnCursoAsync(id);
+        await Assert.ThrowsAsync<ExcepcionNegocio>(() => solicitudes.ResponderAsync(Elena, id, new PeticionRespuesta(" ")));
+        await solicitudes.ResponderAsync(Elena, id, new PeticionRespuesta("La llevamos al taller el lunes."));
+        Assert.Contains(await solicitudes.BandejaAsync("incidencia", "respondida"), x => x.Id == id && x.De.StartsWith("Pedro"));
+        Assert.True(await bd.Alerta.AnyAsync(a => a.IdUsuario == 7 && a.Tipo == "respuesta_solicitud"));
+        var otra = await Assert.ThrowsAsync<ExcepcionNegocio>(() => solicitudes.ResponderAsync(Elena, id, new PeticionRespuesta("Otra")));
+        Assert.Equal(409, otra.Estado);
+
+        var ajustes = s.GetRequiredService<ServicioAjustes>();
+        await Assert.ThrowsAsync<ExcepcionNegocio>(() => ajustes.GuardarAsync(Laura, "dias_entrega", new PeticionAjuste("tres")));
+        await Assert.ThrowsAsync<ExcepcionNegocio>(() => ajustes.GuardarAsync(Laura, "dias_entrega", new PeticionAjuste("2.5")));
+        await Assert.ThrowsAsync<ExcepcionNegocio>(() => ajustes.GuardarAsync(Laura, "hora_inicio_reparto", new PeticionAjuste("8")));
+        await Assert.ThrowsAsync<ExcepcionNegocio>(() => ajustes.GuardarAsync(Laura, "departamento_alertas_stock", new PeticionAjuste("Marketing")));
+        await Assert.ThrowsAsync<ExcepcionNegocio>(() => ajustes.GuardarAsync(Laura, "simulador_activo", new PeticionAjuste("true")));
+        await ajustes.GuardarAsync(Laura, "coste_envio_punto", new PeticionAjuste("3,25"));
+        Assert.Equal("3.25", await bd.Configuracion.Where(c => c.Clave == "coste_envio_punto").Select(c => c.Valor).SingleAsync());
+    }
+
+    [FactBd]
+    public async Task Las_pantallas_de_oficina_solo_se_abren_con_su_permiso()
+    {
+        var carlos = await api.ClienteDeAsync("carlos");
+        var laura = await api.ClienteDeAsync("laura");
+        var javier = await api.ClienteDeAsync("javier");
+        foreach (var ruta in new[] { "/api/empleados", "/api/ajustes", "/api/caja-negra", "/api/documentos", "/api/informes", "/api/bandeja-solicitudes" })
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, (await carlos.GetAsync(ruta)).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await laura.GetAsync(ruta)).StatusCode);
+        }
+        var informes = await javier.GetFromJsonAsync<List<InformeVista>>("/api/informes");
+        var csv = await javier.GetAsync($"/api/informes/{informes![0].Id}/csv");
+        Assert.Equal(HttpStatusCode.OK, csv.StatusCode);
+        Assert.Equal("text/csv", csv.Content.Headers.ContentType?.MediaType);
+        // Nadie se cambia sus propios permisos
+        var propia = await laura.PutAsJsonAsync($"/api/empleados/{Laura}/permisos", new PeticionPermisos([]));
+        Assert.Equal(HttpStatusCode.Forbidden, propia.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await carlos.PutAsJsonAsync($"/api/empleados/{Carlos}/activo", new { activo = false })).StatusCode);
+    }
+}

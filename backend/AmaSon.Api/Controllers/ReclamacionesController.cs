@@ -27,10 +27,11 @@ public sealed class ReclamacionesController(ServicioReclamaciones reclamaciones)
     /// <summary>Como los adjuntos: se descarga siempre, nunca se abre en el navegador.</summary>
     [HttpGet("{id:int}/documento")]
     [Permiso("reclamaciones", NivelPermiso.Leer)]
-    [Accion("ver_documento", "reclamacion")]
+    [Accion("ver_documento", "documento")]
     public async Task<IActionResult> Documento(int id, CancellationToken ct)
     {
         var d = await reclamaciones.DocumentoAsync(id, ct);
+        HttpContext.Items[ClavesContexto.IdAfectado] = (long)d.Id;   // en la caja negra cuenta como acceso al documento
         return PhysicalFile(d.Ruta, "application/octet-stream", d.Nombre);
     }
 

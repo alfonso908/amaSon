@@ -30,6 +30,8 @@ export interface Sesion {
   expiraAcceso: string;
   tokenRefresh: string;
   perfil: Perfil;
+  /** Contraseña provisional: no hay sesión hasta que se ponga una propia en /restablecer. */
+  tokenCambioPassword?: string | null;
 }
 
 export interface EventoSeguimiento {

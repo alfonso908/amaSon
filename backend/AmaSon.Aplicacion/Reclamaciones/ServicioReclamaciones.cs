@@ -25,7 +25,7 @@ public sealed record ReclamacionVista(
     string Canal, string Motivo, string Asunto, string Descripcion, string Prioridad, string Estado, string Departamento,
     int? IdPedido, string? NumeroSeguimiento, string? RegistradoPor, bool TieneDocumento);
 
-public sealed record DocumentoReclamacion(string Ruta, string Nombre);
+public sealed record DocumentoReclamacion(int Id, string Ruta, string Nombre);
 
 /// <summary>
 /// Reclamaciones que llegan por teléfono o por correo. Al registrarlas se guardan unidas al cliente y se genera su
@@ -158,7 +158,7 @@ public sealed class ServicioReclamaciones(AmasonContext bd, AlmacenAdjuntos alma
             throw new ExcepcionNegocio(404, "Esa reclamación no tiene documento.");
         if (!almacen.Existe(d.RutaFichero))
             throw new ExcepcionNegocio(404, "El fichero del documento no está en este servidor.");
-        return new DocumentoReclamacion(almacen.RutaCompleta(d.RutaFichero), $"{r.Numero}{Path.GetExtension(d.RutaFichero)}");
+        return new DocumentoReclamacion(d.IdDocumento, almacen.RutaCompleta(d.RutaFichero), $"{r.Numero}{Path.GetExtension(d.RutaFichero)}");
     }
 
     public static string Documento(Reclamacion r, Cliente c, string departamento, string? seguimiento, string registradoPor)
