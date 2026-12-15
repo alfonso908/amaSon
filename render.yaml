@@ -1,0 +1,25 @@
+# Configuración de Render (Blueprint): crea el servicio web de la API de amaSon.
+# Usa la rama que elijas al crear el Blueprint en Render.
+# Los valores con "sync: false" los pide Render al crearlo; no se guardan en Git.
+services:
+  - type: web
+    name: amason-api
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./app-dotnet/Dockerfile
+    dockerContext: ./app-dotnet
+    healthCheckPath: /salud
+    # Solo vuelve a desplegar si cambia algo de la API (no la web ni la app)
+    buildFilter:
+      paths:
+        - app-dotnet/src/AmaSonApi/**
+        - app-dotnet/src/AmaSon.Shared/**
+        - app-dotnet/Dockerfile
+    envVars:
+      - key: ConnectionStrings__AmaSonDb
+        sync: false
+      - key: OpenRouteService__ApiKey
+        sync: false
+      - key: Jwt__Key
+        generateValue: true

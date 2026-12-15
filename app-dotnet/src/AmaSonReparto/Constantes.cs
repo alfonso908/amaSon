@@ -7,8 +7,14 @@ public static class Constantes
     // - Móvil real por cable USB: localhost. El archivo instalar-movil.bat hace que el
     //   localhost:5164 del móvil vaya al PC ("adb reverse"), así no hace falta la IP ni la Wi-Fi.
     // - Windows (probando en el portátil): la API está en el mismo equipo, así que localhost.
+    // - Servidor (Render): si UrlServidor tiene una dirección, la app usa siempre esa y
+    //   no hace falta tener el portátil encendido. Vacía = la API del portátil.
+    public const string UrlServidor = "";
+
     public static string UrlApi =>
-        DeviceInfo.Platform == DevicePlatform.Android && DeviceInfo.DeviceType == DeviceType.Virtual
-            ? "http://10.0.2.2:5164/"
-            : "http://localhost:5164/";
+        UrlServidor != ""
+            ? UrlServidor
+            : DeviceInfo.Platform == DevicePlatform.Android && DeviceInfo.DeviceType == DeviceType.Virtual
+                ? "http://10.0.2.2:5164/"
+                : "http://localhost:5164/";
 }

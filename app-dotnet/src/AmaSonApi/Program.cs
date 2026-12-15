@@ -7,6 +7,14 @@ using MySqlConnector;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// En Render (y otros alojamientos) el puerto llega en la variable PORT.
+// En el portátil no existe y se usa el de launchSettings.json (5164).
+var puerto = Environment.GetEnvironmentVariable("PORT");
+if (!string.IsNullOrWhiteSpace(puerto))
+{
+    builder.WebHost.UseUrls($"http://0.0.0.0:{puerto}");
+}
+
 // Clave secreta para firmar los tokens.
 // - Desarrollo: viene una de prueba en appsettings.Development.json (así funciona nada más clonar).
 // - Producción: hay que darle una clave propia y secreta (user-secrets o variable de entorno Jwt__Key).
@@ -113,5 +121,8 @@ app.UseAuthentication(); // ¿quién eres? (lee el token)
 app.UseAuthorization();  // ¿puedes entrar aquí?
 
 app.MapControllers();
+
+// Para que Render compruebe que la API está viva (no toca la base de datos).
+app.MapGet("/salud", () => Results.Ok("ok"));
 
 app.Run();

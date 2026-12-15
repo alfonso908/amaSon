@@ -1,0 +1,7 @@
+# Solo hace falta la API y el proyecto compartido para la imagen de Render
+**/bin/
+**/obj/
+**/.vs/
+src/AmaSonReparto/
+*.bat
+*.user
