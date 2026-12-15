@@ -13,16 +13,42 @@ public sealed record CorreoEntrante(
     long Uid, string? MessageId, string DeEmail, string? DeNombre, string Asunto, string Cuerpo, DateTime Fecha,
     IReadOnlyList<AdjuntoEntrante> Adjuntos, IReadOnlyList<string>? Para = null, string? EnRespuestaA = null);
 
+/// <summary>
+/// Lo leído en una revisión, y lo que hay que guardar en cuenta_correo para la siguiente:
+/// el UIDVALIDITY del buzón y el UID del último mensaje ya visto.
+/// </summary>
+public sealed record LecturaImap(IReadOnlyList<CorreoEntrante> Correos, long UidValidity, long? UltimoUid);
+
 /// <summary>Lee por IMAP los correos nuevos de la bandeja de entrada de una cuenta de Gmail.</summary>
 public class LectorImap(IOptions<OpcionesCorreo> opciones)
 {
+    /// <summary>
+    /// Desde qué UID seguir leyendo. Los UID solo valen dentro de un mismo UIDVALIDITY: si el guardado no
+    /// es el del buzón (otro buzón, o datos de ejemplo cargados a mano), o el contador va por delante del
+    /// buzón (apunta a mensajes que no existen), no sirve y se empieza de cero (null: los dos últimos días).
+    /// Si no, nunca llegaría nada: se pedirían para siempre mensajes que no existen.
+    /// </summary>
+    public static long? DesdeUid(long? ultimoUid, long? uidValidityGuardado, long uidValidityBuzon, long? uidSiguiente)
+    {
+        if (ultimoUid is null) return null;
+        if (uidValidityGuardado is { } v && v != uidValidityBuzon) return null;
+        if (uidSiguiente is { } s && ultimoUid >= s) return null;
+        return ultimoUid;
+    }
+
     /// <param name="ultimoUid">Último mensaje ya leído. Si es null (cuenta nueva), solo se leen los de los dos últimos días.</param>
-    public virtual async Task<IReadOnlyList<CorreoEntrante>> LeerNuevosAsync(string cuenta, string passwordApp, long? ultimoUid, CancellationToken ct = default)
+    /// <param name="uidValidity">UIDVALIDITY con el que se guardó ultimoUid (null si no se sabe).</param>
+    public virtual async Task<LecturaImap> LeerNuevosAsync(string cuenta, string passwordApp, long? ultimoUid, long? uidValidity,
+        CancellationToken ct = default)
     {
         using var imap = new ImapClient();
         await imap.ConnectAsync(opciones.Value.ImapHost, opciones.Value.ImapPuerto, true, ct);
         await imap.AuthenticateAsync(cuenta, passwordApp, ct);
         await imap.Inbox.OpenAsync(FolderAccess.ReadOnly, ct);
+
+        var validezBuzon = (long)imap.Inbox.UidValidity;
+        long? siguiente = imap.Inbox.UidNext?.Id;   // Gmail siempre lo da; si no, no se comprueba
+        ultimoUid = DesdeUid(ultimoUid, uidValidity, validezBuzon, siguiente);
 
         SearchQuery consulta = ultimoUid is { } u
             ? SearchQuery.Uids(new UniqueIdRange(new UniqueId((uint)u + 1), UniqueId.MaxValue))
@@ -47,7 +73,12 @@ public class LectorImap(IOptions<OpcionesCorreo> opciones)
                 m.InReplyTo is null ? null : $"<{m.InReplyTo}>"));
         }
         await imap.DisconnectAsync(true, ct);
-        return correos;
+
+        // Si se empezó de cero y no ha llegado nada, se guarda el último UID que tiene el buzón:
+        // lo de antes ya se ha mirado y no se vuelve a buscar
+        long? ultimoVisto = correos.Count > 0 ? correos.Max(c => c.Uid)
+            : ultimoUid ?? (siguiente is { } s ? Math.Max(0, s - 1) : null);
+        return new LecturaImap(correos, validezBuzon, ultimoVisto);
     }
 
     /// <summary>Direcciones a las que iba: Delivered-To (la de verdad, también en copia oculta), Para y Copia.</summary>

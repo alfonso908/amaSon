@@ -28,10 +28,10 @@ public sealed class ServicioRecepcion(
     public async Task<int> RevisarAsync(CancellationToken ct = default)
     {
         var (cuenta, password) = await buzon.ParaGmailAsync(ct);
-        IReadOnlyList<CorreoEntrante> correos;
+        LecturaImap lectura;
         try
         {
-            correos = await imap.LeerNuevosAsync(cuenta.Email, password, cuenta.UltimoUidImap, ct);
+            lectura = await imap.LeerNuevosAsync(cuenta.Email, password, cuenta.UltimoUidImap, cuenta.UidValidityImap, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -39,6 +39,7 @@ public sealed class ServicioRecepcion(
             throw new ExcepcionNegocio(502, "Gmail no ha dejado revisar el buzón de empresa. Pide a administración que compruebe su contraseña de aplicación.");
         }
 
+        var correos = lectura.Correos;
         foreach (var correo in correos.OrderBy(c => c.Uid))
         {
             try { await ImportarAsync(cuenta, correo, ct); }
@@ -50,7 +51,8 @@ public sealed class ServicioRecepcion(
         }
         await bd.CuentaCorreo.Where(c => c.IdCuentaCorreo == cuenta.IdCuentaCorreo).ExecuteUpdateAsync(c => c
             .SetProperty(x => x.UltimaSincronizacion, DateTime.Now)
-            .SetProperty(x => x.UltimoUidImap, correos.Count > 0 ? correos.Max(x => x.Uid) : cuenta.UltimoUidImap), ct);
+            .SetProperty(x => x.UltimoUidImap, lectura.UltimoUid)
+            .SetProperty(x => x.UidValidityImap, lectura.UidValidity), ct);
         return correos.Count;
     }
 

@@ -55,6 +55,18 @@ public class ParecidosTests
     public void Avisa_de_las_direcciones_que_imitan_a_un_trabajador(string email, string? esperado) =>
         Assert.Equal(esperado, Parecidos.Buscar(email, Empleados));
 
+    [Theory]
+    [InlineData(5L, 1L, 1L, 9L, 5L)]           // lo normal: sigue donde lo dejó
+    [InlineData(5L, null, 1L, 9L, 5L)]         // sin UIDVALIDITY guardado, el contador cabe en el buzón: vale
+    [InlineData(null, null, 1L, 9L, null)]     // cuenta nueva: los dos últimos días
+    [InlineData(1047L, 662211L, 1L, 9L, null)] // datos de ejemplo de otro buzón: empieza de cero
+    [InlineData(1047L, 1L, 1L, 9L, null)]      // mismo UIDVALIDITY pero el contador va por delante del buzón
+    [InlineData(1047L, null, 1L, 9L, null)]
+    [InlineData(8L, 1L, 1L, 9L, 8L)]           // ya ha leído el último: no hay nada nuevo, pero vale
+    [InlineData(5L, 1L, 1L, null, 5L)]         // el servidor no dice el siguiente UID: no se comprueba
+    public void El_contador_de_imap_solo_vale_si_es_de_ese_buzon(long? ultimo, long? validezGuardada, long validezBuzon, long? siguiente, long? esperado) =>
+        Assert.Equal(esperado, LectorImap.DesdeUid(ultimo, validezGuardada, validezBuzon, siguiente));
+
     [Fact]
     public void Del_html_solo_queda_el_texto()
     {
