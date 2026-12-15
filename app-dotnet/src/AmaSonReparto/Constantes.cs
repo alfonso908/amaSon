@@ -9,7 +9,12 @@ public static class Constantes
     // - Windows (probando en el portátil): la API está en el mismo equipo, así que localhost.
     // - Servidor (Render): si UrlServidor tiene una dirección, la app usa siempre esa y
     //   no hace falta tener el portátil encendido. Vacía = la API del portátil.
+    // - Al compilar con -p:ApiLocal=true (instalar-movil-local.bat) queda vacía.
+#if API_LOCAL
+    public const string UrlServidor = "";
+#else
     public const string UrlServidor = "https://amason-api.onrender.com/";
+#endif
 
     // - Windows con la variable AMASON_API_LOCAL: usa esa dirección (demostración local),
     //   aunque UrlServidor tenga una.

@@ -42,9 +42,12 @@ if /i "%~1"=="local" (
     if errorlevel 1 exit /b 1
     set "PUERTO_API=5165"
     set "VENTANA_API=amaSon API local"
+    rem La app se compila para usar la API del PC en vez de la de Render
+    set "OPCION_API=-p:ApiLocal=true"
 ) else (
     set "PUERTO_API=5164"
     set "VENTANA_API=amaSon API"
+    set "OPCION_API="
     curl.exe -s -o nul http://localhost:5164/openapi/v1.json
     if errorlevel 1 start "amaSon API" cmd /k dotnet run --project src\AmaSonApi --launch-profile http
 )
@@ -118,7 +121,7 @@ curl.exe --silent --fail --max-time 2 --output nul --header "Content-Type: appli
 exit /b %errorlevel%
 
 :compilar_android
-dotnet build src\AmaSonReparto -t:Run -f net10.0-android -p:AndroidSdkDirectory="%SDK_COMPILACION%" -p:AdbTarget=-d
+dotnet build src\AmaSonReparto -t:Run -f net10.0-android -p:AndroidSdkDirectory="%SDK_COMPILACION%" -p:AdbTarget=-d %OPCION_API%
 exit /b %errorlevel%
 
 :asignar_unidad

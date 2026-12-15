@@ -10,6 +10,10 @@
 		<TargetFrameworks Condition="'$(EnWindows)' == 'true'">net10.0-windows10.0.19041.0</TargetFrameworks>
 		<WindowsPackageType>None</WindowsPackageType>
 
+		<!-- Con -p:ApiLocal=true la app usa la API del PC en vez de la de Render
+		     (ver Constantes.cs). Lo usa instalar-movil-local.bat. -->
+		<DefineConstants Condition="'$(ApiLocal)' == 'true'">$(DefineConstants);API_LOCAL</DefineConstants>
+
 		<OutputType>Exe</OutputType>
 		<RootNamespace>AmaSonReparto</RootNamespace>
 		<UseMaui>true</UseMaui>

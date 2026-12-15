@@ -5,6 +5,14 @@ Esta parte del proyecto amaSon tiene dos piezas, todo en **C#**:
 - **`AmaSonApi`**: API REST con ASP.NET Core. Se conecta a la base de datos **MySQL** del proyecto.
 - **`AmaSonReparto`**: app móvil nativa para **Android** hecha con .NET MAUI (C# + XAML). La usan los repartidores y habla con la API; nunca se conecta directamente a MySQL.
 
+La API está **desplegada en Render** (`https://amason-api.onrender.com`) y conectada a la base MySQL del instituto, así que la app funciona desde cualquier red sin tener un portátil encendido:
+
+```
+App Android  →  API en Render  →  MySQL del instituto
+```
+
+Para desarrollar sigues pudiendo arrancar la API en tu equipo (secciones 4 y 5). El despliegue se explica en la sección 6.
+
 ```
 app-dotnet/
 ├── AmaSon.slnx            ← solución (ábrela con VS Code + C# Dev Kit)
@@ -161,7 +169,24 @@ Usa User Secrets de `src/AmaSonApi` con las claves siguientes, sin publicar sus 
 - `ConnectionStrings:AmaSonLectura` contiene la conexión MySQL de clase. Tiene prioridad sobre `AmaSonDb`. Se conserva este nombre por compatibilidad con el esquema del instituto.
 - `Datos:Temporales` debe estar en `false` para leer MySQL. En desarrollo, `true` utiliza usuarios y datos ficticios en memoria.
 
+La cuenta MySQL solo tiene permiso sobre su propia base (`1DAM_alumnoXX`). Con otra base el servidor responde `Access denied ... to database`. La dirección del servidor (`HOST`) y el usuario no se escriben aquí porque este repositorio es público: pídelos al grupo.
+
+Para guardar la conexión **sin que la contraseña se vea en pantalla ni quede en el historial**, ejecuta esto en PowerShell desde `app-dotnet` (cambia `HOST`, `1DAM_alumnoXX` y `USUARIO` por los tuyos):
+
+```powershell
+$p = Read-Host "Contraseña MySQL" -AsSecureString; $c = [System.Net.NetworkCredential]::new('', $p).Password; $c = "'" + $c.Replace("'", "''") + "'"; dotnet user-secrets set "ConnectionStrings:AmaSonLectura" "Server=HOST;Port=3306;Database=1DAM_alumnoXX;User=USUARIO;Password=$c;" --project src/AmaSonApi; Remove-Variable c, p
+```
+
+La contraseña queda entre comillas simples, así que funciona aunque lleve `;`, `=` o `'`. Si al escribirla solo aparece un asterisco, no se ha pegado bien: escríbela a mano.
+
 La conexión al servidor usa TLS sin validar la identidad del servidor. No requiere configurar una huella ni un archivo PEM.
+
+**Diferencias del esquema del instituto** con el provisional de `bdTest` (la API ya las tiene en cuenta con `AmaSonLectura`):
+
+- La columna del punto de recogida en `paquete` es `id_punto` (no `id_punto_recogida`).
+- Los estados de `paquete` son `en_preparacion`, `enviado`, `en_reparto`, `en_punto_recogida`, `entregado`, `cancelado` y `devuelto`.
+- No hay rol `Administrador`: los roles **Ceo** y **Logistica** entran en la app como administradores. `Repartidor` y `PuntoRecogida` entran con su rol; el resto (`Cliente`, `Compras`, `Contabilidad`, `JefeAdministracion`, `JefeLogistica`) no pueden entrar en la app.
+- Las contraseñas están guardadas con **BCrypt**.
 
 Las operaciones disponibles dependen de los permisos de la cuenta MySQL. El login consulta la cuenta y la posición se mantiene en memoria. En desarrollo hay que iniciar sesión de nuevo al reiniciar la API. La cuenta de la aplicación es distinta de la cuenta MySQL.
 
@@ -169,7 +194,7 @@ Desde esta carpeta ejecuta `iniciar.bat` para Windows o `instalar-movil.bat` par
 
 Para abrir la app de Windows con datos de prueba, haz doble clic en `iniciar-local.bat`. El lanzador abre la API local en el puerto 5165 y dirige la app a ese puerto. Para ver la ruta de Javier López, entra con `javier.lopez@example.com` y la contraseña `1234`. Al terminar, cierra la app y la ventana «amaSon API local».
 
-Para probar la misma ruta en Android, conecta el móvil por USB, acepta la depuración USB y ejecuta `instalar-movil-local.bat`. El lanzador instala y abre la app y conecta el móvil a la API de prueba del PC. Para volver al modo habitual en el móvil, ejecuta `instalar-movil.bat`.
+Para probar la misma ruta en Android, conecta el móvil por USB, acepta la depuración USB y ejecuta `instalar-movil-local.bat`. El lanzador instala y abre la app y conecta el móvil a la API de prueba del PC. Para volver al modo habitual en el móvil, ejecuta `instalar-movil.bat`. El lanzador local compila la app con `-p:ApiLocal=true` para que use la API del PC en vez de la de Render (sección 5.2).
 
 El lanzador de Android usa letras de unidad temporales para acortar las rutas de compilación y evitar el error `APT2265` de AAPT2 cuando hay tildes en la ruta. Las libera al terminar la compilación.
 
@@ -183,9 +208,7 @@ La cadena de conexión **no se sube a Git** porque lleva la contraseña de MySQL
 dotnet user-secrets set "ConnectionStrings:AmaSonDb" "Server=HOST;Port=3306;Database=NOMBRE_BD;User=USUARIO;Password=CLAVE;" --project src/AmaSonApi
 ```
 
-`NOMBRE_BD` es la base a la que tu usuario de MySQL tiene permiso (en el servidor de clase, `1DAM_alumnoXX`). Si la contraseña lleva `;`, `'` o `"`, escríbela entre comillas simples: `Password='mi;clave';` (y una `'` dentro se pone doble: `''`).
-
-En la base real no existe el rol `Administrador`: los usuarios con rol **Ceo** o **Logistica** entran en la app como administradores.
+`NOMBRE_BD` es el nombre de tu base local. Si la contraseña lleva `;`, `'` o `"`, escríbela entre comillas simples: `Password='mi;clave';` (y una `'` dentro se pone doble: `''`).
 
 Evita imprimir la lista completa de secretos o compartirla en capturas.
 
@@ -203,7 +226,23 @@ $clave = [Convert]::ToBase64String((1..48 | ForEach-Object { Get-Random -Maximum
 dotnet user-secrets set "Jwt:Key" $clave --project src/AmaSonApi
 ```
 
-### Usuarios de prueba
+### Usuarios de la base real (instituto y Render)
+
+Son las cuentas de la base del instituto con un rol que la app acepta. Es la base que usa la API de Render.
+
+| Email                        | Rol en la base | Entra en la app como |
+| ---------------------------- | -------------- | -------------------- |
+| `carlos.ruiz@amason.com`     | Ceo            | Administrador        |
+| `pablo.sanchez@amason.com`   | Logistica      | Administrador        |
+| `david.ortiz@amason.com`     | Logistica      | No entra: cuenta desactivada |
+| `javier.lopez@amason.com`    | Repartidor     | Repartidor           |
+| `marta.diaz@amason.com`      | Repartidor     | Repartidor           |
+| `sergio.navarro@amason.com`  | Repartidor     | Repartidor           |
+| 3 cuentas de tiendas (correos externos, no se publican) | PuntoRecogida | Punto de recogida |
+
+**Las contraseñas no se escriben aquí**: en la base solo está su hash BCrypt y este repositorio es público. Pídelas a quien gestiona la base. Las cuentas de la tabla siguiente **no** existen en la base real.
+
+### Usuarios de prueba (solo en memoria)
 
 En desarrollo, sin ninguna de las dos conexiones, la API carga usuarios y rutas de prueba en memoria. Los usuarios cortos solo existen en el modo de prueba en memoria.
 
@@ -238,7 +277,7 @@ Entra con `ana.lopez@amason.com` para ver la furgoneta `1234LMN` y los dos paque
 
 En las rutas de demostración, **Confirmar entrega** comprueba el QR del paquete y el DNI o NIE del receptor. Para un punto de recogida, pide el QR del paquete y el QR del punto. Con `repartidor@amason.es`, el paquete `AMS-DEMO-000007` de la Alameda Principal usa el código de punto `AMS-PR-0001`. Puedes introducir los códigos a mano en Windows. Las confirmaciones de demostración aparecen en el mapa y se pierden al reiniciar la API.
 
-Para calcular el recorrido, crea una cuenta en [HeiGIT](https://account.heigit.org/), abre **API Key** y pulsa **Copiar** junto a **Basic Key**. El botón de las flechas regenera la clave. Guarda la clave en los secretos locales de la API. Las rutas salen del almacén de Málaga (Avenida de Velázquez 100, polígono de Guadaljaire), que ya viene en `appsettings.Development.json`. Solo hace falta guardar las coordenadas si el almacén es otro.
+Para calcular el recorrido, crea una cuenta en [HeiGIT](https://account.heigit.org/), abre **API Key** y pulsa **Copiar** junto a **Basic Key**. El botón de las flechas regenera la clave. Guarda la clave en los secretos locales de la API. Las rutas salen del almacén de Málaga (Avenida de Velázquez 100, polígono de Guadaljaire), que ya viene en `appsettings.json` (también vale para Render). Solo hace falta guardar las coordenadas si el almacén es otro.
 
 ```powershell
 dotnet user-secrets set "OpenRouteService:ApiKey" "<TU_CLAVE>" --project src/AmaSonApi
@@ -267,7 +306,7 @@ Entra con `punto@amason.es` (`1234`), el **Kiosco Alameda** de las rutas de demo
 - **Paquetes**: los que ya están en el punto esperando al cliente y los que vienen de camino (con la furgoneta y el repartidor que los trae).
 - **Mi QR**: el código del punto (`AMS-PR-0001`), el que escanea el repartidor al dejar un paquete. Cuando `repartidor@amason.es` confirma `AMS-DEMO-000007` con ese QR, el paquete pasa de "En camino" a "En el punto".
 
-En MySQL, el punto es un usuario con el rol `punto_colaborador` (o `PuntoRecogida`) y su fila en `punto_colaborador`. Su código QR es `AMS-PR-` seguido de su `id_usuario` con 4 cifras (por ejemplo, `AMS-PR-0016`). Los paquetes "en camino" son los suyos en estado `registrado` o `en_reparto`, y los que están "en el punto", los de estado `en_punto`.
+En MySQL, el punto es un usuario con el rol `punto_colaborador` (o `PuntoRecogida`) y su fila en `punto_colaborador`. Su código QR es `AMS-PR-` seguido de su `id_usuario` con 4 cifras (por ejemplo, `AMS-PR-0016`). Los paquetes "en camino" son los suyos en estado `registrado`, `enviado` o `en_reparto`, y los que están "en el punto", los de estado `en_punto` o `en_punto_recogida` (según el esquema).
 
 ---
 
@@ -295,11 +334,13 @@ La API queda escuchando en `http://localhost:5164`.
 
 **Cómo llega la app a la API:**
 
-La dirección se cambia en `src/AmaSonReparto/Constantes.cs`:
+La dirección se decide en `src/AmaSonReparto/Constantes.cs`, en este orden:
 
-- Desde el **emulador**, el PC se ve como `10.0.2.2`, así que la URL es `http://10.0.2.2:5164`. La app la elige sola en Android.
-- En **Windows** (sección 5.3) la app usa `http://localhost:5164`, también de forma automática.
-- Desde un **móvil real**, usa la IP del PC en la Wi-Fi (por ejemplo, `http://192.168.1.50:5164`). El móvil y el PC tienen que estar en la misma red, y el Firewall de Windows tiene que permitir el puerto.
+1. En **Windows**, si existe la variable de entorno `AMASON_API_LOCAL`, la app usa esa dirección (lo hace `iniciar-local.bat`).
+2. Si `UrlServidor` tiene una dirección, la app usa siempre esa. Ahora es **`https://amason-api.onrender.com/`** (Render), tanto en el móvil como en el emulador y en Windows.
+3. Si se compila con `-p:ApiLocal=true`, `UrlServidor` queda vacía y la app usa la API de tu equipo: `http://10.0.2.2:5164` en el emulador y `http://localhost:5164` en Windows o en un móvil por cable USB (`instalar-movil.bat` redirige el puerto).
+
+Para probar cambios en la API antes de publicarlos, añade `-p:ApiLocal=true` al comando que compila la app. No hace falta cambiar el código.
 
 ### 5.3 Probar la app en el PC (Windows), sin emulador
 
@@ -317,7 +358,45 @@ Se abrirá una ventana con la app. El repartidor entra en Inicio. Comenzar ruta 
 
 ---
 
-## 6. Versiones fijadas (no cambiarlas sin avisar al grupo)
+## 6. La API en Render (sin portátil encendido)
+
+La API está publicada en **https://amason-api.onrender.com** con el plan gratuito. Render compila y ejecuta la API a partir de estos archivos:
+
+- [`Dockerfile`](Dockerfile) y `.dockerignore`: compilan la API en Release y la dejan lista para ejecutar.
+- [`render.yaml`](../render.yaml), en la raíz del repositorio: define el servicio `amason-api` (Docker, plan gratuito, Frankfurt) y sus variables.
+
+En el servidor la API usa el puerto de la variable `PORT` y funciona en modo `Production`: no carga los user-secrets ni la clave JWT de desarrollo, solo las variables de entorno.
+
+### Variables de entorno (Render → amason-api → Environment)
+
+| Variable                             | Valor                                                                                         |
+| ------------------------------------ | --------------------------------------------------------------------------------------------- |
+| `ConnectionStrings__AmaSonLectura` | `Server=HOST;Port=3306;Database=1DAM_alumnoXX;User=USUARIO;Password='CLAVE';` |
+| `OpenRouteService__ApiKey`         | La clave de OpenRouteService (la misma que en user-secrets)                                  |
+| `Jwt__Key`                         | La genera Render. Si cambia, todos tienen que volver a iniciar sesión                        |
+
+Los valores se escriben **solo en Render**, nunca en Git. En los nombres, `__` (dos guiones bajos) equivale a `:`.
+
+### Publicar cambios
+
+Render está conectado a la rama **`rama-alfonso`**. Al subir un commit que cambie `src/AmaSonApi`, `src/AmaSon.Shared` o el `Dockerfile`, vuelve a desplegar solo (unos 5-10 minutos). Los cambios que solo afectan a la app no despliegan nada. Mira el estado en **Events** y los errores en **Logs**.
+
+### Comprobar que funciona
+
+- `https://amason-api.onrender.com/salud` responde `"ok"` si la API está viva. La dirección principal (`/`) da **404**: es normal, la API no tiene página de inicio.
+- Si falla la base de datos, la API responde 503 con la causa que da MySQL (por ejemplo, `Access denied for user ...`), sin mostrar nunca la contraseña.
+- **Se duerme tras unos 15 minutos sin uso.** La primera petición después puede tardar hasta un minuto. Antes de una demostración, abre `/salud` un minuto antes.
+
+### Desplegarla desde cero
+
+1. En [render.com](https://render.com), entra con GitHub y pulsa **New → Blueprint**.
+2. Elige el repositorio `alfonso908/amaSon` y la rama `rama-alfonso`. Render encuentra `render.yaml` solo.
+3. Rellena las variables de la tabla de arriba y pulsa **Deploy Blueprint**.
+4. Pon la dirección que te dé en `UrlServidor` (`src/AmaSonReparto/Constantes.cs`) y vuelve a instalar la app.
+
+---
+
+## 7. Versiones fijadas (no cambiarlas sin avisar al grupo)
 
 | Paquete                                           | Versión | Motivo                                                                                        |
 | ------------------------------------------------- | -------- | --------------------------------------------------------------------------------------------- |
@@ -341,7 +420,7 @@ dotnet tool install --global dotnet-ef --version 9.0.23
 
 ---
 
-## 7. Problemas frecuentes
+## 8. Problemas frecuentes
 
 | Error                                                                      | Solución                                                                                                                   |
 | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
@@ -353,10 +432,13 @@ dotnet tool install --global dotnet-ef --version 9.0.23
 | El SDK usado no es el 10                                                   | `global.json` exige .NET 10: instálalo (paso 2.1)                                                                        |
 | `NETSDK1147 ... maui-tizen` (u otro workload raro)                       | Los workloads de .NET 10 se instalaron a medias (pasa si los instaló Visual Studio). Repite el paso 2.2 como administrador |
 | `Solo se permite un uso de cada dirección de socket` al arrancar la API | Ya hay otra API abierta en el puerto 5164. Ciérrala: `Stop-Process -Name AmaSonApi`                                      |
+| La app tarda mucho la primera vez                                         | Render estaba dormido (plan gratuito). Espera hasta un minuto (sección 6)                                                  |
+| El login dice `MySQL: Access denied for user ...`                        | Usuario, contraseña o base incorrectos en la conexión. Recuerda que cada usuario solo entra en su base `1DAM_alumnoXX`    |
+| La app sigue usando Render y no mi API                                     | Compila la app con `-p:ApiLocal=true` para usar la API de tu equipo (sección 5.2)                       |
 
 ---
 
-## 8. Normas de Git para esta carpeta
+## 9. Normas de Git para esta carpeta
 
 - Trabajamos en la rama **`rama-dotnet`**.
 - **Nunca** subas contraseñas ni cadenas de conexión. Van en user-secrets (paso 4).
@@ -364,7 +446,7 @@ dotnet tool install --global dotnet-ef --version 9.0.23
 
 ---
 
-## 9. Estado del proyecto
+## 10. Estado del proyecto
 
 - [X] Solución y proyectos creados (API, app Android y librería compartida)
 - [X] Paquetes NuGet instalados y con versiones fijadas
@@ -377,3 +459,6 @@ dotnet tool install --global dotnet-ef --version 9.0.23
 - [X] Administrador: mapa con todas las rutas, lista de repartidores, altas y bajas
 - [X] Punto de recogida: inicio de sesión, paquetes que le llegan y su código QR
 - [X] Administrador: pedidos con sus productos y alta de puntos de recogida
+- [X] Conexión con la base MySQL del instituto (TLS y esquema real)
+- [X] API publicada en Render: la app funciona sin portátil encendido
+- [X] Inicio del repartidor, recorrido numerado y avisos de devoluciones
