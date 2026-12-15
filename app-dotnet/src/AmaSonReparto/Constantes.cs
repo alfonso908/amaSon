@@ -10,5 +10,7 @@ public static class Constantes
     public static string UrlApi =>
         DeviceInfo.Platform == DevicePlatform.Android && DeviceInfo.DeviceType == DeviceType.Virtual
             ? "http://10.0.2.2:5164/"
-            : "http://localhost:5164/";
+            : DeviceInfo.Platform == DevicePlatform.WinUI
+                ? Environment.GetEnvironmentVariable("AMASON_API_LOCAL") ?? "http://localhost:5164/"
+                : "http://localhost:5164/";
 }

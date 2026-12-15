@@ -16,6 +16,25 @@ public sealed class RepartoController(
     IRutaRepartoRepository rutas, PlanificadorRutas planificador, PosicionesFurgonetas posiciones,
     VigilanciaRutas vigilancia) : ControllerBase
 {
+    [HttpGet("devoluciones")]
+    public async Task<IActionResult> Devoluciones(CancellationToken cancellationToken)
+    {
+        if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id))
+            return Unauthorized();
+
+        var ruta = await rutas.BuscarActualAsync(id, cancellationToken);
+        return Ok(ruta?.Devoluciones ?? []);
+    }
+
+    [HttpGet("historial")]
+    public async Task<ActionResult<IReadOnlyList<ResumenRutaDto>>> Historial(CancellationToken cancellationToken)
+    {
+        if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var idRepartidor))
+            return Unauthorized();
+
+        return Ok(await rutas.HistorialAsync(idRepartidor, cancellationToken));
+    }
+
     [HttpGet("ruta-actual")]
     public async Task<ActionResult<RutaRepartoDto>> RutaActual(CancellationToken cancellationToken)
     {

@@ -24,6 +24,7 @@ public class RepartidorRepositoryFake : IRepartidorRepository
         Crear(1, "Ernesto Cazzo", "ernesto.cazzo@amason.com", "amason1234", Roles.Administrador),
         Crear(6, "Ana López Castro", "ana.lopez@amason.com", "amason1234", Roles.Repartidor),
         Crear(7, "Luis Sánchez Rey", "luis.sanchez@amason.com", "amason1234", Roles.Repartidor),
+        Crear(8, "Javier López", "javier.lopez@example.com", "1234", Roles.Repartidor),
 
         // Para probar rápido
         Crear(98, "Repartidor de prueba", "repartidor@amason.es", "1234", Roles.Repartidor),

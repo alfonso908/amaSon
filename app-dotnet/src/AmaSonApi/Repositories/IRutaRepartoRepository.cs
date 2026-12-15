@@ -6,6 +6,8 @@ public interface IRutaRepartoRepository
 {
     Task<RutaRepartoDto?> BuscarActualAsync(int idRepartidor, CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<ResumenRutaDto>> HistorialAsync(int idRepartidor, CancellationToken cancellationToken);
+
     // Para el administrador: la ruta actual de cada repartidor que tenga una.
     Task<IReadOnlyList<RutaAsignada>> ListarActualesAsync(CancellationToken cancellationToken);
 }

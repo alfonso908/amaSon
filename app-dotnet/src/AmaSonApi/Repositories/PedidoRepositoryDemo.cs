@@ -46,7 +46,15 @@ internal sealed class PedidoRepositoryDemo : IPedidoRepository
         Crear(6, new(2026, 12, 11, 16, 20, 0), "cancelado", "telefono", "efectivo",
             new("Pablo Herrera León", null, "655666777", "Paseo de Reding 9", "29016", "Málaga"),
             [new("ALT-115", "Altavoz portátil", "Electrónica", 1, 45.00m)],
-            [])
+            []),
+        Crear(7, new(2026, 12, 15, 8, 30, 0), "en_curso", "web", "tarjeta",
+            new("Marta Romero Díaz", "marta.romero@example.com", null, "Calle Granada 12, 2º A", "29015", "Málaga"),
+            [new("CAS-001", "Cafetera de cápsulas", "Hogar", 1, 79.90m)],
+            [new("AMS-DEMO-000008", "en_reparto")]),
+        Crear(8, new(2026, 12, 15, 9, 0, 0), "en_curso", "web", "tarjeta",
+            new("Daniel Martín Ruiz", "daniel.martin@example.com", null, "Calle Carretería 50", "29008", "Málaga"),
+            [new("AUR-120", "Auriculares inalámbricos", "Electrónica", 1, 59.99m)],
+            [new("AMS-DEMO-000009", "en_reparto")])
     ];
 
     // Envío gratis a partir de 50 €; el IVA (21 %) va incluido en los precios.

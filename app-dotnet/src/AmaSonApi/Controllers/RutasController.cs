@@ -31,17 +31,17 @@ public sealed class RutasController(
         if (asignada is null)
             return Problem(statusCode: 404, detail: "No tienes una ruta asignada.");
 
-        if (idPaquete.HasValue && !asignada.Entregas.Any(entrega => entrega.IdPaquete == idPaquete))
+        if (idPaquete.HasValue && !asignada.Visitas.Any(entrega => entrega.IdPaquete == idPaquete))
             return Problem(statusCode: 404, detail: "El paquete no está pendiente en tu ruta.");
 
         var estado = new RutaDto
         {
             Matricula = asignada.Matricula,
-            TotalParadas = asignada.Entregas.Count,
+            TotalParadas = asignada.Visitas.Count,
             EntregasHechas = asignada.EntregasHechas
         };
-        if (asignada.Entregas.Count == 0)
-            return estado with { Aviso = "Sin entregas pendientes." };
+        if (asignada.Visitas.Count == 0)
+            return estado with { Aviso = "Sin paradas pendientes." };
 
         var origen = lat is double latGps && lon is double lonGps
             ? new CoordenadaDto(latGps, lonGps)
@@ -52,7 +52,7 @@ public sealed class RutasController(
             return estado with { Aviso = "Configura la ubicación del almacén o activa el GPS." };
 
         var planificada = await planificador.PlanificarAsync(asignada, cancellationToken);
-        var entregas = planificada.Entregas.ToList();
+        var entregas = planificada.Visitas.ToList();
         var indice = idPaquete is int id ? entregas.FindIndex(entrega => entrega.IdPaquete == id) : 0;
         var entrega = entregas[indice];
         var parada = planificada.Plan?.Paradas.FirstOrDefault(punto => punto.IdPaquete == entrega.IdPaquete);
@@ -88,8 +88,8 @@ public sealed class RutasController(
                 Destino = entrega.Codigo,
                 CodigoPedido = entrega.Codigo,
                 TipoEntrega = entrega.Tipo,
-                PermiteConfirmar = asignada.PermiteConfirmar,
-                DireccionDestino = $"{entrega.Direccion}, {entrega.CodigoPostal}"
+                PermiteConfirmar = entrega.IdPaquete > 0 && asignada.PermiteConfirmar,
+                DireccionDestino = (entrega.IdPaquete < 0 ? "Recogida · " : "") + $"{entrega.Direccion}, {entrega.CodigoPostal}"
             };
             if (destino is null)
                 return estado with { Aviso = "Revisa la dirección de esta entrega para poder navegar." };

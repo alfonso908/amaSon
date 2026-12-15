@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8" ?>
-<!-- Pestaña "Pedidos" del repartidor: su furgoneta y las entregas pendientes, en el orden del recorrido.
+<!-- Pestaña "Pedidos" del repartidor: su furgoneta y las tareas pendientes, en el orden del recorrido.
      Al tocar una, el Mapa navega hasta esa dirección. -->
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
@@ -14,7 +14,7 @@
         </CollectionView.ItemsLayout>
 
         <CollectionView.Header>
-            <VerticalStackLayout Padding="16,24,16,8" Spacing="16">
+            <VerticalStackLayout Padding="16,44,16,8" Spacing="16">
                 <Label Text="Mis pedidos" Style="{StaticResource Titulo}" Margin="4,0,0,0" />
 
                 <!-- Cabecera verde: furgoneta y cuántas entregas quedan -->
@@ -43,7 +43,7 @@
                         Style="{StaticResource BotonMarca}"
                         HorizontalOptions="Start" Clicked="OnReintentarClicked" />
 
-                <Label x:Name="SeccionLabel" Text="Entregas pendientes" Style="{StaticResource Seccion}"
+                <Label x:Name="SeccionLabel" Text="Entregas y recogidas pendientes" Style="{StaticResource Seccion}"
                        Margin="4,4,0,0" IsVisible="False" />
             </VerticalStackLayout>
         </CollectionView.Header>
@@ -75,7 +75,7 @@
         </CollectionView.ItemTemplate>
 
         <CollectionView.Footer>
-            <BoxView HeightRequest="16" Color="Transparent" />
+            <Grid HeightRequest="16" />
         </CollectionView.Footer>
     </CollectionView>
 </ContentPage>

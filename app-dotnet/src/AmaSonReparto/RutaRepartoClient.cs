@@ -17,6 +17,12 @@ internal static class RutaRepartoClient
     public static Task<RutaRepartoDto?> ObtenerRutaActualAsync(CancellationToken cancellationToken) =>
         ObtenerAsync<RutaRepartoDto>("api/reparto/ruta-actual", cancellationToken);
 
+    public static Task<DevolucionDto[]?> DevolucionesAsync(CancellationToken cancellationToken) =>
+        ObtenerAsync<DevolucionDto[]>("api/reparto/devoluciones", cancellationToken);
+
+    public static Task<ResumenRutaDto[]?> HistorialAsync(CancellationToken cancellationToken) =>
+        ObtenerAsync<ResumenRutaDto[]>("api/reparto/historial", cancellationToken);
+
     public static Task<RutaDto?> ObtenerTrayectoAsync(
         int? idPaquete, double? lat, double? lon, CancellationToken cancellationToken)
     {

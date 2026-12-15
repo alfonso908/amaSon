@@ -37,35 +37,42 @@ public partial class PedidosPage : ContentPage
         });
     }
 
-    private async Task CargarAsync()
+    internal async Task CargarAsync(bool silenciosa = false)
     {
         _carga?.Cancel();
         using var carga = new CancellationTokenSource();
         _carga = carga;
-        MatriculaLabel.Text = "Tu ruta de hoy";
-        EstadoLabel.Text = "Cargando tus entregas…";
-        Reintentar.IsVisible = false;
-        AvisoBorder.IsVisible = false;
-        SeccionLabel.IsVisible = false;
-        Entregas.ItemsSource = null;
+        if (!silenciosa)
+        {
+            MatriculaLabel.Text = "Tu ruta de hoy";
+            EstadoLabel.Text = "Cargando pedidos y recogidas…";
+            Reintentar.IsVisible = false;
+            AvisoBorder.IsVisible = false;
+            SeccionLabel.IsVisible = false;
+            Entregas.ItemsSource = null;
+        }
 
         try
         {
             var ruta = await RutaRepartoClient.ObtenerRutaActualAsync(carga.Token);
             carga.Token.ThrowIfCancellationRequested();
+            AvisoBorder.IsVisible = Reintentar.IsVisible = false;
             if (ruta is null)
             {
+                MatriculaLabel.Text = "Tu ruta de hoy";
+                Entregas.ItemsSource = null;
+                SeccionLabel.IsVisible = false;
                 EstadoLabel.Text = "No tienes una ruta asignada.";
                 return;
             }
 
             MatriculaLabel.Text = $"Furgoneta {ruta.Matricula}";
-            EstadoLabel.Text = ruta.Entregas.Count switch
-            {
-                0 => "Sin entregas pendientes",
-                1 => "1 entrega pendiente · toca para navegar",
-                var n => $"{n} entregas pendientes · toca una para navegar"
-            };
+            var visitas = ruta.Visitas;
+            var entregas = ruta.Entregas.Count;
+            var recogidas = visitas.Count - entregas;
+            EstadoLabel.Text = visitas.Count == 0 ? "Sin tareas pendientes" :
+                (entregas == 1 ? "1 entrega" : $"{entregas} entregas") + " · " +
+                (recogidas == 1 ? "1 recogida" : $"{recogidas} recogidas");
             if (ruta.AvisoPlan is not null)
             {
                 AvisoLabel.Text = ruta.AvisoPlan;
@@ -73,8 +80,10 @@ public partial class PedidosPage : ContentPage
             }
 
             Reintentar.IsVisible = ruta.AvisoPlan is not null;
-            SeccionLabel.IsVisible = ruta.Entregas.Count > 0;
-            Entregas.ItemsSource = ruta.Entregas.Select((entrega, indice) => FilaPedido.Crear(entrega, indice + 1)).ToList();
+            SeccionLabel.IsVisible = visitas.Count > 0;
+            var numeros = visitas.Select(v => (v.Direccion, v.CodigoPostal)).Distinct()
+                .Select((clave, i) => (clave, numero: i + 1)).ToDictionary(x => x.clave, x => x.numero);
+            Entregas.ItemsSource = visitas.Select(v => FilaPedido.Crear(v, numeros[(v.Direccion, v.CodigoPostal)])).ToList();
         }
         catch (Exception error)
         {
@@ -110,8 +119,8 @@ public sealed class FilaPedido
         Numero = numero,
         Direccion = entrega.Direccion,
         Detalle = $"CP {entrega.CodigoPostal} · {entrega.Codigo}",
-        // Domicilio en el fondo suave; punto de recogida en lima, para distinguirlos de un vistazo
-        Tipo = entrega.Tipo == TipoEntrega.Cliente ? "Domicilio" : "Punto de recogida",
-        ColorTipo = Color.FromArgb(entrega.Tipo == TipoEntrega.Cliente ? "#F3F6EF" : "#C8F04B")
+        Tipo = (entrega.IdPaquete < 0 ? "Recoger" : "Entregar") +
+            (entrega.Tipo == TipoEntrega.Cliente ? " · Domicilio" : " · Punto"),
+        ColorTipo = Color.FromArgb(entrega.IdPaquete < 0 ? "#FFE2B8" : "#DBF4D6")
     };
 }

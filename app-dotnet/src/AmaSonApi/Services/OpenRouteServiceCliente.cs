@@ -57,7 +57,7 @@ public sealed class OpenRouteServiceCliente(HttpClient http, IConfiguration conf
         var peticion = new
         {
             vehicles = new[] { new { id = 1, profile = "driving-car", start = ALongLat(salida) } },
-            jobs = paradas.Select(parada => new { id = parada.IdPaquete, location = ALongLat(parada.Ubicacion) }).ToArray()
+            jobs = paradas.Select((parada, indice) => new { id = indice + 1, location = ALongLat(parada.Ubicacion) }).ToArray()
         };
         var optimizador = UsaHeiGit ? "vroom/v0" : "optimization";
         var respuesta = await EnviarAsync<OrsOptimizacion>(HttpMethod.Post, optimizador, peticion, token);
@@ -66,16 +66,20 @@ public sealed class OpenRouteServiceCliente(HttpClient http, IConfiguration conf
             .Select(paso => paso.Id)
             .ToArray();
 
-        if (orden.Length != paradas.Count || !paradas.Select(parada => parada.IdPaquete).ToHashSet().SetEquals(orden))
+        if (orden.Length != paradas.Count || !Enumerable.Range(1, paradas.Count).ToHashSet().SetEquals(orden))
             throw new InvalidDataException("OpenRouteService no ha devuelto todas las paradas.");
 
-        return orden;
+        return orden.Select(id => paradas[id - 1].IdPaquete).ToArray();
     }
 
-    public async Task<CoordenadaDto[]> TrazarAsync(IEnumerable<CoordenadaDto> puntos, CancellationToken token)
+    public async Task<(CoordenadaDto[] Puntos, double Metros, double Segundos, double Primera, double MetrosPrimera)> TrazarAsync(IEnumerable<CoordenadaDto> puntos, CancellationToken token)
     {
-        var tramo = await PedirDireccionesAsync(puntos, false, token);
-        return tramo.Geometry.Coordinates.Select(DesdeLongLat).ToArray();
+        var tramo = await PedirDireccionesAsync(puntos, true, token);
+        var datos = tramo.Properties ?? throw new InvalidDataException("Recorrido sin tiempos.");
+        // El desglose es opcional, incluso al pedir instrucciones.
+        var primera = datos.Segments?.FirstOrDefault();
+        return (tramo.Geometry.Coordinates.Select(DesdeLongLat).ToArray(), datos.Summary.Distance,
+            datos.Summary.Duration, primera?.Duration ?? 0, primera?.Distance ?? 0);
     }
 
     public async Task<RutaDto> CalcularRutaAsync(CoordenadaDto origen, CoordenadaDto destino, CancellationToken token)
@@ -93,8 +97,8 @@ public sealed class OpenRouteServiceCliente(HttpClient http, IConfiguration conf
             Puntos = puntos,
             DistanciaMetros = propiedades.Summary.Distance,
             DuracionSegundos = propiedades.Summary.Duration,
-            Pasos = propiedades.Segments
-                .SelectMany(segmento => segmento.Steps)
+            Pasos = (propiedades.Segments ?? [])
+                .SelectMany(segmento => segmento.Steps ?? [])
                 .Where(paso => paso.WayPoints is [>= 0, >= 0] && paso.WayPoints[0] < puntos.Count
                     && paso.WayPoints[1] < puntos.Count)
                 .Select(paso => new PasoDto
@@ -164,9 +168,9 @@ public sealed class OpenRouteServiceCliente(HttpClient http, IConfiguration conf
     private record OrsRespuesta(List<OrsFeature> Features);
     private record OrsFeature(OrsGeometria Geometry, OrsPropiedades? Properties);
     private record OrsGeometria(List<double[]> Coordinates);
-    private record OrsPropiedades(OrsResumen Summary, List<OrsSegmento> Segments);
+    private record OrsPropiedades(OrsResumen Summary, List<OrsSegmento>? Segments);
     private record OrsResumen(double Distance, double Duration);
-    private record OrsSegmento(List<OrsPaso> Steps);
+    private record OrsSegmento(List<OrsPaso>? Steps, double Duration, double Distance);
     private record OrsPaso(double Distance, double Duration, int Type, string Instruction, string? Name,
         [property: JsonPropertyName("exit_number")] int? ExitNumber,
         [property: JsonPropertyName("way_points")] int[] WayPoints);

@@ -166,6 +166,10 @@ La API exige TLS, comprueba la huella, abre sesiones de lectura y bloquea las op
 
 Desde esta carpeta ejecuta `iniciar.bat` para Windows o `instalar-movil.bat` para Android por USB. Los lanzadores reutilizan la API que esté escuchando en el puerto 5164. Reiníciala si has cambiado el código o la configuración. No ejecutes scripts SQL sobre el servidor compartido.
 
+Para abrir la app de Windows con datos de prueba, haz doble clic en `iniciar-local.bat`. El lanzador abre la API local en el puerto 5165 y dirige la app a ese puerto. Para ver la ruta de Javier López, entra con `javier.lopez@example.com` y la contraseña `1234`. Al terminar, cierra la app y la ventana «amaSon API local».
+
+Para probar la misma ruta en Android, conecta el móvil por USB, acepta la depuración USB y ejecuta `instalar-movil-local.bat`. El lanzador instala y abre la app y conecta el móvil a la API de prueba del PC. Para volver al modo habitual en el móvil, ejecuta `instalar-movil.bat`.
+
 El lanzador de Android usa letras de unidad temporales para acortar las rutas de compilación y evitar el error `APT2265` de AAPT2 cuando hay tildes en la ruta. Las libera al terminar la compilación.
 
 ### Base local de pruebas con escritura
@@ -308,7 +312,7 @@ Si prefieres hacerlo a mano: con la API arrancada (5.1), en otra terminal:
 dotnet run --project src/AmaSonReparto -p:EnWindows=true
 ```
 
-Se abrirá una ventana con la app. Al iniciar sesión se abre el mapa (OpenStreetMap, con la ruta de Málaga; hace falta internet para descargarlo). Las funciones de móvil (GPS real, cámara para el QR) se tienen que probar en Android.
+Se abrirá una ventana con la app. El repartidor entra en Inicio. Comenzar ruta abre el mapa y recuerda el inicio de navegación en el dispositivo. No cambia la ruta en MySQL. La campana muestra avisos de planificación y recogidas pendientes. Mientras la app está activa comprueba las devoluciones cada 30 segundos. En Android permite las notificaciones para recibirlas en el sistema. Ver recorrido está debajo del botón de navegación y numera los destinos pendientes. Si falta el trazado se muestran las ubicaciones disponibles. Pedidos incluye las entregas y recogidas pendientes con los mismos números de parada. El historial resume las últimas 50 rutas finalizadas del repartidor con datos existentes de solo lectura. El mapa requiere conexión a internet. Las funciones de móvil (GPS real, cámara para el QR) se tienen que probar en Android.
 
 ---
 

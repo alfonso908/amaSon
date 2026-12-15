@@ -37,21 +37,24 @@ goto buscar_movil
 :movil_listo
 echo Movil conectado.
 
-rem 2. Que el localhost:5164 del movil vaya a la API de este PC (por el cable)
-adb -d reverse tcp:5164 tcp:5164 >nul
+if /i "%~1"=="local" (
+    call :arrancar_api_local
+    if errorlevel 1 exit /b 1
+    set "PUERTO_API=5165"
+    set "VENTANA_API=amaSon API local"
+) else (
+    set "PUERTO_API=5164"
+    set "VENTANA_API=amaSon API"
+    curl.exe -s -o nul http://localhost:5164/openapi/v1.json
+    if errorlevel 1 start "amaSon API" cmd /k dotnet run --project src\AmaSonApi --launch-profile http
+)
+
+rem La app Android siempre conecta al puerto 5164 del movil.
+adb -d reverse tcp:5164 tcp:%PUERTO_API% >nul
 if errorlevel 1 (
     echo ERROR: no se pudo conectar el movil con la API del PC.
     pause
     exit /b 1
-)
-
-rem 3. Arrancar la API en otra ventana (si no estaba ya arrancada)
-curl.exe -s -o nul http://localhost:5164/openapi/v1.json
-if %errorlevel%==0 (
-    echo La API ya estaba arrancada.
-) else (
-    echo Arrancando la API en otra ventana...
-    start "amaSon API" cmd /k dotnet run --project src\AmaSonApi --launch-profile http
 )
 
 rem 4. Compilar, instalar y abrir la app en el movil (-d = el movil del cable, no el emulador)
@@ -90,9 +93,29 @@ if not "%RESULTADO%"=="0" (
 
 echo.
 echo Listo: la app esta abierta en el movil.
-echo Deja el cable conectado y la ventana "amaSon API" abierta mientras la usas.
+echo Deja el cable conectado y la ventana "%VENTANA_API%" abierta mientras la usas.
 pause
 exit /b 0
+
+:arrancar_api_local
+call :comprobar_api_local
+if not errorlevel 1 exit /b 0
+
+set "Datos__Temporales=true"
+set "ASPNETCORE_ENVIRONMENT=Development"
+start "amaSon API local" /min cmd /k dotnet run --project src\AmaSonApi --no-launch-profile -- --urls http://localhost:5165
+for /l %%i in (1,1,60) do (
+    call :comprobar_api_local
+    if not errorlevel 1 exit /b 0
+    timeout /t 2 /nobreak >nul
+)
+echo ERROR: la API de prueba no responde en el puerto 5165. Revisa la ventana "amaSon API local".
+pause
+exit /b 1
+
+:comprobar_api_local
+curl.exe --silent --fail --max-time 2 --output nul --header "Content-Type: application/json" --data "{\"email\":\"javier.lopez@example.com\",\"password\":\"1234\"}" http://localhost:5165/api/auth/login
+exit /b %errorlevel%
 
 :compilar_android
 dotnet build src\AmaSonReparto -t:Run -f net10.0-android -p:AndroidSdkDirectory="%SDK_COMPILACION%" -p:AdbTarget=-d
