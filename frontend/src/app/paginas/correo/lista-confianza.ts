@@ -74,6 +74,9 @@ type Filtro = 'pendiente' | 'aprobado' | 'rechazado' | 'revocado' | '';
               {{ 'lista_confianza.origen' | t: { origen: ('lista_confianza.origen.' + c.origen | t), fecha: (c.fechaAlta | date: ('formato.fecha_larga' | t)) } }}
               @if (c.revisadoPor) { {{ 'lista_confianza.revisado' | t: { quien: c.revisadoPor, fecha: (c.fechaRevision | date: ('formato.dia' | t)) } }} }
             </p>
+            @if (c.solicitadoPor) {
+              <p class="pequeno">{{ 'lista_confianza.solicitado' | t: { quien: c.solicitadoPor, motivo: c.motivo ?? '' } }}</p>
+            }
 
             @if (c.parecidoA) {
               <app-aviso tipo="error" [titulo]="'lista_confianza.parecido' | t">
@@ -100,6 +103,9 @@ type Filtro = 'pendiente' | 'aprobado' | 'rechazado' | 'revocado' | '';
                           </div>
                           <button type="submit" class="boton" [disabled]="ocupado() || !trabajadores().length">{{ 'lista_confianza.entregar' | t }}</button>
                         </form>
+                      }
+                      @if (puedeEditar) {
+                        <button type="button" class="boton boton--peligro" (click)="descartar(r)" [disabled]="ocupado()">{{ 'lista_confianza.descartar' | t }}</button>
                       }
                     </li>
                   }
@@ -176,6 +182,16 @@ export class ListaConfianza {
     await this.accion(async () => {
       await firstValueFrom(this.http.post(`/api/lista-confianza/retenidos/${r.id}/entregar`, { idUsuario: quien.id }));
       this.hecho.set(t('lista_confianza.entregado', { nombre: quien.nombre }));
+    });
+  }
+
+  /** Este correo no se entrega a nadie; el contacto sigue como estaba. */
+  protected async descartar(r: RetenidoContacto): Promise<void> {
+    const pregunta = { titulo: t('lista_confianza.descartar.titulo'), mensaje: t('lista_confianza.descartar.mensaje', { asunto: r.asunto }), confirmar: t('lista_confianza.descartar'), peligro: true };
+    if (!(await this.confirmacion.preguntar(pregunta))) return;
+    await this.accion(async () => {
+      await firstValueFrom(this.http.post(`/api/lista-confianza/retenidos/${r.id}/descartar`, {}));
+      this.hecho.set(t('lista_confianza.descartado'));
     });
   }
 

@@ -211,6 +211,9 @@ Todos tienen la contraseña **`Amason2026!`** (solo para desarrollo). Se entra c
 | GET, POST | `/api/logistica/simulador` | Permiso `rutas` (leer para ver, editar para encender o parar) |
 | POST | `/api/logistica/simulador/rutas/{id}/desvio`, `.../reiniciar` | Permiso `rutas` (editar) |
 | GET | `/api/correo/estado`, `/api/correo/carpetas/{carpeta}`, `/api/correo/mensajes/{id}`, `/api/correo/pendientes/{id}`, `/api/correo/adjuntos/{id}` | Permiso `correo` (leer), solo su buzón |
+| POST | `/api/correo/mensajes/{id}/no-leido` | Permiso `correo` (leer): solo lo que uno ha recibido |
+| GET, POST | `/api/correo/contactos/solicitudes` | Permiso `correo` (POST: editar y `correo_externo`): pedir un contacto con motivo y ver los propios |
+| POST | `/api/lista-confianza/retenidos/{id}/descartar` | Permiso `lista_confianza` (editar) |
 | GET | `/api/correo/mensajes/{id}/hilo` | Permiso `correo` (leer): la conversación entera, solo los correos en los que participa |
 | PUT | `/api/correo/mensajes/{id}/carpeta` | Permiso `correo` (leer) |
 | POST | `/api/correo/revisar` | Permiso `correo` (leer): trae el correo nuevo por IMAP |

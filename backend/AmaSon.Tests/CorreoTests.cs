@@ -291,6 +291,95 @@ public class CorreoTests(ApiAmason api) : IClassFixture<ApiAmason>
         Assert.Equal(400, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => lista.AnadirAsync(new PeticionContacto("amason.empresa+carlos@gmail.com", null), 2))).Estado);
     }
 
+    [FactBd]
+    public async Task Nadie_lee_mueve_ni_marca_correos_ajenos()
+    {
+        using var ambito = api.Services.CreateScope();
+        var (bd, correo) = await PrepararAsync(ambito);
+        await using var t = await bd.Database.BeginTransactionAsync();
+        var id = await correo.EnviarAsync(2, null, new PeticionCorreo(["carlos@amason.com"], "Solo para Carlos", "Privado"));
+
+        // Marta no participa: para ella ese correo no existe
+        foreach (var hacer in new Func<Task>[]
+                 {
+                     () => correo.LeerAsync(4, id), () => correo.HiloAsync(4, id), () => correo.MoverAsync(4, id, "papelera"),
+                     () => correo.MarcarNoLeidoAsync(4, id),
+                 })
+            Assert.Equal(404, (await Assert.ThrowsAsync<ExcepcionNegocio>(hacer)).Estado);
+        // Quien lo escribió no lo puede marcar como no leído: eso es de quien lo recibe
+        Assert.Equal(404, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => correo.MarcarNoLeidoAsync(2, id))).Estado);
+        Assert.False(await bd.MensajeDestinatario.AnyAsync(d => d.IdMensaje == id && d.Carpeta != "entrada"));
+    }
+
+    [FactBd]
+    public async Task Lo_enviado_se_archiva_o_se_borra_y_lo_recibido_vuelve_a_no_leido()
+    {
+        using var ambito = api.Services.CreateScope();
+        var (bd, correo) = await PrepararAsync(ambito);
+        await using var t = await bd.Database.BeginTransactionAsync();
+        var id = await correo.EnviarAsync(2, null, new PeticionCorreo(["carlos@amason.com"], "Para archivar", "Hola"));
+
+        await correo.MoverAsync(2, id, "papelera");
+        Assert.DoesNotContain(await correo.ListarAsync(2, "enviados"), m => m.Id == id);
+        Assert.Contains(await correo.ListarAsync(2, "papelera"), m => m.Id == id);
+        Assert.Equal("papelera", (await correo.LeerAsync(2, id)).Carpeta);
+        Assert.Contains(await correo.ListarAsync(3, "entrada"), m => m.Id == id);   // a Carlos no le cambia nada
+        await correo.MoverAsync(2, id, "entrada");                                    // vuelve a Enviados
+        Assert.Contains(await correo.ListarAsync(2, "enviados"), m => m.Id == id);
+
+        await correo.LeerAsync(3, id);
+        Assert.True((await correo.ListarAsync(3, "entrada")).Single(m => m.Id == id).Leido);
+        await correo.MarcarNoLeidoAsync(3, id);
+        Assert.False((await correo.ListarAsync(3, "entrada")).Single(m => m.Id == id).Leido);
+    }
+
+    [FactBd]
+    public async Task Un_trabajador_pide_un_contacto_y_administracion_descarta_un_retenido()
+    {
+        using var ambito = api.Services.CreateScope();
+        var (bd, _) = await PrepararAsync(ambito);
+        var lista = ambito.ServiceProvider.GetRequiredService<ServicioListaConfianza>();
+        await using var t = await bd.Database.BeginTransactionAsync();
+
+        var id = await lista.SolicitarAsync(3, new PeticionSolicitudContacto("nuevo.proveedor@ejemplo.com", "Proveedor", "Presupuesto de cajas"));
+        var pedido = await bd.ContactoExterno.AsNoTracking().FirstAsync(c => c.IdContactoExterno == id);
+        Assert.Equal(("pendiente", "solicitud_empleado", 3), (pedido.Estado, pedido.Origen, pedido.SolicitadoPor));
+        Assert.Contains(await lista.MisSolicitudesAsync(3), s => s.Id == id && s.Motivo == "Presupuesto de cajas");
+        Assert.DoesNotContain(await lista.MisSolicitudesAsync(4), s => s.Id == id);   // cada uno ve solo las suyas
+        Assert.Contains(await lista.ListarAsync("pendiente"), c => c.Id == id && c.Motivo == "Presupuesto de cajas" && c.SolicitadoPor != null);
+
+        Assert.Equal(400, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => lista.SolicitarAsync(3, new PeticionSolicitudContacto("otro@ejemplo.com", null, " ")))).Estado);
+        Assert.Equal(409, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => lista.SolicitarAsync(3, new PeticionSolicitudContacto("lucia.fernandez@gmail.com", null, "Cliente")))).Estado);
+        Assert.Equal(400, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => lista.SolicitarAsync(3, new PeticionSolicitudContacto("rosa@amason.com", null, "Compañera")))).Estado);
+        // Elena no puede escribir fuera: tampoco pedir contactos
+        Assert.Equal(403, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => lista.SolicitarAsync(6, new PeticionSolicitudContacto("otro@ejemplo.com", null, "Proveedor")))).Estado);
+
+        var retenido = await bd.MensajeRetenido.AsNoTracking().FirstAsync(r => r.Asunto == "Oferta de cajas al por mayor");
+        await lista.DescartarAsync(retenido.IdMensajeRetenido);
+        Assert.Equal("descartado", (await bd.MensajeRetenido.AsNoTracking().FirstAsync(r => r.IdMensajeRetenido == retenido.IdMensajeRetenido)).Estado);
+        Assert.Equal("pendiente", (await bd.ContactoExterno.AsNoTracking().FirstAsync(c => c.IdContactoExterno == retenido.IdContactoExterno)).Estado);
+        Assert.Equal(404, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => lista.DescartarAsync(retenido.IdMensajeRetenido))).Estado);
+    }
+
+    [FactBd]
+    public async Task Las_contrasenas_bcrypt_entran_sin_cambiarse_y_un_punto_sin_aprobar_no_entra()
+    {
+        using var ambito = api.Services.CreateScope();
+        var bd = ambito.ServiceProvider.GetRequiredService<AmasonContext>();
+        var auth = ambito.ServiceProvider.GetRequiredService<AmaSon.Aplicacion.Autenticacion.ServicioAutenticacion>();
+        await using var t = await bd.Database.BeginTransactionAsync();
+        await bd.Usuario.Where(u => u.Email == "lucia.fernandez@gmail.com")
+            .ExecuteUpdateAsync(u => u.SetProperty(x => x.PasswordHash, BCrypt.Net.BCrypt.HashPassword("Amason2026!", 10)));
+
+        var sesion = await auth.IniciarSesionAsync(new AmaSon.Aplicacion.Autenticacion.PeticionLogin("lucia.fernandez@gmail.com", "Amason2026!"));
+        Assert.NotEmpty(sesion.TokenAcceso);
+        Assert.StartsWith("$2", await bd.Usuario.AsNoTracking().Where(u => u.Email == "lucia.fernandez@gmail.com").Select(u => u.PasswordHash).FirstAsync());
+
+        var punto = await Assert.ThrowsAsync<ExcepcionNegocio>(() =>
+            auth.IniciarSesionAsync(new AmaSon.Aplicacion.Autenticacion.PeticionLogin("bazar.luna@gmail.com", "Amason2026!")));
+        Assert.Equal(403, punto.Estado);
+    }
+
     private static Task<(AmasonContext, ServicioCorreo)> PrepararAsync(IServiceScope ambito) => Task.FromResult((
         ambito.ServiceProvider.GetRequiredService<AmasonContext>(), ambito.ServiceProvider.GetRequiredService<ServicioCorreo>()));
 }

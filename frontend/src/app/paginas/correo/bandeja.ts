@@ -153,7 +153,7 @@ const RECIBIDOS = ['entrada', 'archivados', 'papelera'];
                   </ul>
                 }
 
-                @if (puedeResponder(m) || recibido(m)) {
+                @if (puedeResponder(m) || recibido(m) || enEnviados(m)) {
                   <div class="acciones">
                     @if (puedeResponder(m)) {
                       <a class="boton boton--principal" routerLink="/correo/escribir" [queryParams]="{ responder: m.id }">{{ 'correo.responder' | t }}</a>
@@ -161,11 +161,18 @@ const RECIBIDOS = ['entrada', 'archivados', 'papelera'];
                         <a class="boton" routerLink="/correo/escribir" [queryParams]="{ responder: m.id, todos: 1 }">{{ 'correo.responder_todos' | t }}</a>
                       }
                     }
-                    @if (recibido(m)) {
+                    @if (recibido(m) && !propio(m)) {
+                      <button type="button" class="boton" (click)="noLeido(m)">{{ 'correo.marcar_no_leido' | t }}</button>
+                    }
+                    @if (recibido(m) || enEnviados(m)) {
                       @if (m.carpeta !== 'archivados') {
                         <button type="button" class="boton" (click)="mover(m, 'archivados')">{{ 'correo.archivar' | t }}</button>
                       }
-                      @if (m.carpeta !== 'entrada') {
+                      @if (propio(m)) {
+                        @if (m.carpeta !== 'enviados') {
+                          <button type="button" class="boton" (click)="mover(m, 'enviados')">{{ 'correo.a_enviados' | t }}</button>
+                        }
+                      } @else if (m.carpeta !== 'entrada') {
                         <button type="button" class="boton" (click)="mover(m, 'entrada')">{{ 'correo.a_entrada' | t }}</button>
                       }
                       @if (m.carpeta !== 'papelera') {
@@ -363,6 +370,28 @@ export class Bandeja {
 
   protected enlace(m: ResumenMensaje): unknown[] {
     return this.carpeta() === 'borradores' ? ['/correo/escribir'] : ['/correo', this.carpeta(), m.id];
+  }
+
+  /** Lo ha escrito quien lo está leyendo. */
+  protected propio(m: MensajeCorreo): boolean {
+    return m.de.email.toLowerCase() === this.correo.estado()?.email?.toLowerCase();
+  }
+
+  protected enEnviados(m: MensajeCorreo): boolean {
+    return m.carpeta === 'enviados';
+  }
+
+  protected async noLeido(m: MensajeCorreo): Promise<void> {
+    this.errorAccion.set(null);
+    try {
+      await firstValueFrom(this.http.post(`/api/correo/mensajes/${m.id}/no-leido`, {}));
+      this.correo.aviso.set(t('correo.marcado_no_leido'));
+      this.correo.refrescar();
+      void this.router.navigate(['/correo', this.carpeta()]);
+      await this.cargar();
+    } catch (e) {
+      this.errorAccion.set(mensajeDeError(e));
+    }
   }
 
   protected recibido(m: MensajeCorreo): boolean {

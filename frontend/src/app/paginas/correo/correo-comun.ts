@@ -80,6 +80,9 @@ export class CorreoServicio {
           </li>
         }
       </ul>
+      @if (correo.estado()?.puedeEscribirFuera) {
+        <a routerLink="/correo/contactos" routerLinkActive="activa" ariaCurrentWhenActive="page">{{ 'contactos.titulo' | t }}</a>
+      }
     </nav>
   `,
   styles: `

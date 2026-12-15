@@ -29,6 +29,8 @@ public class EnviadorSmtp(IOptions<OpcionesCorreo> opciones)
         var de = new MailboxAddress(nombreRemitente, direccionRemitente ?? cuenta);
         var mensaje = new MimeMessage();
         mensaje.From.Add(de);
+        // Gmail quita la etiqueta (+juan) del From, pero respeta el Reply-To: así la respuesta vuelve a quien escribió
+        mensaje.ReplyTo.Add(de);
         foreach (var para in correo.Para)
             mensaje.To.Add(MailboxAddress.Parse(para));
         mensaje.MessageId = correo.MessageId?.Trim('<', '>') ?? MimeKit.Utils.MimeUtils.GenerateMessageId();

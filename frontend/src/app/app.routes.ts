@@ -62,6 +62,7 @@ export const routes: Routes = [
       { path: 'logistica/pruebas-entrega', title: 'pruebas.titulo', canActivate: [conPermiso('paquetes')], loadComponent: () => import('./paginas/logistica/rutas-dia').then((m) => m.PruebasEntrega) },
       { path: 'correo', pathMatch: 'full', redirectTo: 'correo/entrada' },
       { path: 'correo/escribir', title: 'correo.escribir', canActivate: [conPermiso('correo')], loadComponent: () => import('./paginas/correo/escribir').then((m) => m.Escribir) },
+      { path: 'correo/contactos', title: 'contactos.titulo', canActivate: [conPermiso('correo')], loadComponent: () => import('./paginas/correo/contactos').then((m) => m.ContactosCorreo) },
       { path: 'correo/:carpeta', title: 'correo.titulo', canActivate: [conPermiso('correo')], loadComponent: () => import('./paginas/correo/bandeja').then((m) => m.Bandeja) },
       { path: 'correo/:carpeta/:id', title: 'correo.titulo', canActivate: [conPermiso('correo')], loadComponent: () => import('./paginas/correo/bandeja').then((m) => m.Bandeja) },
       { path: 'lista-confianza', title: 'lista_confianza.titulo', canActivate: [conPermiso('lista_confianza')], loadComponent: () => import('./paginas/correo/lista-confianza').then((m) => m.ListaConfianza) },

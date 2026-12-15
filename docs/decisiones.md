@@ -178,3 +178,13 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **Hilos.** Al responder se guarda `id_respuesta_a` y el correo de fuera sale con In-Reply-To y References; lo que llega por IMAP con In-Reply-To se cuelga del correo externo de ese trabajador. La conversación solo enseña los correos en los que participa quien la abre. Si la respuesta cambia de interna a externa (o al revés), va como correo nuevo, porque la base de datos no deja mezclarlas.
 - **Remitentes falsos.** Lo que llega por IMAP con un remitente @amason.com se ignora: esas direcciones no existen fuera de la aplicación. Tampoco pueden ser contacto de la lista de confianza, ni el buzón de empresa.
 - **Lo que no se trae.** En esa rama, lo que llega de un remitente aún no aprobado se entrega en la bandeja. Aquí no se puede: el trigger `trg_mensaje_entrante_ins` de la v11 solo deja entrar correo de contactos aprobados, y el esquema no se cambia. Se queda como estaba: el trabajador lo ve en Pendientes sin poder responder, y al aprobar el contacto pasa a su bandeja.
+
+## Correo: arreglos del informe de comparación (Pablo, 15/12)
+
+- **Reply-To.** Gmail quita la etiqueta (+juan) del From pero respeta el Reply-To: el correo sale con los dos, y la respuesta vuelve a quien escribió.
+- **Contraseñas BCrypt.** La base de datos compartida trae contraseñas en BCrypt. El login las entiende, pero no las pasa al formato de ASP.NET: si otra parte del proyecto las lee, seguiría funcionando. Está pendiente de decidir en equipo; las contraseñas nuevas o cambiadas ya se guardan en el formato de ASP.NET.
+- **Puntos sin aprobar.** No entran (403 con un mensaje claro). Solo a los puntos: los clientes se registran con `validado = FALSE` y no hay paso para validarlos, así que no se les aplica.
+- **Pedir un contacto.** Un trabajador con `correo_externo` lo pide con motivo (origen `solicitud_empleado`); queda pendiente y administración ve quién lo pidió y por qué. Cada uno ve solo lo que ha pedido.
+- **Descartar un retenido.** Administración puede descartar un correo retenido concreto sin rechazar al remitente.
+- **No leído y enviados.** Quien recibe un correo lo puede volver a marcar como no leído. Quien lo escribe lo puede archivar o mandar a la papelera (`carpeta_remitente`); salen en Archivados y Papelera, y "Volver a Enviados" los devuelve.
+- **Sin hacer.** La regla de recepción nueva (entregar lo de remitentes sin aprobar) necesita cambiar los triggers, y el esquema no se toca sin decidirlo. Tampoco se ha hecho la comprobación de la cuenta en cada petición ni el límite de `/api/correo/revisar` (gravedad baja en el informe).

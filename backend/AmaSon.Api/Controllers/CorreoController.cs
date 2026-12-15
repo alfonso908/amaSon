@@ -32,6 +32,33 @@ public sealed class CorreoController(ServicioCorreo correo, ServicioDestinatario
     [Permiso("correo", NivelPermiso.Leer)]
     public Task<MensajeVista> Mensaje(int id, CancellationToken ct) => correo.LeerAsync(Yo, id, ct);
 
+    [HttpPost("mensajes/{id:int}/no-leido")]
+    [Accion("marcar_no_leido", "mensaje")]
+    [Permiso("correo", NivelPermiso.Leer)]
+    public async Task<IActionResult> NoLeido(int id, CancellationToken ct)
+    {
+        HttpContext.Items[ClavesContexto.IdAfectado] = (long)id;
+        await correo.MarcarNoLeidoAsync(Yo, id, ct);
+        return NoContent();
+    }
+
+    /// <summary>Los contactos de fuera que ha pedido este trabajador.</summary>
+    [HttpGet("contactos/solicitudes")]
+    [Permiso("correo", NivelPermiso.Leer)]
+    public Task<List<SolicitudContacto>> MisSolicitudes([FromServices] ServicioListaConfianza lista, CancellationToken ct) =>
+        lista.MisSolicitudesAsync(Yo, ct);
+
+    /// <summary>Pide que se añada un contacto a la lista de confianza (lo aprueba administración).</summary>
+    [HttpPost("contactos/solicitudes")]
+    [Accion("pedir_contacto", "contacto_externo")]
+    [Permiso("correo", NivelPermiso.Editar)]
+    public async Task<IActionResult> PedirContacto(PeticionSolicitudContacto p, [FromServices] ServicioListaConfianza lista, CancellationToken ct)
+    {
+        var id = await lista.SolicitarAsync(Yo, p, ct);
+        HttpContext.Items[ClavesContexto.IdAfectado] = (long)id;
+        return Ok(new { id });
+    }
+
     [HttpGet("mensajes/{id:int}/hilo")]
     [Permiso("correo", NivelPermiso.Leer)]
     public Task<List<MensajeVista>> Hilo(int id, CancellationToken ct) => correo.HiloAsync(Yo, id, ct);
@@ -153,6 +180,16 @@ public sealed class ListaConfianzaController(ServicioListaConfianza lista) : Con
     [HttpGet("trabajadores")]
     [Permiso("lista_confianza", NivelPermiso.Leer)]
     public Task<List<TrabajadorCorreo>> Trabajadores(CancellationToken ct) => lista.TrabajadoresAsync(ct);
+
+    [HttpPost("retenidos/{id:int}/descartar")]
+    [Accion("descartar_retenido", "mensaje_retenido")]
+    [Permiso("lista_confianza", NivelPermiso.Editar)]
+    public async Task<IActionResult> Descartar(int id, CancellationToken ct)
+    {
+        HttpContext.Items[ClavesContexto.IdAfectado] = (long)id;
+        await lista.DescartarAsync(id, ct);
+        return NoContent();
+    }
 
     [HttpPost("retenidos/{id:int}/entregar")]
     [Accion("entregar_retenido", "mensaje_retenido")]

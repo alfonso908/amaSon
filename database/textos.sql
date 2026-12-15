@@ -1858,6 +1858,30 @@ INSERT INTO t_texto VALUES
     ('correo.hilo.texto',          'correo', 'titulo',   'Conversación: {n} correos', 'Conversation: {n} emails'),
     ('correo.hilo.este',           'correo', 'etiqueta', 'el que estás leyendo', 'the one you are reading');
 
+INSERT INTO t_texto VALUES
+    ('correo.marcar_no_leido',     'correo', 'boton',    'Marcar como no leído', 'Mark as unread'),
+    ('correo.marcado_no_leido',    'correo', 'mensaje',  'Marcado como no leído.', 'Marked as unread.'),
+    ('correo.a_enviados',          'correo', 'boton',    'Volver a Enviados', 'Back to Sent'),
+    ('contactos.titulo',           'correo', 'titulo',   'Pedir un contacto', 'Request a contact'),
+    ('contactos.intro',            'correo', 'texto',    'Para escribir a alguien de fuera tiene que estar en la lista de confianza. Pide que lo añadan y explica por qué: lo decide administración.', 'To write to someone outside, they must be on the trusted list. Ask for them to be added and say why: administration decides.'),
+    ('contactos.pedir',            'correo', 'titulo',   'Nueva petición', 'New request'),
+    ('contactos.motivo',           'correo', 'etiqueta', 'Por qué necesitas escribirle', 'Why you need to write to them'),
+    ('contactos.enviar',           'correo', 'boton',    'Pedir que lo añadan', 'Ask to add them'),
+    ('contactos.sin_permiso',      'correo', 'aviso',    'No tienes permiso para escribir fuera de la empresa, así que no puedes pedir contactos.', 'You are not allowed to write outside the company, so you cannot request contacts.'),
+    ('contactos.mias',             'correo', 'titulo',   'Lo que has pedido', 'Your requests'),
+    ('contactos.vacio',            'correo', 'texto',    'Todavía no has pedido ningún contacto.', 'You have not requested any contacts yet.'),
+    ('contactos.motivo_dado',      'correo', 'etiqueta', 'Motivo: {motivo}', 'Reason: {motivo}'),
+    ('contactos.pedido_el',        'correo', 'etiqueta', 'Pedido el {fecha}.', 'Requested on {fecha}.'),
+    ('contactos.pedido',           'correo', 'mensaje',  'Has pedido añadir {email}. Te avisaremos cuando administración lo decida.', 'You asked to add {email}. Administration will decide.'),
+    ('contactos.error.cargar',     'correo', 'error',    'No se han podido cargar tus peticiones.', 'Your requests could not be loaded.'),
+    ('contactos.error.faltan',     'correo', 'error',    'Escribe el correo y por qué necesitas escribirle.', 'Enter the email and why you need to write to them.'),
+    ('lista_confianza.origen.solicitud_empleado','lista_confianza','etiqueta','Lo pidió un trabajador', 'Requested by an employee'),
+    ('lista_confianza.solicitado', 'lista_confianza', 'etiqueta', 'Lo pidió {quien}: {motivo}', '{quien} asked for it: {motivo}'),
+    ('lista_confianza.descartar',  'lista_confianza', 'boton', 'Descartar este correo', 'Discard this email'),
+    ('lista_confianza.descartar.titulo', 'lista_confianza', 'titulo', 'Descartar el correo', 'Discard the email'),
+    ('lista_confianza.descartar.mensaje', 'lista_confianza', 'texto', 'El correo «{asunto}» no se entregará a nadie. El contacto sigue como está. No se puede deshacer.', 'The email "{asunto}" will not be delivered to anyone. The contact stays as it is. This cannot be undone.'),
+    ('lista_confianza.descartado', 'lista_confianza', 'mensaje', 'Correo descartado.', 'Email discarded.');
+
 -- Se pasa todo a las tablas de textos
 INSERT IGNORE INTO texto (clave, id_pantalla, tipo)
 SELECT t.clave, p.id_pantalla, t.tipo FROM t_texto t LEFT JOIN pantalla p ON p.codigo = t.pantalla;

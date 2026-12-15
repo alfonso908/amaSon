@@ -15,7 +15,7 @@ public static class DependenciasAplicacion
     {
         servicios.AddInfraestructura(config);
         servicios.Configure<OpcionesJwt>(config.GetSection("Jwt"));
-        servicios.AddSingleton<IPasswordHasher<Usuario>, PasswordHasher<Usuario>>();
+        servicios.AddSingleton<IPasswordHasher<Usuario>, Autenticacion.HasherCompatible>();
         servicios.AddSingleton<ServicioTokens>();
         servicios.AddSingleton<ServicioCajaNegra>();
         servicios.AddScoped<ServicioPermisos>();

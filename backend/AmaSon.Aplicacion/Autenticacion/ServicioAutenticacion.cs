@@ -68,6 +68,10 @@ public sealed class ServicioAutenticacion(
                 u.BloqueadoHasta > DateTime.Now ? BloqueoTexto(u.BloqueadoHasta.Value) : MensajeLoginIncorrecto);
         }
 
+        // Un punto de recogida entra cuando la empresa aprueba su solicitud (el trigger pone validado)
+        if (!u.Validado && u.IdRolNavigation.Nombre == "PuntoRecogida")
+            throw new ExcepcionNegocio(403, "Tu solicitud como punto de recogida todavía no está aprobada. Te avisaremos por correo cuando lo esté.");
+
         if (verificacion == PasswordVerificationResult.SuccessRehashNeeded)
             u.PasswordHash = hasher.HashPassword(u, p.Password);
         u.UltimoAcceso = DateTime.Now;

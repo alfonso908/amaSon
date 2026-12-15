@@ -80,8 +80,10 @@ public sealed class ServicioCorreo(
         {
             "enviados" => Mensajes().Where(m => m.IdRemitente == yo && !m.Borrador && m.CarpetaRemitente == "enviados"),
             "borradores" => Mensajes().Where(m => m.IdRemitente == yo && m.Borrador),
+            // En Archivados y Papelera están también los enviados que uno ha movido allí
             _ when CarpetasRecibidos.Contains(carpeta) =>
-                Mensajes().Where(m => !m.Borrador && m.MensajeDestinatario.Any(d => d.IdUsuario == yo && d.Carpeta == carpeta)),
+                Mensajes().Where(m => !m.Borrador && (m.MensajeDestinatario.Any(d => d.IdUsuario == yo && d.Carpeta == carpeta)
+                                                      || (carpeta != "entrada" && m.IdRemitente == yo && m.CarpetaRemitente == carpeta))),
             _ => throw new ExcepcionNegocio(400, "Esa carpeta no existe."),
         };
         var mensajes = await consulta.OrderByDescending(m => m.Fecha).Take(200).ToListAsync(ct);
@@ -135,7 +137,7 @@ public sealed class ServicioCorreo(
     private async Task<MensajeVista> VistaAsync(int yo, Mensaje m, CancellationToken ct)
     {
         var carpeta = m.Borrador ? "borradores"
-            : m.MensajeDestinatario.FirstOrDefault(d => d.IdUsuario == yo)?.Carpeta ?? "enviados";
+            : m.MensajeDestinatario.FirstOrDefault(d => d.IdUsuario == yo)?.Carpeta ?? m.CarpetaRemitente;
         var externo = m.Sentido == "entrante";
         var parecido = externo ? Parecidos.Buscar(m.IdContactoExternoNavigation!.Email, await destinatarios.CorreosEmpleadosAsync(ct)) : null;
         var respuestaA = m.IdRespuestaA is { } r && await Visibles(yo).AnyAsync(x => x.IdMensaje == r, ct) ? r : (int?)null;
@@ -161,15 +163,32 @@ public sealed class ServicioCorreo(
             r.IdContactoExternoNavigation.Estado);
     }
 
+    /// <summary>
+    /// Mueve la copia propia de un correo: la de quien lo recibió (Entrada, Archivados, Papelera) o la de quien lo escribió
+    /// (Enviados, Archivados, Papelera; "entrada" o "enviados" lo devuelven a Enviados). Los demás no notan nada.
+    /// </summary>
     public async Task MoverAsync(int yo, int id, string carpeta, CancellationToken ct = default)
     {
         await CuentaActivaAsync(yo, ct);
-        if (!CarpetasRecibidos.Contains(carpeta))
-            throw new ExcepcionNegocio(400, "Solo se puede mover a Entrada, Archivados o Papelera.");
-        var cambiados = await bd.MensajeDestinatario
+        if (!CarpetasRecibidos.Contains(carpeta) && carpeta != "enviados")
+            throw new ExcepcionNegocio(400, "Solo se puede mover a Entrada, Enviados, Archivados o Papelera.");
+        var recibido = carpeta == "enviados" ? 0 : await bd.MensajeDestinatario
             .Where(d => d.IdMensaje == id && d.IdUsuario == yo && !d.IdMensajeNavigation.Borrador)
             .ExecuteUpdateAsync(d => d.SetProperty(x => x.Carpeta, carpeta), ct);
-        if (cambiados == 0) throw new ExcepcionNegocio(404, "No se ha encontrado ese correo en tus carpetas.");
+        var deEnviados = carpeta is "entrada" or "enviados" ? "enviados" : carpeta;
+        var enviado = await bd.Mensaje.Where(m => m.IdMensaje == id && m.IdRemitente == yo && !m.Borrador)
+            .ExecuteUpdateAsync(m => m.SetProperty(x => x.CarpetaRemitente, deEnviados), ct);
+        if (recibido + enviado == 0) throw new ExcepcionNegocio(404, "No se ha encontrado ese correo en tus carpetas.");
+    }
+
+    /// <summary>Lo vuelve a marcar como no leído, solo para quien lo pide.</summary>
+    public async Task MarcarNoLeidoAsync(int yo, int id, CancellationToken ct = default)
+    {
+        await CuentaActivaAsync(yo, ct);
+        var cambiados = await bd.MensajeDestinatario
+            .Where(d => d.IdMensaje == id && d.IdUsuario == yo && !d.IdMensajeNavigation.Borrador)
+            .ExecuteUpdateAsync(d => d.SetProperty(x => x.Leido, false), ct);
+        if (cambiados == 0) throw new ExcepcionNegocio(404, "No se ha encontrado ese correo entre los que has recibido.");
     }
 
     public async Task<BorradorGuardado> GuardarBorradorAsync(int yo, int? id, PeticionCorreo p, CancellationToken ct = default)

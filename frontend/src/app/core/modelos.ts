@@ -262,13 +262,16 @@ export interface ContactoExterno {
   id: number;
   email: string;
   nombre: string | null;
-  origen: 'correo_recibido' | 'punto_recogida' | 'cliente' | 'manual';
+  origen: 'correo_recibido' | 'punto_recogida' | 'cliente' | 'manual' | 'solicitud_empleado';
   estado: 'pendiente' | 'aprobado' | 'rechazado' | 'revocado';
   fechaAlta: string;
   revisadoPor: string | null;
   fechaRevision: string | null;
   parecidoA: string | null;
   retenidos: RetenidoContacto[];
+  /** Quién pidió añadirlo y por qué, si lo pidió un trabajador. */
+  solicitadoPor: string | null;
+  motivo: string | null;
 }
 
 // Tienda
