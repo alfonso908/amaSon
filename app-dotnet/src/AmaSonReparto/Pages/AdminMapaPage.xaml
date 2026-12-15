@@ -3,6 +3,7 @@
      cada una de un color, con su furgoneta moviéndose en tiempo real, y abajo una tarjeta por repartidor (tócala para acercarte a su ruta). -->
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:controles="clr-namespace:AmaSonReparto.Controles"
              xmlns:mapsui="clr-namespace:Mapsui.UI.Maui;assembly=Mapsui.UI.Maui"
              xmlns:pages="clr-namespace:AmaSonReparto.Pages"
              x:Class="AmaSonReparto.Pages.AdminMapaPage"
@@ -16,8 +17,9 @@
         <VerticalStackLayout VerticalOptions="Start" Margin="12" Spacing="8">
             <Border Padding="16,14"
                     Style="{StaticResource TarjetaMarca}">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                    <VerticalStackLayout Spacing="4" VerticalOptions="Center">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                    <controles:BotonVolver VerticalOptions="Start" />
+                    <VerticalStackLayout Grid.Column="1" Spacing="4" VerticalOptions="Center">
                         <Label Text="Rutas de hoy"
                                FontSize="22" FontFamily="BricolageBold"
                                TextColor="{StaticResource Base}" />
@@ -32,7 +34,7 @@
                     </VerticalStackLayout>
                     <!-- Solo el icono: en el móvil el ancho es para el resumen -->
                     <Button x:Name="RecargarButton"
-                            Grid.Column="1"
+                            Grid.Column="2"
                             Text="↻"
                             SemanticProperties.Description="Recargar las rutas"
                             Style="{StaticResource BotonPrincipal}"

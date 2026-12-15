@@ -2,6 +2,7 @@
 <!-- Pestaña "Perfil": quién ha iniciado sesión, con qué rol, y el botón para cerrar sesión. -->
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:controles="clr-namespace:AmaSonReparto.Controles"
              x:Class="AmaSonReparto.Pages.PerfilPage"
              Shell.NavBarIsVisible="False"
              Title="Perfil">
@@ -9,7 +10,11 @@
     <ScrollView>
         <VerticalStackLayout Padding="16,24,16,24" Spacing="16">
 
-            <Label Text="Perfil" Style="{StaticResource Titulo}" Margin="4,0,0,0" />
+            <!-- Título con el botón para volver atrás -->
+            <HorizontalStackLayout Spacing="12" Margin="4,0,0,0">
+                <controles:BotonVolver />
+                <Label Text="Perfil" Style="{StaticResource Titulo}" VerticalOptions="Center" />
+            </HorizontalStackLayout>
 
             <!-- Cabecera verde: iniciales, nombre y rol -->
             <Border Style="{StaticResource TarjetaMarca}" Padding="20,24">

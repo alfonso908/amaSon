@@ -3,13 +3,18 @@
      al dejar un paquete en la tienda (así se confirma que lo ha dejado en el punto correcto). -->
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:controles="clr-namespace:AmaSonReparto.Controles"
              x:Class="AmaSonReparto.Pages.QrPuntoPage"
              Shell.NavBarIsVisible="False"
              Title="Mi QR">
 
     <ScrollView>
         <VerticalStackLayout Padding="16,24" Spacing="16">
-            <Label Text="Mi QR" Style="{StaticResource Titulo}" Margin="4,0,0,0" />
+            <!-- Título con el botón para volver atrás -->
+            <HorizontalStackLayout Spacing="12" Margin="4,0,0,0">
+                <controles:BotonVolver />
+                <Label Text="Mi QR" Style="{StaticResource Titulo}" VerticalOptions="Center" />
+            </HorizontalStackLayout>
 
             <Border Style="{StaticResource Tarjeta}" Padding="18,24">
                 <VerticalStackLayout Spacing="18">

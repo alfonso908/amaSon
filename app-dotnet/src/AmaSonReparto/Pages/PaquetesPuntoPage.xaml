@@ -3,6 +3,7 @@
      y los que vienen de camino en una furgoneta. -->
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:controles="clr-namespace:AmaSonReparto.Controles"
              xmlns:pages="clr-namespace:AmaSonReparto.Pages"
              x:Class="AmaSonReparto.Pages.PaquetesPuntoPage"
              Shell.NavBarIsVisible="False"
@@ -12,7 +13,11 @@
         <CollectionView x:Name="Lista" SelectionMode="None">
             <CollectionView.Header>
                 <VerticalStackLayout Padding="16,24,16,8" Spacing="16">
-                    <Label Text="Paquetes" Style="{StaticResource Titulo}" Margin="4,0,0,0" />
+                    <!-- Título con el botón para volver atrás -->
+                    <HorizontalStackLayout Spacing="12" Margin="4,0,0,0">
+                        <controles:BotonVolver />
+                        <Label Text="Paquetes" Style="{StaticResource Titulo}" VerticalOptions="Center" />
+                    </HorizontalStackLayout>
 
                     <!-- Cabecera verde: nombre y dirección del punto -->
                     <Border Style="{StaticResource TarjetaMarca}">

@@ -3,14 +3,17 @@
      Cliente: QR del paquete + DNI. Punto de recogida: QR del paquete + QR del punto. -->
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:controles="clr-namespace:AmaSonReparto.Controles"
              x:Class="AmaSonReparto.Pages.EntregaPage"
              BackgroundColor="{StaticResource FondoSuave}"
              Title="Entrega">
 
     <Grid RowDefinitions="Auto,*,Auto" Padding="16" RowSpacing="14">
 
-        <!-- Cabecera verde: tipo de entrega, código y dirección -->
-        <Border Style="{StaticResource TarjetaMarca}">
+        <!-- Botón para volver al mapa y cabecera verde: tipo de entrega, código y dirección -->
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+        <controles:BotonVolver VerticalOptions="Start" />
+        <Border Grid.Column="1" Style="{StaticResource TarjetaMarca}">
             <VerticalStackLayout Spacing="6">
                 <Border Style="{StaticResource Chip}" BackgroundColor="{StaticResource Boton}">
                     <Label x:Name="TipoLabel" Style="{StaticResource TextoChip}" />
@@ -19,6 +22,7 @@
                 <Label x:Name="DireccionLabel" FontSize="15" TextColor="{StaticResource Boton}" />
             </VerticalStackLayout>
         </Border>
+        </Grid>
 
         <ScrollView Grid.Row="1">
             <VerticalStackLayout Spacing="14">

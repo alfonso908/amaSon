@@ -3,12 +3,19 @@
      estado, cliente, productos con sus precios, totales y los paquetes en los que se envía. -->
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:controles="clr-namespace:AmaSonReparto.Controles"
              xmlns:pages="clr-namespace:AmaSonReparto.Pages"
              x:Class="AmaSonReparto.Pages.PedidoDetallePage"
+             Shell.NavBarIsVisible="False"
              Title="Pedido">
 
-    <Grid>
-        <ScrollView x:Name="Contenido" IsVisible="False">
+    <Grid RowDefinitions="Auto,*">
+        <HorizontalStackLayout Spacing="12" Padding="20,24,16,0">
+            <controles:BotonVolver />
+            <Label x:Name="TituloLabel" Text="Pedido" Style="{StaticResource Titulo}" VerticalOptions="Center" />
+        </HorizontalStackLayout>
+
+        <ScrollView Grid.Row="1" x:Name="Contenido" IsVisible="False">
             <VerticalStackLayout Padding="16,16,16,24" Spacing="16">
 
                 <!-- Cabecera verde: número, fecha, estado y total -->
@@ -111,7 +118,7 @@
         </ScrollView>
 
         <!-- Cargando o error -->
-        <VerticalStackLayout x:Name="Estado" Padding="24" Spacing="12" VerticalOptions="Center">
+        <VerticalStackLayout Grid.Row="1" x:Name="Estado" Padding="24" Spacing="12" VerticalOptions="Center">
             <ActivityIndicator x:Name="Cargando" IsRunning="True" Color="{StaticResource Marca}" />
             <Label x:Name="ErrorLabel" IsVisible="False" Style="{StaticResource Subtitulo}"
                    HorizontalTextAlignment="Center" />

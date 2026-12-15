@@ -3,6 +3,7 @@
      el alta de repartidores nuevos y la baja (o reactivación) de los que ya hay. -->
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:controles="clr-namespace:AmaSonReparto.Controles"
              xmlns:pages="clr-namespace:AmaSonReparto.Pages"
              x:Class="AmaSonReparto.Pages.RepartidoresPage"
              Shell.NavBarIsVisible="False"
@@ -17,12 +18,13 @@
             <!-- Cabecera: título, botón de alta y las cifras del día (se desplaza con la lista) -->
             <CollectionView.Header>
                 <VerticalStackLayout Padding="16,24,16,8" Spacing="16">
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                        <VerticalStackLayout Spacing="2" VerticalOptions="Center">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                        <controles:BotonVolver />
+                        <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
                             <Label Text="Repartidores" Style="{StaticResource Titulo}" />
                             <Label x:Name="EstadoLabel" Style="{StaticResource Subtitulo}" />
                         </VerticalStackLayout>
-                        <Button Grid.Column="1"
+                        <Button Grid.Column="2"
                                 Text="+  Nuevo"
                                 Style="{StaticResource BotonPrincipal}"
                                 Clicked="OnNuevoClicked"

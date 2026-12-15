@@ -3,6 +3,7 @@
      Es la primera pantalla tras iniciar sesión. -->
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:controles="clr-namespace:AmaSonReparto.Controles"
              xmlns:mapsui="clr-namespace:Mapsui.UI.Maui;assembly=Mapsui.UI.Maui"
              x:Class="AmaSonReparto.Pages.MapaPage"
              Shell.NavBarIsVisible="False"
@@ -26,7 +27,8 @@
                 <Shadow Opacity="0.25" Radius="20" Offset="0,8" />
             </Border.Shadow>
 
-            <Grid ColumnDefinitions="56,*" ColumnSpacing="14">
+            <Grid ColumnDefinitions="56,*,Auto" ColumnSpacing="14">
+                <controles:BotonVolver Grid.Column="2" VerticalOptions="Start" />
                 <!-- Flecha de la maniobra y, en las rotondas, qué salida tomar -->
                 <VerticalStackLayout VerticalOptions="Center" Spacing="0">
                     <Label x:Name="FlechaLabel"

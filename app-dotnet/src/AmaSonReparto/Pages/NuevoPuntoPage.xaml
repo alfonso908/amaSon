@@ -2,6 +2,7 @@
 <!-- Formulario para dar de alta un punto de recogida. Se abre encima de la lista (modal). -->
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:controles="clr-namespace:AmaSonReparto.Controles"
              x:Class="AmaSonReparto.Pages.NuevoPuntoPage"
              BackgroundColor="{StaticResource FondoSuave}">
 
@@ -27,7 +28,10 @@
                     StrokeShape="RoundRectangle 28"
                     Padding="20,24">
                 <VerticalStackLayout Spacing="14">
-                    <Label Text="ALTA" Style="{StaticResource Seccion}" />
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                        <controles:BotonVolver />
+                        <Label Grid.Column="1" Text="ALTA" Style="{StaticResource Seccion}" VerticalOptions="Center" />
+                    </Grid>
                     <Label Text="Nuevo punto de recogida" Style="{StaticResource Titulo}" FontSize="28" />
                     <Label Text="La tienda o kiosco entrará en la app con este email y esta contraseña para ver sus paquetes y su QR."
                            FontSize="15"

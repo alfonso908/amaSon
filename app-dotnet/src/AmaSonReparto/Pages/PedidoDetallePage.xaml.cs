@@ -14,7 +14,7 @@ public partial class PedidoDetallePage : ContentPage
     {
         InitializeComponent();
         _idPedido = idPedido;
-        Title = FilaPedidoAdmin.NumeroPedido(idPedido);
+        Title = TituloLabel.Text = FilaPedidoAdmin.NumeroPedido(idPedido);
     }
 
     protected override async void OnAppearing()
