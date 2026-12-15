@@ -1563,6 +1563,7 @@ END//
 
 -- v11: entrega un correo retenido a un empleado: crea el mensaje entrante y le pasa los adjuntos.
 -- La usa el trigger al aprobar un contacto, y administración para los que llegaron sin etiqueta.
+-- Lo que llega no pasa por la lista de confianza: basta con que el remitente no esté rechazado.
 -- Comprueba todo antes de escribir nada.
 CREATE PROCEDURE sp_entregar_retenido(IN p_id_retenido INT, IN p_id_destinatario INT)
 BEGIN
@@ -1571,8 +1572,8 @@ BEGIN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.correo.retenido_no_pendiente';
     END IF;
     IF NOT EXISTS (SELECT 1 FROM mensaje_retenido r JOIN contacto_externo c ON c.id_contacto_externo = r.id_contacto_externo
-                   WHERE r.id_mensaje_retenido = p_id_retenido AND c.estado = 'aprobado') THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.correo.remitente_no_aprobado';
+                   WHERE r.id_mensaje_retenido = p_id_retenido AND c.estado <> 'rechazado') THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.correo.remitente_rechazado';
     END IF;
     IF NOT fn_puede_correo_externo(p_id_destinatario) THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.correo.destinatario_sin_correo_externo';
@@ -1782,7 +1783,7 @@ BEGIN
 END//
 
 -- Quién puede escribir cada mensaje (v11):
---   entrante: solo de un contacto aprobado
+--   entrante: de cualquier contacto que no esté rechazado (la lista de confianza solo limita lo que sale)
 --   interno:  una cuenta amaSón activa (los puntos de recogida no)
 --   saliente: una cuenta amaSón activa con el permiso correo_externo, y tiene que haber buzón de empresa
 --   una respuesta sigue en el mismo tipo de conversación (interna o externa)
@@ -1791,8 +1792,8 @@ FOR EACH ROW
 BEGIN
     DECLARE v_sentido_original VARCHAR(10);
     IF NEW.sentido = 'entrante'
-       AND (SELECT estado FROM contacto_externo WHERE id_contacto_externo = NEW.id_contacto_externo) <> 'aprobado' THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.correo.remitente_no_aprobado';
+       AND (SELECT estado FROM contacto_externo WHERE id_contacto_externo = NEW.id_contacto_externo) = 'rechazado' THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.correo.remitente_rechazado';
     END IF;
     IF NEW.sentido IN ('interno', 'saliente') AND NOT fn_es_cuenta_amason_activa(NEW.id_remitente) THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.correo.remitente_sin_cuenta_amason';
@@ -2593,6 +2594,7 @@ INSERT INTO texto (clave, tipo, descripcion, editable) VALUES
     ('error.actividad.no_se_puede_modificar', 'error', 'Error que devuelve la base de datos', FALSE),
     ('error.correo.remitente_aprobado', 'error', 'Error que devuelve la base de datos', FALSE),
     ('error.correo.remitente_no_aprobado', 'error', 'Error que devuelve la base de datos', FALSE),
+    ('error.correo.remitente_rechazado', 'error', 'Error que devuelve la base de datos', FALSE),
     ('error.ruta.repartidor_no_disponible', 'error', 'Error que devuelve la base de datos', FALSE),
     ('error.ruta.vehiculo_no_disponible', 'error', 'Error que devuelve la base de datos', FALSE),
     ('error.paquete.transicion_no_valida', 'error', 'Error que devuelve la base de datos', FALSE),
@@ -2736,6 +2738,10 @@ FROM (
     SELECT 'error.correo.remitente_no_aprobado' AS clave, 'es' AS idioma, 'El remitente no está aprobado: el mensaje debe quedar retenido' AS valor
     UNION ALL
     SELECT 'error.correo.remitente_no_aprobado', 'en', 'The sender is not approved: the message must be held'
+    UNION ALL
+    SELECT 'error.correo.remitente_rechazado' AS clave, 'es' AS idioma, 'El remitente está rechazado: su correo no se entrega' AS valor
+    UNION ALL
+    SELECT 'error.correo.remitente_rechazado', 'en', 'The sender is rejected: their email is not delivered'
     UNION ALL
     SELECT 'error.ruta.repartidor_no_disponible' AS clave, 'es' AS idioma, 'El repartidor no está disponible ese día' AS valor
     UNION ALL

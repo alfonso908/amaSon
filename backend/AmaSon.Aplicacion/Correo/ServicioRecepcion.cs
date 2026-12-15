@@ -10,8 +10,9 @@ namespace AmaSon.Aplicacion.Correo;
 
 /// <summary>
 /// Trae por IMAP los correos nuevos del buzón de empresa y los reparte por la etiqueta de la dirección
-/// (amason.empresa+juan@gmail.com → juan): de un contacto aprobado → bandeja de entrada de ese trabajador;
-/// de cualquier otro, o sin una etiqueta válida → retenido en pendientes.
+/// (amason.empresa+juan@gmail.com → juan): con etiqueta válida → bandeja de entrada de ese trabajador,
+/// esté o no aprobado el remitente (uno nuevo queda pendiente en la lista de confianza);
+/// sin una etiqueta válida → retenido para administración; de un remitente rechazado → descartado.
 /// </summary>
 public sealed class ServicioRecepcion(
     AmasonContext bd, BuzonEmpresa buzon, ServicioDestinatarios destinatarios, LectorImap imap, AlmacenAdjuntos almacen,
@@ -99,7 +100,9 @@ public sealed class ServicioRecepcion(
             await bd.SaveChangesAsync(ct);
         }
 
-        if (contacto.Estado == "aprobado" && destinatario is not null)
+        // Lo que llega no pasa por la lista de confianza (decidido el 14/12): con una etiqueta válida se
+        // entrega aunque el remitente no esté aprobado. La lista solo limita a quién se escribe.
+        if (contacto.Estado != "rechazado" && destinatario is not null)
         {
             var entrante = new Mensaje { Sentido = "entrante", IdContactoExterno = contacto.IdContactoExterno, Asunto = asunto, Cuerpo = cuerpo, Fecha = correo.Fecha, MessageId = correo.MessageId, CarpetaRemitente = "enviados",
                 IdRespuestaA = await RespondeAAsync(correo.EnRespuestaA, destinatario.Value, ct) };
@@ -113,8 +116,9 @@ public sealed class ServicioRecepcion(
             var retenido = new MensajeRetenido
             {
                 IdCuentaCorreo = cuenta.IdCuentaCorreo, IdContactoExterno = contacto.IdContactoExterno,
-                // De un contacto aprobado solo se retiene si no tiene a quién ir: lo reparte administración
-                IdDestinatario = contacto.Estado == "aprobado" ? null : destinatario, DireccionPara = Recortar(direccionPara, 150),
+                // Sin etiqueta válida no tiene a quién ir: lo reparte administración.
+                // El de un rechazado se guarda ya descartado, con su destinatario para que conste.
+                IdDestinatario = contacto.Estado == "rechazado" ? destinatario : null, DireccionPara = Recortar(direccionPara, 150),
                 Asunto = asunto, Cuerpo = cuerpo, FechaRecepcion = correo.Fecha, MessageId = repetido ? null : correo.MessageId,
                 Estado = contacto.Estado == "rechazado" ? "descartado" : "retenido",
             };

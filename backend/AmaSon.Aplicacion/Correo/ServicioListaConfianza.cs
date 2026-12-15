@@ -78,7 +78,7 @@ public sealed class ServicioListaConfianza(AmasonContext bd, ServicioDestinatari
             .Select(u => new TrabajadorCorreo(u.IdUsuario, (u.Nombre + " " + (u.Apellidos ?? "")).Trim(), u.Email!)).ToListAsync(ct);
 
     /// <summary>
-    /// Entrega un retenido de un contacto ya aprobado a un trabajador (sp_entregar_retenido).
+    /// Entrega un retenido de un contacto no rechazado a un trabajador (sp_entregar_retenido).
     /// Sirve para los que llegaron sin una etiqueta válida, que al aprobar no tienen a quién ir.
     /// </summary>
     public async Task EntregarAsync(int idRetenido, int idTrabajador, CancellationToken ct = default) =>

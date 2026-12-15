@@ -202,21 +202,32 @@ public class CorreoTests(ApiAmason api) : IClassFixture<ApiAmason>
         await recepcion.ImportarAsync(cuenta, De("pedidos@modasur.es", "Sin etiqueta", "amason.empresa+nadie@gmail.com"));
 
         Assert.Contains(await correo.ListarAsync(3, "entrada"), m => m.Asunto == "De un contacto aprobado");
-        Assert.Contains(await correo.ListarAsync(3, "pendientes"), m => m.Asunto == "De alguien nuevo");
+        // Lo que llega no pasa por la lista de confianza: con etiqueta válida, a la bandeja aunque sea nuevo
+        Assert.Contains(await correo.ListarAsync(3, "entrada"), m => m.Asunto == "De alguien nuevo" && m.Externo);
+        Assert.DoesNotContain(await correo.ListarAsync(3, "pendientes"), m => m.Asunto == "De alguien nuevo");
         Assert.Equal("descartado", (await bd.MensajeRetenido.FirstAsync(r => r.Asunto == "Del rechazado")).Estado);
+        Assert.False(await bd.Mensaje.AnyAsync(m => m.Asunto == "Del rechazado"));
 
+        // El remitente nuevo queda pendiente: no se le puede contestar hasta que administración lo apruebe
         var nuevo = await bd.ContactoExterno.FirstAsync(c => c.Email == "alguien.nuevo@ejemplo.com");
         Assert.Equal("pendiente", nuevo.Estado);
+        await Assert.ThrowsAsync<ExcepcionNegocio>(() =>
+            correo.EnviarAsync(3, null, new PeticionCorreo(["alguien.nuevo@ejemplo.com"], "Re: De alguien nuevo", "Hola")));
         await lista.CambiarEstadoAsync(nuevo.IdContactoExterno, "aprobado", 2);
-        Assert.Contains(await correo.ListarAsync(3, "entrada"), m => m.Asunto == "De alguien nuevo" && m.Externo);
         var revocar = await Assert.ThrowsAsync<ExcepcionNegocio>(() => lista.CambiarEstadoAsync(nuevo.IdContactoExterno, "rechazado", 2));
         Assert.Equal(409, revocar.Estado);
 
-        // Sin una etiqueta válida no tiene a quién ir: administración lo entrega a mano
+        // Sin una etiqueta válida no tiene a quién ir: administración lo entrega a mano,
+        // también si el remitente aún está pendiente
+        await recepcion.ImportarAsync(cuenta, De("otro.nuevo@ejemplo.com", "Nuevo sin etiqueta", "amason.empresa@gmail.com"));
         var sinEtiqueta = await bd.MensajeRetenido.AsNoTracking().FirstAsync(r => r.Asunto == "Sin etiqueta");
+        var nuevoSinEtiqueta = await bd.MensajeRetenido.AsNoTracking().FirstAsync(r => r.Asunto == "Nuevo sin etiqueta");
         Assert.Null(sinEtiqueta.IdDestinatario);
+        Assert.Equal(("retenido", (int?)null), (nuevoSinEtiqueta.Estado, nuevoSinEtiqueta.IdDestinatario));
         await lista.EntregarAsync(sinEtiqueta.IdMensajeRetenido, 4);
+        await lista.EntregarAsync(nuevoSinEtiqueta.IdMensajeRetenido, 4);
         Assert.Contains(await correo.ListarAsync(4, "entrada"), m => m.Asunto == "Sin etiqueta");
+        Assert.Contains(await correo.ListarAsync(4, "entrada"), m => m.Asunto == "Nuevo sin etiqueta");
     }
 
     [FactBd]
