@@ -11,10 +11,15 @@ public static class Constantes
     //   no hace falta tener el portátil encendido. Vacía = la API del portátil.
     public const string UrlServidor = "https://amason-api.onrender.com/";
 
+    // - Windows con la variable AMASON_API_LOCAL: usa esa dirección (demostración local),
+    //   aunque UrlServidor tenga una.
     public static string UrlApi =>
-        UrlServidor != ""
-            ? UrlServidor
-            : DeviceInfo.Platform == DevicePlatform.Android && DeviceInfo.DeviceType == DeviceType.Virtual
-                ? "http://10.0.2.2:5164/"
-                : "http://localhost:5164/";
+        DeviceInfo.Platform == DevicePlatform.WinUI
+            && Environment.GetEnvironmentVariable("AMASON_API_LOCAL") is { Length: > 0 } local
+            ? local
+            : UrlServidor != ""
+                ? UrlServidor
+                : DeviceInfo.Platform == DevicePlatform.Android && DeviceInfo.DeviceType == DeviceType.Virtual
+                    ? "http://10.0.2.2:5164/"
+                    : "http://localhost:5164/";
 }

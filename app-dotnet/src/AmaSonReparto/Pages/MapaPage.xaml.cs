@@ -616,7 +616,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         return new MPoint(x, y);
     }
 
-    private static GeometryFeature Linea(MPoint[] puntos, bool tenue = false, bool punteada = false)
+    internal static GeometryFeature Linea(MPoint[] puntos, bool tenue = false, bool punteada = false)
     {
         var linea = new GeometryFeature(new LineString(puntos.Select(p => new Coordinate(p.X, p.Y)).ToArray()));
         var lapiz = new Pen(tenue ? Color.FromString("#9BAC9F") : Marca, tenue ? 4 : 6)
@@ -631,7 +631,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         return linea;
     }
 
-    private static PointFeature Marcador(MPoint punto, string svg, string? titulo = null, string? subtitulo = null)
+    internal static PointFeature Marcador(MPoint punto, string svg, string? titulo = null, string? subtitulo = null)
     {
         var marcador = new PointFeature(punto);
 
@@ -679,7 +679,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     }
 
     // Destino: círculo blanco con borde verde de marca
-    private const string SvgPunto =
+    internal const string SvgPunto =
         "<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'>" +
         "<circle cx='12' cy='12' r='8' fill='#FFFFFF' stroke='#0F3D2E' stroke-width='4'/></svg>";
 

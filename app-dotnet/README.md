@@ -154,6 +154,28 @@ dotnet build src/AmaSonReparto -f net10.0-android
 
 ## 4. Configurar la base de datos (cada uno en su equipo)
 
+### Servidor del instituto · Solo lectura
+
+Usa User Secrets de `src/AmaSonApi` con las claves siguientes, sin publicar sus valores.
+
+- `ConnectionStrings:AmaSonLectura` contiene la conexión MySQL de clase. Tiene prioridad sobre `AmaSonDb`. Utiliza preferentemente una cuenta limitada a SELECT.
+- `Datos:HuellaSha256` contiene la huella SHA-256 del certificado TLS en hexadecimal sin separadores, confirmada con el responsable del servidor.
+- `Datos:Temporales` debe estar en `false` para leer MySQL. En desarrollo, `true` utiliza usuarios y datos ficticios en memoria.
+
+La API exige TLS, comprueba la huella, abre sesiones de lectura y bloquea las operaciones de modificación. El login consulta la cuenta y la posición se mantiene en memoria. En desarrollo hay que iniciar sesión de nuevo al reiniciar la API. La cuenta de la aplicación es distinta de la cuenta MySQL.
+
+Desde esta carpeta ejecuta `iniciar.bat` para Windows o `instalar-movil.bat` para Android por USB. Los lanzadores reutilizan la API que esté escuchando en el puerto 5164. Reiníciala si has cambiado el código o la configuración. No ejecutes scripts SQL sobre el servidor compartido.
+
+Para abrir la app de Windows con datos de prueba, haz doble clic en `iniciar-local.bat`. El lanzador abre la API local en el puerto 5165 y dirige la app a ese puerto. Para ver la ruta de Javier López, entra con `javier.lopez@example.com` y la contraseña `1234`. Al terminar, cierra la app y la ventana «amaSon API local».
+
+Para probar la misma ruta en Android, conecta el móvil por USB, acepta la depuración USB y ejecuta `instalar-movil-local.bat`. El lanzador instala y abre la app y conecta el móvil a la API de prueba del PC. Para volver al modo habitual en el móvil, ejecuta `instalar-movil.bat`.
+
+El lanzador de Android usa letras de unidad temporales para acortar las rutas de compilación y evitar el error `APT2265` de AAPT2 cuando hay tildes en la ruta. Las libera al terminar la compilación.
+
+### Base local de pruebas con escritura
+
+Reserva `AmaSonDb` para una instancia de pruebas propia con el esquema provisional. No uses aquí las credenciales del instituto.
+
 La cadena de conexión **no se sube a Git** porque lleva la contraseña de MySQL. Cada uno la guarda en su equipo con **user-secrets**:
 
 ```powershell
@@ -164,11 +186,7 @@ dotnet user-secrets set "ConnectionStrings:AmaSonDb" "Server=HOST;Port=3306;Data
 
 En la base real no existe el rol `Administrador`: los usuarios con rol **Ceo** o **Logistica** entran en la app como administradores.
 
-Para ver qué tienes guardado:
-
-```powershell
-dotnet user-secrets list --project src/AmaSonApi
-```
+Evita imprimir la lista completa de secretos o compartirla en capturas.
 
 ### Clave para el login (JWT) — opcional en desarrollo
 
@@ -186,7 +204,7 @@ dotnet user-secrets set "Jwt:Key" $clave --project src/AmaSonApi
 
 ### Usuarios de prueba
 
-En desarrollo, si `ConnectionStrings:AmaSonDb` está sin configurar, la API carga usuarios y rutas de prueba en memoria. Si configuras la conexión, tanto el login como las rutas se leen del esquema MySQL del proyecto. Los usuarios cortos solo existen en el modo de prueba en memoria.
+En desarrollo, sin ninguna de las dos conexiones, la API carga usuarios y rutas de prueba en memoria. Los usuarios cortos solo existen en el modo de prueba en memoria.
 
 Si tienes guardada la conexión a MySQL pero quieres seguir con los datos de prueba (por ejemplo, porque el servidor no está encendido), no hace falta borrarla. Activa este interruptor y reinicia la API:
 
@@ -294,7 +312,7 @@ Si prefieres hacerlo a mano: con la API arrancada (5.1), en otra terminal:
 dotnet run --project src/AmaSonReparto -p:EnWindows=true
 ```
 
-Se abrirá una ventana con la app. Al iniciar sesión se abre el mapa (OpenStreetMap, con la ruta de Málaga; hace falta internet para descargarlo). Las funciones de móvil (GPS real, cámara para el QR) se tienen que probar en Android.
+Se abrirá una ventana con la app. El repartidor entra en Inicio. Comenzar ruta abre el mapa y recuerda el inicio de navegación en el dispositivo. No cambia la ruta en MySQL. La campana muestra avisos de planificación y recogidas pendientes. Mientras la app está activa comprueba las devoluciones cada 30 segundos. En Android permite las notificaciones para recibirlas en el sistema. Ver recorrido está debajo del botón de navegación y numera los destinos pendientes. Si falta el trazado se muestran las ubicaciones disponibles. Pedidos incluye las entregas y recogidas pendientes con los mismos números de parada. El historial resume las últimas 50 rutas finalizadas del repartidor con datos existentes de solo lectura. El mapa requiere conexión a internet. Las funciones de móvil (GPS real, cámara para el QR) se tienen que probar en Android.
 
 ---
 

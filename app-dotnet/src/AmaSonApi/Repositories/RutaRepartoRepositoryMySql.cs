@@ -3,17 +3,50 @@ using MySqlConnector;
 
 namespace AmaSonApi.Repositories;
 
-internal sealed class RutaRepartoRepositoryMySql(MySqlDataSource mysql) : IRutaRepartoRepository
+internal sealed class RutaRepartoRepositoryMySql(MySqlDataSource mysql, IConfiguration config) : IRutaRepartoRepository
 {
-    public async Task<RutaRepartoDto?> BuscarActualAsync(int idRepartidor, CancellationToken cancellationToken)
+    // Compatibilidad con el esquema de clase y el esquema provisional.
+    private readonly string _columnaPunto = config.GetConnectionString("AmaSonLectura") is null
+        ? "id_punto_recogida" : "id_punto";
+
+    public async Task<IReadOnlyList<ResumenRutaDto>> HistorialAsync(int idRepartidor, CancellationToken cancellationToken)
     {
         const string sql = """
+            SELECT r.id_ruta, r.fecha, v.matricula,
+                   COUNT(CASE WHEN p.estado IN ('entregado', 'en_punto', 'en_punto_recogida') THEN 1 END),
+                   COUNT(CASE WHEN p.estado = 'cancelado' THEN 1 END)
+            FROM ruta r
+            JOIN vehiculo v ON v.id_vehiculo = r.id_vehiculo
+            LEFT JOIN paquete p ON p.id_ruta = r.id_ruta
+            WHERE r.id_repartidor = @repartidor AND r.estado = 'finalizada'
+            GROUP BY r.id_ruta, r.fecha, v.matricula
+            ORDER BY r.fecha DESC, r.id_ruta DESC
+            LIMIT 50
+            """;
+
+        await using var conexion = await mysql.OpenConnectionAsync(cancellationToken);
+        await using var comando = new MySqlCommand(sql, conexion);
+        comando.Parameters.AddWithValue("@repartidor", idRepartidor);
+        await using var lector = await comando.ExecuteReaderAsync(cancellationToken);
+        var historial = new List<ResumenRutaDto>();
+        while (await lector.ReadAsync(cancellationToken))
+            historial.Add(new(lector.GetInt32(0), DateOnly.FromDateTime(lector.GetDateTime(1)),
+                lector.GetString(2), lector.GetInt32(3), lector.GetInt32(4)));
+        return historial;
+    }
+
+    public async Task<RutaRepartoDto?> BuscarActualAsync(int idRepartidor, CancellationToken cancellationToken)
+    {
+        var sql = $"""
             SELECT r.id_ruta, r.fecha, r.estado, v.matricula,
                    p.id_paquete, p.id_pedido, p.codigo_qr,
                    COALESCE(pc.direccion, p.direccion_destino),
-                   COALESCE(pc.codigo_postal, p.cp_destino)
+                   COALESCE(pc.codigo_postal, p.cp_destino), p.{_columnaPunto}, {(_columnaPunto == "id_punto" ? "p.orden_ruta" : "NULL")},
+                   (SELECT COUNT(*) FROM paquete e WHERE e.id_ruta=r.id_ruta
+                    AND e.estado IN ('entregado','en_punto','en_punto_recogida')),
+                   (SELECT COUNT(*) FROM paquete e WHERE e.id_ruta=r.id_ruta AND e.estado='cancelado')
             FROM (
-                SELECT id_ruta, fecha, estado, id_vehiculo
+                SELECT id_ruta, fecha, estado, id_vehiculo, hora_inicio
                 FROM ruta
                 WHERE id_repartidor = @repartidor
                   AND (estado = 'en_curso' OR (estado = 'planificada' AND fecha >= CURRENT_DATE))
@@ -23,8 +56,8 @@ internal sealed class RutaRepartoRepositoryMySql(MySqlDataSource mysql) : IRutaR
                 LIMIT 1
             ) r
             JOIN vehiculo v ON v.id_vehiculo = r.id_vehiculo
-            LEFT JOIN paquete p ON p.id_ruta = r.id_ruta AND p.estado IN ('registrado', 'en_reparto')
-            LEFT JOIN punto_colaborador pc ON pc.id_usuario = p.id_punto_recogida
+            LEFT JOIN paquete p ON p.id_ruta = r.id_ruta AND p.estado IN ('registrado', 'enviado', 'en_reparto')
+            LEFT JOIN punto_colaborador pc ON pc.id_usuario = p.{_columnaPunto}
             ORDER BY p.id_paquete
             """;
 
@@ -38,25 +71,54 @@ internal sealed class RutaRepartoRepositoryMySql(MySqlDataSource mysql) : IRutaR
         var entregas = new List<EntregaDto>();
         var ruta = new RutaRepartoDto(
             lector.GetInt32(0), DateOnly.FromDateTime(lector.GetDateTime(1)),
-            lector.GetString(2), lector.GetString(3), entregas);
+            lector.GetString(2), lector.GetString(3), entregas)
+        {
+            EntregadosPrevios = lector.GetInt32(11), Cancelados = lector.GetInt32(12)
+        };
         do
         {
             if (!lector.IsDBNull(4))
             {
                 entregas.Add(new EntregaDto(
                     lector.GetInt32(4), lector.IsDBNull(5) ? null : lector.GetInt32(5),
-                    lector.GetString(6), lector.GetString(7), lector.GetString(8)));
+                    lector.GetString(6), lector.GetString(7), lector.GetString(8),
+                    lector.IsDBNull(9) ? TipoEntrega.Cliente : TipoEntrega.PuntoRecogida,
+                    lector.IsDBNull(10) ? null : lector.GetInt32(10)));
             }
         } while (await lector.ReadAsync(cancellationToken));
 
-        return ruta;
+        if (_columnaPunto != "id_punto") return ruta;
+        await lector.CloseAsync();
+        const string sqlRecogidas = """
+            SELECT d.id_devolucion, d.estado,
+                   COALESCE(pc.direccion, p.direccion_destino, ''),
+                   COALESCE(pc.codigo_postal, p.cp_destino, ''), d.id_punto, d.orden_ruta
+            FROM devolucion d
+            JOIN ruta r ON r.id_ruta = d.id_ruta
+            JOIN paquete p ON p.id_paquete = d.id_paquete
+            LEFT JOIN punto_colaborador pc ON pc.id_usuario = d.id_punto
+            WHERE d.id_ruta = @ruta AND r.id_repartidor = @repartidor
+              AND d.estado IN ('pendiente', 'recogida', 'recibida', 'reembolsada')
+            ORDER BY d.id_devolucion
+            """;
+        await using var consulta = new MySqlCommand(sqlRecogidas, conexion);
+        consulta.Parameters.AddWithValue("@ruta", ruta.Id);
+        consulta.Parameters.AddWithValue("@repartidor", idRepartidor);
+        await using var datos = await consulta.ExecuteReaderAsync(cancellationToken);
+        var devoluciones = new List<DevolucionDto>();
+        while (await datos.ReadAsync(cancellationToken))
+            devoluciones.Add(new(datos.GetInt32(0), datos.GetString(1) != "pendiente",
+                datos.GetString(2), datos.GetString(3),
+                datos.IsDBNull(4) ? TipoEntrega.Cliente : TipoEntrega.PuntoRecogida,
+                datos.IsDBNull(5) ? null : datos.GetInt32(5)));
+        return ruta with { Devoluciones = devoluciones };
     }
 
     public async Task<IReadOnlyList<RutaAsignada>> ListarActualesAsync(CancellationToken cancellationToken)
     {
         // La misma regla que BuscarActualAsync, pero para todos los repartidores a la vez:
         // ROW_NUMBER numera las rutas de cada uno y nos quedamos con la primera (n = 1).
-        const string sql = """
+        var sql = $"""
             WITH actuales AS (
                 SELECT id_ruta, id_repartidor, fecha, estado, id_vehiculo,
                        ROW_NUMBER() OVER (
@@ -69,15 +131,15 @@ internal sealed class RutaRepartoRepositoryMySql(MySqlDataSource mysql) : IRutaR
             )
             SELECT a.id_ruta, a.fecha, a.estado, v.matricula,
                    a.id_repartidor, CONCAT_WS(' ', u.nombre, u.apellidos),
-                   (SELECT COUNT(*) FROM paquete e WHERE e.id_ruta = a.id_ruta AND e.estado = 'entregado'),
+                   (SELECT COUNT(*) FROM paquete e WHERE e.id_ruta = a.id_ruta AND e.estado IN ('entregado', 'en_punto_recogida', 'en_punto')),
                    p.id_paquete, p.id_pedido, p.codigo_qr,
                    COALESCE(pc.direccion, p.direccion_destino),
                    COALESCE(pc.codigo_postal, p.cp_destino)
             FROM actuales a
             JOIN vehiculo v ON v.id_vehiculo = a.id_vehiculo
             JOIN usuario u ON u.id_usuario = a.id_repartidor
-            LEFT JOIN paquete p ON p.id_ruta = a.id_ruta AND p.estado IN ('registrado', 'en_reparto')
-            LEFT JOIN punto_colaborador pc ON pc.id_usuario = p.id_punto_recogida
+            LEFT JOIN paquete p ON p.id_ruta = a.id_ruta AND p.estado IN ('registrado', 'enviado', 'en_reparto')
+            LEFT JOIN punto_colaborador pc ON pc.id_usuario = p.{_columnaPunto}
             WHERE a.n = 1
             ORDER BY u.nombre, u.apellidos, a.id_repartidor, p.id_paquete
             """;

@@ -1,4 +1,5 @@
 @echo off
+setlocal
 rem ============================================================
 rem  amaSon - Instala la app en tu movil Android por cable USB
 rem  Uso: conecta el movil por USB (con la Depuracion USB activada)
@@ -36,35 +37,54 @@ goto buscar_movil
 :movil_listo
 echo Movil conectado.
 
-rem 2. Que el localhost:5164 del movil vaya a la API de este PC (por el cable)
-adb -d reverse tcp:5164 tcp:5164 >nul
+if /i "%~1"=="local" (
+    call :arrancar_api_local
+    if errorlevel 1 exit /b 1
+    set "PUERTO_API=5165"
+    set "VENTANA_API=amaSon API local"
+) else (
+    set "PUERTO_API=5164"
+    set "VENTANA_API=amaSon API"
+    curl.exe -s -o nul http://localhost:5164/openapi/v1.json
+    if errorlevel 1 start "amaSon API" cmd /k dotnet run --project src\AmaSonApi --launch-profile http
+)
+
+rem La app Android siempre conecta al puerto 5164 del movil.
+adb -d reverse tcp:5164 tcp:%PUERTO_API% >nul
 if errorlevel 1 (
     echo ERROR: no se pudo conectar el movil con la API del PC.
     pause
     exit /b 1
 )
 
-rem 3. Arrancar la API en otra ventana (si no estaba ya arrancada)
-curl.exe -s -o nul http://localhost:5164/openapi/v1.json
-if %errorlevel%==0 (
-    echo La API ya estaba arrancada.
-) else (
-    echo Arrancando la API en otra ventana...
-    start "amaSon API" cmd /k dotnet run --project src\AmaSonApi --launch-profile http
-)
-
 rem 4. Compilar, instalar y abrir la app en el movil (-d = el movil del cable, no el emulador)
+rem AAPT2 necesita rutas cortas y sin tildes al empaquetar los recursos.
+set "UNIDAD_PROYECTO="
+set "UNIDAD_PERFIL="
+call :asignar_unidad "%CD%" UNIDAD_PROYECTO
+call :asignar_unidad "%USERPROFILE%" UNIDAD_PERFIL
+if not defined UNIDAD_PROYECTO goto error_unidades
+if not defined UNIDAD_PERFIL goto error_unidades
+
+set "SDK_COMPILACION=%SDK%"
+if /i "%SDK%"=="%USERPROFILE%\AppData\Local\Android\Sdk" set "SDK_COMPILACION=%UNIDAD_PERFIL%\AppData\Local\Android\Sdk"
+if not defined NUGET_PACKAGES if exist "%USERPROFILE%\.nuget\packages\" set "NUGET_PACKAGES=%UNIDAD_PERFIL%\.nuget\packages"
+pushd %UNIDAD_PROYECTO%\ || goto error_unidades
+
 echo Compilando e instalando la app en el movil (la primera vez tarda varios minutos)...
-dotnet build src\AmaSonReparto -t:Run -f net10.0-android -p:AndroidSdkDirectory="%SDK%" -p:AdbTarget=-d
+call :compilar_android
 if errorlevel 1 (
     rem A veces falla porque otra compilacion, por ejemplo iniciar.bat, usaba la misma carpeta obj.
     rem Se borran los archivos temporales de Android y se intenta otra vez.
     echo.
     echo Ha fallado. Limpiando los archivos temporales de Android y reintentando...
     rmdir /s /q "src\AmaSonReparto\obj\Debug\net10.0-android" 2>nul
-    dotnet build src\AmaSonReparto -t:Run -f net10.0-android -p:AndroidSdkDirectory="%SDK%" -p:AdbTarget=-d
+    call :compilar_android
 )
-if errorlevel 1 (
+set "RESULTADO=%errorlevel%"
+popd
+call :liberar_unidades
+if not "%RESULTADO%"=="0" (
     echo.
     echo ERROR: no se pudo instalar la app. Revisa los mensajes de arriba.
     pause
@@ -73,5 +93,51 @@ if errorlevel 1 (
 
 echo.
 echo Listo: la app esta abierta en el movil.
-echo Deja el cable conectado y la ventana "amaSon API" abierta mientras la usas.
+echo Deja el cable conectado y la ventana "%VENTANA_API%" abierta mientras la usas.
 pause
+exit /b 0
+
+:arrancar_api_local
+call :comprobar_api_local
+if not errorlevel 1 exit /b 0
+
+set "Datos__Temporales=true"
+set "ASPNETCORE_ENVIRONMENT=Development"
+start "amaSon API local" /min cmd /k dotnet run --project src\AmaSonApi --no-launch-profile -- --urls http://localhost:5165
+for /l %%i in (1,1,60) do (
+    call :comprobar_api_local
+    if not errorlevel 1 exit /b 0
+    timeout /t 2 /nobreak >nul
+)
+echo ERROR: la API de prueba no responde en el puerto 5165. Revisa la ventana "amaSon API local".
+pause
+exit /b 1
+
+:comprobar_api_local
+curl.exe --silent --fail --max-time 2 --output nul --header "Content-Type: application/json" --data "{\"email\":\"javier.lopez@example.com\",\"password\":\"1234\"}" http://localhost:5165/api/auth/login
+exit /b %errorlevel%
+
+:compilar_android
+dotnet build src\AmaSonReparto -t:Run -f net10.0-android -p:AndroidSdkDirectory="%SDK_COMPILACION%" -p:AdbTarget=-d
+exit /b %errorlevel%
+
+:asignar_unidad
+for %%D in (V: W: X: Y: Z: U: T: S: R:) do (
+    subst %%D "%~1" >nul 2>&1
+    if not errorlevel 1 (
+        set "%~2=%%D"
+        exit /b 0
+    )
+)
+exit /b 1
+
+:error_unidades
+call :liberar_unidades
+echo ERROR: no se pudo crear una ruta temporal para la compilacion Android.
+pause
+exit /b 1
+
+:liberar_unidades
+if defined UNIDAD_PERFIL subst %UNIDAD_PERFIL% /d
+if defined UNIDAD_PROYECTO subst %UNIDAD_PROYECTO% /d
+exit /b 0
