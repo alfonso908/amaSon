@@ -31,7 +31,7 @@ public sealed class AdminController(
         // El planificador guarda cada recorrido calculado, así que la segunda vez es inmediato.
         foreach (var asignada in await rutas.ListarActualesAsync(cancellationToken))
         {
-            var planificada = await planificador.PlanificarAsync(asignada.Ruta, cancellationToken);
+            var planificada = await planificador.PlanificarAsync(asignada.Ruta, cancellationToken, permitirParcial: true);
             vigilancia.Registrar(asignada.IdRepartidor, planificada);
             resultado.Add(new(asignada.IdRepartidor, asignada.Repartidor, planificada, asignada.Entregadas));
         }

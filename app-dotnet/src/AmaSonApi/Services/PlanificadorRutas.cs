@@ -8,7 +8,11 @@ namespace AmaSonApi.Services;
 public sealed class PlanificadorRutas(
     OpenRouteServiceCliente ors, IConfiguration config, IMemoryCache cache, ILogger<PlanificadorRutas> logger)
 {
-    public async Task<RutaRepartoDto> PlanificarAsync(RutaRepartoDto ruta, CancellationToken cancellationToken)
+    // Si alguna dirección no se encuentra, no hay plan: el repartidor tiene que saber que le falta una parada.
+    // Con permitirParcial (el mapa del administrador) se calcula el recorrido con las que sí se encuentran;
+    // AvisoPlan dice cuáles faltan.
+    public async Task<RutaRepartoDto> PlanificarAsync(
+        RutaRepartoDto ruta, CancellationToken cancellationToken, bool permitirParcial = false)
     {
         var visitas = ruta.Visitas;
         if (visitas.Count == 0)
@@ -36,27 +40,42 @@ public sealed class PlanificadorRutas(
                 destinos.Add(entrega.IdPaquete, new(entrega.IdPaquete, destino.Ubicacion, destino.Exacto));
             }
 
+            string? aviso = null;
             if (destinos.Count != visitas.Count)
-                return ruta with
-                {
-                    Localizadas = destinos.Values.ToArray(),
-                    AvisoPlan = $"Se localizaron {destinos.Count} de {visitas.Count} tareas. Revisa las direcciones sin ubicación."
-                };
+            {
+                if (!permitirParcial || destinos.Count == 0)
+                    return ruta with
+                    {
+                        Localizadas = destinos.Values.ToArray(),
+                        AvisoPlan = $"Se localizaron {destinos.Count} de {visitas.Count} tareas. Revisa las direcciones sin ubicación."
+                    };
 
-            var orden = visitas.Any(e => e.Orden.HasValue)
-                ? visitas.Select(e => e.IdPaquete).ToArray()
+                var sinUbicar = visitas.Where(e => !destinos.ContainsKey(e.IdPaquete)).Select(e => e.Codigo);
+                aviso = $"Recorrido incompleto. Dirección sin localizar: {string.Join(", ", sinUbicar)}";
+                claveCache = ("plan-parcial", claveCache.Item2);
+                if (cache.TryGetValue<RutaRepartoDto>(claveCache, out var parcial) && parcial is not null)
+                    return parcial;
+            }
+
+            var localizadas = visitas.Where(e => destinos.ContainsKey(e.IdPaquete)).ToArray();
+            var orden = localizadas.Any(e => e.Orden.HasValue)
+                ? localizadas.Select(e => e.IdPaquete).ToArray()
                 : await ors.OptimizarAsync(salida, destinos.Values.ToArray(), plazo.Token);
             var paradas = orden.Select(id => destinos[id]).ToArray();
             var trazado = await ors.TrazarAsync(paradas.Select(parada => parada.Ubicacion).Prepend(salida), plazo.Token);
             var entregas = ruta.Entregas.ToDictionary(entrega => entrega.IdPaquete);
             var resultado = ruta with
             {
-                Entregas = orden.Where(entregas.ContainsKey).Select(id => entregas[id]).ToArray(),
+                // Las que no se han podido localizar van al final: siguen pendientes
+                Entregas = orden.Where(entregas.ContainsKey).Select(id => entregas[id])
+                    .Concat(ruta.Entregas.Where(e => !destinos.ContainsKey(e.IdPaquete))).ToArray(),
+                AvisoPlan = aviso,
                 Plan = new(salida, paradas, trazado.Puntos, trazado.Metros, trazado.Segundos,
                     paradas.Length == 1 ? trazado.Segundos : trazado.Primera,
                     paradas.Length == 1 ? trazado.Metros : trazado.MetrosPrimera)
             };
-            cache.Set(claveCache, resultado, TimeSpan.FromHours(12));
+            // El incompleto caduca pronto, como las direcciones no encontradas, para volver a intentarlo
+            cache.Set(claveCache, resultado, aviso is null ? TimeSpan.FromHours(12) : TimeSpan.FromMinutes(5));
             return resultado;
         }
         catch (Exception error) when (error is HttpRequestException or JsonException or InvalidDataException

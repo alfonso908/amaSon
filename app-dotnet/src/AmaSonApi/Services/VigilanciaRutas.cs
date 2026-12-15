@@ -23,7 +23,8 @@ public sealed class VigilanciaRutas(IConfiguration config)
 
     public void Registrar(int idRepartidor, RutaRepartoDto ruta)
     {
-        if (ruta.Plan is not { Trazado.Count: >= 2 } plan)
+        // Un recorrido incompleto (AvisoPlan) no sirve: al ir a la parada que falta parecería un desvío
+        if (ruta.Plan is not { Trazado.Count: >= 2 } plan || ruta.AvisoPlan is not null)
             return;
 
         var estado = _estados.GetOrAdd(idRepartidor, _ => new Estado());

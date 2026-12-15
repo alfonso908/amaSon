@@ -295,9 +295,10 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
                 if (plan.Trazado.Count >= 2)
                     elementos.Add(Linea(plan.Trazado, color, apagada ? 0.25f : 1f, seleccionada ? 7 : 5));
 
-                elementos.AddRange(plan.Paradas.Select(parada =>
-                    (IFeature)Marcador(parada.Ubicacion, SvgParada(color), apagada ? 0.35f : 1f)));
             }
+            // Sin recorrido (por ejemplo, si falla el cálculo) se enseñan al menos las paradas localizadas
+            elementos.AddRange((asignada.Ruta.Plan?.Paradas ?? asignada.Ruta.Localizadas).Select(parada =>
+                (IFeature)Marcador(parada.Ubicacion, SvgParada(color), apagada ? 0.35f : 1f)));
             elementos.AddRange(asignada.Ruta.EntregasHechas.Select(entrega =>
                 (IFeature)Marcador(new(entrega.Lat, entrega.Lon), SvgEntregado, apagada ? 0.35f : 1f)));
 
@@ -360,8 +361,8 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
             {
                 puntos.Add(APunto(plan.Salida));
                 puntos.AddRange(plan.Trazado.Select(APunto));
-                puntos.AddRange(plan.Paradas.Select(parada => APunto(parada.Ubicacion)));
             }
+            puntos.AddRange((asignada.Ruta.Plan?.Paradas ?? asignada.Ruta.Localizadas).Select(parada => APunto(parada.Ubicacion)));
             puntos.AddRange(asignada.Ruta.EntregasHechas.Select(entrega => APunto(new(entrega.Lat, entrega.Lon))));
         }
         if (puntos.Count == 0)
@@ -466,7 +467,8 @@ public sealed class TarjetaRuta
             Progreso = total == 0 ? "Sin paquetes" : $"{asignada.Entregadas}/{total}",
             Avance = total == 0 ? 0 : (double)asignada.Entregadas / total,
             // El desvío es lo más urgente, así que va antes que cualquier otro aviso
-            Aviso = desvio is not null ? $"⚠ {AdminMapaPage.TextoDesvio(desvio)}" : ruta.AvisoPlan ?? "",
+            Aviso = desvio is not null ? $"⚠ {AdminMapaPage.TextoDesvio(desvio)}"
+                : ruta.AvisoPlan ?? (ruta.Entregas.Count == 0 ? "Sin paquetes pendientes: no hay recorrido que dibujar" : ""),
             Color = ColorMaui.FromArgb(color),
             // La tarjeta elegida lleva un borde de su color; la desviada, uno del color de aviso
             ColorBorde = desvio is not null ? ColorMaui.FromArgb("#FF9A76")
