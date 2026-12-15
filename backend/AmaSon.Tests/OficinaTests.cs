@@ -168,3 +168,35 @@ public class OficinaTests(ApiAmason api) : IClassFixture<ApiAmason>
         Assert.Equal(HttpStatusCode.Forbidden, (await carlos.PutAsJsonAsync($"/api/empleados/{Carlos}/activo", new { activo = false })).StatusCode);
     }
 }
+
+/// <summary>Factura escrita a mano: pedido entregado y albarán por detrás, totales bien calculados y PDF descargable.</summary>
+public class FacturaManualTests(ApiAmason api) : IClassFixture<ApiAmason>
+{
+    [FactBd]
+    public async Task La_factura_manual_crea_pedido_y_albaran_y_se_descarga_en_pdf()
+    {
+        using var ambito = api.Services.CreateScope();
+        var s = ambito.ServiceProvider;
+        var bd = s.GetRequiredService<AmasonContext>();
+        await using var transaccion = await bd.Database.BeginTransactionAsync();
+        var facturas = s.GetRequiredService<AmaSon.Aplicacion.Administracion.ServicioFacturas>();
+        const int Javier = 5, Cliente = 1;
+
+        var mala = await Assert.ThrowsAsync<ExcepcionNegocio>(() => facturas.CrearManualAsync(Javier,
+            new(Cliente, "efectivo", [new("", 1, 10, null)], null)));
+        Assert.Equal(400, mala.Estado);
+
+        var id = await facturas.CrearManualAsync(Javier, new(Cliente, "efectivo",
+            [new("Montaje de estanterías", 2, 30.005m, 21), new("Portes", 1, 10, 10)], null));
+        var f = await bd.Factura.Include(x => x.IdAlbaranNavigation).ThenInclude(a => a.IdPedidoNavigation).FirstAsync(x => x.IdFactura == id);
+        Assert.Equal(70.02m, f.BaseImponible);   // 2 × 30,01 + 10
+        Assert.Equal(13.60m, f.Iva);             // 60,02 × 21 % + 10 × 10 %
+        Assert.Equal(83.62m, f.Total);
+        Assert.Equal("entregado", f.IdAlbaranNavigation.IdPedidoNavigation.Estado);
+        Assert.StartsWith("FAC-", f.Numero);
+
+        var (pdf, nombre) = await facturas.PdfAsync(id);
+        Assert.Equal(f.Numero + ".pdf", nombre);
+        Assert.Equal("%PDF", Encoding.ASCII.GetString(pdf, 0, 4));
+    }
+}

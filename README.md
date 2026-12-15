@@ -36,7 +36,34 @@ docker compose down -v
 
 Si la base de datos ya está en un servidor, no hace falta Docker: rellena en `.env` los datos `BD_SERVIDOR`, `BD_PUERTO`, `BD_NOMBRE`, `BD_USUARIO` y `BD_PASSWORD` y reinicia la API. Si están rellenos, mandan sobre `ConnectionStrings:Amason`; si están vacíos, se usa esa cadena (apartado 2). `Jwt:Clave` hace falta en los dos casos. Las pruebas no leen nunca estos datos.
 
+Si el servidor es MariaDB, pon también `BD_VERSION` con su versión (por ejemplo `11.8.8-mariadb`); sin ella se da por hecho MySQL 8.4.
+
 Para crear pedidos, la base de datos necesita al menos una empresa `propia` con productos activos y con stock, y una tarifa activa de tipo `paquete`.
+
+Para probar la aplicación en una base de datos que ya tiene el esquema v11 y sus datos oficiales, carga en este orden `database/datos_servidor.sql` y `database/textos.sql`:
+
+```
+mysql --default-character-set=utf8mb4 -h SERVIDOR -u USUARIO -p BASE_DE_DATOS < database/datos_servidor.sql
+mysql --default-character-set=utf8mb4 -h SERVIDOR -u USUARIO -p BASE_DE_DATOS < database/textos.sql
+```
+
+Solo añaden datos y se pueden volver a cargar. Las cuentas que ya había no cambian de contraseña; las nuevas usan `Amason2026!`:
+
+| Departamento | Correo | Notas |
+|---|---|---|
+| Dirección | direccion.prueba@amason.com | Todos los permisos |
+| Administración | administracion.prueba@amason.com | Todos los permisos |
+| Logística | logistica.prueba@amason.com | Jefatura de logística |
+| Reparto | reparto.prueba@amason.com | Disponible |
+| Compras | compras.prueba@amason.com | |
+| Contabilidad | contabilidad.prueba@amason.com | Facturas, pagos e informes |
+| Ventas | ventas.prueba@amason.com | |
+| Ventas sin permisos | sinpermisos.prueba@amason.com | Solo ve el aviso |
+| Cliente particular | cliente.prueba@example.com | Un pedido pendiente y otro entregado sin facturar |
+| Empresa colaboradora | empresa.prueba@example.com | Cobro acumulado el día 5, tres paquetes sin ruta |
+| Punto colaborador | punto.prueba@example.com | Aprobado |
+
+También da todos los permisos a `carlos.ruiz@amason.com` y añade 14 productos, los ajustes que faltan y tres solicitudes.
 
 ## 2. Secretos del backend
 
@@ -206,6 +233,7 @@ Todos tienen la contraseña **`Amason2026!`** (solo para desarrollo). Se entra c
 | POST | `/api/admin/pedidos/{id}/confirmar`, `.../cancelar`, `.../enlace-pago`, `.../albaran` | Pedidos (editar); enlace: pagos; albarán: albaranes |
 | GET, POST | `/api/admin/albaranes`, `/api/admin/albaranes/{id}`, `.../factura` | Albaranes (factura: facturas, editar) |
 | GET, POST | `/api/admin/facturas`, `/api/admin/facturas/{id}`, `.../anular` (total), `.../pagos` (pagos) | Facturas |
+| POST, GET | `/api/admin/facturas/manual`, `/api/admin/facturas/clientes` (editar), `/api/admin/facturas/{id}/pdf` | Factura escrita a mano y descarga en PDF |
 | GET, POST | `/api/admin/pagos`, `/api/admin/pagos/{id}/cobrado` | Pagos |
 | GET, POST, PUT | `/api/admin/clientes`, `/empresas`, `/proveedores`, `/productos` (+ `/{id}`, `/{id}/activo`) | Su permiso (cambiar: editar) |
 | PUT | `/api/admin/clientes/{id}/formas-pago`, POST `/api/admin/productos/{id}/stock` | Clientes / productos (editar) |

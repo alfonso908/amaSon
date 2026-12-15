@@ -13,7 +13,11 @@ var builder = WebApplication.CreateBuilder(args);
 // Los datos de la base de datos del .env, si están rellenos, mandan sobre user-secrets. Las pruebas no lo leen nunca:
 // escriben datos y tienen su propia conexión (AMASON_TEST_BD).
 if (!builder.Environment.IsEnvironment("Testing") && ArchivoEnv.CadenaConexion(builder.Environment.ContentRootPath) is { } conexion)
+{
     builder.Configuration["ConnectionStrings:Amason"] = conexion;
+    if (ArchivoEnv.Version(builder.Environment.ContentRootPath) is { } version)
+        builder.Configuration["BaseDatos:Version"] = version;
+}
 
 builder.Services.AddAplicacion(builder.Configuration);
 builder.Services.AddControllers();

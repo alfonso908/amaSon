@@ -44,7 +44,7 @@ public sealed class AdminController(ServicioPanel panel) : ControllerBase
 /// <summary>Pedidos, albaranes, facturas y pagos.</summary>
 [ApiController]
 [Route("api/admin")]
-public sealed class AdminVentasController(ServicioPedidosAdmin pedidos, ServicioFacturas facturas) : ControllerBase
+public sealed class AdminVentasController(ServicioPedidosAdmin pedidos, ServicioFacturas facturas, AmaSon.Aplicacion.Reclamaciones.ServicioReclamaciones reclamaciones) : ControllerBase
 {
     private int Yo => User.IdUsuario()!.Value;
 
@@ -130,6 +130,32 @@ public sealed class AdminVentasController(ServicioPedidosAdmin pedidos, Servicio
     [HttpGet("facturas/{id:int}")]
     [Permiso("facturas")]
     public Task<FacturaDetalle> Factura(int id, CancellationToken ct) => facturas.DetalleAsync(id, ct);
+
+    /// <summary>Buscar el cliente de una factura manual (nombre, NIF/CIF, correo o teléfono; 10 como mucho).</summary>
+    [HttpGet("facturas/clientes")]
+    [Permiso("facturas", NivelPermiso.Editar)]
+    public Task<List<AmaSon.Aplicacion.Reclamaciones.ClienteEncontrado>> ClientesFactura([FromQuery] string? buscar, CancellationToken ct) =>
+        reclamaciones.BuscarClientesAsync(buscar, ct);
+
+    /// <summary>Factura escrita a mano: crea por detrás un pedido entregado y su albarán.</summary>
+    [HttpPost("facturas/manual")]
+    [Permiso("facturas", NivelPermiso.Editar)]
+    [Accion("crear_factura_manual", "factura")]
+    public async Task<Creado> CrearFacturaManual(PeticionFacturaManual p, CancellationToken ct)
+    {
+        var idFactura = await facturas.CrearManualAsync(User.IdUsuario()!.Value, p, ct);
+        HttpContext.Items[ClavesContexto.IdAfectado] = (long)idFactura;
+        return new Creado(idFactura);
+    }
+
+    [HttpGet("facturas/{id:int}/pdf")]
+    [Permiso("facturas")]
+    [Accion("descargar_factura", "factura")]
+    public async Task<IActionResult> FacturaPdf(int id, CancellationToken ct)
+    {
+        var (pdf, nombre) = await facturas.PdfAsync(id, ct);
+        return File(pdf, "application/pdf", nombre);
+    }
 
     /// <summary>Anular no se deshace: hace falta el control total de facturas.</summary>
     [HttpPost("facturas/{id:int}/anular")]

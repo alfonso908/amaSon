@@ -6,12 +6,18 @@ namespace AmaSon.Infraestructura.Datos;
 public static class ArchivoEnv
 {
     /// <summary>Cadena de conexión con los datos del .env, o null si no hay .env o sus datos BD_ están vacíos.</summary>
-    public static string? CadenaConexion(string carpeta)
+    public static string? CadenaConexion(string carpeta) => Lineas(carpeta) is { } l ? CadenaConexion(l) : null;
+
+    /// <summary>Versión del servidor (BD_VERSION, por ejemplo 11.8.8-mariadb), o null si no está.</summary>
+    public static string? Version(string carpeta) =>
+        Lineas(carpeta) is { } l && Leer(l).GetValueOrDefault("BD_VERSION") is { Length: > 0 } v ? v : null;
+
+    private static string[]? Lineas(string carpeta)
     {
         for (var dir = new DirectoryInfo(carpeta); dir is not null; dir = dir.Parent)
         {
             var fichero = Path.Combine(dir.FullName, ".env");
-            if (File.Exists(fichero)) return CadenaConexion(File.ReadAllLines(fichero));
+            if (File.Exists(fichero)) return File.ReadAllLines(fichero);
         }
         return null;
     }

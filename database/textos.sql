@@ -3,7 +3,7 @@
 -- ya vienen con el esquema; aquí van los de la web.
 SET NAMES utf8mb4;
 
-INSERT INTO pantalla (codigo, nombre, area, plataforma, ruta, orden) VALUES
+INSERT IGNORE INTO pantalla (codigo, nombre, area, plataforma, ruta, orden) VALUES
     ('comun',            'Partes comunes (menú, pie, avisos)', 'comun',     'web', NULL,                1),
     ('inicio',           'Inicio',                     'publica',        'web', '/',                  2),
     ('productos',        'Productos',                  'publica',        'web', '/productos',         3),
@@ -1106,7 +1106,7 @@ INSERT INTO t_texto VALUES
     ('mis_pedidos.plazo',            'mis_pedidos', 'etiqueta', 'plazo {n}', 'instalment {n}');
 
 -- Fase 6: administración (oficina)
-INSERT INTO pantalla (codigo, nombre, area, plataforma, ruta, orden) VALUES
+INSERT IGNORE INTO pantalla (codigo, nombre, area, plataforma, ruta, orden) VALUES
     ('admin_panel',       'Panel del día, buscador y alertas', 'administracion', 'web', '/admin',           24),
     ('admin_pedidos',     'Pedidos (oficina)',          'administracion', 'web', '/admin/pedidos',   25),
     ('admin_facturacion', 'Albaranes, facturas y pagos', 'administracion', 'web', '/admin/facturas', 26),
@@ -1421,7 +1421,7 @@ INSERT INTO t_texto (clave, pantalla, tipo, es, en) VALUES
     ('admin.compra.cambiada',   'admin_compras', 'mensaje', 'La compra está ahora: {estado}.', 'The purchase is now: {estado}.');
 
 -- Fase 7: rutas del día, pruebas de entrega y aplicación del repartidor
-INSERT INTO pantalla (codigo, nombre, area, plataforma, ruta, orden) VALUES
+INSERT IGNORE INTO pantalla (codigo, nombre, area, plataforma, ruta, orden) VALUES
     ('rutas_dia',       'Rutas del día',              'logistica',  'web', '/logistica/rutas',           29),
     ('pruebas_entrega', 'Pruebas de entrega',         'logistica',  'web', '/logistica/pruebas-entrega', 30),
     ('reparto',         'Mi ruta de hoy (repartidor)', 'repartidor', 'web', '/reparto',                   31);
@@ -1573,7 +1573,7 @@ INSERT INTO t_texto (clave, pantalla, tipo, es, en) VALUES
     ('reparto.solicitud.falta', 'reparto', 'error',    'Escribe el asunto y el mensaje.', 'Enter the subject and the message.');
 
 -- Fase 8: punto de recogida, empresa colaboradora y altas de puntos
-INSERT INTO pantalla (codigo, nombre, area, plataforma, ruta, orden) VALUES
+INSERT IGNORE INTO pantalla (codigo, nombre, area, plataforma, ruta, orden) VALUES
     ('punto',         'Mi punto de recogida',            'punto',     'web', '/punto',            32),
     ('empresa',       'Facturas y solicitudes (empresa)', 'empresa',   'web', '/cuenta/empresa',   33),
     ('altas_puntos',  'Altas de puntos de recogida',     'logistica', 'web', '/logistica/puntos', 34);
@@ -1651,7 +1651,7 @@ INSERT INTO t_texto (clave, pantalla, tipo, es, en) VALUES
     ('altas.falta_comision',    'altas_puntos', 'error',    'Escribe la comisión, entre 0 y 100 %.', 'Enter the commission, between 0 and 100 %.');
 
 -- Fase 9: documentos, informes, solicitudes, caja negra, empleados y ajustes
-INSERT INTO pantalla (codigo, nombre, area, plataforma, ruta, orden) VALUES
+INSERT IGNORE INTO pantalla (codigo, nombre, area, plataforma, ruta, orden) VALUES
     ('oficina_documentos',  'Documentos por departamento', 'administracion', 'web', '/admin/documentos',  35),
     ('oficina_informes',    'Informes',                    'administracion', 'web', '/admin/informes',    36),
     ('oficina_solicitudes', 'Bandeja de solicitudes',      'administracion', 'web', '/admin/solicitudes', 37),
@@ -1823,11 +1823,41 @@ INSERT INTO t_texto (clave, pantalla, tipo, es, en) VALUES
     ('oficina.ajustes.modificado',  'oficina_ajustes', 'etiqueta', 'Cambiado por {quien} el {fecha}', 'Changed by {quien} on {fecha}'),
     ('oficina.ajustes.guardado_ok', 'oficina_ajustes', 'mensaje',  '«{ajuste}» guardado.', '"{ajuste}" saved.');
 
+-- Factura manual y PDF de las facturas
+INSERT INTO t_texto VALUES
+    ('factura.pdf',                    'admin_facturacion', 'boton',    'Descargar PDF', 'Download PDF'),
+    ('factura.pdf_ok',                 'admin_facturacion', 'mensaje',  'Factura {numero} descargada.', 'Invoice {numero} downloaded.'),
+    ('factura_manual.titulo',          'admin_facturacion', 'titulo',   'Nueva factura manual', 'New manual invoice'),
+    ('factura_manual.intro',           'admin_facturacion', 'parrafo',  'Para cobrar algo que no se ha pedido en la tienda. Se guarda con su albarán y un pedido ya entregado, y sale en facturación y en los informes.', 'To charge for something not ordered in the shop. It is saved with its delivery note and an order already delivered, and it shows in billing and reports.'),
+    ('factura_manual.cliente',         'admin_facturacion', 'titulo',   'Cliente', 'Customer'),
+    ('factura_manual.buscar',          'admin_facturacion', 'etiqueta', 'Nombre, NIF o CIF, correo o teléfono', 'Name, tax ID, email or phone'),
+    ('factura_manual.minimo',          'admin_facturacion', 'mensaje',  'Escribe al menos 3 letras o números.', 'Type at least 3 letters or numbers.'),
+    ('factura_manual.encontrados',     'admin_facturacion', 'mensaje',  'Clientes encontrados: {n}.', 'Customers found: {n}.'),
+    ('factura_manual.ninguno',         'admin_facturacion', 'mensaje',  'No hay ningún cliente con esos datos. Dalo de alta en Clientes.', 'No customer matches. Add them in Customers.'),
+    ('factura_manual.elegir',          'admin_facturacion', 'boton',    'Elegir', 'Choose'),
+    ('factura_manual.elegir_a',        'admin_facturacion', 'boton',    'Elegir a {nombre}', 'Choose {nombre}'),
+    ('factura_manual.cambiar_cliente', 'admin_facturacion', 'boton',    'Cambiar de cliente', 'Change customer'),
+    ('factura_manual.lineas',          'admin_facturacion', 'titulo',   'Conceptos', 'Items'),
+    ('factura_manual.linea_n',         'admin_facturacion', 'etiqueta', 'Concepto {n}', 'Item {n}'),
+    ('factura_manual.concepto',        'admin_facturacion', 'etiqueta', 'Concepto', 'Description'),
+    ('factura_manual.cantidad',        'admin_facturacion', 'etiqueta', 'Cantidad', 'Quantity'),
+    ('factura_manual.precio',          'admin_facturacion', 'etiqueta', 'Precio sin IVA (€)', 'Price before VAT (€)'),
+    ('factura_manual.iva',             'admin_facturacion', 'etiqueta', 'IVA (%)', 'VAT (%)'),
+    ('factura_manual.quitar',          'admin_facturacion', 'boton',    'Quitar', 'Remove'),
+    ('factura_manual.quitar_n',        'admin_facturacion', 'boton',    'Quitar el concepto {n}', 'Remove item {n}'),
+    ('factura_manual.anadir',          'admin_facturacion', 'boton',    'Añadir otro concepto', 'Add another item'),
+    ('factura_manual.forma_pago',      'admin_facturacion', 'etiqueta', 'Forma de pago', 'Payment method'),
+    ('factura_manual.observaciones',   'admin_facturacion', 'etiqueta', 'Observaciones del albarán (opcional)', 'Delivery note remarks (optional)'),
+    ('factura_manual.total',           'admin_facturacion', 'parrafo',  'Base {base}, total con IVA {total}', 'Net {base}, total with VAT {total}'),
+    ('factura_manual.crear',           'admin_facturacion', 'boton',    'Crear la factura', 'Create invoice'),
+    ('factura_manual.falta_cliente',   'admin_facturacion', 'error',    'Elige el cliente.', 'Choose the customer.'),
+    ('factura_manual.falta_linea',     'admin_facturacion', 'error',    'Cada concepto necesita su texto, una cantidad mayor que cero y su precio.', 'Each item needs a description, a quantity above zero and a price.');
+
 -- Se pasa todo a las tablas de textos
-INSERT INTO texto (clave, id_pantalla, tipo)
+INSERT IGNORE INTO texto (clave, id_pantalla, tipo)
 SELECT t.clave, p.id_pantalla, t.tipo FROM t_texto t LEFT JOIN pantalla p ON p.codigo = t.pantalla;
 
-INSERT INTO texto_traduccion (id_texto, id_idioma, valor, revisado)
+INSERT IGNORE INTO texto_traduccion (id_texto, id_idioma, valor, revisado)
 SELECT x.id_texto, i.id_idioma, IF(i.codigo = 'es', t.es, t.en), TRUE
 FROM t_texto t JOIN texto x ON x.clave = t.clave JOIN idioma i ON i.codigo IN ('es', 'en');
 

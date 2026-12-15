@@ -21,6 +21,10 @@ public sealed record FacturaDetalle(
 
 public sealed record PeticionPagoFactura(decimal Importe, string? Metodo);
 
+public sealed record LineaManual(string? Concepto, decimal Cantidad, decimal PrecioUnitario, decimal? IvaPorcentaje);
+
+public sealed record PeticionFacturaManual(int IdCliente, string FormaPago, List<LineaManual>? Lineas, string? Observaciones);
+
 public sealed record FiltroPagos(string? Estado, string? Metodo, string? Origen, int Pagina = 1);
 
 /// <summary>
@@ -109,6 +113,89 @@ public sealed class ServicioFacturas(AmasonContext bd)
         bd.Factura.Add(factura);
         await bd.SaveChangesAsync(ct);
         return factura.IdFactura;
+    }
+
+    public static readonly string[] FormasPagoFactura = ["tarjeta", "efectivo", "plazos", "fecha_indicada", "fraccionado"];
+
+    /// <summary>
+    /// Factura escrita a mano para un cliente. El esquema exige que toda factura cuelgue de un albarán de un pedido entregado,
+    /// así que se crean por detrás un pedido ya entregado (por teléfono, sin productos ni paquete, sin mover stock) y su albarán.
+    /// </summary>
+    public async Task<int> CrearManualAsync(int yo, PeticionFacturaManual p, CancellationToken ct = default)
+    {
+        var cliente = await bd.Cliente.FirstOrDefaultAsync(c => c.IdCliente == p.IdCliente, ct)
+                      ?? throw new ExcepcionNegocio(404, "No se ha encontrado ese cliente.");
+        if (cliente.Activo == false) throw new ExcepcionNegocio(409, "Ese cliente está dado de baja.");
+        if (!FormasPagoFactura.Contains(p.FormaPago)) throw new ExcepcionNegocio(400, "Elige una forma de pago válida.");
+        if (p.Lineas is not { Count: > 0 and <= 30 }) throw new ExcepcionNegocio(400, "La factura tiene que llevar entre 1 y 30 líneas.");
+        if (!await bd.Empleado.AnyAsync(e => e.IdUsuario == yo, ct)) throw new ExcepcionNegocio(403, "Solo un trabajador puede hacer facturas.");
+
+        var ivaGeneral = decimal.TryParse(await bd.Configuracion.Where(c => c.Clave == "iva_general").Select(c => c.Valor).FirstOrDefaultAsync(ct),
+            System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : 21m;
+        var lineas = new List<LineaFactura>();
+        foreach (var l in p.Lineas)
+        {
+            var concepto = Validaciones.Limpio(l.Concepto) ?? throw new ExcepcionNegocio(400, "Cada línea necesita su concepto.");
+            if (concepto.Length > 200) throw new ExcepcionNegocio(400, "El concepto puede tener como mucho 200 caracteres.");
+            if (l.Cantidad is <= 0 or > 100000) throw new ExcepcionNegocio(400, "La cantidad tiene que ser mayor que cero.");
+            if (l.PrecioUnitario is < 0 or > 1000000) throw new ExcepcionNegocio(400, "El precio tiene que estar entre 0 y 1.000.000 €.");
+            var iva = l.IvaPorcentaje ?? ivaGeneral;
+            var precio = Math.Round(l.PrecioUnitario, 2, MidpointRounding.AwayFromZero);
+            if (iva is < 0 or > 100) throw new ExcepcionNegocio(400, "El IVA tiene que estar entre 0 y 100 %.");
+            lineas.Add(new LineaFactura
+            {
+                Concepto = concepto, Cantidad = l.Cantidad, PrecioUnitario = precio, IvaPorcentaje = iva,
+                Importe = Math.Round(l.Cantidad * precio, 2, MidpointRounding.AwayFromZero),
+            });
+        }
+        var baseImponible = lineas.Sum(l => l.Importe);
+        var cuotaIva = lineas.Sum(l => Math.Round(l.Importe * l.IvaPorcentaje / 100, 2, MidpointRounding.AwayFromZero));
+        if (baseImponible + cuotaIva <= 0) throw new ExcepcionNegocio(400, "El total de la factura tiene que ser mayor que cero.");
+
+        var hoy = DateOnly.FromDateTime(DateTime.Today);
+        await using var tx = bd.Database.CurrentTransaction is null ? await bd.Database.BeginTransactionAsync(ct) : null;
+        var pedido = new Pedido
+        {
+            IdCliente = cliente.IdCliente, Tipo = "compra", Fecha = DateTime.Now, Canal = "telefono", Estado = "entregado",
+            FormaPago = p.FormaPago, Subtotal = baseImponible, CosteEnvio = 0, Impuestos = cuotaIva, Total = baseImponible + cuotaIva,
+            RegistradoPor = yo, RevisadoPor = yo,
+        };
+        bd.Pedido.Add(pedido);
+        await bd.SaveChangesAsync(ct);
+        var albaran = new Albaran
+        {
+            Numero = await Cobros.SiguienteNumeroAsync(bd.Albaran.Select(a => a.Numero), "ALB", ct),
+            IdPedido = pedido.IdPedido, Fecha = hoy, Observaciones = Validaciones.Limpio(p.Observaciones) ?? "Factura manual",
+        };
+        bd.Albaran.Add(albaran);
+        await bd.SaveChangesAsync(ct);
+        var factura = new Factura
+        {
+            Numero = await Cobros.SiguienteNumeroAsync(bd.Factura.Select(f => f.Numero), "FAC", ct),
+            IdAlbaran = albaran.IdAlbaran, IdCliente = cliente.IdCliente, FechaEmision = hoy,
+            BaseImponible = baseImponible, Iva = cuotaIva, Total = pedido.Total, FormaPago = p.FormaPago, Estado = "pendiente",
+            FechaVencimiento = cliente.ModalidadPago == "acumulado" && cliente.DiaCobro is { } dia ? Cobros.ProximoDiaCobro(hoy, dia) : hoy.AddDays(30),
+        };
+        foreach (var l in lineas) factura.LineaFactura.Add(l);
+        bd.Factura.Add(factura);
+        await bd.SaveChangesAsync(ct);
+        if (tx is not null) await tx.CommitAsync(ct);
+        return factura.IdFactura;
+    }
+
+    /// <summary>La factura en PDF, con los datos de la empresa propia y los de contacto de la configuración.</summary>
+    public async Task<(byte[] Pdf, string Nombre)> PdfAsync(int id, CancellationToken ct = default)
+    {
+        var f = await Facturas().Include(x => x.LineaFactura).FirstOrDefaultAsync(x => x.IdFactura == id, ct)
+                ?? throw new ExcepcionNegocio(404, "No se ha encontrado esa factura.");
+        var empresa = await bd.Empresa.AsNoTracking().Where(e => e.Tipo == "propia").OrderBy(e => e.IdEmpresa).FirstOrDefaultAsync(ct);
+        var ajustes = await bd.Configuracion.AsNoTracking()
+            .Where(c => c.Clave == "direccion_empresa" || c.Clave == "email_contacto" || c.Clave == "telefono_contacto")
+            .ToDictionaryAsync(c => c.Clave, c => c.Valor, ct);
+        var emisor = new EmisorFactura(empresa?.Nombre ?? "amaSón", empresa?.Cif ?? "",
+            ajustes.GetValueOrDefault("direccion_empresa"), ajustes.GetValueOrDefault("email_contacto") ?? empresa?.EmailContacto,
+            ajustes.GetValueOrDefault("telefono_contacto") ?? empresa?.Telefono);
+        return (FacturaPdf.Generar(f, emisor), f.Numero + ".pdf");
     }
 
     /// <summary>Anula una factura sin cobrar. Una pagada no se anula: el dinero se devuelve con un reembolso.</summary>

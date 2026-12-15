@@ -1,8 +1,11 @@
 import { CurrencyPipe, DatePipe, DecimalPipe } from '@angular/common';
+import { HttpClient } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, effect, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { mensajeDeError } from '../../core/errores';
+import { ClienteEncontrado } from '../../core/modelos';
 import { SesionServicio } from '../../core/sesion';
 import { T, t } from '../../core/textos';
 import { Aviso } from '../../ui/aviso';
@@ -217,7 +220,10 @@ export class AlbaranFicha extends PantallaOficina<AlbaranDetalle> {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CurrencyPipe, DatePipe, FormsModule, RouterLink, T, EstadoVista, EtiquetaEstado, Paginador],
   template: `
-    <h1>{{ 'admin.facturas.titulo' | t }}</h1>
+    <div class="cabecera-ficha">
+      <h1>{{ 'admin.facturas.titulo' | t }}</h1>
+      @if (puedeCrear) {<a routerLink="/admin/facturas/nueva" class="boton boton--oscuro">{{ 'factura_manual.titulo' | t }}</a>}
+    </div>
     <form class="barra" (submit)="$event.preventDefault(); pagina.set(1); cargar()">
       <div>
         <label for="f-estado">{{ 'admin.estado' | t }}</label>
@@ -257,6 +263,7 @@ export class AlbaranFicha extends PantallaOficina<AlbaranDetalle> {
 })
 export class Facturas extends PantallaOficina<PaginaDe<FacturaAdmin>> {
   readonly estado = input<string>();
+  protected readonly puedeCrear = inject(SesionServicio).tienePermiso('facturas', 'editar');
   protected readonly estados = ['pendiente', 'vencida', 'pagada', 'anulada'];
   protected readonly pagina = signal(1);
   protected fEstado = '';
@@ -293,6 +300,7 @@ export class Facturas extends PantallaOficina<PaginaDe<FacturaAdmin>> {
         <div class="cabecera-ficha">
           <h1>{{ 'admin.factura' | t }} {{ f.resumen.numero }} <app-etiqueta-estado [estado]="f.resumen.estado" /></h1>
           <div class="acciones">
+            <button type="button" class="boton boton--oscuro" [disabled]="ocupado()" (click)="pdf(f)">{{ 'factura.pdf' | t }}</button>
             <button type="button" class="boton" (click)="imprimir()">{{ 'admin.imprimir' | t }}</button>
             @if (f.puedeAnular && puedeAnular) {
               <button type="button" class="boton boton--peligro" [disabled]="ocupado()" (click)="anular(f)">{{ 'admin.factura.anular' | t }}</button>
@@ -384,6 +392,19 @@ export class FacturaFicha extends PantallaOficina<FacturaDetalle> {
 
   protected imprimir(): void {
     window.print();
+  }
+
+  /** Con la sesión puesta: un enlace normal no llevaría el token. */
+  protected pdf(f: FacturaDetalle): Promise<boolean> {
+    return this.accion(async () => {
+      const blob = await firstValueFrom(this.http.get(`/api/admin/facturas/${f.resumen.id}/pdf`, { responseType: 'blob' }));
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = f.resumen.numero + '.pdf';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }, t('factura.pdf_ok', { numero: f.resumen.numero }), false);
   }
 
   protected async anular(f: FacturaDetalle): Promise<void> {
@@ -493,5 +514,160 @@ export class Pagos extends PantallaOficina<PaginaDe<PagoAdmin>> {
       titulo: t('admin.pago.marcar_cobrado'), mensaje: t('admin.pago.marcar_cobrado.mensaje', { importe: p.importe.toFixed(2) }), confirmar: t('admin.pago.marcar_cobrado'),
     });
     if (ok) await this.accion(() => firstValueFrom(this.http.post(`/api/admin/pagos/${p.id}/cobrado`, {})), t('admin.pago.cobrado'));
+  }
+}
+
+interface LineaManual {
+  concepto: string;
+  cantidad: number | null;
+  precioUnitario: number | null;
+  ivaPorcentaje: number | null;
+}
+
+/** Factura escrita a mano: cliente, líneas libres y forma de pago. La API crea por detrás un pedido entregado y su albarán. */
+@Component({
+  selector: 'app-factura-manual',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [CurrencyPipe, FormsModule, RouterLink, T, Aviso],
+  template: `
+    <a routerLink="/admin/facturas" class="volver">{{ 'admin.facturas.volver' | t }}</a>
+    <h1>{{ 'factura_manual.titulo' | t }}</h1>
+    <p class="intro">{{ 'factura_manual.intro' | t }}</p>
+    @if (errorAccion(); as e) {<app-aviso tipo="error" [titulo]="'comun.no_se_ha_podido' | t">{{ e }}</app-aviso>}
+
+    <section class="panel" aria-labelledby="fm-cliente">
+      <h2 id="fm-cliente">{{ 'factura_manual.cliente' | t }}</h2>
+      @if (cliente(); as c) {
+        <div class="cabecera-ficha">
+          <p><strong>{{ c.nombre }}</strong><br /><span class="secundario">{{ c.nifCif }}, {{ c.email }}</span></p>
+          <button type="button" class="boton" (click)="cliente.set(null)">{{ 'factura_manual.cambiar_cliente' | t }}</button>
+        </div>
+      } @else {
+        <form class="barra" role="search" (submit)="$event.preventDefault(); buscar()">
+          <div><label for="fm-buscar">{{ 'factura_manual.buscar' | t }}</label><input id="fm-buscar" name="buscar" type="search" autocomplete="off" [(ngModel)]="texto" /></div>
+          <button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">{{ 'oficina.buscar' | t }}</button>
+        </form>
+        <p class="secundario" role="status">{{ aviso() }}</p>
+        <ul class="clientes">
+          @for (c of clientes(); track c.id) {
+            <li>
+              <span><strong>{{ c.nombre }}</strong><br /><span class="pequeno secundario">{{ c.nifCif }}, {{ c.email }}</span></span>
+              <button type="button" class="boton" (click)="cliente.set(c)" [attr.aria-label]="'factura_manual.elegir_a' | t: { nombre: c.nombre }">{{ 'factura_manual.elegir' | t }}</button>
+            </li>
+          }
+        </ul>
+      }
+    </section>
+
+    <form class="panel" aria-labelledby="fm-lineas" (ngSubmit)="crear()">
+      <h2 id="fm-lineas">{{ 'factura_manual.lineas' | t }}</h2>
+      @for (l of lineas(); track $index; let i = $index) {
+        <fieldset class="linea">
+          <legend class="solo-lectores">{{ 'factura_manual.linea_n' | t: { n: i + 1 } }}</legend>
+          <div class="concepto"><label [for]="'fm-c' + i">{{ 'factura_manual.concepto' | t }}</label><input [id]="'fm-c' + i" [name]="'c' + i" maxlength="200" [(ngModel)]="l.concepto" /></div>
+          <div><label [for]="'fm-n' + i">{{ 'factura_manual.cantidad' | t }}</label><input [id]="'fm-n' + i" [name]="'n' + i" type="number" min="0.01" step="0.01" [(ngModel)]="l.cantidad" /></div>
+          <div><label [for]="'fm-p' + i">{{ 'factura_manual.precio' | t }}</label><input [id]="'fm-p' + i" [name]="'p' + i" type="number" min="0" step="0.01" [(ngModel)]="l.precioUnitario" /></div>
+          <div><label [for]="'fm-i' + i">{{ 'factura_manual.iva' | t }}</label><input [id]="'fm-i' + i" [name]="'i' + i" type="number" min="0" max="100" step="0.01" [(ngModel)]="l.ivaPorcentaje" /></div>
+          @if (lineas().length > 1) {
+            <button type="button" class="boton boton--texto" (click)="quitar(i)" [attr.aria-label]="'factura_manual.quitar_n' | t: { n: i + 1 }">{{ 'factura_manual.quitar' | t }}</button>
+          }
+        </fieldset>
+      }
+      <button type="button" class="boton" [disabled]="lineas().length >= 30" (click)="anadir()">{{ 'factura_manual.anadir' | t }}</button>
+
+      <div class="barra separado">
+        <div>
+          <label for="fm-pago">{{ 'factura_manual.forma_pago' | t }}</label>
+          <select id="fm-pago" name="formaPago" [(ngModel)]="formaPago">
+            @for (f of formas; track f) {<option [value]="f">{{ 'admin.forma.' + f | t }}</option>}
+          </select>
+        </div>
+        <div class="concepto"><label for="fm-obs">{{ 'factura_manual.observaciones' | t }}</label><input id="fm-obs" name="obs" maxlength="500" [(ngModel)]="observaciones" /></div>
+      </div>
+      <p class="total">{{ 'factura_manual.total' | t: { base: (base() | currency) ?? '', total: (total() | currency) ?? '' } }}</p>
+      <button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">{{ 'factura_manual.crear' | t }}</button>
+    </form>
+  `,
+  styles: ESTILOS_OFICINA + `
+    .clientes { list-style: none; margin: 0; padding: 0; }
+    .clientes li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.75rem 0; border-top: 1px solid var(--borde); overflow-wrap: anywhere; }
+    .linea { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: end; border: 0; border-bottom: 1px solid var(--borde); margin: 0 0 0.75rem; padding: 0 0 0.75rem; }
+    .linea > div, .barra .concepto { display: grid; gap: 0.375rem; flex: 1 1 7rem; }
+    .linea .concepto, .barra .concepto { flex: 3 1 16rem; }
+    .linea input { width: 100%; }
+    .separado { margin-top: 1rem; }
+    .total { font-size: var(--t-l); font-weight: 600; }
+  `,
+})
+export class FacturaManual {
+  private readonly http = inject(HttpClient);
+  private readonly router = inject(Router);
+  protected readonly formas = ['efectivo', 'tarjeta', 'plazos', 'fecha_indicada', 'fraccionado'];
+  protected readonly cliente = signal<ClienteEncontrado | null>(null);
+  protected readonly clientes = signal<ClienteEncontrado[]>([]);
+  protected readonly aviso = signal('');
+  protected readonly lineas = signal<LineaManual[]>([this.nueva()]);
+  protected readonly ocupado = signal(false);
+  protected readonly errorAccion = signal<string | null>(null);
+  protected texto = '';
+  protected formaPago = 'efectivo';
+  protected observaciones = '';
+
+  // Importes como los calcula la API (redondeo a 2 decimales), solo para orientar: la API manda.
+  protected base(): number {
+    return this.lineas().reduce((s, l) => s + this.importe(l), 0);
+  }
+
+  protected total(): number {
+    return this.lineas().reduce((s, l) => s + this.importe(l) + Math.round(this.importe(l) * (l.ivaPorcentaje ?? 0)) / 100, 0);
+  }
+
+  private nueva(): LineaManual {
+    return { concepto: '', cantidad: 1, precioUnitario: null, ivaPorcentaje: 21 };
+  }
+
+  private importe(l: LineaManual): number {
+    return Math.round((l.cantidad ?? 0) * Math.round((l.precioUnitario ?? 0) * 100)) / 100;
+  }
+
+  protected anadir(): void {
+    this.lineas.update((ls) => [...ls, this.nueva()]);
+  }
+
+  protected quitar(i: number): void {
+    this.lineas.update((ls) => ls.filter((_, j) => j !== i));
+  }
+
+  protected async buscar(): Promise<void> {
+    const buscar = this.texto.trim();
+    this.clientes.set([]);
+    if (buscar.length < 3) return this.aviso.set(t('factura_manual.minimo'));
+    try {
+      const lista = await firstValueFrom(this.http.get<ClienteEncontrado[]>('/api/admin/facturas/clientes', { params: { buscar } }));
+      this.clientes.set(lista);
+      this.aviso.set(lista.length ? t('factura_manual.encontrados', { n: lista.length }) : t('factura_manual.ninguno'));
+    } catch (e) {
+      this.errorAccion.set(mensajeDeError(e));
+    }
+  }
+
+  protected async crear(): Promise<void> {
+    this.errorAccion.set(null);
+    const c = this.cliente();
+    if (!c) return this.errorAccion.set(t('factura_manual.falta_cliente'));
+    const lineas = this.lineas();
+    if (lineas.some((l) => !l.concepto.trim() || !l.cantidad || l.cantidad <= 0 || l.precioUnitario == null || l.precioUnitario < 0))
+      return this.errorAccion.set(t('factura_manual.falta_linea'));
+    this.ocupado.set(true);
+    try {
+      const r = await firstValueFrom(this.http.post<Creado>('/api/admin/facturas/manual', {
+        idCliente: c.id, formaPago: this.formaPago, observaciones: this.observaciones, lineas,
+      }));
+      await this.router.navigate(['/admin/facturas', r.id]);
+    } catch (e) {
+      this.errorAccion.set(mensajeDeError(e));
+    } finally {
+      this.ocupado.set(false);
+    }
   }
 }

@@ -74,6 +74,7 @@ export const routes: Routes = [
       { path: 'admin/albaranes', title: 'admin.albaranes.titulo', canActivate: [conPermiso('albaranes')], loadComponent: () => facturacion().then((m) => m.Albaranes) },
       { path: 'admin/albaranes/:id', title: 'admin.albaranes.titulo', canActivate: [conPermiso('albaranes')], loadComponent: () => facturacion().then((m) => m.AlbaranFicha) },
       { path: 'admin/facturas', title: 'admin.facturas.titulo', canActivate: [conPermiso('facturas')], loadComponent: () => facturacion().then((m) => m.Facturas) },
+      { path: 'admin/facturas/nueva', title: 'factura_manual.titulo', canActivate: [conPermiso('facturas', 'editar')], loadComponent: () => facturacion().then((m) => m.FacturaManual) },
       { path: 'admin/facturas/:id', title: 'admin.facturas.titulo', canActivate: [conPermiso('facturas')], loadComponent: () => facturacion().then((m) => m.FacturaFicha) },
       { path: 'admin/pagos', title: 'admin.pagos.titulo', canActivate: [conPermiso('pagos')], loadComponent: () => facturacion().then((m) => m.Pagos) },
       ficha('admin/clientes', 'clientes'),

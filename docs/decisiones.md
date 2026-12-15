@@ -164,3 +164,10 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **Ajustes.** Cada valor mantiene su tipo (número, entero, sí o no, hora, departamento, correo). `simulador_activo` no se cambia aquí, sino desde el mapa de logística. Las tarifas se editan pero no se crean.
 - **Solicitudes.** Se pueden marcar en curso antes de responder. Una respondida ya no cambia.
 - **Pendiente.** La pantalla de reclamaciones (hecha en otra rama) tiene sus textos en el código; falta pasarlos a `textos.sql`.
+
+## Facturas manuales y datos del servidor
+
+- **Factura manual.** La factura necesita un albarán de un pedido entregado (triggers), así que detrás se crea un pedido `compra` por teléfono ya `entregado`, sin líneas de producto ni paquete, y su albarán. Sale en pedidos, albaranes e informes como un pedido más. Las líneas son conceptos libres (hasta 30), con su IVA (por defecto `iva_general`). Vence el día de cobro si el cliente es acumulado, o a 30 días.
+- **PDF.** Se genera en el servidor con QuestPDF (licencia Community, gratuita para empresas pequeñas y proyectos educativos). Cada descarga queda en la caja negra.
+- **Datos del servidor.** `datos_servidor.sql` solo añade y busca por nombre, correo o SKU, porque los ids del servidor no son los nuestros. El servidor no tenía departamento ni rol de Ventas: se crean. Las cuentas que ya había conservan su contraseña. Los datos de conexión van solo en el `.env` privado.
+- **MariaDB.** El servidor es MariaDB 11.8; la versión se indica con `BD_VERSION` en el `.env`. `textos.sql` usa `INSERT IGNORE` para no chocar con las pantallas que ya trae el servidor.
