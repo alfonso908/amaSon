@@ -64,12 +64,7 @@ if (!string.IsNullOrWhiteSpace(conexion) && !usarTemporales)
         {
             SslMode = MySqlSslMode.Required, ConnectionReset = true, AllowLoadLocalInfile = false
         };
-        var huella = builder.Configuration["Datos:HuellaSha256"]
-            ?? throw new InvalidOperationException("Falta la huella TLS del servidor de lectura.");
         return new MySqlDataSourceBuilder(opciones.ConnectionString)
-            .UseRemoteCertificateValidationCallback((_, certificado, _, _) =>
-                certificado != null && certificado.GetCertHashString(System.Security.Cryptography.HashAlgorithmName.SHA256)
-                    .Equals(huella, StringComparison.OrdinalIgnoreCase))
             .UseConnectionOpenedCallback(async (contexto, token) =>
             {
                 await using var comando = new MySqlCommand("SET SESSION TRANSACTION READ ONLY", contexto.Connection);

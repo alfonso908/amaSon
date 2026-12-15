@@ -159,10 +159,11 @@ dotnet build src/AmaSonReparto -f net10.0-android
 Usa User Secrets de `src/AmaSonApi` con las claves siguientes, sin publicar sus valores.
 
 - `ConnectionStrings:AmaSonLectura` contiene la conexión MySQL de clase. Tiene prioridad sobre `AmaSonDb`. Utiliza preferentemente una cuenta limitada a SELECT.
-- `Datos:HuellaSha256` contiene la huella SHA-256 del certificado TLS en hexadecimal sin separadores, confirmada con el responsable del servidor.
 - `Datos:Temporales` debe estar en `false` para leer MySQL. En desarrollo, `true` utiliza usuarios y datos ficticios en memoria.
 
-La API exige TLS, comprueba la huella, abre sesiones de lectura y bloquea las operaciones de modificación. El login consulta la cuenta y la posición se mantiene en memoria. En desarrollo hay que iniciar sesión de nuevo al reiniciar la API. La cuenta de la aplicación es distinta de la cuenta MySQL.
+La conexión de lectura usa TLS sin validar la identidad del servidor. No requiere configurar una huella ni un archivo PEM.
+
+La API exige TLS, abre sesiones de lectura y bloquea las operaciones de modificación. El login consulta la cuenta y la posición se mantiene en memoria. En desarrollo hay que iniciar sesión de nuevo al reiniciar la API. La cuenta de la aplicación es distinta de la cuenta MySQL.
 
 Desde esta carpeta ejecuta `iniciar.bat` para Windows o `instalar-movil.bat` para Android por USB. Los lanzadores reutilizan la API que esté escuchando en el puerto 5164. Reiníciala si has cambiado el código o la configuración. No ejecutes scripts SQL sobre el servidor compartido.
 
