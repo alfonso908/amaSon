@@ -54,15 +54,8 @@ if (!string.IsNullOrWhiteSpace(conexion) && !usarTemporales)
         if (lectura is null) return new MySqlDataSourceBuilder(conexion).Build();
         var opciones = new MySqlConnectionStringBuilder(lectura)
         {
-            ConnectionReset = true, AllowLoadLocalInfile = false
+            SslMode = MySqlSslMode.Required, ConnectionReset = true, AllowLoadLocalInfile = false
         };
-        // El servidor del instituto usa un certificado autofirmado sin nombre DNS válido.
-        var certificado = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "amaSon", "mariadb-lectura.pem");
-        if (string.IsNullOrWhiteSpace(opciones.SslCa) && File.Exists(certificado))
-            opciones.SslCa = certificado;
-        opciones.SslMode = string.IsNullOrWhiteSpace(opciones.SslCa)
-            ? MySqlSslMode.VerifyFull : MySqlSslMode.VerifyCA;
         return new MySqlDataSourceBuilder(opciones.ConnectionString)
             .UseConnectionOpenedCallback(async (contexto, token) =>
             {

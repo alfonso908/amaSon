@@ -161,7 +161,7 @@ Usa User Secrets de `src/AmaSonApi` con las claves siguientes, sin publicar sus 
 - `ConnectionStrings:AmaSonLectura` contiene la conexión MySQL de clase. Tiene prioridad sobre `AmaSonDb`. Utiliza preferentemente una cuenta limitada a SELECT.
 - `Datos:Temporales` debe estar en `false` para leer MySQL. En desarrollo, `true` utiliza usuarios y datos ficticios en memoria.
 
-El servidor actual usa un certificado autofirmado cuyo nombre no coincide con la IP. En cada PC que ejecute la API, solicita al responsable el certificado público verificado y guárdalo en `%LOCALAPPDATA%\amaSon\mariadb-lectura.pem`. Si cambia el certificado, verifica su sustituto antes de reemplazarlo. No subas el PEM a Git. También puedes indicar su ruta mediante `SslCa` en la conexión. Con un PEM se usa `VerifyCA`, que comprueba la cadena sin validar el nombre del servidor. Sin PEM se usa `VerifyFull`, que también exige la coincidencia del nombre.
+La conexión de lectura usa TLS sin validar la identidad del servidor. No requiere configurar una huella ni un archivo PEM.
 
 La API exige TLS, abre sesiones de lectura y bloquea las operaciones de modificación. El login consulta la cuenta y la posición se mantiene en memoria. En desarrollo hay que iniciar sesión de nuevo al reiniciar la API. La cuenta de la aplicación es distinta de la cuenta MySQL.
 
