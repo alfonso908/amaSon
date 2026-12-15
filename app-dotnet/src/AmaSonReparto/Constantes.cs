@@ -9,7 +9,7 @@ public static class Constantes
     // - Windows (probando en el portátil): la API está en el mismo equipo, así que localhost.
     // - Servidor (Render): si UrlServidor tiene una dirección, la app usa siempre esa y
     //   no hace falta tener el portátil encendido. Vacía = la API del portátil.
-    public const string UrlServidor = "";
+    public const string UrlServidor = "https://amason-api.onrender.com/";
 
     public static string UrlApi =>
         UrlServidor != ""
