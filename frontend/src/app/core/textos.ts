@@ -22,11 +22,16 @@ export class TextosServicio {
   private readonly http = inject(HttpClient);
   readonly idioma = signal<CodigoIdioma>(idiomaGuardado());
 
+  private reintento?: ReturnType<typeof setTimeout>;
+
   async cargar(idioma: CodigoIdioma = this.idioma()): Promise<void> {
+    clearTimeout(this.reintento);
     try {
       textosCargados.set(await firstValueFrom(this.http.get<Record<string, string>>('/api/textos', { params: { idioma } })));
     } catch {
-      // Sin textos la web se ve con las claves; mejor eso que no abrir
+      // Sin textos la web se ve con las claves (mejor eso que no abrir), y se vuelve a pedir cada 5 segundos:
+      // en cuanto la API responde, los textos aparecen sin recargar la página
+      this.reintento = setTimeout(() => void this.cargar(this.idioma()), 5000);
     }
     this.idioma.set(idioma);
     localStorage.setItem(CLAVE_IDIOMA, idioma);
