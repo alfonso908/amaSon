@@ -131,6 +131,27 @@ app.Use(async (contexto, siguiente) =>
                 + "quita esa cadena de los secretos (README, sección 4).")
             .ExecuteAsync(contexto);
     }
+    // Cualquier otro fallo de MySQL (usuario o contraseña incorrectos, base sin permiso, columna
+    // que no existe...): se devuelve el mensaje de MySQL, que nunca incluye la contraseña.
+    catch (MySqlException error) when (!contexto.Response.HasStarted)
+    {
+        app.Logger.LogError("Error de la base de datos MySQL: {Mensaje}", error.Message);
+        contexto.Response.Clear();
+        await Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable,
+            title: "Error de la base de datos", detail: $"MySQL: {error.Message}")
+            .ExecuteAsync(contexto);
+    }
+    // La cadena de conexión está mal escrita (por ejemplo, una contraseña con ";" sin comillas).
+    catch (ArgumentException error) when (!contexto.Response.HasStarted
+        && (error.StackTrace?.Contains("ConnectionString") == true || error.StackTrace?.Contains("DbConnectionOptions") == true))
+    {
+        app.Logger.LogError("La cadena de conexión de MySQL no es válida: {Mensaje}", error.Message);
+        contexto.Response.Clear();
+        await Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable,
+            title: "Conexión mal configurada",
+            detail: $"La cadena de conexión de MySQL no es válida: {error.Message}")
+            .ExecuteAsync(contexto);
+    }
 });
 
 app.UseAuthentication(); // ¿quién eres? (lee el token)

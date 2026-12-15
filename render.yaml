@@ -16,8 +16,8 @@ services:
         - app-dotnet/src/AmaSonApi/**
         - app-dotnet/src/AmaSon.Shared/**
         - app-dotnet/Dockerfile
-    # La base de clase es de SOLO LECTURA (ver AGENTS.md): la API usa AmaSonLectura,
-    # exige TLS y bloquea las escrituras.
+    # Base de clase: la API usa ConnectionStrings__AmaSonLectura con TLS obligatorio.
+    # Lo que puede hacer depende de los permisos de la cuenta MySQL.
     envVars:
       - key: ConnectionStrings__AmaSonLectura
         sync: false
