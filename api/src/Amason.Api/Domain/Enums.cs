@@ -7,7 +7,9 @@ public enum Rol
     JefeLogistica,
     Logistica,
     Repartidor,
-    PuntoRecogida
+    PuntoRecogida,
+    Compras,      // roles que la BD crea aparte (es_de_sistema = FALSE)
+    Contabilidad
 }
 
 public enum TipoEmail

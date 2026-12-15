@@ -234,7 +234,8 @@ src/Amason.Api/
   Correo/        NormalizadorEmail, DireccionesEmpresa (etiquetas), PoliticaCorreo, ListaConfianza,
                  Buzon, CorreoInterno, CorreoExterno, RecepcionCorreo, Retenidos,
                  IEnvioCorreo / ILectorCorreo, EnvioCorreoSmtp, LectorImap + ServicioImap
-  Data/          AmasonDbContext, DatosPrueba (solo en Development)
+  Data/          AmasonDbContext, DatosBaseDatos (copia de los datos de MySQL, al desarrollar),
+                 DatosPrueba (los de los tests: FabricaApi pone DatosPrueba:Conjunto = Tests)
   Domain/        Entidades (Usuario, PuntoColaborador, ContactoExterno, Mensaje, MensajeDestinatario,
                  MensajeRetenido), Enums, Departamentos
   Amason.Api.http   peticiones de prueba (lanzar primero la del token)
@@ -242,12 +243,21 @@ tests/Amason.Api.Tests/
   NormalizadorEmailTests, DireccionesEmpresaTests, EnvioCorreoSmtpTests,
   PoliticaCorreoTests (BD en memoria), AuthTests + WebmailTests + AdminCuentasTests +
   PuntosRecogidaTests + ListaConfianzaTests + SolicitudesContactoTests + CorreoInternoTests +
-  CorreoExternoTests + RecepcionCorreoTests + FabricaApi (WebApplicationFactory con SQLite temporal;
+  CorreoExternoTests + RecepcionCorreoTests + DatosBaseDatosTests (FabricaApiBaseDatos) + FabricaApi (WebApplicationFactory con SQLite temporal;
   ayudas ClienteWebAsync, ClienteAppAsync, ConBd, EnvioFalso, RecibirAsync; SolicitudesPorHora para probar el límite)
 ```
 
 - Nombres de clases, métodos, variables y tests **en español**, como el código existente.
-- Usuarios de prueba (contraseña `Amason123!`):
+- **Al desarrollar** (`DatosBaseDatos`, copia de la BD MySQL `1DAM_alumno03`; contraseña `Amason2026!`;
+  mismos ids que en MySQL):
+  - laura.martin (JefeAdministracion, la admin), carlos.ruiz (Ceo) y elena.gomez (JefeLogistica): pueden
+    escribir fuera y ya cambiaron la contraseña. ana.torres (Compras, escribe fuera), pablo.sanchez (Logistica),
+    javier.lopez / marta.diaz / sergio.navarro (Repartidor) y raul.moreno (Contabilidad): contraseña provisional.
+    david.ortiz: de baja. Puntos: papeleriasol@gmail.com y kioscoluna.mad@gmail.com (aceptados),
+    estancoperez@hotmail.com (pendiente). Roles `Compras` y `Contabilidad` añadidos al enum por esta BD.
+  - No se copian clientes, borradores ni adjuntos. Los retenidos de la BD subida se cargan con la regla de
+    recepción nueva (los que llevaban etiqueta, entregados).
+- **En los tests** (`DatosPrueba`, contraseña `Amason123!`):
   - elena@amason.com (Ceo), laura@amason.com (JefeAdministracion) y juan@amason.com (Logistica):
     pueden escribir fuera.
   - ana@amason.com (Logistica, sin permiso externo), pedro@amason.com (Repartidor),

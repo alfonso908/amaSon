@@ -4,7 +4,8 @@ using Microsoft.AspNetCore.Identity;
 
 namespace Amason.Api.Data;
 
-// Datos de ejemplo para desarrollar sin la BD definitiva. SOLO se cargan en Development.
+// Datos de los TESTS (juan, laura, ana...). Solo se cargan con DatosPrueba:Conjunto = Tests,
+// que pone FabricaApi. Al desarrollar se cargan los de DatosBaseDatos (copia de la BD MySQL).
 // Los correos @example.com son ficticios: solo sirven para probar la lógica y con Mailpit.
 // Las cuentas @amason.com no son correos reales: son el usuario con el que se entra.
 public static class DatosPrueba
@@ -125,7 +126,8 @@ public static class DatosPrueba
 
     // Rellena a mano los campos que normalmente rellena UserManager,
     // para poder sembrar de forma síncrona (y en los tests con BD en memoria).
-    private static Usuario Crear(string nombre, string email, Rol rol, TipoEmail tipo, string? departamento)
+    internal static Usuario Crear(string nombre, string email, Rol rol, TipoEmail tipo, string? departamento,
+        string password = PasswordPruebas)
     {
         var usuario = new Usuario
         {
@@ -143,11 +145,11 @@ public static class DatosPrueba
             ConcurrencyStamp = Guid.NewGuid().ToString(),
             LockoutEnabled = true
         };
-        usuario.PasswordHash = Hasher.HashPassword(usuario, PasswordPruebas);
+        usuario.PasswordHash = Hasher.HashPassword(usuario, password);
         return usuario;
     }
 
-    private static ContactoExterno Contacto(string email, string nombre, EstadoContacto estado, int? resueltoPor) => new()
+    internal static ContactoExterno Contacto(string email, string nombre, EstadoContacto estado, int? resueltoPor) => new()
     {
         Email = email,
         EmailNormalizado = NormalizadorEmail.Normalizar(email),

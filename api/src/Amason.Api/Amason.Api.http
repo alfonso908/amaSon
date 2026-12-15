@@ -1,6 +1,7 @@
 ### Cambiad el puerto si al arrancar os sale otro
 @host = https://localhost:7001
-@password = Amason123!
+@password = Amason2026!
+# Cuentas y datos: la copia de la BD MySQL (Data/DatosBaseDatos.cs)
 
 ########## LOGIN ##########
 
@@ -9,7 +10,7 @@
 POST {{host}}/api/auth/token
 Content-Type: application/json
 
-{ "email": "juan@amason.com", "password": "{{password}}" }
+{ "email": "elena.gomez@amason.com", "password": "{{password}}" }
 
 ### 2. ¿Quién soy? (con el token anterior)
 GET {{host}}/api/auth/yo
@@ -22,28 +23,28 @@ GET {{host}}/api/auth/yo
 POST {{host}}/api/auth/token
 Content-Type: application/json
 
-{ "email": "juan@amason.com", "password": "mal" }
+{ "email": "elena.gomez@amason.com", "password": "mal" }
 
 ### 5. Empleado dado de baja -> 401
 POST {{host}}/api/auth/token
 Content-Type: application/json
 
-{ "email": "antiguo@amason.com", "password": "{{password}}" }
+{ "email": "david.ortiz@amason.com", "password": "{{password}}" }
 
 ### 6. Punto de recogida sin validar -> 401
 POST {{host}}/api/auth/token
 Content-Type: application/json
 
-{ "email": "punto.centro@example.com", "password": "{{password}}" }
+{ "email": "estancoperez@hotmail.com", "password": "{{password}}" }
 
 ### 7. Punto de recogida validado (entra con su correo personal) -> 200
 POST {{host}}/api/auth/token
 Content-Type: application/json
 
-{ "email": "punto.norte@example.com", "password": "{{password}}" }
+{ "email": "papeleriasol@gmail.com", "password": "{{password}}" }
 
 ########## PRIMER ACCESO: CONTRASEÑA PROVISIONAL ##########
-# Solo funciona una vez: después, nuevo@amason.com ya tiene la contraseña nueva.
+# Pablo todavía tiene la contraseña provisional. Solo funciona una vez: después ya tiene la nueva.
 # Para repetirlo, borrad src/Amason.Api/amason.db y volved a arrancar.
 
 ### 8. Entrar con la contraseña provisional
@@ -51,27 +52,28 @@ Content-Type: application/json
 POST {{host}}/api/auth/token
 Content-Type: application/json
 
-{ "email": "nuevo@amason.com", "password": "{{password}}" }
+{ "email": "pablo.sanchez@amason.com", "password": "{{password}}" }
 
 ### 9. Con contraseña provisional, todo lo demás -> 403
-GET {{host}}/api/webmail/destinatario?email=juan@amason.com
+GET {{host}}/api/webmail/destinatario?email=elena.gomez@amason.com
 Authorization: Bearer {{nuevo.response.body.$.token}}
 
 ### 10. Cambiar la contraseña -> devuelve un token nuevo
+# @name pablo
 POST {{host}}/api/auth/cambiar-password
 Authorization: Bearer {{nuevo.response.body.$.token}}
 Content-Type: application/json
 
 { "passwordActual": "{{password}}", "passwordNueva": "OtraClave456!" }
 
-########## CONTROL DE CORREOS (con el token de Juan, que puede escribir fuera) ##########
+########## CONTROL DE CORREOS (con el token de Elena, jefa de logística, que puede escribir fuera) ##########
 
 ### Cuenta amaSón activa -> Interno, permitido
-GET {{host}}/api/webmail/destinatario?email=ana@amason.com
+GET {{host}}/api/webmail/destinatario?email=carlos.ruiz@amason.com
 Authorization: Bearer {{login.response.body.$.token}}
 
 ### Mayúsculas -> Interno, permitido
-GET {{host}}/api/webmail/destinatario?email=Ana@Amason.com
+GET {{host}}/api/webmail/destinatario?email=Carlos.Ruiz@Amason.com
 Authorization: Bearer {{login.response.body.$.token}}
 
 ### Cuenta @amason.com que no existe -> NoAutorizado
@@ -79,15 +81,15 @@ GET {{host}}/api/webmail/destinatario?email=pepe@amason.com
 Authorization: Bearer {{login.response.body.$.token}}
 
 ### Empleado dado de baja -> NoAutorizado
-GET {{host}}/api/webmail/destinatario?email=antiguo@amason.com
+GET {{host}}/api/webmail/destinatario?email=david.ortiz@amason.com
 Authorization: Bearer {{login.response.body.$.token}}
 
-### Externo aprobado -> ExternoAprobado, permitido (Juan tiene permiso externo)
-GET {{host}}/api/webmail/destinatario?email=cliente.aprobado@example.com
+### Externo aprobado -> ExternoAprobado, permitido (Elena tiene permiso externo)
+GET {{host}}/api/webmail/destinatario?email=lucia.fernandez@gmail.com
 Authorization: Bearer {{login.response.body.$.token}}
 
 ### Externo pendiente -> NoAutorizado
-GET {{host}}/api/webmail/destinatario?email=desconocido@example.com
+GET {{host}}/api/webmail/destinatario?email=soporte@transportesrapidos.es
 Authorization: Bearer {{login.response.body.$.token}}
 
 ### La propia cuenta de empresa no es un contacto -> NoAutorizado
@@ -95,7 +97,7 @@ GET {{host}}/api/webmail/destinatario?email=amason.empresa@gmail.com
 Authorization: Bearer {{login.response.body.$.token}}
 
 ### Sin token -> 401
-GET {{host}}/api/webmail/destinatario?email=juan@amason.com
+GET {{host}}/api/webmail/destinatario?email=elena.gomez@amason.com
 
 ########## PANEL DEL ADMIN: CUENTAS (con el token de Laura, jefa de administración) ##########
 
@@ -104,7 +106,7 @@ GET {{host}}/api/webmail/destinatario?email=juan@amason.com
 POST {{host}}/api/auth/token
 Content-Type: application/json
 
-{ "email": "laura@amason.com", "password": "{{password}}" }
+{ "email": "laura.martin@amason.com", "password": "{{password}}" }
 
 ### Roles y departamentos para el formulario de alta
 GET {{host}}/api/admin/cuentas/opciones
@@ -157,7 +159,7 @@ POST {{host}}/api/admin/cuentas
 Authorization: Bearer {{admin.response.body.$.token}}
 Content-Type: application/json
 
-{ "usuario": "antiguo", "nombre": "Otro", "rol": "Logistica", "departamento": "Logística", "passwordInicial": "Inicial123!" }
+{ "usuario": "david.ortiz", "nombre": "Otro", "rol": "Logistica", "departamento": "Logística", "passwordInicial": "Inicial123!" }
 
 ### Sin ser admin -> 403
 GET {{host}}/api/admin/cuentas
@@ -194,12 +196,12 @@ POST {{host}}/api/admin/contactos
 Authorization: Bearer {{admin.response.body.$.token}}
 Content-Type: application/json
 
-{ "email": "ana@amason.com" }
+{ "email": "carlos.ruiz@amason.com" }
 
-########## LISTA DE CONFIANZA: EMPLEADO (Juan, que puede escribir fuera) ##########
+########## LISTA DE CONFIANZA: EMPLEADO (Elena, que puede escribir fuera) ##########
 
 ### Contactos aprobados (para autocompletar el "Para"); ?buscar= filtra
-GET {{host}}/api/contactos?buscar=cliente
+GET {{host}}/api/contactos?buscar=iberia
 Authorization: Bearer {{login.response.body.$.token}}
 
 ### Pedir que se añada un contacto (queda pendiente)
@@ -213,111 +215,111 @@ Content-Type: application/json
 GET {{host}}/api/contactos/solicitudes
 Authorization: Bearer {{login.response.body.$.token}}
 
-########## CORREO INTERNO (Juan escribe a Ana; token de Ana para recibir) ##########
+########## CORREO INTERNO (Elena escribe a Carlos; token de Carlos para recibir) ##########
 
-### Token de Ana
-# @name ana
+### Token de Carlos (CEO)
+# @name carlos
 POST {{host}}/api/auth/token
 Content-Type: application/json
 
-{ "email": "ana@amason.com", "password": "{{password}}" }
+{ "email": "carlos.ruiz@amason.com", "password": "{{password}}" }
 
 ### A quién se puede escribir (autocompletado del "Para"); ?buscar= filtra
-GET {{host}}/api/interno/destinatarios?buscar=an
+GET {{host}}/api/interno/destinatarios?buscar=ca
 Authorization: Bearer {{login.response.body.$.token}}
 
-### Juan envía un mensaje a Ana y a Pedro
+### Elena envía un mensaje a Carlos y a Javier
 # @name enviado
 POST {{host}}/api/interno/mensajes
 Authorization: Bearer {{login.response.body.$.token}}
 Content-Type: application/json
 
-{ "para": ["ana@amason.com", "pedro@amason.com"], "asunto": "Pedido 42", "cuerpo": "¿Ha salido ya el pedido 42?" }
+{ "para": ["carlos.ruiz@amason.com", "javier.lopez@amason.com"], "asunto": "Pedido 42", "cuerpo": "¿Ha salido ya el pedido 42?" }
 
 ### Un destinatario que no es cuenta amaSón activa -> 400 con noAutorizados (no se envía nada)
 POST {{host}}/api/interno/mensajes
 Authorization: Bearer {{login.response.body.$.token}}
 Content-Type: application/json
 
-{ "para": ["ana@amason.com", "cliente.aprobado@example.com"], "asunto": "Mezclado", "cuerpo": "" }
+{ "para": ["carlos.ruiz@amason.com", "lucia.fernandez@gmail.com"], "asunto": "Mezclado", "cuerpo": "" }
 
-### Ana: mensajes sin leer
+### Carlos: mensajes sin leer
 GET {{host}}/api/interno/no-leidos
-Authorization: Bearer {{ana.response.body.$.token}}
+Authorization: Bearer {{carlos.response.body.$.token}}
 
-### Ana: bandeja de entrada (?carpeta=Entrada|Archivados|Papelera  ?pagina=1&tamano=20)
+### Carlos: bandeja de entrada (?carpeta=Entrada|Archivados|Papelera  ?pagina=1&tamano=20)
 GET {{host}}/api/interno/recibidos
-Authorization: Bearer {{ana.response.body.$.token}}
+Authorization: Bearer {{carlos.response.body.$.token}}
 
-### Ana abre el mensaje (queda leído)
+### Carlos abre el mensaje (queda leído)
 GET {{host}}/api/interno/mensajes/{{enviado.response.body.$.id}}
-Authorization: Bearer {{ana.response.body.$.token}}
+Authorization: Bearer {{carlos.response.body.$.token}}
 
-### Ana responde (mismo hilo)
+### Carlos responde (mismo hilo)
 # @name respuesta
 POST {{host}}/api/interno/mensajes
-Authorization: Bearer {{ana.response.body.$.token}}
+Authorization: Bearer {{carlos.response.body.$.token}}
 Content-Type: application/json
 
-{ "para": ["juan@amason.com"], "asunto": "Re: Pedido 42", "cuerpo": "Sí, salió esta mañana.", "respuestaA": {{enviado.response.body.$.id}} }
+{ "para": ["elena.gomez@amason.com"], "asunto": "Re: Pedido 42", "cuerpo": "Sí, salió esta mañana.", "respuestaA": {{enviado.response.body.$.id}} }
 
 ### El hilo entero
 GET {{host}}/api/interno/mensajes/{{respuesta.response.body.$.id}}/hilo
 Authorization: Bearer {{login.response.body.$.token}}
 
-### Juan: enviados (?carpeta=Enviados|Archivados|Papelera)
+### Elena: enviados (?carpeta=Enviados|Archivados|Papelera)
 GET {{host}}/api/interno/enviados
 Authorization: Bearer {{login.response.body.$.token}}
 
-### Ana lo archiva / lo marca como no leído / lo borra (va a su papelera) / lo restaura
+### Carlos lo archiva / lo marca como no leído / lo borra (va a su papelera) / lo restaura
 POST {{host}}/api/interno/mensajes/{{enviado.response.body.$.id}}/archivar
-Authorization: Bearer {{ana.response.body.$.token}}
+Authorization: Bearer {{carlos.response.body.$.token}}
 
 ###
 POST {{host}}/api/interno/mensajes/{{enviado.response.body.$.id}}/no-leido
-Authorization: Bearer {{ana.response.body.$.token}}
+Authorization: Bearer {{carlos.response.body.$.token}}
 
 ###
 DELETE {{host}}/api/interno/mensajes/{{enviado.response.body.$.id}}
-Authorization: Bearer {{ana.response.body.$.token}}
+Authorization: Bearer {{carlos.response.body.$.token}}
 
 ###
 POST {{host}}/api/interno/mensajes/{{enviado.response.body.$.id}}/restaurar
-Authorization: Bearer {{ana.response.body.$.token}}
+Authorization: Bearer {{carlos.response.body.$.token}}
 
-### Un mensaje en el que no participa -> 404 (la CEO tampoco puede leerlo)
-# @name elena
-POST {{host}}/api/auth/token
-Content-Type: application/json
-
-{ "email": "elena@amason.com", "password": "{{password}}" }
-
-###
+### Un mensaje en el que no participa -> 404 (la admin tampoco puede leerlo)
 GET {{host}}/api/interno/mensajes/{{enviado.response.body.$.id}}
-Authorization: Bearer {{elena.response.body.$.token}}
+Authorization: Bearer {{admin.response.body.$.token}}
 
-########## CORREO EXTERNO (Juan; los contactos a los que puede escribir: GET /api/contactos) ##########
+########## CORREO EXTERNO (Elena; los contactos a los que puede escribir: GET /api/contactos) ##########
 
-### Juan: correo externo recibido (en los datos de prueba, una pregunta de un cliente)
+### Elena: correo externo recibido (en los datos, la propuesta de Transportes Rápidos, que sigue pendiente)
 # @name externoRecibidos
 GET {{host}}/api/externo/recibidos
 Authorization: Bearer {{login.response.body.$.token}}
 
-### Juan responde al cliente (sale por amason.empresa+juan@gmail.com; en desarrollo, a Mailpit)
+### Elena no puede contestar a Transportes Rápidos hasta que se apruebe -> 400 con noAutorizados
 POST {{host}}/api/externo/mensajes
 Authorization: Bearer {{login.response.body.$.token}}
 Content-Type: application/json
 
-{ "para": ["cliente.aprobado@example.com"], "asunto": "Re: ¿Dónde está mi pedido?", "cuerpo": "Te llega mañana.", "respuestaA": {{externoRecibidos.response.body.$.elementos[0].id}} }
+{ "para": ["soporte@transportesrapidos.es"], "asunto": "Re: Propuesta de colaboración", "cuerpo": "Nos interesa.", "respuestaA": {{externoRecibidos.response.body.$.elementos[0].id}} }
+
+### A un contacto aprobado sí (sale por amason.empresa+elena.gomez@gmail.com; en desarrollo, a Mailpit)
+POST {{host}}/api/externo/mensajes
+Authorization: Bearer {{login.response.body.$.token}}
+Content-Type: application/json
+
+{ "para": ["ventas@distribucionesiberia.es"], "asunto": "Rutas de Toledo", "cuerpo": "¿Podéis entregar en Toledo la semana que viene?" }
 
 ### Un destinatario sin aprobar (o una cuenta amaSón) -> 400 con noAutorizados (no sale nada)
 POST {{host}}/api/externo/mensajes
 Authorization: Bearer {{login.response.body.$.token}}
 Content-Type: application/json
 
-{ "para": ["cliente.aprobado@example.com", "desconocido@example.com", "ana@amason.com"], "asunto": "Mezclado", "cuerpo": "" }
+{ "para": ["lucia.fernandez@gmail.com", "soporte@transportesrapidos.es", "carlos.ruiz@amason.com"], "asunto": "Mezclado", "cuerpo": "" }
 
-### Juan: correo externo enviado / el hilo
+### Elena: correo externo enviado / el hilo
 GET {{host}}/api/externo/enviados
 Authorization: Bearer {{login.response.body.$.token}}
 
@@ -325,25 +327,32 @@ Authorization: Bearer {{login.response.body.$.token}}
 GET {{host}}/api/externo/mensajes/{{externoRecibidos.response.body.$.elementos[0].id}}/hilo
 Authorization: Bearer {{login.response.body.$.token}}
 
-### Ana no tiene permiso externo -> 403
+### Pablo no tiene permiso externo -> 403 (con el token nuevo del paso 10)
 GET {{host}}/api/externo/recibidos
-Authorization: Bearer {{ana.response.body.$.token}}
+Authorization: Bearer {{pablo.response.body.$.token}}
 
-### Solo desarrollo: simular que llega un correo a la etiqueta de Juan (token de Laura)
+### Solo desarrollo: simular que llega un correo a la etiqueta de Elena (token de Laura)
 POST {{host}}/api/dev/correo-entrante
 Authorization: Bearer {{admin.response.body.$.token}}
 Content-Type: application/json
 
-{ "de": "cliente.aprobado@example.com", "nombre": "Cliente Aprobado", "para": ["amason.empresa+juan@gmail.com"], "asunto": "Otra pregunta", "cuerpo": "¿Hacéis envíos a Canarias?" }
+{ "de": "lucia.fernandez@gmail.com", "nombre": "Lucía Fernández", "para": ["amason.empresa+elena.gomez@gmail.com"], "asunto": "Otra pregunta", "cuerpo": "¿Hacéis envíos a Canarias?" }
 
-### Simular un correo de alguien desconocido -> se le entrega a Juan y el contacto queda pendiente
+### Simular un correo de alguien desconocido -> se le entrega a Elena y el contacto queda pendiente
 POST {{host}}/api/dev/correo-entrante
 Authorization: Bearer {{admin.response.body.$.token}}
 Content-Type: application/json
 
-{ "de": "nuevo.cliente@example.com", "para": ["amason.empresa+juan@gmail.com"], "asunto": "Quiero ser cliente", "cuerpo": "Hola" }
+{ "de": "nuevo.cliente@example.com", "para": ["amason.empresa+elena.gomez@gmail.com"], "asunto": "Quiero ser cliente", "cuerpo": "Hola" }
 
 ########## RETENIDOS (Laura, administración) ##########
+
+### En los datos no queda ninguno por repartir: simular uno sin etiqueta (no se sabe para quién es)
+POST {{host}}/api/dev/correo-entrante
+Authorization: Bearer {{admin.response.body.$.token}}
+Content-Type: application/json
+
+{ "de": "lucia.fernandez@gmail.com", "para": ["amason.empresa@gmail.com"], "asunto": "Devolución", "cuerpo": "¿Cómo devuelvo un pedido?" }
 
 ### Pendientes (?estado=Retenido|Entregado|Descartado  ?sinDestinatario=true: los que hay que repartir)
 # @name retenidos
@@ -360,7 +369,7 @@ Authorization: Bearer {{admin.response.body.$.token}}
 Content-Type: application/json
 
 { "usuarioId": 3 }
-# 3 = Juan en los datos de prueba (sus ids: GET /api/admin/cuentas)
+# 3 = Elena en los datos (los mismos ids que en la BD MySQL) (sus ids: GET /api/admin/cuentas)
 
 ### Descartarlo (spam, publicidad...)
 POST {{host}}/api/admin/retenidos/{{retenidos.response.body.$.elementos[0].id}}/descartar

@@ -77,7 +77,7 @@ controlado por una lista de confianza.
   - 409 con `detail` si choca con algo que ya existe.
 - **Entidades y BD** (EF Core + SQLite): Usuario, PuntoColaborador, ContactoExterno, Mensaje,
   MensajeDestinatario (empleado o contacto, con su carpeta), MensajeRetenido (con su estado).
-- **Datos de prueba** que se cargan solos al arrancar (ver tabla).
+- **Datos de prueba** que se cargan solos al arrancar: una copia de los de la BD MySQL (ver tabla).
 - **NormalizadorEmail**: pasa cualquier email a su forma canónica (en Gmail quita puntos y el "+...").
 - **DireccionesEmpresa**: crea y lee las direcciones con etiqueta (`amason.empresa+juan@gmail.com`).
 - **PoliticaCorreo**: decide si un destinatario es Interno, ExternoAprobado o NoAutorizado, si un
@@ -112,26 +112,34 @@ o usad el fichero `src/Amason.Api/Amason.Api.http` desde Visual Studio / Rider.
 
 ## Usuarios de prueba
 
-Todos con la contraseña `Amason123!` (solo desarrollo):
+Al arrancar en desarrollo se cargan **los mismos datos que la BD MySQL del equipo** (`1DAM_alumno03`),
+copiados en `Data/DatosBaseDatos.cs`. Todos con la contraseña `Amason2026!` (solo desarrollo):
 
 | Usuario | Rol | Puede entrar | Puede escribir fuera |
 |---|---|---|---|
-| elena@amason.com | Ceo | Sí | Sí |
-| laura@amason.com | JefeAdministracion | Sí | Sí |
-| juan@amason.com | Logistica | Sí | Sí |
-| ana@amason.com | Logistica | Sí | No |
-| pedro@amason.com | Repartidor | Sí | No |
-| nuevo@amason.com | Logistica | Sí, pero tiene que cambiar la contraseña | No |
-| antiguo@amason.com | Logistica (dado de baja) | No | — |
-| punto.norte@example.com | PuntoRecogida (aceptado) | Sí | No (ni chat interno) |
-| punto.centro@example.com | PuntoRecogida (solicitud pendiente) | No | — |
+| laura.martin@amason.com | JefeAdministracion (la admin) | Sí | Sí |
+| carlos.ruiz@amason.com | Ceo | Sí | Sí |
+| elena.gomez@amason.com | JefeLogistica | Sí | Sí |
+| ana.torres@amason.com | Compras | Sí, pero tiene que cambiar la contraseña | Sí |
+| pablo.sanchez@amason.com | Logistica | Sí, pero tiene que cambiar la contraseña | No |
+| javier.lopez@amason.com, marta.diaz@amason.com, sergio.navarro@amason.com | Repartidor | Sí, pero tienen que cambiar la contraseña | No |
+| raul.moreno@amason.com | Contabilidad | Sí, pero tiene que cambiar la contraseña | No |
+| david.ortiz@amason.com | Logistica (dado de baja) | No | — |
+| papeleriasol@gmail.com, kioscoluna.mad@gmail.com | PuntoRecogida (aceptados) | Sí | No (ni chat interno) |
+| estancoperez@hotmail.com | PuntoRecogida (solicitud pendiente) | No | — |
 
-Contactos externos: cliente.aprobado@example.com (aprobado), desconocido@example.com (pendiente),
-revocado@example.com (revocado), proveedor@example.com (pendiente, lo pidió Juan).
+Lista de confianza: ventas@distribucionesiberia.es, lucia.fernandez@gmail.com, consultas@gestoriavalle.es y
+papeleriasol@gmail.com (aprobados); soporte@transportesrapidos.es (pendiente, lo pidió Elena) y
+kioscoluna.mad@gmail.com (pendiente); info@publicidadmasiva.com (rechazado); pedidos@proveedorviejo.es (revocado).
 
-Correo externo: Juan tiene una conversación con cliente.aprobado@example.com y un correo de
-desconocido@example.com (pendiente: le llega, pero no le puede contestar hasta que se apruebe).
-Hay un retenido sin etiqueta del cliente aprobado (lo reparte administración).
+Correo: Carlos, Elena y Pablo tienen el hilo interno "Rutas de la semana"; Ana, un hilo con Distribuciones
+Iberia y el correo de la gestoría; Laura, un hilo con Lucía y el "Cambio de dirección" que le entregó
+administración; Elena, la propuesta de Transportes Rápidos (pendiente: le llega, pero no puede contestar).
+La publicidad para Carlos está descartada. No queda ningún retenido por repartir.
+
+No se copian los clientes (no usan el correo), los borradores ni los adjuntos.
+
+Los **tests** usan otros datos, los de `Data/DatosPrueba.cs` (juan, laura, ana... con `Amason123!`).
 
 **Si cambia el modelo de datos, borrad `src/Amason.Api/amason.db`** y se volverá a crear al arrancar.
 

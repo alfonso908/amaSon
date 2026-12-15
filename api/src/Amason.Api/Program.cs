@@ -151,7 +151,11 @@ if (app.Environment.IsDevelopment())
     {
         var db = scope.ServiceProvider.GetRequiredService<AmasonDbContext>();
         db.Database.EnsureCreated();
-        DatosPrueba.Sembrar(db);
+        // Al desarrollar, la copia de los datos de la BD MySQL; los tests usan los suyos (FabricaApi)
+        if (app.Configuration["DatosPrueba:Conjunto"] == "Tests")
+            DatosPrueba.Sembrar(db);
+        else
+            DatosBaseDatos.Sembrar(db);
     }
 
     app.MapOpenApi();

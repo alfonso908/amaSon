@@ -28,6 +28,7 @@ public class FabricaApi : WebApplicationFactory<Program>
     {
         builder.UseEnvironment("Development"); // carga datos de prueba y la clave JWT de desarrollo
         builder.UseSetting("FormularioPublico:SolicitudesPorHora", SolicitudesPorHora.ToString());
+        builder.UseSetting("DatosPrueba:Conjunto", "Tests"); // juan, laura, ana... (no la copia de la BD MySQL)
 
         builder.ConfigureTestServices(services =>
         {
