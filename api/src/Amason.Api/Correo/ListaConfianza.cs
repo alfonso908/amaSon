@@ -43,7 +43,8 @@ public class ListaConfianza(AmasonDbContext db, IOptions<OpcionesCuentaEmpresa> 
     };
 
     // Cambia el estado guardando quién y cuándo. False si ese cambio no está permitido.
-    // Al aprobar se entregan sus correos retenidos y al rechazar se descartan (todo en un solo guardado).
+    // Al rechazar se descartan sus correos retenidos (en el mismo guardado). Al aprobar no hay nada que
+    // entregar: lo que llega con etiqueta ya se entrega aunque el remitente no esté aprobado.
     public async Task<bool> CambiarEstadoAsync(ContactoExterno contacto, EstadoContacto nuevo, int revisorId,
         CancellationToken ct = default)
     {
@@ -53,9 +54,7 @@ public class ListaConfianza(AmasonDbContext db, IOptions<OpcionesCuentaEmpresa> 
         contacto.Estado = nuevo;
         contacto.ResueltoPorId = revisorId;
         contacto.FechaResolucion = DateTime.UtcNow;
-        if (nuevo == EstadoContacto.Aprobado)
-            await retenidos.AlAprobarAsync(contacto, ct);
-        else if (nuevo == EstadoContacto.Rechazado)
+        if (nuevo == EstadoContacto.Rechazado)
             await retenidos.AlRechazarAsync(contacto, ct);
         await db.SaveChangesAsync(ct);
         return true;

@@ -60,86 +60,66 @@ public class RecepcionCorreoTests(FabricaApi fabrica) : IClassFixture<FabricaApi
     // ---------- Remitentes ----------
 
     [Fact]
-    public async Task Un_remitente_desconocido_se_retiene_y_se_apunta_como_pendiente()
+    public async Task Un_remitente_desconocido_se_entrega_y_se_apunta_como_pendiente()
     {
         var juan = await fabrica.ClienteWebAsync("juan@amason.com");
         var resultado = await fabrica.RecibirAsync(Correo("nuevo.cliente@example.com", [BuzonJuan], "Hola", out var messageId, nombre: "Nuevo Cliente"));
 
-        Assert.Equal(ResultadoRecepcion.Retenido, resultado);
+        // Lo que llega no pasa por la lista de confianza: Juan lo recibe ya
+        Assert.Equal(ResultadoRecepcion.Entregado, resultado);
+        Assert.Contains("nuevo.cliente@example.com", await juan.GetStringAsync("/api/externo/recibidos?tamano=100"));
+        Assert.False(fabrica.ConBd(db => db.MensajesRetenidos.Any(r => r.MessageIdSmtp == messageId)));
+
+        // ...pero el remitente queda pendiente, para que administración decida si se le puede escribir
         var contacto = fabrica.ConBd(db => db.ContactosExternos.Single(c => c.Email == "nuevo.cliente@example.com"));
         Assert.Equal(EstadoContacto.Pendiente, contacto.Estado);
         Assert.Equal(OrigenContacto.CorreoRecibido, contacto.Origen);
         Assert.Equal("Nuevo Cliente", contacto.Nombre);
-
-        // Iba a Juan, pero Juan no lo ve hasta que administración apruebe al remitente
-        var retenido = fabrica.ConBd(db => db.MensajesRetenidos.Single(r => r.MessageIdSmtp == messageId));
-        Assert.Equal(IdDe("juan@amason.com"), retenido.DestinatarioId);
-        var recibidos = await juan.GetStringAsync("/api/externo/recibidos?tamano=100");
-        Assert.DoesNotContain("nuevo.cliente@example.com", recibidos);
     }
 
-    [Fact]
-    public async Task Al_aprobar_al_remitente_se_entregan_sus_retenidos()
+    [Theory]
+    [InlineData("desconocido@example.com")] // pendiente
+    [InlineData("revocado@example.com")]    // revocado
+    public async Task Tambien_se_entrega_de_un_remitente_pendiente_o_revocado(string remitente)
     {
-        var laura = await fabrica.ClienteWebAsync("laura@amason.com");
         var juan = await fabrica.ClienteWebAsync("juan@amason.com");
-        await fabrica.RecibirAsync(Correo("aprobar.luego@example.com", [BuzonJuan], "Primero", out var conEtiqueta));
-        await fabrica.RecibirAsync(Correo("aprobar.luego@example.com", ["amason.empresa@gmail.com"], "Segundo", out var sinEtiqueta));
-        var contacto = IdContacto("aprobar.luego@example.com");
+        var resultado = await fabrica.RecibirAsync(Correo(remitente, [BuzonJuan], "Llega igual", out var messageId));
 
-        var aprobar = await laura.PostAsync($"/api/admin/contactos/{contacto}/aprobar", null);
-
-        Assert.Equal(HttpStatusCode.OK, aprobar.StatusCode);
-        var entregado = fabrica.ConBd(db => db.MensajesRetenidos.Single(r => r.MessageIdSmtp == conEtiqueta));
-        Assert.Equal(EstadoRetenido.Entregado, entregado.Estado);
-        Assert.NotNull(entregado.MensajeId);
-        Assert.Contains("aprobar.luego@example.com", await juan.GetStringAsync("/api/externo/recibidos?tamano=100"));
-        // El que llegó sin etiqueta sigue esperando a que administración lo reparta
-        Assert.Equal(EstadoRetenido.Retenido, fabrica.ConBd(db => db.MensajesRetenidos.Single(r => r.MessageIdSmtp == sinEtiqueta).Estado));
+        Assert.Equal(ResultadoRecepcion.Entregado, resultado);
+        Assert.True(fabrica.ConBd(db => db.Mensajes.Any(m => m.MessageIdSmtp == messageId)));
+        Assert.Contains("Llega igual", await juan.GetStringAsync("/api/externo/recibidos?tamano=100"));
     }
 
     [Fact]
-    public async Task Si_el_empleado_ya_no_puede_recibir_correo_de_fuera_lo_reparte_administracion()
+    public async Task Juan_no_puede_contestar_a_un_remitente_sin_aprobar()
     {
-        // Una empleada propia de este test, para no cambiar los permisos de las cuentas que usan los demás
-        var marta = fabrica.ConBd(db =>
-        {
-            var u = new Usuario
-            {
-                UserName = "marta@amason.com", Email = "marta@amason.com", EmailNormalizado = "marta@amason.com",
-                Nombre = "Marta Gil", TipoEmail = TipoEmail.Amason, Rol = Rol.Logistica,
-                EtiquetaCorreo = "marta", PuedeEnviarExterno = true
-            };
-            db.Usuarios.Add(u);
-            db.SaveChanges();
-            return u.Id;
-        });
-        await fabrica.RecibirAsync(Correo("para.marta@example.com", ["amason.empresa+marta@gmail.com"], "Hola Marta", out var messageId));
-        Assert.Equal(marta, fabrica.ConBd(db => db.MensajesRetenidos.Single(r => r.MessageIdSmtp == messageId).DestinatarioId));
+        // Recibir sí; escribir solo a contactos aprobados
+        var juan = await fabrica.ClienteWebAsync("juan@amason.com");
+        await fabrica.RecibirAsync(Correo("sin.aprobar@example.com", [BuzonJuan], "Hola", out var messageId));
+        var id = fabrica.ConBd(db => db.Mensajes.Single(m => m.MessageIdSmtp == messageId).Id);
 
-        // Administración le quita el permiso externo... y después aprueba al remitente
-        fabrica.ConBd(db => { db.Usuarios.Single(u => u.Id == marta).PuedeEnviarExterno = false; return db.SaveChanges(); });
-        var laura = await fabrica.ClienteWebAsync("laura@amason.com");
-        await laura.PostAsync($"/api/admin/contactos/{IdContacto("para.marta@example.com")}/aprobar", null);
+        var respuesta = await juan.PostAsJsonAsync("/api/externo/mensajes",
+            new { para = new[] { "sin.aprobar@example.com" }, asunto = "Re: Hola", cuerpo = "", respuestaA = id });
 
-        var retenido = fabrica.ConBd(db => db.MensajesRetenidos.Single(r => r.MessageIdSmtp == messageId));
-        Assert.Equal(EstadoRetenido.Retenido, retenido.Estado); // no se le entrega a Marta
-        Assert.Null(retenido.DestinatarioId);                   // ahora lo reparte administración
-        Assert.False(fabrica.ConBd(db => db.Mensajes.Any(m => m.MessageIdSmtp == messageId)));
+        Assert.Equal(HttpStatusCode.BadRequest, respuesta.StatusCode);
+        Assert.DoesNotContain(fabrica.EnvioFalso.Enviados, e => e.Para.Contains("sin.aprobar@example.com"));
     }
 
     [Fact]
     public async Task Al_rechazar_al_remitente_se_descartan_sus_retenidos_y_lo_que_envie_despues()
     {
         var laura = await fabrica.ClienteWebAsync("laura@amason.com");
-        await fabrica.RecibirAsync(Correo("spam@example.com", [BuzonJuan], "Oferta", out var primero));
+        var juan = await fabrica.ClienteWebAsync("juan@amason.com");
+        await fabrica.RecibirAsync(Correo("spam@example.com", ["amason.empresa@gmail.com"], "Oferta", out var sinEtiqueta));
         var rechazar = await laura.PostAsync($"/api/admin/contactos/{IdContacto("spam@example.com")}/rechazar", null);
         Assert.Equal(HttpStatusCode.OK, rechazar.StatusCode);
-        Assert.Equal(EstadoRetenido.Descartado, fabrica.ConBd(db => db.MensajesRetenidos.Single(r => r.MessageIdSmtp == primero).Estado));
+        Assert.Equal(EstadoRetenido.Descartado, fabrica.ConBd(db => db.MensajesRetenidos.Single(r => r.MessageIdSmtp == sinEtiqueta).Estado));
 
+        // Lo que envíe después, aunque lleve la etiqueta de Juan, no le llega
         var otraVez = await fabrica.RecibirAsync(Correo("spam@example.com", [BuzonJuan], "Otra oferta", out var segundo));
         Assert.Equal(ResultadoRecepcion.Descartado, otraVez);
         Assert.Equal(EstadoRetenido.Descartado, fabrica.ConBd(db => db.MensajesRetenidos.Single(r => r.MessageIdSmtp == segundo).Estado));
+        Assert.DoesNotContain("Otra oferta", await juan.GetStringAsync("/api/externo/recibidos?tamano=100"));
     }
 
     [Theory]
@@ -243,11 +223,26 @@ public class RecepcionCorreoTests(FabricaApi fabrica) : IClassFixture<FabricaApi
     }
 
     [Fact]
-    public async Task No_se_entrega_un_correo_de_un_remitente_sin_aprobar()
+    public async Task Administracion_reparte_un_correo_sin_etiqueta_de_un_remitente_pendiente()
     {
         var laura = await fabrica.ClienteWebAsync("laura@amason.com");
         await fabrica.RecibirAsync(Correo("sin.aprobar@example.com", ["amason.empresa@gmail.com"], "Hola", out var messageId));
         var id = fabrica.ConBd(db => db.MensajesRetenidos.Single(r => r.MessageIdSmtp == messageId).Id);
+
+        var entregar = await laura.PostAsJsonAsync($"/api/admin/retenidos/{id}/entregar", new { usuarioId = IdDe("juan@amason.com") });
+
+        Assert.Equal(HttpStatusCode.OK, entregar.StatusCode);
+        Assert.True(fabrica.ConBd(db => db.Mensajes.Any(m => m.MessageIdSmtp == messageId)));
+    }
+
+    [Fact]
+    public async Task No_se_entrega_un_correo_de_un_remitente_rechazado()
+    {
+        var laura = await fabrica.ClienteWebAsync("laura@amason.com");
+        await fabrica.RecibirAsync(Correo("rechazar.luego@example.com", ["amason.empresa@gmail.com"], "Hola", out var messageId));
+        var id = fabrica.ConBd(db => db.MensajesRetenidos.Single(r => r.MessageIdSmtp == messageId).Id);
+        // Se marca rechazado sin pasar por la API, para que el retenido siga como Retenido
+        fabrica.ConBd(db => { db.ContactosExternos.Single(c => c.Email == "rechazar.luego@example.com").Estado = EstadoContacto.Rechazado; return db.SaveChanges(); });
 
         var entregar = await laura.PostAsJsonAsync($"/api/admin/retenidos/{id}/entregar", new { usuarioId = IdDe("juan@amason.com") });
 
@@ -259,7 +254,7 @@ public class RecepcionCorreoTests(FabricaApi fabrica) : IClassFixture<FabricaApi
     public async Task Descartar_un_retenido()
     {
         var laura = await fabrica.ClienteWebAsync("laura@amason.com");
-        await fabrica.RecibirAsync(Correo("publicidad@example.com", [BuzonJuan], "Compra ya", out var messageId));
+        await fabrica.RecibirAsync(Correo("publicidad@example.com", ["amason.empresa@gmail.com"], "Compra ya", out var messageId));
         var id = fabrica.ConBd(db => db.MensajesRetenidos.Single(r => r.MessageIdSmtp == messageId).Id);
 
         Assert.Equal(HttpStatusCode.OK, (await laura.PostAsync($"/api/admin/retenidos/{id}/descartar", null)).StatusCode);

@@ -7,8 +7,8 @@ namespace Amason.Api.Correo;
 
 public enum ResultadoRecepcion
 {
-    Entregado,   // remitente aprobado y etiqueta de un empleado que puede recibir correo de fuera
-    Retenido,    // espera a administración (remitente no aprobado o sin etiqueta válida)
+    Entregado,   // etiqueta de un empleado que puede recibir correo de fuera (esté o no aprobado el remitente)
+    Retenido,    // espera a administración: sin etiqueta válida, no se sabe para quién es
     Descartado,  // de un contacto rechazado: se guarda como descartado, nadie lo ve
     Duplicado,   // ese Message-ID ya lo teníamos
     Ignorado     // remitente imposible (una dirección @amason.com o el propio buzón): falso o un rebote
@@ -16,8 +16,10 @@ public enum ResultadoRecepcion
 
 // Decide qué pasa con cada correo que llega a la cuenta de empresa (lo llama ServicioImap).
 //   1. Lo que llega por IMAP es SIEMPRE externo, aunque el "De:" diga una dirección @amason.com.
-//   2. La etiqueta (+juan) solo dice A QUIÉN entregarlo; si nos fiamos del remitente lo decide la
-//      lista de confianza (PoliticaCorreo), nunca la forma de la dirección.
+//   2. La etiqueta (+juan) solo dice A QUIÉN entregarlo, nunca que nos fiemos del remitente.
+//   3. Lo que llega se entrega sin mirar la lista de confianza (decisión del product owner, 14/12/2026):
+//      la lista solo limita a quién se escribe. Un remitente nuevo entra como Pendiente, para que
+//      administración pueda aprobarlo y así se le pueda contestar. Los rechazados se descartan.
 public class RecepcionCorreo(
     AmasonDbContext db,
     PoliticaCorreo politica,
@@ -64,7 +66,10 @@ public class RecepcionCorreo(
         var cuerpo = Recortar(correo.Cuerpo ?? "", LargoMaximoCuerpo);
         var fecha = correo.Fecha == default ? DateTime.UtcNow : correo.Fecha;
 
-        if (contacto.Estado == EstadoContacto.Aprobado && destinatario is not null)
+        // Lo que llega se entrega aunque el remitente no esté aprobado: la lista de confianza solo
+        // limita a quién se ESCRIBE. Se descarta solo si administración ha rechazado al remitente.
+        var rechazado = contacto.Estado == EstadoContacto.Rechazado;
+        if (!rechazado && destinatario is not null)
         {
             db.Mensajes.Add(new Mensaje
             {
@@ -85,15 +90,16 @@ public class RecepcionCorreo(
         var retenido = new MensajeRetenido
         {
             ContactoExterno = contacto,
-            // Con el remitente aprobado solo se retiene si no tiene a quién ir: lo reparte administración
-            Destinatario = contacto.Estado == EstadoContacto.Aprobado ? null : destinatario,
+            // Se retiene solo si no tiene a quién ir (lo reparte administración) o si el remitente
+            // está rechazado (se guarda ya descartado, con el destinatario para que conste)
+            Destinatario = rechazado ? destinatario : null,
             DireccionPara = Recortar(direccionPara, 150),
             RemitenteEmail = Recortar(correo.Remitente.Trim().ToLowerInvariant(), 150),
             Asunto = asunto,
             Cuerpo = cuerpo,
             FechaRecepcion = fecha,
             MessageIdSmtp = messageId,
-            Estado = contacto.Estado == EstadoContacto.Rechazado ? EstadoRetenido.Descartado : EstadoRetenido.Retenido
+            Estado = rechazado ? EstadoRetenido.Descartado : EstadoRetenido.Retenido
         };
         db.MensajesRetenidos.Add(retenido);
         await db.SaveChangesAsync(ct);

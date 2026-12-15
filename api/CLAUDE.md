@@ -75,7 +75,10 @@ main                      ← rama del grupo. NUNCA trabajar ni hacer PR directa
 - **Recepción por IMAP**: se lee esa única bandeja y cada correo se **entrega según la etiqueta**
   (`PoliticaCorreo.DestinatarioDeEntranteAsync`). Sin etiqueta, con etiqueta desconocida o de un
   empleado sin permiso externo → **pendientes del admin** (`MensajeRetenido` sin destinatario).
-  Remitente que no está aprobado → `MensajeRetenido`; si el admin lo aprueba, se entrega.
+  **Lo que llega NO pasa por la lista de confianza** (cambio del product owner, 14/12/2026): con una
+  etiqueta válida se entrega aunque el remitente no esté aprobado. La lista solo limita a quién se
+  **escribe**: un remitente nuevo entra como Pendiente y no se le puede contestar hasta que el admin lo
+  apruebe. Solo se descarta lo de un remitente **Rechazado**.
 - Un mensaje externo **no mezcla** destinatarios internos y externos. Si algún destinatario no está
   autorizado, **se rechaza el mensaje entero** y se devuelve `noAutorizados[]`.
 - **Privacidad**: los correos externos de un empleado **solo los ve él**. El admin solo ve los retenidos.
@@ -95,7 +98,7 @@ main                      ← rama del grupo. NUNCA trabajar ni hacer PR directa
    Los empleados pueden solicitar que se añada un cliente.
 4. **Correo interno**: enviar, bandeja, enviados, leer, responder (hilos), eliminar.
 5. **Correo externo**: enviar por la cuenta de empresa con etiqueta; `BackgroundService` de IMAP
-   que entrega por etiqueta o retiene; al aprobar un remitente, se entregan sus retenidos.
+   que entrega por etiqueta (o retiene si no hay etiqueta válida); al rechazar un remitente, se descartan.
 
 ## Reglas que NO se pueden romper
 
@@ -164,8 +167,8 @@ main                      ← rama del grupo. NUNCA trabajar ni hacer PR directa
   - `POST /solicitudes` pide uno (Pendiente, `SolicitadoPorId` = usuario autenticado, motivo obligatorio).
   - `GET /solicitudes` solo las suyas.
 - `ContactoExterno.Origen` (`OrigenContacto`) = campo `origen` de la BD.
-- `ListaConfianza.CambiarEstadoAsync`: al aprobar entrega los retenidos del remitente y al rechazar los
-  descarta (`Retenidos`), todo en un solo `SaveChanges`.
+- `ListaConfianza.CambiarEstadoAsync`: al rechazar descarta los retenidos del remitente
+  (`Retenidos.AlRechazarAsync`), en el mismo `SaveChanges`. Al aprobar no hay nada que entregar.
 
 ## Correo interno (paso 4, hecho)
 
@@ -201,17 +204,17 @@ main                      ← rama del grupo. NUNCA trabajar ni hacer PR directa
   - Remitente que `ListaConfianza.ProblemaConEmail` rechaza (`@amason.com`, buzón propio) → Ignorado.
   - Remitente desconocido → contacto Pendiente con `Origen = CorreoRecibido`.
   - Destinatario: la primera dirección de `Para` cuya etiqueta da un empleado (`DestinatarioDeEntranteAsync`).
-  - Aprobado + destinatario → Mensaje Entrante (con `RespuestaAId` si `In-Reply-To` es de un correo suyo).
-  - Si no → `MensajeRetenido` (sin destinatario si el remitente ya está aprobado); de un contacto
-    Rechazado se guarda ya Descartado.
-- `Correo/Retenidos`: `Entregar`, `AlAprobarAsync` (si el empleado ya no puede, `DestinatarioId = null`),
-  `AlRechazarAsync`. No guardan: guarda quien los llama.
+  - Con destinatario y remitente no Rechazado (esté o no aprobado) → Mensaje Entrante (con `RespuestaAId`
+    si `In-Reply-To` es de un correo suyo).
+  - Sin destinatario → `MensajeRetenido` sin destinatario (lo reparte el admin). De un contacto
+    Rechazado se guarda ya Descartado (con su destinatario, para que conste).
+- `Correo/Retenidos`: `Entregar` (remitente no rechazado) y `AlRechazarAsync`. No guardan: guarda quien los llama.
 - `Correo/LectorImap` (`ILectorCorreo`): MailKit IMAP, `Convertir(MimeMessage)` (Delivered-To, To, Cc;
   el HTML se pasa a texto) y marca `\Seen` solo si se procesó bien. `ServicioImap` (BackgroundService)
   cada `Imap:IntervaloSegundos`, un scope por correo. Solo con `Imap:Activo = true` (en desarrollo, false).
 - `/api/externo`: lo mismo que `/api/interno` (sin `destinatarios`; los contactos, en `/api/contactos`).
 - `/api/admin/retenidos` (solo JefeAdministracion): listar (`?estado=`, `?sinDestinatario=`), ver,
-  `entregar {usuarioId}` (remitente aprobado y empleado con correo externo; si no, 409 / 400), `descartar`.
+  `entregar {usuarioId}` (remitente no rechazado y empleado con correo externo; si no, 409 / 400), `descartar`.
 - `POST /api/dev/correo-entrante` (JefeAdministracion, **solo Development**): simula un correo que llega.
 - Tests: `FabricaApi.EnvioFalso` sustituye al SMTP (`Fallar = true` simula Gmail caído) y
   `FabricaApi.RecibirAsync` hace como si llegara un correo por IMAP.
@@ -253,7 +256,8 @@ tests/Amason.Api.Tests/
   - Contactos: cliente.aprobado@example.com, desconocido@example.com (pendiente), revocado@example.com,
     proveedor@example.com (pendiente, lo pidió juan).
   - Correo externo: Juan tiene un hilo con cliente.aprobado (Message-ID `pregunta-1234@example.com`);
-    retenidos: uno de desconocido para Juan y otro sin etiqueta del cliente aprobado.
+    Juan también tiene uno de desconocido (pendiente: no le puede contestar); retenido: uno sin
+    etiqueta del cliente aprobado.
 
 ## Comandos
 

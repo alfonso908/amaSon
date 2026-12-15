@@ -45,8 +45,8 @@ public class AdminRetenidosController(AmasonDbContext db, Retenidos retenidos) :
         return retenido is null ? NotFound() : RetenidoDetalleDto.Desde(retenido);
     }
 
-    // Entregar a un empleado (sobre todo los que llegaron sin etiqueta). El remitente tiene que
-    // estar aprobado y el empleado tiene que poder recibir correo de fuera.
+    // Entregar a un empleado (los que llegaron sin etiqueta válida). El remitente no puede estar
+    // rechazado y el empleado tiene que poder recibir correo de fuera.
     [HttpPost("{id:int}/entregar")]
     public async Task<ActionResult<RetenidoDto>> Entregar(int id, EntregarRetenidoDto dto)
     {
@@ -54,9 +54,10 @@ public class AdminRetenidosController(AmasonDbContext db, Retenidos retenidos) :
         if (retenido is null) return NotFound();
         if (retenido.Estado != EstadoRetenido.Retenido)
             return this.Conflicto($"Ese correo ya está {retenido.Estado.ToString().ToLowerInvariant()}.");
-        if (retenido.ContactoExterno!.Estado != EstadoContacto.Aprobado)
-            return this.Conflicto($"Primero hay que aprobar al remitente en la lista de confianza (contacto {retenido.ContactoExternoId}). " +
-                                  "Al aprobarlo, sus correos con destinatario se entregan solos.");
+        // Para recibir no hace falta que el remitente esté aprobado; solo se bloquea si está rechazado
+        if (retenido.ContactoExterno!.Estado == EstadoContacto.Rechazado)
+            return this.Conflicto($"El remitente está rechazado en la lista de confianza (contacto {retenido.ContactoExternoId}). " +
+                                  "Si quieres entregarlo, apruébalo primero.");
 
         var empleado = await db.Usuarios.FindAsync(dto.UsuarioId);
         if (!CorreoExterno.PuedeUsarlo(empleado))

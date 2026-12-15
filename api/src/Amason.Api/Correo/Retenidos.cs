@@ -4,10 +4,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Amason.Api.Correo;
 
-// Correos de fuera que esperan a administración (como sp_entregar_retenido y
-// trg_contacto_entregar_retenidos de la BD):
-//   - remitente no aprobado: al aprobarlo se entregan; al rechazarlo se descartan.
-//   - sin etiqueta válida (sin destinatario): administración elige a quién entregarlo.
+// Correos de fuera que esperan a administración (como sp_entregar_retenido de la BD): los que llegan
+// sin etiqueta válida (sin destinatario). Administración elige a quién entregarlo o lo descarta;
+// si rechaza al remitente, se descartan todos los suyos.
 // Ninguno de estos métodos guarda: lo hace quien los llama, todo de una vez.
 public class Retenidos(AmasonDbContext db)
 {
@@ -17,8 +16,8 @@ public class Retenidos(AmasonDbContext db)
         // Última barrera: quien llama ya lo ha tenido que comprobar.
         if (retenido.Estado != EstadoRetenido.Retenido)
             throw new InvalidOperationException("Ese correo ya no está retenido.");
-        if (remitente.Id != retenido.ContactoExternoId || remitente.Estado != EstadoContacto.Aprobado)
-            throw new InvalidOperationException("Solo se entregan correos de remitentes aprobados.");
+        if (remitente.Id != retenido.ContactoExternoId || remitente.Estado == EstadoContacto.Rechazado)
+            throw new InvalidOperationException("No se entregan correos de remitentes rechazados.");
         if (!CorreoExterno.PuedeUsarlo(destinatario))
             throw new InvalidOperationException("Ese empleado no puede recibir correo externo.");
 
@@ -42,25 +41,6 @@ public class Retenidos(AmasonDbContext db)
         retenido.Mensaje = mensaje;
         retenido.DestinatarioId = destinatario.Id;
         return mensaje;
-    }
-
-    // Al aprobar un contacto: se entregan sus retenidos que tienen destinatario. Si ese empleado
-    // ya no puede recibir correo de fuera, se le quita y lo reparte administración.
-    public async Task AlAprobarAsync(ContactoExterno contacto, CancellationToken ct = default)
-    {
-        var pendientes = await db.MensajesRetenidos.Include(r => r.Destinatario)
-            .Where(r => r.ContactoExternoId == contacto.Id && r.Estado == EstadoRetenido.Retenido && r.DestinatarioId != null)
-            .ToListAsync(ct);
-        foreach (var retenido in pendientes)
-        {
-            if (CorreoExterno.PuedeUsarlo(retenido.Destinatario))
-                Entregar(retenido, contacto, retenido.Destinatario!);
-            else
-            {
-                retenido.DestinatarioId = null;
-                retenido.Destinatario = null;
-            }
-        }
     }
 
     // Al rechazar un contacto: sus retenidos se descartan (no se borran).

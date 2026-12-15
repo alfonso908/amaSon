@@ -63,11 +63,13 @@ controlado por una lista de confianza.
     de empresa con la etiqueta del empleado. Si algún destinatario no está aprobado (o es una cuenta
     amaSón), no sale nada y se devuelve `noAutorizados`. Si Gmail no responde: 502 y no se guarda nada.
   - **Recibir:** un `BackgroundService` lee la bandeja por IMAP y entrega cada correo según la etiqueta.
-    Remitente sin aprobar o sin etiqueta válida → retenido para administración. Un "De:" `@amason.com`
+    Lo que llega **no pasa por la lista de confianza**: se entrega aunque el remitente no esté aprobado
+    (un remitente nuevo queda pendiente y no se le puede contestar hasta que se apruebe). Solo se
+    descarta lo de un remitente rechazado. Sin etiqueta válida → retenido para administración. Un "De:" `@amason.com`
     que llega por IMAP es falso y se ignora.
   - **Privacidad:** el correo externo de un empleado solo lo ve él (ni la CEO ni administración).
 - **Retenidos** (`/api/admin/retenidos`, solo administración): listar (`?estado=`, `?sinDestinatario=true`),
-  ver, `entregar` a un empleado y `descartar`. Aprobar un contacto entrega sus retenidos; rechazarlo los descarta.
+  ver, `entregar` a un empleado y `descartar`. Rechazar un contacto descarta sus retenidos.
 - **Solo en desarrollo:** `POST /api/dev/correo-entrante` (administración) simula un correo que llega,
   porque Mailpit no tiene IMAP.
 - **Errores**:
@@ -127,9 +129,9 @@ Todos con la contraseña `Amason123!` (solo desarrollo):
 Contactos externos: cliente.aprobado@example.com (aprobado), desconocido@example.com (pendiente),
 revocado@example.com (revocado), proveedor@example.com (pendiente, lo pidió Juan).
 
-Correo externo: Juan tiene una conversación con cliente.aprobado@example.com. Hay dos retenidos: uno
-de desconocido@example.com para Juan (se entrega al aprobar a ese contacto) y otro sin etiqueta del
-cliente aprobado (lo reparte administración).
+Correo externo: Juan tiene una conversación con cliente.aprobado@example.com y un correo de
+desconocido@example.com (pendiente: le llega, pero no le puede contestar hasta que se apruebe).
+Hay un retenido sin etiqueta del cliente aprobado (lo reparte administración).
 
 **Si cambia el modelo de datos, borrad `src/Amason.Api/amason.db`** y se volverá a crear al arrancar.
 
@@ -187,5 +189,6 @@ Así la cookie de sesión (`SameSite=Strict`) funciona sin configurar CORS.
 3. ~~Admin: lista de confianza (aprobar / rechazar / revocar clientes); los empleados piden contactos~~ ✔
 4. ~~Chat interno: enviar, bandeja, enviados, leer, responder, eliminar~~ ✔
 5. ~~Correo externo: enviar y `BackgroundService` de IMAP (entregar por etiqueta, retener el resto);
-   al aprobar un remitente, entregar sus retenidos; al rechazarlo, descartarlos~~ ✔ (falta probarlo con la cuenta real)
+   al rechazar un remitente, descartar sus retenidos~~ ✔ (probado con la cuenta real). Desde el 14/12/2026
+   lo que llega se entrega aunque el remitente no esté aprobado.
 6. Cuando el modelo esté estable: cambiar `EnsureCreated` por migraciones de EF Core.

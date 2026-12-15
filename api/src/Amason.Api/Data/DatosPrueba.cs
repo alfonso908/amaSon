@@ -78,15 +78,18 @@ public static class DatosPrueba
             Destinatarios = [new MensajeDestinatario { ContactoExternoId = cliente.Id, DireccionEnvio = cliente.Email }]
         });
 
-        // Retenidos: uno de un remitente sin aprobar (iba a Juan) y otro sin etiqueta (lo reparte administración)
+        // Un remitente sin aprobar también llega a Juan (la lista de confianza solo cuenta para escribir):
+        // Juan no podrá contestarle hasta que administración lo apruebe
+        db.Mensajes.Add(new Mensaje
+        {
+            Origen = OrigenMensaje.Entrante, ContactoExternoId = desconocido.Id, EmailExterno = desconocido.Email,
+            Asunto = "Presupuesto de transporte", Cuerpo = "¿Nos podéis pasar precios para 200 envíos al mes?",
+            Fecha = DateTime.UtcNow.AddHours(-1), MessageIdSmtp = "presupuesto@example.com",
+            Destinatarios = [new MensajeDestinatario { UsuarioId = juan.Id, DireccionEnvio = "amason.empresa+juan@gmail.com" }]
+        });
+
+        // Retenido: uno sin etiqueta (no se sabe para quién es: lo reparte administración)
         db.MensajesRetenidos.AddRange(
-            new MensajeRetenido
-            {
-                ContactoExternoId = desconocido.Id, DestinatarioId = juan.Id,
-                DireccionPara = "amason.empresa+juan@gmail.com", RemitenteEmail = desconocido.Email,
-                Asunto = "Presupuesto de transporte", Cuerpo = "¿Nos podéis pasar precios para 200 envíos al mes?",
-                FechaRecepcion = DateTime.UtcNow.AddHours(-1), MessageIdSmtp = "presupuesto@example.com"
-            },
             new MensajeRetenido
             {
                 ContactoExternoId = cliente.Id, DireccionPara = "amason.empresa@gmail.com", RemitenteEmail = cliente.Email,

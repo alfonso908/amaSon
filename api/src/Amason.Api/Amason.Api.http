@@ -336,7 +336,7 @@ Content-Type: application/json
 
 { "de": "cliente.aprobado@example.com", "nombre": "Cliente Aprobado", "para": ["amason.empresa+juan@gmail.com"], "asunto": "Otra pregunta", "cuerpo": "¿Hacéis envíos a Canarias?" }
 
-### Simular un correo de alguien desconocido -> se retiene y el contacto queda pendiente
+### Simular un correo de alguien desconocido -> se le entrega a Juan y el contacto queda pendiente
 POST {{host}}/api/dev/correo-entrante
 Authorization: Bearer {{admin.response.body.$.token}}
 Content-Type: application/json
@@ -354,11 +354,7 @@ Authorization: Bearer {{admin.response.body.$.token}}
 GET {{host}}/api/admin/retenidos/{{retenidos.response.body.$.elementos[0].id}}
 Authorization: Bearer {{admin.response.body.$.token}}
 
-### Aprobar al remitente en la lista de confianza: sus retenidos con destinatario se entregan solos
-POST {{host}}/api/admin/contactos/{{retenidos.response.body.$.elementos[0].contactoId}}/aprobar
-Authorization: Bearer {{admin.response.body.$.token}}
-
-### Entregar a un empleado uno que llegó sin etiqueta (el remitente tiene que estar aprobado)
+### Entregar a un empleado uno que llegó sin etiqueta (el remitente no puede estar rechazado)
 POST {{host}}/api/admin/retenidos/{{retenidos.response.body.$.elementos[0].id}}/entregar
 Authorization: Bearer {{admin.response.body.$.token}}
 Content-Type: application/json
