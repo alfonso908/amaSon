@@ -11,7 +11,7 @@ public sealed record AdjuntoEntrante(string Nombre, byte[] Contenido);
 
 public sealed record CorreoEntrante(
     long Uid, string? MessageId, string DeEmail, string? DeNombre, string Asunto, string Cuerpo, DateTime Fecha,
-    IReadOnlyList<AdjuntoEntrante> Adjuntos, IReadOnlyList<string>? Para = null);
+    IReadOnlyList<AdjuntoEntrante> Adjuntos, IReadOnlyList<string>? Para = null, string? EnRespuestaA = null);
 
 /// <summary>Lee por IMAP los correos nuevos de la bandeja de entrada de una cuenta de Gmail.</summary>
 public class LectorImap(IOptions<OpcionesCorreo> opciones)
@@ -43,7 +43,8 @@ public class LectorImap(IOptions<OpcionesCorreo> opciones)
                 adjuntos.Add(new AdjuntoEntrante(parte.FileName ?? "adjunto", ms.ToArray()));
             }
             correos.Add(new CorreoEntrante(uid.Id, m.MessageId is null ? null : $"<{m.MessageId}>", de.Address, de.Name,
-                m.Subject ?? "(sin asunto)", TextoPlano(m), m.Date.LocalDateTime, adjuntos, Destinos(m)));
+                m.Subject ?? "(sin asunto)", TextoPlano(m), m.Date.LocalDateTime, adjuntos, Destinos(m),
+                m.InReplyTo is null ? null : $"<{m.InReplyTo}>"));
         }
         await imap.DisconnectAsync(true, ct);
         return correos;

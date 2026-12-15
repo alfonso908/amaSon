@@ -57,6 +57,12 @@ public sealed class ServicioRecepcion(
     {
         var de = ServicioAutenticacion.CorreoBase(correo.DeEmail);
         if (de is null || de == cuenta.EmailBase) return;   // lo que el propio buzón se manda no se reparte
+        // @amason.com no existe fuera de la aplicación: si llega por IMAP, el remitente es falso
+        if (de.EndsWith("@amason.com", StringComparison.Ordinal))
+        {
+            log.LogWarning("Correo ignorado: remitente falso {De} (Message-ID {MessageId})", de, correo.MessageId);
+            return;
+        }
         var asunto = Recortar(correo.Asunto, 200);
         var cuerpo = Recortar(correo.Cuerpo, 60000);
 
@@ -95,7 +101,8 @@ public sealed class ServicioRecepcion(
 
         if (contacto.Estado == "aprobado" && destinatario is not null)
         {
-            var entrante = new Mensaje { Sentido = "entrante", IdContactoExterno = contacto.IdContactoExterno, Asunto = asunto, Cuerpo = cuerpo, Fecha = correo.Fecha, MessageId = correo.MessageId, CarpetaRemitente = "enviados" };
+            var entrante = new Mensaje { Sentido = "entrante", IdContactoExterno = contacto.IdContactoExterno, Asunto = asunto, Cuerpo = cuerpo, Fecha = correo.Fecha, MessageId = correo.MessageId, CarpetaRemitente = "enviados",
+                IdRespuestaA = await RespondeAAsync(correo.EnRespuestaA, destinatario.Value, ct) };
             entrante.MensajeDestinatario.Add(new MensajeDestinatario { IdUsuario = destinatario.Value });
             await GuardarAdjuntosAsync(correo, a => entrante.Adjunto.Add(a), ct);
             bd.Mensaje.Add(entrante);
@@ -116,6 +123,13 @@ public sealed class ServicioRecepcion(
         }
         await bd.SaveChangesAsync(ct);
     }
+
+    /// <summary>El correo externo de ese trabajador al que responde, si lo hay: así queda en el mismo hilo.</summary>
+    private async Task<int?> RespondeAAsync(string? enRespuestaA, int trabajador, CancellationToken ct) =>
+        string.IsNullOrWhiteSpace(enRespuestaA) ? null
+        : await bd.Mensaje.Where(m => m.MessageId == enRespuestaA.Trim() && m.Sentido != "interno" && !m.Borrador
+                && (m.IdRemitente == trabajador || m.MensajeDestinatario.Any(d => d.IdUsuario == trabajador)))
+            .Select(m => (int?)m.IdMensaje).FirstOrDefaultAsync(ct);
 
     private async Task GuardarAdjuntosAsync(CorreoEntrante correo, Action<Adjunto> anadir, CancellationToken ct)
     {

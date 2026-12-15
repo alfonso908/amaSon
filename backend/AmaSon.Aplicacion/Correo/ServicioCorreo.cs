@@ -24,11 +24,13 @@ public sealed record ResumenMensaje(
 
 /// <param name="ParecidoA">Si el remitente de fuera se parece a un trabajador, a cuál.</param>
 /// <param name="EstadoContacto">Solo en pendientes: estado del remitente en la lista de confianza.</param>
+/// <param name="RespuestaA">El correo al que responde, si lo puede ver quien lo lee.</param>
 public sealed record MensajeVista(
     int Id, string Carpeta, PersonaCorreo De, List<PersonaCorreo> Para, string Asunto, string Cuerpo, DateTime Fecha,
-    bool Externo, string? ParecidoA, List<AdjuntoVista> Adjuntos, string? EstadoContacto = null);
+    bool Externo, string? ParecidoA, List<AdjuntoVista> Adjuntos, string? EstadoContacto = null, int? RespuestaA = null);
 
-public sealed record PeticionCorreo(List<string>? Para, string? Asunto, string? Cuerpo);
+/// <param name="RespuestaA">Si es una respuesta, el correo al que responde: queda en el mismo hilo.</param>
+public sealed record PeticionCorreo(List<string>? Para, string? Asunto, string? Cuerpo, int? RespuestaA = null);
 
 /// <param name="Descartados">Destinatarios que no se han guardado en el borrador porque no se les puede escribir.</param>
 public sealed record BorradorGuardado(int Id, List<DestinatarioComprobado> Descartados);
@@ -97,13 +99,53 @@ public sealed class ServicioCorreo(
         await bd.MensajeDestinatario.Where(d => d.IdMensaje == id && d.IdUsuario == yo && !d.Leido)
             .ExecuteUpdateAsync(d => d.SetProperty(x => x.Leido, true), ct);
 
+        return await VistaAsync(yo, m, ct);
+    }
+
+    /// <summary>
+    /// La conversación entera de un correo (el primero, sus respuestas y las respuestas a estas), de la más antigua
+    /// a la más nueva. Solo salen los correos en los que participa quien lo pide. No los marca como leídos.
+    /// </summary>
+    public async Task<List<MensajeVista>> HiloAsync(int yo, int id, CancellationToken ct = default)
+    {
+        await CuentaActivaAsync(yo, ct);
+        if (!await Visibles(yo).AnyAsync(m => m.IdMensaje == id, ct))
+            throw new ExcepcionNegocio(404, "No se ha encontrado ese correo.");
+
+        // shortcut: hasta 100 niveles y 200 correos por conversación; de sobra para un webmail
+        var primero = id;
+        for (var i = 0; i < 100 && await bd.Mensaje.Where(m => m.IdMensaje == primero).Select(m => m.IdRespuestaA).FirstAsync(ct) is { } anterior; i++)
+            primero = anterior;
+        var ids = new HashSet<int> { primero };
+        var nivel = new List<int> { primero };
+        for (var i = 0; i < 100 && nivel.Count > 0 && ids.Count < 200; i++)
+        {
+            var actual = nivel;
+            nivel = await bd.Mensaje.Where(m => m.IdRespuestaA != null && actual.Contains(m.IdRespuestaA.Value))
+                .Select(m => m.IdMensaje).ToListAsync(ct);
+            nivel.RemoveAll(x => !ids.Add(x));
+        }
+
+        var hilo = new List<MensajeVista>();
+        foreach (var m in await Visibles(yo).Where(m => ids.Contains(m.IdMensaje)).OrderBy(m => m.Fecha).ToListAsync(ct))
+            hilo.Add(await VistaAsync(yo, m, ct));
+        return hilo;
+    }
+
+    private async Task<MensajeVista> VistaAsync(int yo, Mensaje m, CancellationToken ct)
+    {
         var carpeta = m.Borrador ? "borradores"
             : m.MensajeDestinatario.FirstOrDefault(d => d.IdUsuario == yo)?.Carpeta ?? "enviados";
         var externo = m.Sentido == "entrante";
         var parecido = externo ? Parecidos.Buscar(m.IdContactoExternoNavigation!.Email, await destinatarios.CorreosEmpleadosAsync(ct)) : null;
+        var respuestaA = m.IdRespuestaA is { } r && await Visibles(yo).AnyAsync(x => x.IdMensaje == r, ct) ? r : (int?)null;
         return new MensajeVista(m.IdMensaje, carpeta, Remitente(m), Para(m), m.Asunto, m.Cuerpo ?? "", m.Fecha, externo, parecido,
-            m.Adjunto.Select(a => new AdjuntoVista(a.IdAdjunto, a.NombreFichero, a.TamanoBytes)).ToList());
+            m.Adjunto.Select(a => new AdjuntoVista(a.IdAdjunto, a.NombreFichero, a.TamanoBytes)).ToList(), RespuestaA: respuestaA);
     }
+
+    /// <summary>Los correos enviados o recibidos de un trabajador (sin sus borradores).</summary>
+    private IQueryable<Mensaje> Visibles(int yo) =>
+        Mensajes().Where(m => !m.Borrador && (m.IdRemitente == yo || m.MensajeDestinatario.Any(d => d.IdUsuario == yo)));
 
     /// <summary>Correo retenido porque el remitente no está aprobado. Lo ve quien lo recibió, sin poder responder.</summary>
     public async Task<MensajeVista> LeerPendienteAsync(int yo, int id, CancellationToken ct = default)
@@ -137,7 +179,7 @@ public sealed class ServicioCorreo(
             ? bd.Mensaje.Add(new Mensaje { Sentido = "interno", IdRemitente = yo, Borrador = true, CarpetaRemitente = "enviados" }).Entity
             : await BorradorAsync(yo, id.Value, ct);
         var comprobados = await destinatarios.ComprobarAsync(yo, p.Para ?? [], ct);
-        await RellenarAsync(mensaje, p, comprobados.Where(d => d.PuedeEnviar).ToList(), ct);
+        await RellenarAsync(yo, mensaje, p, comprobados.Where(d => d.PuedeEnviar).ToList(), ct);
         mensaje.Fecha = DateTime.Now;
         await bd.SaveChangesAsync(ct);
         return new BorradorGuardado(mensaje.IdMensaje, comprobados.Where(d => !d.PuedeEnviar).ToList());
@@ -216,7 +258,7 @@ public sealed class ServicioCorreo(
                 : await BorradorAsync(yo, idBorrador.Value, ct);
             mensaje.Borrador = false;
             mensaje.Fecha = DateTime.Now;
-            await RellenarAsync(mensaje, p, comprobados, ct);
+            await RellenarAsync(yo, mensaje, p, comprobados, ct);
             if (mensaje.Sentido == "saliente") mensaje.MessageId = $"<{Guid.NewGuid():N}@amason.local>";
             await bd.SaveChangesAsync(ct);
 
@@ -228,10 +270,12 @@ public sealed class ServicioCorreo(
                     // El trigger pone direccion_envio: se lee de la base de datos
                     var para = await bd.MensajeDestinatario.AsNoTracking().Where(d => d.IdMensaje == mensaje.IdMensaje)
                         .Select(d => d.DireccionEnvio!).ToListAsync(ct);
+                    var original = mensaje.IdRespuestaA is { } r
+                        ? await bd.Mensaje.Where(x => x.IdMensaje == r).Select(x => x.MessageId).FirstOrDefaultAsync(ct) : null;
                     await smtp.EnviarAsync(cuenta.Email, password, $"{yoUsuario.Nombre} {yoUsuario.Apellidos}".Trim(),
                         new CorreoSaliente(mensaje.Asunto, mensaje.Cuerpo ?? "", para, null,
                             mensaje.Adjunto.Select(a => new AdjuntoSaliente(a.NombreFichero, almacen.RutaCompleta(a.RutaFichero))).ToList(),
-                            mensaje.MessageId),
+                            mensaje.MessageId, original),
                         BuzonEmpresa.DireccionExterna(cuenta.Email, yoUsuario.EtiquetaCorreo!), ct);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
@@ -255,7 +299,7 @@ public sealed class ServicioCorreo(
     }
 
     /// <summary>Un correo va solo a compañeros (interno) o solo a contactos de fuera (externo): lo exige la base de datos.</summary>
-    private async Task RellenarAsync(Mensaje mensaje, PeticionCorreo p, List<DestinatarioComprobado> para, CancellationToken ct)
+    private async Task RellenarAsync(int yo, Mensaje mensaje, PeticionCorreo p, List<DestinatarioComprobado> para, CancellationToken ct)
     {
         if (para.Any(d => d.Externo) && para.Any(d => !d.Externo))
             throw new ExcepcionNegocio(400, "Un correo va solo a compañeros de amaSón o solo a contactos de fuera. Escribe uno para cada grupo.");
@@ -267,6 +311,17 @@ public sealed class ServicioCorreo(
         mensaje.Cuerpo = cuerpo;
         bd.MensajeDestinatario.RemoveRange(mensaje.MensajeDestinatario.ToList());
         var sentido = para.Any(d => d.Externo) ? "saliente" : "interno";
+
+        // Solo se responde a un correo propio. Si la respuesta ha cambiado de interna a externa (o al revés),
+        // ya no es la misma conversación: la base de datos no deja mezclarlas, así que va como correo nuevo.
+        mensaje.IdRespuestaA = null;
+        if (p.RespuestaA is { } idOriginal)
+        {
+            var original = await Visibles(yo).Where(m => m.IdMensaje == idOriginal).Select(m => m.Sentido).FirstOrDefaultAsync(ct)
+                           ?? throw new ExcepcionNegocio(404, "No se ha encontrado el correo al que respondes.");
+            if ((original == "interno") == (sentido == "interno")) mensaje.IdRespuestaA = idOriginal;
+        }
+
         if (mensaje.Sentido != sentido || mensaje.IdMensaje == 0)
         {
             // Los triggers de los destinatarios miran el sentido ya guardado

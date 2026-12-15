@@ -1853,6 +1853,11 @@ INSERT INTO t_texto VALUES
     ('factura_manual.falta_cliente',   'admin_facturacion', 'error',    'Elige el cliente.', 'Choose the customer.'),
     ('factura_manual.falta_linea',     'admin_facturacion', 'error',    'Cada concepto necesita su texto, una cantidad mayor que cero y su precio.', 'Each item needs a description, a quantity above zero and a price.');
 
+INSERT INTO t_texto VALUES
+    ('correo.hilo',                'correo', 'titulo',   'Conversación', 'Conversation'),
+    ('correo.hilo.texto',          'correo', 'titulo',   'Conversación: {n} correos', 'Conversation: {n} emails'),
+    ('correo.hilo.este',           'correo', 'etiqueta', 'el que estás leyendo', 'the one you are reading');
+
 -- Se pasa todo a las tablas de textos
 INSERT IGNORE INTO texto (clave, id_pantalla, tipo)
 SELECT t.clave, p.id_pantalla, t.tipo FROM t_texto t LEFT JOIN pantalla p ON p.codigo = t.pantalla;

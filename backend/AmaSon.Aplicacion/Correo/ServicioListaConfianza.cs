@@ -76,6 +76,10 @@ public sealed class ServicioListaConfianza(AmasonContext bd, ServicioDestinatari
     public async Task<int> AnadirAsync(PeticionContacto p, int yo, CancellationToken ct = default)
     {
         var email = ServicioAutenticacion.CorreoBase(p.Email) ?? throw new ExcepcionNegocio(400, "Escribe un correo válido.");
+        if (email.EndsWith("@amason.com", StringComparison.Ordinal))
+            throw new ExcepcionNegocio(400, "Las cuentas @amason.com son internas: a los compañeros se les escribe sin la lista de confianza.");
+        if (await bd.CuentaCorreo.AnyAsync(c => c.EmailBase == email, ct))
+            throw new ExcepcionNegocio(400, "El buzón de empresa no puede ser un contacto de fuera.");
         if (await bd.ContactoExterno.AnyAsync(c => c.EmailBase == email, ct))
             throw new ExcepcionNegocio(409, "Ese correo ya está en la lista de confianza: búscalo y cambia su estado.");
         var usuario = await bd.Usuario.AsNoTracking().Include(u => u.Cliente).FirstOrDefaultAsync(u => u.EmailBase == email, ct);

@@ -117,6 +117,29 @@ const RECIBIDOS = ['entrada', 'archivados', 'papelera'];
 
                 <pre class="cuerpo">{{ m.cuerpo }}</pre>
 
+                @if (hilo().length > 1) {
+                  <section class="hilo" [attr.aria-label]="'correo.hilo' | t">
+                    <h3 class="pequeno">{{ 'correo.hilo.texto' | t: { n: hilo().length } }}</h3>
+                    <ol>
+                      @for (h of hilo(); track h.id) {
+                        <li>
+                          @if (h.id === m.id) {
+                            <p class="hilo-este">
+                              <strong>{{ h.de.nombre }}</strong> · {{ h.fecha | date: ('formato.fecha_larga_hora' | t) }}
+                              <span class="secundario">({{ 'correo.hilo.este' | t }})</span>
+                            </p>
+                          } @else {
+                            <details>
+                              <summary><strong>{{ h.de.nombre }}</strong> · {{ h.fecha | date: ('formato.fecha_larga_hora' | t) }}</summary>
+                              <pre class="cuerpo">{{ h.cuerpo }}</pre>
+                            </details>
+                          }
+                        </li>
+                      }
+                    </ol>
+                  </section>
+                }
+
                 @if (m.adjuntos.length) {
                   <h3 class="pequeno">{{ 'correo.adjuntos' | t }}</h3>
                   <ul class="adjuntos">
@@ -195,6 +218,12 @@ const RECIBIDOS = ['entrada', 'archivados', 'papelera'];
     .datos dt { font-weight: 700; }
     .datos dd { margin: 0; overflow-wrap: anywhere; display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
     .lectura app-aviso { margin: 0; }
+    .hilo { margin-top: 1.5rem; border-top: 1px solid var(--borde); padding-top: 1rem; }
+    .hilo ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+    .hilo summary, .hilo-este { min-height: 44px; display: flex; align-items: center; flex-wrap: wrap; gap: 0 0.375rem; margin: 0; padding: 0 0.75rem; border: 1px solid var(--borde); border-radius: var(--radio-panel); }
+    .hilo summary { cursor: pointer; }
+    .hilo-este { background: var(--fondo, #F3F6EF); }
+    .hilo details .cuerpo { padding: 0.75rem; }
     .cuerpo { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: inherit; font-size: 1rem; line-height: 1.6; }
     h3 { margin: 0; }
     .adjuntos { display: flex; flex-wrap: wrap; gap: 0.5rem; }
@@ -229,6 +258,8 @@ export class Bandeja {
   protected readonly cargando = signal(true);
   protected readonly error = signal<string | null>(null);
   protected readonly mensaje = signal<MensajeCorreo | null>(null);
+  /** La conversación del correo abierto, de la más antigua a la más nueva. */
+  protected readonly hilo = signal<MensajeCorreo[]>([]);
   protected readonly cargandoMensaje = signal(false);
   protected readonly errorMensaje = signal<string | null>(null);
   protected readonly errorAccion = signal<string | null>(null);
@@ -268,6 +299,7 @@ export class Bandeja {
   protected async abrir(): Promise<void> {
     const id = this.id();
     this.mensaje.set(null);
+    this.hilo.set([]);
     this.errorAccion.set(null);
     if (!id) return;
     this.correo.aviso.set(null);
@@ -275,7 +307,12 @@ export class Bandeja {
     this.errorMensaje.set(null);
     try {
       const url = this.carpeta() === 'pendientes' ? `/api/correo/pendientes/${id}` : `/api/correo/mensajes/${id}`;
-      this.mensaje.set(await firstValueFrom(this.http.get<MensajeCorreo>(url)));
+      const m = await firstValueFrom(this.http.get<MensajeCorreo>(url));
+      this.mensaje.set(m);
+      if (this.carpeta() !== 'pendientes' && m.carpeta !== 'borradores') {
+        // Sin la conversación el correo se sigue leyendo: si falla, solo no sale
+        this.http.get<MensajeCorreo[]>(`/api/correo/mensajes/${id}/hilo`).subscribe({ next: (h) => this.hilo.set(h), error: () => this.hilo.set([]) });
+      }
       // Ya está leído: se actualiza la lista sin volver a pedirla
       this.mensajes.update((l) => l.map((m) => (m.id === id ? { ...m, leido: true } : m)));
       this.correo.refrescar();

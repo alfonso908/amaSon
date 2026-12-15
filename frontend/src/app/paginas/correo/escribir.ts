@@ -198,6 +198,8 @@ export class Escribir {
   });
   protected readonly ocupado = computed(() => this.enviando() || this.subiendo() || this.guardando());
   private esRespuestaATodos = false;
+  /** Si es una respuesta, el correo al que responde: así queda en el mismo hilo. */
+  private respuestaA: number | null = null;
   private temporizador?: ReturnType<typeof setTimeout>;
 
   protected readonly titulo = computed(() =>
@@ -221,12 +223,14 @@ export class Escribir {
     this.asunto = '';
     this.cuerpo = '';
     this.esRespuestaATodos = false;
+    this.respuestaA = null;
     if (!borrador && !responder) return;
     this.cargando.set(true);
     try {
       const m = await firstValueFrom(this.http.get<MensajeCorreo>(`/api/correo/mensajes/${borrador ?? responder}`));
       if (borrador) {
         this.idBorrador.set(m.id);
+        this.respuestaA = m.respuestaA;
         this.asunto = m.asunto;
         this.cuerpo = m.cuerpo;
         this.adjuntos.set(m.adjuntos);
@@ -235,6 +239,7 @@ export class Escribir {
         const yo = this.correo.estado()?.email?.toLowerCase();
         const para = [m.de.email, ...(todos ? m.para.map((p) => p.email) : [])].filter((e) => e.toLowerCase() !== yo);
         this.esRespuestaATodos = todos;
+        this.respuestaA = m.id;
         this.asunto = /^re:/i.test(m.asunto) ? m.asunto : `Re: ${m.asunto}`;
         const citado = m.cuerpo.split('\n').map((l) => `> ${l}`).join('\n');
         const fecha = new Date(m.fecha).toLocaleString(document.documentElement.lang || 'es', { dateStyle: 'long', timeStyle: 'short' });
@@ -294,7 +299,7 @@ export class Escribir {
   }
 
   private peticion() {
-    return { para: this.destinatarios().map((d) => d.email), asunto: this.asunto, cuerpo: this.cuerpo };
+    return { para: this.destinatarios().map((d) => d.email), asunto: this.asunto, cuerpo: this.cuerpo, respuestaA: this.respuestaA };
   }
 
   protected async guardar(): Promise<boolean> {

@@ -233,6 +233,64 @@ public class CorreoTests(ApiAmason api) : IClassFixture<ApiAmason>
         Assert.Contains(pendientes!, c => c.Email == "ofertas@promo-envios.com" && c.Retenidos.Any(r => r.Asunto == "Oferta de cajas al por mayor"));
     }
 
+    [FactBd]
+    public async Task Las_respuestas_quedan_en_el_mismo_hilo()
+    {
+        using var ambito = api.Services.CreateScope();
+        var (bd, correo) = await PrepararAsync(ambito);
+        var recepcion = ambito.ServiceProvider.GetRequiredService<ServicioRecepcion>();
+        await using var t = await bd.Database.BeginTransactionAsync();
+        api.Smtp.Enviados.Clear();
+
+        // Interno: Laura escribe a Carlos y Carlos le responde
+        var pregunta = await correo.EnviarAsync(2, null, new PeticionCorreo(["carlos@amason.com"], "Inventario", "¿Cuántas cajas quedan?"));
+        var respuesta = await correo.EnviarAsync(3, null, new PeticionCorreo(["laura@amason.com"], "Re: Inventario", "Quedan 40.", pregunta));
+        var hilo = await correo.HiloAsync(2, pregunta);
+        Assert.Equal([pregunta, respuesta], hilo.Select(m => m.Id));
+        Assert.Equal(pregunta, (await correo.LeerAsync(2, respuesta)).RespuestaA);
+        Assert.Equal(404, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => correo.HiloAsync(4, pregunta))).Estado);
+        Assert.Equal(404, (await Assert.ThrowsAsync<ExcepcionNegocio>(() =>
+            correo.EnviarAsync(4, null, new PeticionCorreo(["laura@amason.com"], "Re: Inventario", "Me cuelo", pregunta)))).Estado);
+
+        // Externo: Laura escribe fuera, la respuesta que llega por IMAP se cuelga de su correo,
+        // y al contestar sale con In-Reply-To para que Gmail la junte en la misma conversación
+        var cuenta = await bd.CuentaCorreo.FirstAsync(c => c.Activa == true);
+        var fuera = await correo.EnviarAsync(2, null, new PeticionCorreo(["lucia.fernandez@gmail.com"], "Su pedido", "Sale mañana."));
+        var idSmtp = (await bd.Mensaje.FindAsync(fuera))!.MessageId!;
+        await recepcion.ImportarAsync(cuenta, new CorreoEntrante(1, $"<{Guid.NewGuid():N}@gmail.com>", "lucia.fernandez@gmail.com", "Lucía",
+            "Re: Su pedido", "Gracias.", DateTime.Now, [], ["amason.empresa+laura@gmail.com"], idSmtp));
+        var llegada = await bd.Mensaje.AsNoTracking().FirstAsync(m => m.Asunto == "Re: Su pedido" && m.Sentido == "entrante");
+        Assert.Equal(fuera, llegada.IdRespuestaA);
+
+        await correo.EnviarAsync(2, null, new PeticionCorreo(["lucia.fernandez@gmail.com"], "Re: Su pedido", "A usted.", llegada.IdMensaje));
+        Assert.Equal(llegada.MessageId, api.Smtp.Enviados[^1].EnRespuestaA);
+        Assert.Equal(3, (await correo.HiloAsync(2, fuera)).Count);
+
+        // Si la respuesta pasa a ser interna ya no es la misma conversación: va como correo nuevo
+        var aparte = await correo.EnviarAsync(2, null, new PeticionCorreo(["carlos@amason.com"], "Fwd: Su pedido", "Para que lo sepas.", llegada.IdMensaje));
+        Assert.Null((await bd.Mensaje.FindAsync(aparte))!.IdRespuestaA);
+    }
+
+    [FactBd]
+    public async Task Un_remitente_amason_por_imap_es_falso_y_no_puede_ser_contacto()
+    {
+        using var ambito = api.Services.CreateScope();
+        var (bd, _) = await PrepararAsync(ambito);
+        var recepcion = ambito.ServiceProvider.GetRequiredService<ServicioRecepcion>();
+        var lista = ambito.ServiceProvider.GetRequiredService<ServicioListaConfianza>();
+        await using var t = await bd.Database.BeginTransactionAsync();
+        var cuenta = await bd.CuentaCorreo.FirstAsync(c => c.Activa == true);
+
+        await recepcion.ImportarAsync(cuenta, new CorreoEntrante(1, "<falso@fuera>", "Laura@amason.com", "Laura", "Cambia tu contraseña",
+            "Pincha aquí", DateTime.Now, [], ["amason.empresa+carlos@gmail.com"]));
+
+        Assert.False(await bd.Mensaje.AnyAsync(m => m.Asunto == "Cambia tu contraseña"));
+        Assert.False(await bd.MensajeRetenido.AnyAsync(r => r.Asunto == "Cambia tu contraseña"));
+        Assert.False(await bd.ContactoExterno.AnyAsync(c => c.Email == "laura@amason.com"));
+        Assert.Equal(400, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => lista.AnadirAsync(new PeticionContacto("nadie@amason.com", null), 2))).Estado);
+        Assert.Equal(400, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => lista.AnadirAsync(new PeticionContacto("amason.empresa+carlos@gmail.com", null), 2))).Estado);
+    }
+
     private static Task<(AmasonContext, ServicioCorreo)> PrepararAsync(IServiceScope ambito) => Task.FromResult((
         ambito.ServiceProvider.GetRequiredService<AmasonContext>(), ambito.ServiceProvider.GetRequiredService<ServicioCorreo>()));
 }

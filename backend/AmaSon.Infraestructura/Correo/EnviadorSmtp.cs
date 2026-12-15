@@ -15,7 +15,8 @@ public sealed record CorreoSaliente(
     IReadOnlyList<string> Para,
     IReadOnlyList<string>? Envio = null,
     IReadOnlyList<AdjuntoSaliente>? Adjuntos = null,
-    string? MessageId = null);
+    string? MessageId = null,
+    string? EnRespuestaA = null);
 
 /// <summary>
 /// Envía por SMTP con el buzón de Gmail indicado y su contraseña de aplicación.
@@ -32,6 +33,11 @@ public class EnviadorSmtp(IOptions<OpcionesCorreo> opciones)
             mensaje.To.Add(MailboxAddress.Parse(para));
         mensaje.MessageId = correo.MessageId?.Trim('<', '>') ?? MimeKit.Utils.MimeUtils.GenerateMessageId();
         mensaje.Subject = correo.Asunto;
+        if (correo.EnRespuestaA?.Trim('<', '>') is { Length: > 0 } original)
+        {
+            mensaje.InReplyTo = original;
+            mensaje.References.Add(original);
+        }
 
         var cuerpo = new BodyBuilder { TextBody = correo.Cuerpo };
         foreach (var a in correo.Adjuntos ?? [])

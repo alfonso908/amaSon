@@ -222,6 +222,8 @@ export interface MensajeCorreo {
   parecidoA: string | null;
   adjuntos: AdjuntoCorreo[];
   estadoContacto: string | null;
+  /** El correo al que responde, si se puede ver. */
+  respuestaA: number | null;
 }
 
 export interface DestinatarioComprobado {

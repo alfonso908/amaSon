@@ -171,3 +171,10 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **PDF.** Se genera en el servidor con QuestPDF (licencia Community, gratuita para empresas pequeñas y proyectos educativos). Cada descarga queda en la caja negra.
 - **Datos del servidor.** `datos_servidor.sql` solo añade y busca por nombre, correo o SKU, porque los ids del servidor no son los nuestros. El servidor no tenía departamento ni rol de Ventas: se crean. Las cuentas que ya había conservan su contraseña. Los datos de conexión van solo en el `.env` privado.
 - **MariaDB.** El servidor es MariaDB 11.8; la versión se indica con `BD_VERSION` en el `.env`. `textos.sql` usa `INSERT IGNORE` para no chocar con las pantallas que ya trae el servidor.
+
+## Correo: lo que se trae de la rama api-correo-pruebas
+
+- **Qué es esa rama.** Una API aparte (carpeta `api/`, con SQLite y sus propias tablas). No se une con git: se pasa a nuestra API lo que mejora el correo.
+- **Hilos.** Al responder se guarda `id_respuesta_a` y el correo de fuera sale con In-Reply-To y References; lo que llega por IMAP con In-Reply-To se cuelga del correo externo de ese trabajador. La conversación solo enseña los correos en los que participa quien la abre. Si la respuesta cambia de interna a externa (o al revés), va como correo nuevo, porque la base de datos no deja mezclarlas.
+- **Remitentes falsos.** Lo que llega por IMAP con un remitente @amason.com se ignora: esas direcciones no existen fuera de la aplicación. Tampoco pueden ser contacto de la lista de confianza, ni el buzón de empresa.
+- **Lo que no se trae.** En esa rama, lo que llega de un remitente aún no aprobado se entrega en la bandeja. Aquí no se puede: el trigger `trg_mensaje_entrante_ins` de la v11 solo deja entrar correo de contactos aprobados, y el esquema no se cambia. Se queda como estaba: el trabajador lo ve en Pendientes sin poder responder, y al aprobar el contacto pasa a su bandeja.

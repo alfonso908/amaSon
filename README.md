@@ -211,10 +211,11 @@ Todos tienen la contraseña **`Amason2026!`** (solo para desarrollo). Se entra c
 | GET, POST | `/api/logistica/simulador` | Permiso `rutas` (leer para ver, editar para encender o parar) |
 | POST | `/api/logistica/simulador/rutas/{id}/desvio`, `.../reiniciar` | Permiso `rutas` (editar) |
 | GET | `/api/correo/estado`, `/api/correo/carpetas/{carpeta}`, `/api/correo/mensajes/{id}`, `/api/correo/pendientes/{id}`, `/api/correo/adjuntos/{id}` | Permiso `correo` (leer), solo su buzón |
+| GET | `/api/correo/mensajes/{id}/hilo` | Permiso `correo` (leer): la conversación entera, solo los correos en los que participa |
 | PUT | `/api/correo/mensajes/{id}/carpeta` | Permiso `correo` (leer) |
 | POST | `/api/correo/revisar` | Permiso `correo` (leer): trae el correo nuevo por IMAP |
 | GET, POST | `/api/correo/destinatarios?q=`, `/api/correo/destinatarios/comprobar` | Permiso `correo` (editar) |
-| POST | `/api/correo/enviar` | Permiso `correo` (editar); fuera de la empresa solo a la lista de confianza |
+| POST | `/api/correo/enviar` | Permiso `correo` (editar); fuera de la empresa solo a la lista de confianza. Con `respuestaA` queda en el hilo de ese correo |
 | POST, PUT, DELETE | `/api/correo/borradores`, `/api/correo/borradores/{id}`, `.../enviar`, `.../adjuntos` | Permiso `correo` (editar) |
 | GET | `/api/lista-confianza?estado=` | Permiso `lista_confianza` (leer) |
 | POST, PUT | `/api/lista-confianza`, `/api/lista-confianza/{id}/estado` | Permiso `lista_confianza` (editar) |

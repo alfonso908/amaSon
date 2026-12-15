@@ -32,6 +32,10 @@ public sealed class CorreoController(ServicioCorreo correo, ServicioDestinatario
     [Permiso("correo", NivelPermiso.Leer)]
     public Task<MensajeVista> Mensaje(int id, CancellationToken ct) => correo.LeerAsync(Yo, id, ct);
 
+    [HttpGet("mensajes/{id:int}/hilo")]
+    [Permiso("correo", NivelPermiso.Leer)]
+    public Task<List<MensajeVista>> Hilo(int id, CancellationToken ct) => correo.HiloAsync(Yo, id, ct);
+
     [HttpGet("pendientes/{id:int}")]
     [Permiso("correo", NivelPermiso.Leer)]
     public Task<MensajeVista> Pendiente(int id, CancellationToken ct) => correo.LeerPendienteAsync(Yo, id, ct);
