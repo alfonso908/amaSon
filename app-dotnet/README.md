@@ -166,6 +166,8 @@ La API exige TLS, comprueba la huella, abre sesiones de lectura y bloquea las op
 
 Desde esta carpeta ejecuta `iniciar.bat` para Windows o `instalar-movil.bat` para Android por USB. Los lanzadores reutilizan la API que esté escuchando en el puerto 5164. Reiníciala si has cambiado el código o la configuración. No ejecutes scripts SQL sobre el servidor compartido.
 
+El lanzador de Android usa letras de unidad temporales para acortar las rutas de compilación y evitar el error `APT2265` de AAPT2 cuando hay tildes en la ruta. Las libera al terminar la compilación.
+
 ### Base local de pruebas con escritura
 
 Reserva `AmaSonDb` para una instancia de pruebas propia con el esquema provisional. No uses aquí las credenciales del instituto.
