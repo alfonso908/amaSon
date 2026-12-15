@@ -85,8 +85,10 @@ main                      ← rama del grupo. NUNCA trabajar ni hacer PR directa
 - **MailKit para todo**: SMTP para enviar (`smtp.gmail.com:587`, STARTTLS) e IMAP para leer
   (`imap.gmail.com:993`, SSL). Decidido: no usar `System.Net.Mail`.
 - En desarrollo, el envío va a **Mailpit** (`localhost:1025`, web en `localhost:8025`).
-- **Pendiente de probar con la cuenta real**: que Gmail respete el `From` con `+etiqueta`. Por si
-  acaso, también se pone en `Reply-To`, así las respuestas llegan a la etiqueta aunque Gmail reescriba el `From`.
+- **Probado con la cuenta real (15/12/2026)**: Gmail **reescribe el `From`** y quita la `+etiqueta`
+  (sale como "Elena Gómez Prieto · amaSón" <amason.empresa@gmail.com>), pero respeta el nombre visible y el
+  **`Reply-To` con la etiqueta**: la respuesta llegó por IMAP a la etiqueta, se entregó a Elena y quedó en
+  el mismo hilo (`In-Reply-To`). Por eso el `Reply-To` es imprescindible: no quitarlo.
 
 ## Funcionalidades a construir
 
@@ -188,7 +190,7 @@ main                      ← rama del grupo. NUNCA trabajar ni hacer PR directa
   - `Mensaje.CarpetaRemitente` (`CarpetaEnviado`: Enviados, Archivados, Papelera).
   - Cada usuario solo mueve **su** copia; un mensaje nunca se borra de la BD.
 
-## Correo externo, IMAP y retenidos (paso 5, hecho; falta probarlo con la cuenta real)
+## Correo externo, IMAP y retenidos (paso 5, hecho y probado con la cuenta real)
 
 - Modelo como la BD: `Mensaje.ContactoExternoId` (remitente de un Entrante); `MensajeDestinatario` es
   un empleado **o** un contacto (`CK_Destinatario_Uno`) con `DireccionEnvio`; `MensajeRetenido.Estado`
@@ -284,7 +286,8 @@ dotnet run --project src/Amason.Api --launch-profile https   # https://localhost
   etiqueta, login con Identity y cambio de contraseña obligatorio, paso 2 (admin gestiona cuentas
   y puntos de recogida; sesiones que se cierran al momento), paso 3 (lista de confianza),
   paso 4 (correo interno), paso 5 (correo externo, IMAP y retenidos).
-- Siguiente: probar con la cuenta real de Gmail (que respete el `From` con `+etiqueta` y que el
-  `Delivered-To` llegue con la etiqueta); migraciones de EF Core cuando el modelo esté estable.
+- Probado con Gmail real: envío por SMTP y respuesta por IMAP entregada por etiqueta (ver "Correo externo").
+- Siguiente: contador de no leídos en la web, adjuntos y pasar la API a MySQL; migraciones de EF Core
+  cuando el modelo esté estable.
 - Conexión con Angular: en desarrollo, usar un proxy de Angular (`proxy.conf.json` → `https://localhost:7001`)
   para que la cookie `SameSite=Strict` funcione sin CORS.

@@ -172,8 +172,9 @@ como leídos en Gmail; nadie debe entrar en gmail.com a leerlos (se saltaría la
 En producción, la clave del JWT también va por user-secrets o variable de entorno:
 `dotnet user-secrets set "Jwt:Clave" "una-clave-larga-y-aleatoria-de-al-menos-32-caracteres"`
 
-Pendiente de probar con la cuenta real: que Gmail respete el `From` con `+etiqueta`. Por si acaso,
-la dirección con etiqueta también va en `Reply-To`.
+Probado con la cuenta real (15/12/2026): Gmail quita la `+etiqueta` del `From` (el destinatario ve
+"Nombre · amaSón" <amason.empresa@gmail.com>), pero respeta el `Reply-To` con la etiqueta. Las respuestas
+llegan a la etiqueta, la API las entrega al empleado correcto y quedan en el mismo hilo.
 
 ## Conectar con Angular
 
