@@ -54,14 +54,16 @@ if (!string.IsNullOrWhiteSpace(conexion) && !usarTemporales)
         if (lectura is null) return new MySqlDataSourceBuilder(conexion).Build();
         var opciones = new MySqlConnectionStringBuilder(lectura)
         {
-            SslMode = MySqlSslMode.Required, ConnectionReset = true, AllowLoadLocalInfile = false
+            ConnectionReset = true, AllowLoadLocalInfile = false
         };
-        var huella = builder.Configuration["Datos:HuellaSha256"]
-            ?? throw new InvalidOperationException("Falta la huella TLS del servidor de lectura.");
+        // El servidor del instituto usa un certificado autofirmado sin nombre DNS válido.
+        var certificado = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "amaSon", "mariadb-lectura.pem");
+        if (string.IsNullOrWhiteSpace(opciones.SslCa) && File.Exists(certificado))
+            opciones.SslCa = certificado;
+        opciones.SslMode = string.IsNullOrWhiteSpace(opciones.SslCa)
+            ? MySqlSslMode.VerifyFull : MySqlSslMode.VerifyCA;
         return new MySqlDataSourceBuilder(opciones.ConnectionString)
-            .UseRemoteCertificateValidationCallback((_, certificado, _, _) =>
-                certificado != null && certificado.GetCertHashString(System.Security.Cryptography.HashAlgorithmName.SHA256)
-                    .Equals(huella, StringComparison.OrdinalIgnoreCase))
             .UseConnectionOpenedCallback(async (contexto, token) =>
             {
                 await using var comando = new MySqlCommand("SET SESSION TRANSACTION READ ONLY", contexto.Connection);
