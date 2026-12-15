@@ -46,9 +46,8 @@ var conexion = lectura ?? builder.Configuration.GetConnectionString("AmaSonDb");
 // tengas guardada la conexión a MySQL. Así no hace falta borrarla. Solo en desarrollo.
 var usarTemporales = builder.Environment.IsDevelopment()
     && builder.Configuration.GetValue<bool>("Datos:Temporales");
-var soloLectura = lectura is not null && !usarTemporales;
 // Los tokens de demostración no deben dar acceso a datos reales al cambiar de modo.
-if (soloLectura && builder.Environment.IsDevelopment())
+if (lectura is not null && !usarTemporales && builder.Environment.IsDevelopment())
 {
     jwtKey = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
     // AuthController firma con la configuración del proceso y JwtBearer valida con jwtKey.
@@ -64,12 +63,7 @@ if (!string.IsNullOrWhiteSpace(conexion) && !usarTemporales)
         {
             SslMode = MySqlSslMode.Required, ConnectionReset = true, AllowLoadLocalInfile = false
         };
-        return new MySqlDataSourceBuilder(opciones.ConnectionString)
-            .UseConnectionOpenedCallback(async (contexto, token) =>
-            {
-                await using var comando = new MySqlCommand("SET SESSION TRANSACTION READ ONLY", contexto.Connection);
-                await comando.ExecuteNonQueryAsync(token);
-            }).Build();
+        return new MySqlDataSourceBuilder(opciones.ConnectionString).Build();
     });
     builder.Services.AddSingleton<IRepartidorRepository, RepartidorRepositoryMySql>();
     builder.Services.AddSingleton<IRutaRepartoRepository, RutaRepartoRepositoryMySql>();
@@ -141,24 +135,6 @@ app.Use(async (contexto, siguiente) =>
 
 app.UseAuthentication(); // ¿quién eres? (lee el token)
 app.UseAuthorization();  // ¿puedes entrar aquí?
-
-if (soloLectura)
-{
-    app.Use(async (contexto, siguiente) =>
-    {
-        var peticion = contexto.Request;
-        // Login solo consulta el usuario. Las posiciones se guardan en memoria.
-        if (HttpMethods.IsGet(peticion.Method) || HttpMethods.IsHead(peticion.Method)
-            || (HttpMethods.IsPost(peticion.Method) && peticion.Path == "/api/auth/login")
-            || (HttpMethods.IsPut(peticion.Method) && peticion.Path == "/api/reparto/posicion"))
-        {
-            await siguiente(contexto);
-            return;
-        }
-        await Results.Problem(statusCode: 403, detail: "La base de datos está en modo de solo lectura.")
-            .ExecuteAsync(contexto);
-    });
-}
 
 app.MapControllers();
 
