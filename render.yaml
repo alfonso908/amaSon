@@ -16,8 +16,12 @@ services:
         - app-dotnet/src/AmaSonApi/**
         - app-dotnet/src/AmaSon.Shared/**
         - app-dotnet/Dockerfile
+    # La base de clase es de SOLO LECTURA (ver AGENTS.md): la API usa AmaSonLectura,
+    # exige TLS con la huella del certificado y bloquea las escrituras.
     envVars:
-      - key: ConnectionStrings__AmaSonDb
+      - key: ConnectionStrings__AmaSonLectura
+        sync: false
+      - key: Datos__HuellaSha256
         sync: false
       - key: OpenRouteService__ApiKey
         sync: false
