@@ -25,7 +25,7 @@ public sealed record ResultadoPago(int IdPedido, bool Autorizado, string Mensaje
 
 public sealed record DireccionCliente(int Id, string Direccion, string Ciudad, string CodigoPostal, string? Provincia, bool Principal);
 
-public sealed record OpcionesCompra(List<string> FormasPago, List<DireccionCliente> Direcciones, string Nombre, string? Telefono, bool PagoConTarjeta);
+public sealed record OpcionesCompra(List<string> FormasPago, List<DireccionCliente> Direcciones, string Nombre, string? Telefono);
 
 public sealed record PedidoResumen(
     int Id, DateTime Fecha, string Tipo, string Estado, string FormaPago, decimal Total, int Articulos,
@@ -68,15 +68,13 @@ public sealed class ServicioPedidos(
             .Select(d => new DireccionCliente(d.IdDireccion, d.Direccion1, d.Ciudad, d.CodigoPostal, d.Provincia, d.Principal))
             .ToListAsync(ct);
         return new OpcionesCompra(["tarjeta", "efectivo", .. FormasEspeciales.Where(especiales.Contains)],
-            direcciones, c.Nombre, c.Telefono, redsys.Configurado);
+            direcciones, c.Nombre, c.Telefono);
     }
 
     public async Task<PedidoCreado> CrearAsync(int idUsuario, PeticionPedido p, CancellationToken ct = default)
     {
         var cliente = await ClienteAsync(idUsuario, ct);
         await ValidarFormaPagoAsync(cliente, p, ct);
-        if (p.FormaPago is "tarjeta" or "plazos" or "fraccionado" && !redsys.Configurado)
-            throw new ExcepcionNegocio(503, "El pago con tarjeta no está disponible ahora mismo. Elige otra forma de pago o inténtalo más tarde.");
 
         // Lo que se compra: lo seleccionado en el carrito
         var carro = await carrito.CarritoAsync(idUsuario, crear: false, ct);
@@ -199,8 +197,6 @@ public sealed class ServicioPedidos(
         var pedido = await MiPedidoAsync(idUsuario, idPedido, ct);
         var pago = (pedido.Estado == "cancelado" ? null : PagoQueToca(pedido.Pago))
             ?? throw new ExcepcionNegocio(409, "Este pedido no tiene ningún pago con tarjeta pendiente ahora.");
-        if (!redsys.Configurado)
-            throw new ExcepcionNegocio(503, "El pago con tarjeta no está disponible ahora mismo. Inténtalo más tarde.");
         pago.Estado = "pendiente";
         await bd.SaveChangesAsync(ct);
         return await IniciarPagoAsync(pago, idPedido, ct);

@@ -134,12 +134,11 @@ const dentroDe = (dias: number) => {
                 <div class="opciones">
                   @for (f of o.formasPago; track f) {
                     <label class="opcion opcion--bloque">
-                      <input type="radio" name="forma" [value]="f" [(ngModel)]="formaPago" [disabled]="!o.pagoConTarjeta && pagaAhora(f)" />
+                      <input type="radio" name="forma" [value]="f" [(ngModel)]="formaPago" />
                       <span><strong>{{ 'pedido.forma.' + f | t }}</strong><br /><span class="pequeno secundario">{{ 'pedido.forma.' + f + '.texto' | t }}</span></span>
                     </label>
                   }
                 </div>
-                @if (!o.pagoConTarjeta) {<p class="pequeno aviso">{{ 'pedido.sin_tarjeta' | t }}</p>}
                 @if (formaPago === 'plazos') {
                   <label class="campo campo--corto">{{ 'pedido.plazos' | t }}
                     <select name="plazos" [(ngModel)]="plazos">
@@ -277,7 +276,7 @@ export class Pedido {
       this.nombre ||= o.nombre;
       this.telefono ||= o.telefono ?? '';
       this.idDireccion ??= o.direcciones[0]?.id ?? 0;
-      this.formaPago ??= o.pagoConTarjeta ? 'tarjeta' : 'efectivo';
+      this.formaPago ??= 'tarjeta';
       if (this.entrega() === 'punto_recogida') this.cargarPuntos();
     } catch (e) {
       this.error.set(mensajeDeError(e));

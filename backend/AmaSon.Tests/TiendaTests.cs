@@ -56,6 +56,35 @@ public class FirmaRedsysTests
         Assert.Equal("26121400042", json["DS_MERCHANT_ORDER"]);
         Assert.Equal(TiendaTests.Hmac("26121400042", f.Ds_MerchantParameters), f.Ds_Signature);
     }
+
+    [Fact]
+    public void Sin_claves_se_paga_en_la_pasarela_simulada_y_su_respuesta_se_comprueba_igual()
+    {
+        var redsys = new ClienteRedsys(Options.Create(new OpcionesRedsys()), new HttpClient());
+
+        var f = redsys.FormularioPago("26121400042", 10m, "Pedido 1");
+        var peticion = redsys.LeerPeticion(f.Ds_SignatureVersion, f.Ds_MerchantParameters, f.Ds_Signature);
+        var (datos, firma) = redsys.RespuestaSimulada(peticion!, "0000", "123456");
+        var respuesta = redsys.Comprobar("HMAC_SHA256_V1", datos, firma);
+
+        Assert.True(redsys.Simulado);
+        Assert.Equal("/api/tienda/redsys/simulador", f.Url);
+        Assert.Null(redsys.LeerPeticion(f.Ds_SignatureVersion, f.Ds_MerchantParameters, "firma-inventada"));
+        Assert.True(respuesta!.Autorizada);
+        Assert.False(redsys.Comprobar("HMAC_SHA256_V1", redsys.RespuestaSimulada(peticion!, "0190", null).Datos, firma) is not null);
+    }
+
+    [Theory]
+    [InlineData("4111111111111111", "08/29", "123", null)]
+    [InlineData("4111111111111112", "08/29", "123", "número")]
+    [InlineData("4111111111111111", "13/29", "123", "MM/AA")]
+    [InlineData("4111111111111111", "11/26", "123", "caducada")]
+    [InlineData("4111111111111111", "12/26", "12", "CVV")]
+    public void La_pasarela_simulada_comprueba_la_tarjeta(string tarjeta, string caducidad, string cvv, string? error)
+    {
+        var r = AmaSon.Api.Controllers.RedsysSimuladoController.ErrorTarjeta(tarjeta, caducidad, cvv, new DateTime(2026, 12, 16));
+        if (error is null) Assert.Null(r); else Assert.Contains(error, r);
+    }
 }
 
 public class TiendaTests(ApiAmason api) : IClassFixture<ApiAmason>

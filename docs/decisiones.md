@@ -220,3 +220,10 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **Recorrido.** El cliente lo ve en Mis pedidos (recién hecho el pedido sale ya abierto); la oficina imprime la etiqueta desde la ficha del pedido; el repartidor lo escanea al cargar y al dejarlo en un punto; el punto, al entregarlo; y vuelve a servir para la devolución. Cada cambio queda en `evento_seguimiento`.
 - **Seguimiento.** `/seguimiento` acepta el número o el QR leído con la cámara. Da lo mismo que el número: sin sesión, solo la ciudad.
 - **Qué lleva dentro.** Solo el código, no una dirección web, porque la aplicación móvil lo busca tal cual. Por eso la cámara normal del teléfono no abre el seguimiento: hay que escanearlo desde la web.
+
+## Pasarela de pago simulada (16/12)
+
+- **Cuándo.** Si no hay `Redsys:CodigoComercio` o `Redsys:Clave`, el pago con tarjeta va a `/api/tienda/redsys/simulador` en lugar de a REDSYS. Con las dos claves se usa REDSYS de verdad, sin cambiar nada más.
+- **Cómo.** Comprueba la firma del comercio, pide la tarjeta (número correcto, caducidad futura y CVV), registra la respuesta como lo haría el aviso de REDSYS y vuelve a `/pedido/resultado` con la respuesta firmada. Respuestas: `0000` aceptado, `0190` con la tarjeta 4000 0000 0000 0002, `9915` al cancelar. Las devoluciones se dan por hechas (`0900`).
+- **Clave.** Se crea al arrancar la API y no se guarda: si la API se reinicia en mitad de un pago, ese pago se repite desde Mis pedidos.
+- **Textos.** La página imita la del banco, que no es de amaSón, así que sus textos están en el código y solo en español.

@@ -91,7 +91,7 @@ dotnet user-secrets set "Redsys:CodigoComercio" "TU_CODIGO_DE_COMERCIO"
 dotnet user-secrets set "Redsys:Clave" "TU_CLAVE_SHA256_EN_BASE64"
 ```
 
-Sin estos dos datos la tienda funciona, pero solo deja pagar en efectivo o con las formas especiales que no cobran ahora.
+Sin estos dos datos se paga en una pasarela simulada de la propia API (`/api/tienda/redsys/simulador`), que funciona como la de REDSYS: pide la tarjeta, firma la respuesta y vuelve a la tienda. Vale cualquier número de tarjeta correcto (por ejemplo 4111 1111 1111 1111) con una caducidad futura; la 4000 0000 0000 0002 sale siempre denegada y "Cancelar" deja el pago como fallido. No se cobra nada ni se guarda la tarjeta.
 
 Las claves con las que se cifran las contraseñas de Gmail se crean solas la primera vez en `%LOCALAPPDATA%\amason\claves` (fuera del repositorio). Se puede cambiar la carpeta con `DataProtection:Carpeta`.
 

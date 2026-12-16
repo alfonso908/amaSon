@@ -371,7 +371,6 @@ export interface OpcionesCompra {
   direcciones: DireccionCliente[];
   nombre: string;
   telefono: string | null;
-  pagoConTarjeta: boolean;
 }
 
 export interface FormularioRedsys {

@@ -20,6 +20,8 @@ public sealed class OpcionesRedsys
     public string UrlVuelta { get; set; } = "http://localhost:4200/pedido/resultado";
     /// <summary>Aviso servidor a servidor. En local REDSYS no llega, y basta con la vuelta del navegador (también firmada).</summary>
     public string? UrlNotificacion { get; set; }
+    /// <summary>Pasarela de pruebas de la propia API, que se usa cuando no hay código de comercio ni clave.</summary>
+    public string UrlSimulador { get; set; } = "/api/tienda/redsys/simulador";
 }
 
 /// <summary>Formulario que el navegador envía a REDSYS para pagar.</summary>
@@ -41,7 +43,13 @@ public class ClienteRedsys(IOptions<OpcionesRedsys> opciones, HttpClient http)
     private const string Version = "HMAC_SHA256_V1";
     private OpcionesRedsys O => opciones.Value;
 
-    public bool Configurado => !string.IsNullOrWhiteSpace(O.Clave) && !string.IsNullOrWhiteSpace(O.CodigoComercio);
+    /// <summary>Clave de la pasarela simulada: nueva en cada arranque; no sale de este proceso ni va a Git.</summary>
+    private static readonly string ClaveSimulada = Convert.ToBase64String(RandomNumberGenerator.GetBytes(24));
+
+    /// <summary>Sin código de comercio o sin clave se paga en la pasarela simulada de la propia API.</summary>
+    public bool Simulado => string.IsNullOrWhiteSpace(O.Clave) || string.IsNullOrWhiteSpace(O.CodigoComercio);
+    private string Clave => Simulado ? ClaveSimulada : O.Clave;
+    private string Comercio => Simulado ? "000000000" : O.CodigoComercio;
 
     public FormularioRedsys FormularioPago(string orden, decimal importe, string descripcion)
     {
@@ -49,7 +57,7 @@ public class ClienteRedsys(IOptions<OpcionesRedsys> opciones, HttpClient http)
         {
             ["DS_MERCHANT_AMOUNT"] = Centimos(importe),
             ["DS_MERCHANT_ORDER"] = orden,
-            ["DS_MERCHANT_MERCHANTCODE"] = O.CodigoComercio,
+            ["DS_MERCHANT_MERCHANTCODE"] = Comercio,
             ["DS_MERCHANT_CURRENCY"] = O.Moneda,
             ["DS_MERCHANT_TRANSACTIONTYPE"] = "0",
             ["DS_MERCHANT_TERMINAL"] = O.Terminal,
@@ -62,7 +70,7 @@ public class ClienteRedsys(IOptions<OpcionesRedsys> opciones, HttpClient http)
         if (!string.IsNullOrWhiteSpace(O.UrlNotificacion))
             parametros["DS_MERCHANT_MERCHANTURL"] = O.UrlNotificacion;
         var (datos, firma) = Firmar(orden, parametros);
-        return new FormularioRedsys(O.UrlPago, Version, datos, firma);
+        return new FormularioRedsys(Simulado ? O.UrlSimulador : O.UrlPago, Version, datos, firma);
     }
 
     /// <summary>Comprueba la firma de una respuesta. Null si no es de REDSYS o la han cambiado.</summary>
@@ -91,6 +99,9 @@ public class ClienteRedsys(IOptions<OpcionesRedsys> opciones, HttpClient http)
     /// <summary>Devuelve el dinero de un pago autorizado (operación 3, por la API REST de REDSYS).</summary>
     public virtual async Task<RespuestaRedsys> DevolverAsync(string orden, decimal importe, CancellationToken ct = default)
     {
+        if (Simulado)
+            return new RespuestaRedsys(orden, "0900", RandomNumberGenerator.GetInt32(100000, 1000000).ToString(CultureInfo.InvariantCulture),
+                JsonSerializer.Serialize(new { Ds_Order = orden, Ds_Amount = Centimos(importe), Ds_Response = "0900", Simulado = true }));
         var (datos, firma) = Firmar(orden, new Dictionary<string, string>
         {
             ["DS_MERCHANT_AMOUNT"] = Centimos(importe),
@@ -108,6 +119,46 @@ public class ClienteRedsys(IOptions<OpcionesRedsys> opciones, HttpClient http)
         return comprobada ?? new RespuestaRedsys(orden, Valor(cuerpo, "errorCode") ?? "error", null, JsonSerializer.Serialize(cuerpo));
     }
 
+    /// <summary>Parámetros de un formulario de pago firmado por este comercio. Null si la firma no es buena.</summary>
+    public Dictionary<string, string>? LeerPeticion(string? version, string? parametrosBase64, string? firma)
+    {
+        if (version != Version || string.IsNullOrEmpty(parametrosBase64) || string.IsNullOrEmpty(firma)) return null;
+        Dictionary<string, string>? datos;
+        try
+        {
+            datos = JsonSerializer.Deserialize<Dictionary<string, string>>(Encoding.UTF8.GetString(Convert.FromBase64String(ABase64(parametrosBase64))));
+        }
+        catch (Exception e) when (e is FormatException or JsonException)
+        {
+            return null;
+        }
+        if (datos is null || !datos.TryGetValue("DS_MERCHANT_ORDER", out var orden)) return null;
+        return CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(Hmac(orden, parametrosBase64)), Encoding.ASCII.GetBytes(ABase64(firma)))
+            ? datos : null;
+    }
+
+    /// <summary>Respuesta firmada como la que da REDSYS al volver el navegador (para la pasarela simulada).</summary>
+    public (string Datos, string Firma) RespuestaSimulada(Dictionary<string, string> peticion, string codigoRespuesta, string? autorizacion)
+    {
+        var orden = peticion["DS_MERCHANT_ORDER"];
+        var datos = new Dictionary<string, string>
+        {
+            ["Ds_Date"] = DateTime.Now.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture),
+            ["Ds_Hour"] = DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture),
+            ["Ds_Amount"] = peticion.GetValueOrDefault("DS_MERCHANT_AMOUNT", "0"),
+            ["Ds_Currency"] = peticion.GetValueOrDefault("DS_MERCHANT_CURRENCY", O.Moneda),
+            ["Ds_Order"] = orden,
+            ["Ds_MerchantCode"] = Comercio,
+            ["Ds_Terminal"] = O.Terminal,
+            ["Ds_Response"] = codigoRespuesta,
+            ["Ds_TransactionType"] = "0",
+            ["Ds_SecurePayment"] = "1",
+            ["Ds_AuthorisationCode"] = autorizacion ?? "",
+        };
+        var base64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(datos)));
+        return (base64, Hmac(orden, base64));
+    }
+
     public static string Centimos(decimal importe) => ((long)Math.Round(importe * 100, MidpointRounding.AwayFromZero)).ToString(CultureInfo.InvariantCulture);
 
     private (string Datos, string Firma) Firmar(string orden, Dictionary<string, string> parametros)
@@ -118,9 +169,8 @@ public class ClienteRedsys(IOptions<OpcionesRedsys> opciones, HttpClient http)
 
     private string Hmac(string orden, string datosBase64)
     {
-        if (!Configurado) throw new InvalidOperationException("Faltan Redsys:CodigoComercio y Redsys:Clave (user-secrets o variables de entorno).");
         using var tdes = TripleDES.Create();
-        tdes.Key = Convert.FromBase64String(O.Clave);
+        tdes.Key = Convert.FromBase64String(Clave);
         var bloque = new byte[(Encoding.UTF8.GetByteCount(orden) + 7) / 8 * 8];   // relleno con ceros hasta múltiplo de 8
         Encoding.UTF8.GetBytes(orden, bloque);
         var claveDiversificada = tdes.EncryptCbc(bloque, new byte[8], PaddingMode.None);

@@ -1067,7 +1067,6 @@ INSERT INTO t_texto VALUES
     ('pedido.forma.fecha_indicada.texto','pedido','ayuda',    'Pagas todo el día que elijas, como mucho dentro de 30 días.', 'Pay everything on the day you choose, at most 30 days from now.'),
     ('pedido.forma.fraccionado',     'pedido',    'etiqueta', 'Mitad y mitad', 'Half and half'),
     ('pedido.forma.fraccionado.texto','pedido',   'ayuda',    'La mitad con tarjeta ahora y la otra mitad al recibirlo.', 'Half by card now and the other half on delivery.'),
-    ('pedido.sin_tarjeta',           'pedido',    'aviso',    'El pago con tarjeta no está disponible ahora mismo.', 'Card payment is not available right now.'),
     ('pedido.plazos',                'pedido',    'etiqueta', 'Número de plazos', 'Number of instalments'),
     ('pedido.plazos.n',              'pedido',    'etiqueta', '{n} plazos de unos {importe}', '{n} instalments of about {importe}'),
     ('pedido.fecha_pago',            'pedido',    'etiqueta', 'Día del pago', 'Payment date'),
