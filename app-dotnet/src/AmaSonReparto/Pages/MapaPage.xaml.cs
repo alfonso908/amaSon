@@ -65,6 +65,22 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     private bool _desviando;
     private double _metrosDesvio;
     private bool _gpsActivo;
+    private bool _manteniendoPantalla;
+
+    private void ActualizarPantalla()
+    {
+        var activa = _pantalla != null && (_gpsActivo || Simulando) && _ultimaVista?.HaLlegado != true;
+        if (activa && !DeviceDisplay.Current.KeepScreenOn)
+        {
+            DeviceDisplay.Current.KeepScreenOn = true;
+            _manteniendoPantalla = true;
+        }
+        else if (!activa && _manteniendoPantalla)
+        {
+            DeviceDisplay.Current.KeepScreenOn = false;
+            _manteniendoPantalla = false;
+        }
+    }
     private bool _siguiendo;               // La cámara sigue a la furgoneta y gira con ella
     private DateTime _ultimoCalculo = DateTime.MinValue;
     private DateTime _ultimoEnvio = DateTime.MinValue;
@@ -508,6 +524,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         if (_capaFurgoneta is null) return;
 
         _ultimaVista = estado;
+        ActualizarPantalla();
         Camara.IsVisible = true;
         var punto = APunto(estado.Lat, estado.Lon);
 
@@ -736,6 +753,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     {
         _temporizador.Stop();
         _simulacion = estado;
+        ActualizarPantalla();
         ActualizarControlesSimulacion();
     }
 
@@ -790,6 +808,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
                 else if (_gpsActivo && _simulacion == EstadoSimulacion.Inactiva)
                 {
                     _vigilarGps.Start();
+                    ActualizarPantalla();
                     if (!GpsReciente)
                     {
                         GpsLabel.Text = "Buscando señal GPS…";
@@ -832,6 +851,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         Geolocation.LocationChanged -= OnUbicacionCambiada;
         Geolocation.StopListeningForeground();
         _gpsActivo = false;
+        ActualizarPantalla();
     }
 
     private void OnUbicacionCambiada(object? sender, GeolocationLocationChangedEventArgs e)
