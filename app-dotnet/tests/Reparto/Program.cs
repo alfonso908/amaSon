@@ -76,6 +76,8 @@ Verificar(cruce.Actualizar(40.0015, -3).Tramo == 1, "Corte del trazado en el seg
 Verificar(Navegacion.Aproximacion(nav.Actualizar(40.009, -3))
     && !Navegacion.Aproximacion(nav.Actualizar(40.009, -3.1))
     && !Navegacion.Aproximacion(nav.Actualizar(40.01, -3)), "Aproximación solo en ruta antes de llegar");
+Verificar(Navegacion.Portal("Prado, 12 bis, 3º A") == "12 bis" && Navegacion.Portal("Prado 8A") == "8A"
+    && Navegacion.Portal("Prado, 28014") == null && Navegacion.Portal("Prado s/n") == null, "Portal sin CP ni piso");
 var larga = new Navegacion(new RutaDto { Puntos = Enumerable.Range(0, 2000).Select(i => new[] { 40 + i * .00001, -3 }).ToList() });
 var reloj = Stopwatch.StartNew();
 for (var i = 0; i < 500; i++) larga.Actualizar(40 + i * .00001, -3);

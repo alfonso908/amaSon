@@ -185,6 +185,17 @@ public class Navegacion
     private static (double X, double Y) AMetros(double lat, double lon, double latReferencia) =>
         (lon * 111320 * Math.Cos(latReferencia * Math.PI / 180), lat * 110540);
 
+    public static string? Portal(string direccion)
+    {
+        // El llamador ya ha eliminado el CP final. Evitar pisos y puertas tras otra coma.
+        var partes = direccion.Split(',', 3, StringSplitOptions.TrimEntries);
+        const string numero = @"[0-9]{1,4}(?:\s*(?:[a-zA-Z]|[Bb]is))?$";
+        if (partes.Length > 1 && System.Text.RegularExpressions.Regex.IsMatch(partes[1], "^" + numero))
+            return partes[1];
+        var portal = System.Text.RegularExpressions.Regex.Match(partes[0], @"(?<=\s)" + numero);
+        return portal.Success ? portal.Value : null;
+    }
+
     public static bool Aproximacion(EstadoNavegacion estado) =>
         !estado.FueraDeRuta && !estado.HaLlegado && estado.MetrosRestantes <= 200;
 

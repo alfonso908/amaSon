@@ -559,9 +559,15 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         Mapa.Map.RefreshGraphics();
 
         Proximidad.IsVisible = !ReintentarButton.IsVisible && (GpsReciente || _posicionSimulada != null)
-            && Navegacion.Aproximacion(estado);
+            && (Navegacion.Aproximacion(estado) || estado.HaLlegado);
         if (Proximidad.IsVisible)
-            ProximidadLabel.Text = $"Destino a {Navegacion.FormatearDistancia(estado.MetrosRestantes)}";
+        {
+            var portal = estado.MetrosRestantes <= 50 ? Navegacion.Portal(SinCodigoPostal(Direccion)) : null;
+            ProximidadLabel.FontSize = portal != null ? 24 : 16;
+            var distancia = estado.HaLlegado ? "En destino" : $"A {Navegacion.FormatearDistancia(estado.MetrosRestantes)}";
+            ProximidadLabel.Text = portal != null ? $"Portal {portal} · {distancia}" :
+                estado.HaLlegado ? "En destino" : $"Destino a {Navegacion.FormatearDistancia(estado.MetrosRestantes)}";
+        }
         MostrarIndicacion(estado);
     }
 
