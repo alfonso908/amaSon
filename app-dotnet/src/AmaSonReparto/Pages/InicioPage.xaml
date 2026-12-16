@@ -139,14 +139,6 @@
                         </Border>
                         <Label x:Name="AvisoPlan" Style="{StaticResource Subtitulo}" IsVisible="False"/>
                     </VerticalStackLayout>
-                    <VerticalStackLayout Spacing="0">
-                    <Grid x:Name="Historial" ColumnDefinitions="22,*,18" ColumnSpacing="10" Padding="4,0" MinimumHeightRequest="50">
-                        <Image Source="inicio_historial.png" WidthRequest="20" InputTransparent="True"/>
-                        <Label Grid.Column="1" Text="Historial y estadísticas" FontFamily="BricolageSemiBold" FontSize="15" VerticalOptions="Center" InputTransparent="True"/>
-                        <Image Grid.Column="2" Source="inicio_flecha.png" WidthRequest="17" InputTransparent="True"/>
-                        <Button Grid.ColumnSpan="3" Style="{StaticResource FilaInicio}" SemanticProperties.Description="Historial y estadísticas" Clicked="VerHistorial"/>
-                    </Grid>
-                    </VerticalStackLayout>
                 </VerticalStackLayout>
             </ScrollView>
         </RefreshView>

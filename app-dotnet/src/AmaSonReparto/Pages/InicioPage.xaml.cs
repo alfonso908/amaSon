@@ -265,19 +265,6 @@ public partial class InicioPage : ContentPage
         });
     });
 
-    private async void VerHistorial(object? sender, EventArgs e) => await Ejecutar(async token =>
-    {
-        Espera.IsVisible = Espera.IsRunning = true;
-        var historial = await RutaRepartoClient.HistorialAsync(token) ?? [];
-        token.ThrowIfCancellationRequested();
-        Abrir("Historial y estadísticas", historial.Length == 0
-            ? "Aún no hay rutas finalizadas."
-            : $"Últimas rutas ({historial.Length}) · {historial.Sum(r => r.Entregados)} entregados · {historial.Sum(r => r.Cancelados)} cancelados");
-        foreach (var r in historial)
-            Fila($"{r.Fecha:dd/MM/yyyy} · Ruta #{r.Id:D4}",
-                $"{r.Matricula} · {r.Entregados} entregados · {r.Cancelados} cancelados");
-    });
-
     private void Abrir(string titulo, string descripcion)
     {
         TituloHoja.Text = titulo;
