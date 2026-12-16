@@ -205,3 +205,11 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **Cambio de idea.** Si pidió la recogida en casa y lo lleva a un punto, la devolución pasa al punto, salvo que ya esté en una ruta.
 - **Qué se devuelve.** El paquete entero de una compra ya entregada, una vez. No hay plazo límite, igual que en los puntos.
 - **Pendiente.** El reembolso (`reembolsada`, `importe_reembolso`) no está hecho: la devolución acaba en `recibida`.
+
+## Escaparate (PB-67)
+
+- **La ruta del logo es la estantería.** El trazo en S del logo sostiene los productos en la portada, para que la tienda y la paquetería se reconozcan como la misma marca.
+- **Ilustraciones.** Los productos sin foto (o con una que no carga) enseñan un dibujo de `frontend/public/ilustraciones`, elegido por las palabras de su nombre (`ilustracion-producto.ts`). Si no hay uno suyo, sale una caja. En cuanto un producto tenga foto en `imagen_url`, se ve la foto.
+- **Lima, solo para lo principal.** Seguir un envío en la portada y añadir al carrito en la ficha. En las tarjetas el botón va con borde.
+- **Filtro por valoración.** Media mínima de las reseñas; un producto sin reseñas no entra.
+- **Parecidos.** Se marcan y se añaden varios de una vez, una unidad de cada uno.

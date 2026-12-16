@@ -12,21 +12,23 @@ import { T, t } from '../../core/textos';
 import { Aviso } from '../../ui/aviso';
 import { EstadoVista } from '../../ui/estado-vista';
 import { EtiquetaEstado } from '../../ui/etiqueta-estado';
+import { ilustracionDe } from '../../ui/ilustracion-producto';
 
-/** Imagen del producto o, si no tiene (o no carga), un hueco con su inicial. */
+/** Foto del producto o, si no tiene (o no carga), su ilustración. */
 @Component({
   selector: 'app-imagen-producto',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <span class="inicial" aria-hidden="true">{{ nombre().charAt(0) }}</span>
     @if (url() && !rota()) {
-      <img [src]="url()" [alt]="texto() ?? nombre()" loading="lazy" (error)="rota.set(true)" />
+      <img class="foto" [src]="url()" [alt]="texto() ?? nombre()" loading="lazy" (error)="rota.set(true)" />
+    } @else {
+      <img class="dibujo" [src]="dibujo()" alt="" />
     }
   `,
   styles: `
-    :host { position: relative; display: grid; place-items: center; aspect-ratio: 4 / 3; background: var(--verde-claro); border-radius: var(--radio-control); overflow: hidden; }
-    .inicial { font-size: 3rem; font-weight: 700; color: var(--verde-oscuro); opacity: 0.35; }
-    img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    :host { position: relative; display: grid; place-items: center; aspect-ratio: 1; background: var(--verde-claro); border-radius: var(--radio-panel); overflow: hidden; }
+    .foto { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .dibujo { width: 80%; height: 80%; }
   `,
 })
 export class ImagenProducto {
@@ -34,20 +36,24 @@ export class ImagenProducto {
   readonly nombre = input('');
   readonly texto = input<string | null>(null);
   protected readonly rota = signal(false);
+  protected readonly dibujo = computed(() => ilustracionDe(this.nombre()));
 }
 
-/** Producto en una rejilla: imagen, nombre, precio, valoración, disponibilidad y botón de añadir. */
+/** Producto en una rejilla: imagen con su disponibilidad, nombre, valoración, precio y, si se pide, el botón de añadir. */
 @Component({
   selector: 'app-tarjeta-producto',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, CurrencyPipe, DecimalPipe, T, EtiquetaEstado, ImagenProducto],
   template: `
     @let p = producto();
-    <a [routerLink]="['/productos', p.id]" class="enlace" [attr.aria-label]="p.nombre">
+    <!-- El nombre ya lleva a la ficha: la imagen es un segundo enlace solo para el ratón -->
+    <a [routerLink]="['/productos', p.id]" class="enlace" tabindex="-1" aria-hidden="true">
       <app-imagen-producto [url]="p.imagenUrl" [nombre]="p.nombre" />
+      @if (p.disponibilidad !== 'disponible') {
+        <app-etiqueta-estado [estado]="p.disponibilidad" />
+      }
     </a>
-    <a [routerLink]="['/productos', p.id]" class="nombre">{{ p.nombre }}</a>
-    <span class="precio">{{ p.precioConIva | currency }}</span>
+    <a [routerLink]="['/productos', p.id]" class="nombre">{{ p.nombre }}@if (p.disponibilidad !== 'disponible') {<span class="solo-lectores">, {{ 'estado.' + p.disponibilidad | t }}</span>}</a>
     <span class="pequeno secundario">
       @if (p.valoracion !== null) {
         {{ 'producto.valoracion' | t: { nota: (p.valoracion | number: '1.1-1') } }} · {{ (p.resenas === 1 ? 'producto.resena' : 'producto.resenas') | t: { n: p.resenas } }}
@@ -55,30 +61,33 @@ export class ImagenProducto {
         {{ 'producto.sin_resenas' | t }}
       }
     </span>
-    @if (p.disponibilidad !== 'disponible') {
-      <app-etiqueta-estado [estado]="p.disponibilidad" />
+    <span class="precio">{{ p.precioConIva | currency }}</span>
+    @if (conBoton()) {
+      <button type="button" class="boton" [disabled]="p.disponibilidad === 'agotado' || anadiendo()" (click)="anadir()">
+        {{ (p.disponibilidad === 'agotado' ? 'estado.agotado' : anadiendo() ? 'producto.anadiendo' : 'producto.anadir') | t }}<span class="solo-lectores">: {{ p.nombre }}</span>
+      </button>
+      <span class="estado" role="status">
+        @if (hecho()) {<a routerLink="/carrito">{{ 'producto.anadido' | t }}</a>}
+        @if (error(); as e) {<span class="error">{{ e }}</span>}
+      </span>
     }
-    <button type="button" class="boton boton--principal" [disabled]="p.disponibilidad === 'agotado' || anadiendo()" (click)="anadir()">
-      {{ (anadiendo() ? 'producto.anadiendo' : 'producto.anadir') | t }}
-    </button>
-    <span class="estado" role="status">
-      @if (hecho()) {<a routerLink="/carrito">{{ 'producto.anadido' | t }}</a>}
-      @if (error(); as e) {<span class="error">{{ e }}</span>}
-    </span>
   `,
   styles: `
-    :host { display: grid; gap: 0.375rem; align-content: start; padding-top: 1rem; border-top: 2px solid var(--verde-oscuro); }
-    .enlace { display: block; margin-bottom: 0.375rem; text-decoration: none; }
-    .nombre { font-weight: 700; color: var(--texto); font-size: var(--t-l); }
-    .precio { font-size: var(--t-xl); font-weight: 700; color: var(--verde-oscuro); }
-    app-etiqueta-estado { justify-self: start; }
-    .boton { margin-top: 0.375rem; }
+    :host { display: flex; flex-direction: column; gap: 0.375rem; min-width: 0; }
+    .enlace { position: relative; display: block; margin-bottom: 0.5rem; text-decoration: none; }
+    .enlace app-etiqueta-estado { position: absolute; left: 0.75rem; top: 0.75rem; }
+    .nombre { font-weight: 700; color: var(--texto); font-size: var(--t-l); line-height: 1.25; text-decoration: none; }
+    .nombre:hover { text-decoration: underline; }
+    .precio { margin-top: auto; font-size: 1.5rem; font-weight: 700; color: var(--verde-oscuro); }
+    .boton { margin-top: 0.25rem; padding-inline: 0.5rem; }
     .estado { font-size: var(--t-s); min-height: 1.25rem; }
+    @media (max-width: 48rem) { .nombre { font-size: var(--t-m); } .precio { font-size: 1.3125rem; } .boton { font-size: 0.9375rem; } }
     .error { color: var(--error); font-weight: 500; }
   `,
 })
 export class TarjetaProducto {
   readonly producto = input.required<ProductoTienda>();
+  readonly conBoton = input(true);
   private readonly carrito = inject(CarritoServicio);
   protected readonly anadiendo = signal(false);
   protected readonly hecho = signal(false);
@@ -101,21 +110,22 @@ export class TarjetaProducto {
 
 const ORDENES = ['', 'precio_asc', 'precio_desc', 'valoracion', 'vendidos'] as const;
 
-/** Catálogo con búsqueda, categorías, precio, solo disponibles, orden y páginas. Los filtros van en la dirección. */
+/** Catálogo con búsqueda, categorías, precio, valoración, solo disponibles, orden y páginas. Los filtros van en la dirección. */
 @Component({
   selector: 'app-productos',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, FormsModule, T, EstadoVista, TarjetaProducto],
   template: `
-    <div class="contenedor pagina">
+    <div class="cabecera"><div class="contenedor cabecera__fila">
       <h1>{{ 'productos.titulo' | t }}</h1>
-
       <form class="buscar" role="search" (ngSubmit)="aplicar({ q: texto || null })">
         <label for="buscar-producto" class="solo-lectores">{{ 'productos.buscar' | t }}</label>
         <input id="buscar-producto" name="q" type="search" [(ngModel)]="texto" [placeholder]="'productos.buscar' | t" />
         <button type="submit" class="boton boton--oscuro">{{ 'comun.buscar' | t }}</button>
       </form>
+    </div></div>
 
+    <div class="contenedor pagina">
       <div class="rejilla">
         <aside class="filtros" [attr.aria-label]="'productos.filtros' | t">
           <nav [attr.aria-label]="'productos.categorias' | t">
@@ -126,11 +136,14 @@ const ORDENES = ['', 'precio_asc', 'precio_desc', 'valoracion', 'vendidos'] as c
               @for (c of categorias(); track c.id) {
                 <li><a routerLink="/productos" [queryParams]="{ categoria: c.id, pagina: null }" queryParamsHandling="merge"
                        [class.activa]="idCategoria() === c.id" [attr.aria-current]="idCategoria() === c.id ? 'page' : null">
-                  {{ c.nombre }} <span class="secundario">({{ c.productos }})</span></a></li>
+                  {{ c.nombre }} <span class="secundario">{{ c.productos }}</span></a></li>
               }
             </ul>
           </nav>
 
+          <button type="button" class="boton abrir-filtros" [attr.aria-expanded]="filtrosAbiertos()" aria-controls="mas-filtros"
+                  (click)="filtrosAbiertos.set(!filtrosAbiertos())">{{ 'productos.filtros' | t }}</button>
+          <div id="mas-filtros" class="mas-filtros" [class.abiertos]="filtrosAbiertos()">
           <form class="precio" (ngSubmit)="aplicar({ min: minimo ?? null, max: maximo ?? null })">
             <fieldset>
               <legend>{{ 'productos.precio' | t }}</legend>
@@ -142,10 +155,21 @@ const ORDENES = ['', 'precio_asc', 'precio_desc', 'valoracion', 'vendidos'] as c
             </fieldset>
           </form>
 
+          <fieldset>
+            <legend>{{ 'productos.valoracion' | t }}</legend>
+            @for (v of valoraciones; track v) {
+              <label class="casilla">
+                <input type="radio" name="valoracion" [value]="v" [checked]="(valoracion() ?? '') === v" (change)="aplicar({ valoracion: v || null })" />
+                {{ (v ? 'productos.valoracion.desde' : 'productos.valoracion.todas') | t: { n: v } }}
+              </label>
+            }
+          </fieldset>
+
           <label class="casilla">
             <input type="checkbox" [checked]="disponibles() === 'true'" (change)="aplicar({ disponibles: $any($event.target).checked ? 'true' : null })" />
             {{ 'productos.solo_disponibles' | t }}
           </label>
+          </div>
         </aside>
 
         <section class="resultados" aria-labelledby="titulo-resultados">
@@ -183,15 +207,19 @@ const ORDENES = ['', 'precio_asc', 'precio_desc', 'valoracion', 'vendidos'] as c
     </div>
   `,
   styles: `
-    .pagina { padding-block: 2.5rem; display: grid; gap: 1.5rem; }
-    h1 { margin: 0; }
-    .buscar { display: flex; gap: 0.5rem; max-width: 40rem; }
-    .rejilla { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 2rem; align-items: start; }
-    .filtros { display: grid; gap: 1.5rem; }
+    .cabecera { background: var(--verde-claro); }
+    .cabecera__fila { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1.25rem 3rem; padding-block: 2.75rem; }
+    .pagina { padding-block: 2.5rem; }
+    h1 { margin: 0; font-size: clamp(2.5rem, 5vw, 3.5rem); line-height: 1; letter-spacing: -0.03em; color: var(--verde-oscuro); }
+    .buscar { display: flex; gap: 0.5rem; flex: 1 1 22rem; max-width: 35rem; }
+    .buscar input, .buscar .boton { min-height: 3.125rem; }
+    .rejilla { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: 2.5rem; align-items: start; }
+    .filtros, .mas-filtros { display: grid; gap: 1.75rem; }
+    .abrir-filtros { display: none; }
     .filtros h2, legend { font-size: var(--t-m); font-weight: 700; margin: 0 0 0.5rem; padding: 0; }
     fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
     .filtros ul { list-style: none; margin: 0; padding: 0; display: grid; }
-    .filtros nav a { display: flex; align-items: center; gap: 0.375rem; min-height: 44px; padding: 0 0.75rem; border-radius: var(--radio-control); color: var(--texto); text-decoration: none; }
+    .filtros nav a { display: flex; align-items: center; justify-content: space-between; gap: 0.625rem; min-height: 44px; padding: 0 0.75rem; border-radius: var(--radio-control); color: var(--texto); text-decoration: none; }
     .filtros nav a:hover { background: var(--verde-claro); }
     .filtros nav a.activa { background: var(--verde-oscuro); color: var(--blanco); }
     .filtros nav a.activa .secundario { color: inherit; }
@@ -202,12 +230,21 @@ const ORDENES = ['', 'precio_asc', 'precio_desc', 'valoracion', 'vendidos'] as c
     .barra h2 { margin: 0; font-weight: 500; }
     .orden { display: flex; align-items: center; gap: 0.5rem; font-weight: 500; }
     .orden select { width: auto; }
-    .productos { list-style: none; margin: 0; padding: 0; display: grid; gap: 1.5rem; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); }
+    .productos { list-style: none; margin: 0; padding: 0; display: grid; gap: 2rem 1.5rem; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); }
+    .productos li { display: grid; }
     .paginas { display: flex; justify-content: center; align-items: center; gap: 1rem; margin-top: 2rem; }
     @media (max-width: 48rem) {
-      .rejilla { grid-template-columns: 1fr; }
-      .filtros nav ul { display: flex; overflow-x: auto; gap: 0.25rem; }
+      .cabecera__fila { padding-block: 1.75rem; }
+      .pagina { padding-block: 1.25rem; }
+      .rejilla { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+      .filtros { gap: 0.75rem; grid-template-columns: minmax(0, 1fr); }
+      .filtros nav h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+      .filtros nav ul { display: flex; overflow-x: auto; scrollbar-width: none; gap: 0.5rem; margin-inline: -1.25rem; padding-inline: 1.25rem; }
       .filtros nav a { white-space: nowrap; border: 1px solid var(--borde); }
+      .abrir-filtros { display: flex; }
+      .mas-filtros { display: none; padding: 1rem; border-radius: var(--radio-panel); background: var(--verde-claro); }
+      .mas-filtros.abiertos { display: grid; }
+      .productos { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.75rem 0.875rem; }
     }
   `,
 })
@@ -218,11 +255,15 @@ export class Productos {
   readonly min = input<string>();
   readonly max = input<string>();
   readonly disponibles = input<string>();
+  readonly valoracion = input<string>();
   readonly paginaPedida = input<string>(undefined, { alias: 'pagina' });
 
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
   protected readonly ordenes = ORDENES;
+  protected readonly valoraciones = ['', '4', '3'];
+  /** Solo en el móvil: en pantallas anchas los filtros están siempre a la vista. */
+  protected readonly filtrosAbiertos = signal(false);
   protected readonly categorias = signal<CategoriaTienda[]>([]);
   protected readonly pagina = signal<PaginaProductos | null>(null);
   protected readonly cargando = signal(true);
@@ -243,7 +284,7 @@ export class Productos {
       this.texto = this.q() ?? '';
       this.minimo = this.min() ? Number(this.min()) : null;
       this.maximo = this.max() ? Number(this.max()) : null;
-      this.categoria(); this.orden(); this.disponibles(); this.actual();
+      this.categoria(); this.orden(); this.disponibles(); this.valoracion(); this.actual();
       untracked(() => this.cargar());
     });
   }
@@ -256,7 +297,7 @@ export class Productos {
   protected cargar(): void {
     let params = new HttpParams().set('pagina', this.actual());
     const valores: Record<string, string | undefined> = {
-      q: this.q(), categoria: this.categoria(), orden: this.orden(), precioMin: this.min(), precioMax: this.max(),
+      q: this.q(), categoria: this.categoria(), orden: this.orden(), precioMin: this.min(), precioMax: this.max(), valoracionMin: this.valoracion(),
       soloDisponibles: this.disponibles() === 'true' ? 'true' : undefined,
     };
     for (const [k, v] of Object.entries(valores)) if (v) params = params.set(k, v);
@@ -282,7 +323,12 @@ export class Productos {
   imports: [RouterLink, FormsModule, CurrencyPipe, DecimalPipe, DatePipe, T, Aviso, EstadoVista, EtiquetaEstado, ImagenProducto, TarjetaProducto],
   template: `
     <div class="contenedor pagina">
-      <a routerLink="/productos" class="volver">{{ 'producto.volver' | t }}</a>
+      <nav class="volver">
+        <a routerLink="/productos">{{ 'producto.volver' | t }}</a>
+        @if (ficha()?.producto; as p) {
+          @if (p.categoria) {<span aria-hidden="true">/</span> <a routerLink="/productos" [queryParams]="{ categoria: p.idCategoria }">{{ p.categoria }}</a>}
+        }
+      </nav>
       <app-estado-vista [cargando]="cargando()" [error]="error()" (reintentar)="cargar()">
         @if (ficha(); as f) {
           @let p = f.producto;
@@ -305,10 +351,8 @@ export class Productos {
             </div>
 
             <div class="datos">
-              @if (p.categoria) {
-                <a class="categoria" routerLink="/productos" [queryParams]="{ categoria: p.idCategoria }">{{ p.categoria }}</a>
-              }
               <h1>{{ p.nombre }}</h1>
+              @if (f.descripcion) {<p class="descripcion">{{ f.descripcion }}</p>}
               <p class="valoracion secundario">
                 @if (p.valoracion !== null) {
                   {{ 'producto.valoracion' | t: { nota: (p.valoracion | number: '1.1-1') } }} · {{ (p.resenas === 1 ? 'producto.resena' : 'producto.resenas') | t: { n: p.resenas } }}
@@ -324,8 +368,12 @@ export class Productos {
 
               @if (p.disponibilidad !== 'agotado') {
                 <form class="comprar" (ngSubmit)="anadir()">
-                  <label for="cantidad">{{ 'producto.cantidad' | t }}</label>
-                  <input id="cantidad" name="cantidad" type="number" min="1" [max]="p.quedan ?? maximo" inputmode="numeric" [(ngModel)]="cantidad" />
+                  <label for="cantidad" class="solo-lectores">{{ 'producto.cantidad' | t }}</label>
+                  <div class="unidades">
+                    <button type="button" [disabled]="cantidad <= 1" (click)="cantidad = cantidad - 1" [attr.aria-label]="'carrito.menos' | t: { nombre: p.nombre }">−</button>
+                    <input id="cantidad" name="cantidad" type="number" min="1" [max]="p.quedan ?? maximo" inputmode="numeric" [(ngModel)]="cantidad" />
+                    <button type="button" [disabled]="cantidad >= (p.quedan ?? maximo)" (click)="cantidad = cantidad + 1" [attr.aria-label]="'carrito.mas' | t: { nombre: p.nombre }">+</button>
+                  </div>
                   <button type="submit" class="boton boton--principal" [disabled]="anadiendo()">
                     {{ (anadiendo() ? 'producto.anadiendo' : 'producto.anadir') | t }}
                   </button>
@@ -338,15 +386,27 @@ export class Productos {
               }
               @if (errorCarrito(); as e) {<app-aviso tipo="error">{{ e }}</app-aviso>}
 
-              @if (f.descripcion) {<p class="descripcion">{{ f.descripcion }}</p>}
-              <dl class="caracteristicas">
+              <div class="llega">
+                <h2>{{ 'producto.como_llega' | t }}</h2>
+                <dl class="tabla-datos">
+                  <div><dt>{{ 'carrito.entrega.domicilio' | t }}</dt><dd>{{ f.envio.domicilio | currency }}</dd></div>
+                  <div><dt>{{ 'carrito.entrega.punto_recogida' | t }}</dt><dd>{{ f.envio.puntoRecogida | currency }}</dd></div>
+                </dl>
+                <p class="secundario">{{ 'producto.entrega_dias' | t: { n: f.envio.dias } }}</p>
+              </div>
+            </div>
+          </article>
+
+          <div class="detalles">
+            <section aria-labelledby="titulo-caracteristicas">
+              <h2 id="titulo-caracteristicas">{{ 'producto.caracteristicas' | t }}</h2>
+              <dl class="tabla-datos">
                 <div><dt>{{ 'producto.referencia' | t }}</dt><dd>{{ f.sku }}</dd></div>
                 <div><dt>{{ 'producto.peso' | t }}</dt><dd>{{ f.pesoKg | number: '1.0-2' }} kg</dd></div>
                 @if (f.medidas) {<div><dt>{{ 'producto.medidas' | t }}</dt><dd>{{ f.medidas }}</dd></div>}
                 @if (f.fragil) {<div><dt>{{ 'producto.fragil' | t }}</dt><dd>{{ 'producto.fragil.si' | t }}</dd></div>}
               </dl>
-            </div>
-          </article>
+            </section>
 
           <section class="resenas" aria-labelledby="titulo-resenas">
             <h2 id="titulo-resenas">{{ 'producto.resenas.titulo' | t }}</h2>
@@ -387,13 +447,29 @@ export class Productos {
               <p class="secundario">{{ 'producto.sin_resenas.largo' | t }}</p>
             }
           </section>
+          </div>
 
           @if (f.similares.length) {
             <section aria-labelledby="titulo-similares">
               <h2 id="titulo-similares">{{ 'producto.similares' | t }}</h2>
               <ul class="similares">
-                @for (s of f.similares; track s.id) {<li><app-tarjeta-producto [producto]="s" /></li>}
+                @for (s of f.similares; track s.id) {
+                  <li>
+                    <app-tarjeta-producto [producto]="s" [conBoton]="false" />
+                    <label class="marcar"><input type="checkbox" [checked]="marcados().includes(s.id)" [disabled]="anadiendo()" (change)="marcar(s.id)" />
+                      {{ 'producto.anadir_tambien' | t }}<span class="solo-lectores">: {{ s.nombre }}</span></label>
+                  </li>
+                }
               </ul>
+              <div class="varios">
+                <button type="button" class="boton boton--oscuro" [disabled]="marcados().length === 0 || anadiendo()" (click)="anadirMarcados()">
+                  {{ 'producto.anadir_marcados' | t: { n: marcados().length } }}</button>
+                <span role="status">
+                  @if (marcados().length) {{{ 'producto.suman' | t: { importe: (sumaMarcados() | currency) } }}}
+                  @if (variosAnadidos()) {<a routerLink="/carrito">{{ 'producto.anadido' | t }}</a>}
+                  @if (errorVarios(); as e) {<span class="error">{{ e }}</span>}
+                </span>
+              </div>
             </section>
           }
         }
@@ -402,28 +478,38 @@ export class Productos {
   `,
   styles: `
     .pagina { padding-block: 2rem 3rem; display: grid; gap: 1.5rem; }
-    .volver { justify-self: start; }
-    .ficha { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2.5rem; align-items: start; }
+    .volver { display: flex; flex-wrap: wrap; gap: 0.5rem; color: var(--texto-secundario); }
+    .ficha { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 3.5rem; align-items: start; }
     .fotos { display: grid; gap: 0.75rem; }
     .miniaturas { list-style: none; margin: 0; padding: 0; display: flex; gap: 0.5rem; flex-wrap: wrap; }
     .miniaturas button { width: 5rem; padding: 0; border: 2px solid transparent; border-radius: var(--radio-control); background: none; cursor: pointer; }
     .miniaturas button[aria-pressed='true'] { border-color: var(--verde-oscuro); }
     .datos { display: grid; gap: 0.75rem; justify-items: start; }
     .datos > * { margin: 0; }
-    .categoria { font-weight: 500; }
-    h1 { font-size: var(--t-3xl); line-height: 1.1; }
-    .precio { font-size: var(--t-2xl); font-weight: 700; color: var(--verde-oscuro); }
-    .comprar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
-    .comprar label { font-weight: 500; }
-    .comprar input { width: 6rem; }
+    .datos { gap: 1rem; }
+    h1 { font-size: clamp(2.25rem, 4.5vw, 3.375rem); line-height: 1.02; letter-spacing: -0.03em; color: var(--verde-oscuro); }
+    .descripcion { font-size: var(--t-l); white-space: pre-line; max-width: 60ch; }
+    .precio { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.625rem; font-size: clamp(2.25rem, 4vw, 2.75rem); font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; color: var(--verde-oscuro); }
+    .precio .pequeno { font-size: var(--t-m); font-weight: 400; letter-spacing: 0; }
+    .comprar { display: flex; flex-wrap: wrap; gap: 0.75rem; justify-self: stretch; }
+    .comprar .boton { flex: 1 1 12rem; min-height: 3.5rem; font-size: 1.125rem; }
+    .unidades { display: flex; border: 1px solid #7f8f86; border-radius: var(--radio-control); }
+    .unidades button { width: 3rem; border: 0; background: none; font: inherit; font-size: var(--t-xl); font-weight: 700; color: var(--verde-oscuro); cursor: pointer; }
+    .unidades button:disabled { opacity: 0.4; cursor: not-allowed; }
+    .unidades input { width: 3rem; min-height: 3.375rem; padding: 0; border: 0; text-align: center; font-size: 1.125rem; font-weight: 700; appearance: textfield; }
+    .unidades input::-webkit-inner-spin-button { appearance: none; }
     app-aviso { justify-self: stretch; }
-    .descripcion { white-space: pre-line; max-width: 60ch; }
-    .caracteristicas { display: grid; gap: 0.25rem; }
-    .caracteristicas div { display: flex; gap: 0.5rem; }
-    .caracteristicas dt { font-weight: 700; }
-    .caracteristicas dd { margin: 0; }
-    .resenas { display: grid; gap: 1rem; max-width: 48rem; }
-    .resenas h2, section h2 { margin: 0; }
+    .llega { justify-self: stretch; border-top: 2px solid var(--verde-oscuro); padding-top: 1rem; margin-top: 0.5rem; }
+    .llega h2 { font-size: 1.125rem; margin: 0; }
+    .llega p { margin: 0.75rem 0 0; }
+    .tabla-datos { margin: 0; }
+    .tabla-datos div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.75rem 0; border-bottom: 1px solid var(--borde); }
+    .tabla-datos dt { color: var(--texto-secundario); }
+    .tabla-datos dd { margin: 0; font-weight: 700; text-align: right; }
+    .detalles { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 3rem 4.5rem; align-items: start; margin-block: 3rem; }
+    .resenas { display: grid; gap: 1rem; }
+    .resenas h2, section > h2 { margin: 0; font-size: clamp(1.625rem, 3vw, 2.125rem); letter-spacing: -0.02em; color: var(--verde-oscuro); }
+    .detalles section > h2 { margin-bottom: 0.5rem; }
     fieldset { border: 0; margin: 0; padding: 0; }
     legend { font-weight: 700; padding: 0; margin-bottom: 0.5rem; }
     .estrellas { display: flex; flex-wrap: wrap; gap: 0.5rem; }
@@ -434,8 +520,17 @@ export class Productos {
     .lista-resenas { list-style: none; margin: 0; padding: 0; display: grid; }
     .lista-resenas li { padding: 0.75rem 0; border-top: 1px solid var(--borde); }
     .lista-resenas p { margin: 0 0 0.25rem; }
-    .similares { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; gap: 1.5rem; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); }
-    @media (max-width: 48rem) { .ficha { grid-template-columns: 1fr; gap: 1.5rem; } h1 { font-size: var(--t-2xl); } }
+    .similares { list-style: none; margin: 1.5rem 0 0; padding: 0; display: grid; gap: 2rem 1.5rem; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .similares li { display: grid; grid-template-rows: 1fr auto; }
+    .marcar { display: flex; align-items: center; gap: 0.625rem; min-height: 44px; font-weight: 500; cursor: pointer; }
+    .varios { display: flex; flex-wrap: wrap; align-items: center; gap: 0.875rem 1.5rem; margin-top: 1.5rem; }
+    .varios span { display: inline-flex; flex-wrap: wrap; gap: 0.25rem 1rem; font-weight: 500; }
+    @media (max-width: 62rem) { .similares { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 48rem) {
+      .ficha, .detalles { grid-template-columns: minmax(0, 1fr); gap: 1.75rem; }
+      .detalles { gap: 3rem; margin-block: 2rem; }
+      .similares { gap: 1.75rem 0.875rem; }
+    }
   `,
 })
 export class FichaProducto {
@@ -454,6 +549,12 @@ export class FichaProducto {
   protected readonly errorCarrito = signal<string | null>(null);
   protected readonly valorando = signal(false);
   protected readonly errorResena = signal<string | null>(null);
+  /** Parecidos marcados para añadirlos de una vez. */
+  protected readonly marcados = signal<number[]>([]);
+  protected readonly variosAnadidos = signal(false);
+  protected readonly errorVarios = signal<string | null>(null);
+  protected readonly sumaMarcados = computed(() =>
+    (this.ficha()?.similares ?? []).filter((s) => this.marcados().includes(s.id)).reduce((suma, s) => suma + s.precioConIva, 0));
   protected readonly mia = computed(() => this.ficha()?.resenas.find((r) => r.mia) ?? null);
   protected cantidad = 1;
   protected puntuacion = 5;
@@ -471,6 +572,9 @@ export class FichaProducto {
     this.error.set(null);
     this.elegida.set(0);
     this.anadido.set(false);
+    this.marcados.set([]);
+    this.variosAnadidos.set(false);
+    this.errorVarios.set(null);
     try {
       const f = await firstValueFrom(this.http.get<Ficha>(`/api/tienda/productos/${this.id()}`));
       this.ficha.set(f);
@@ -495,6 +599,28 @@ export class FichaProducto {
       this.anadido.set(true);
     } catch (e) {
       this.errorCarrito.set(mensajeDeError(e));
+    } finally {
+      this.anadiendo.set(false);
+    }
+  }
+
+  protected marcar(id: number): void {
+    this.variosAnadidos.set(false);
+    this.marcados.update((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
+  }
+
+  /** De uno en uno, porque cada cambio del carrito devuelve el carrito entero. Los ya añadidos se desmarcan: si falla uno, no se repiten. */
+  protected async anadirMarcados(): Promise<void> {
+    this.anadiendo.set(true);
+    this.errorVarios.set(null);
+    try {
+      for (const id of this.marcados()) {
+        await this.carrito.anadir(id, 1);
+        this.marcados.update((ids) => ids.filter((x) => x !== id));
+      }
+      this.variosAnadidos.set(true);
+    } catch (e) {
+      this.errorVarios.set(mensajeDeError(e));
     } finally {
       this.anadiendo.set(false);
     }

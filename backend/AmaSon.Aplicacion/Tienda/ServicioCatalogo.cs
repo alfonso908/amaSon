@@ -1,3 +1,4 @@
+using System.Globalization;
 using AmaSon.Aplicacion.Comun;
 using AmaSon.Dominio.Entidades;
 using AmaSon.Infraestructura.Datos;
@@ -21,14 +22,17 @@ public sealed record ImagenVista(string Url, string? Texto);
 
 public sealed record ResenaVista(string Autor, int Puntuacion, string? Comentario, DateTime Fecha, bool Mia);
 
+/// <summary>Lo que cuesta recibirlo (con IVA) y en cuántos días, según la configuración.</summary>
+public sealed record EnvioVista(decimal Domicilio, decimal PuntoRecogida, int Dias);
+
 /// <param name="PuedoValorar">El cliente ha recibido este producto en algún pedido.</param>
 public sealed record FichaProducto(
     ProductoTienda Producto, string Sku, string? Descripcion, decimal PesoKg, string? Medidas, bool Fragil,
-    List<ImagenVista> Imagenes, List<ResenaVista> Resenas, List<ProductoTienda> Similares, bool PuedoValorar);
+    List<ImagenVista> Imagenes, List<ResenaVista> Resenas, List<ProductoTienda> Similares, bool PuedoValorar, EnvioVista Envio);
 
 public sealed record FiltroProductos(
     string? Q = null, int? Categoria = null, decimal? PrecioMin = null, decimal? PrecioMax = null,
-    bool SoloDisponibles = false, string? Orden = null, int Pagina = 1);
+    bool SoloDisponibles = false, string? Orden = null, int Pagina = 1, int? ValoracionMin = null);
 
 public sealed record PeticionResena(int Puntuacion, string? Comentario);
 
@@ -59,6 +63,7 @@ public sealed class ServicioCatalogo(AmasonContext bd)
         if (f.PrecioMin is not null) consulta = consulta.Where(p => p.Precio * (1 + p.IvaPorcentaje / 100) >= f.PrecioMin);
         if (f.PrecioMax is not null) consulta = consulta.Where(p => p.Precio * (1 + p.IvaPorcentaje / 100) <= f.PrecioMax);
         if (f.SoloDisponibles) consulta = consulta.Where(p => p.Stock > 0);
+        if (f.ValoracionMin is not null) consulta = consulta.Where(p => p.Resena.Average(r => (double?)r.Puntuacion) >= f.ValoracionMin);
 
         consulta = f.Orden switch
         {
@@ -101,7 +106,17 @@ public sealed class ServicioCatalogo(AmasonContext bd)
                 .Select(r => new ResenaVista(Autor(r.IdClienteNavigation.Nombre), r.Puntuacion, r.Comentario, r.Fecha, r.IdCliente == idCliente))
                 .ToList(),
             similares.Select(Vista).ToList(),
-            idCliente is not null && await HaRecibidoAsync(idCliente.Value, id, ct));
+            idCliente is not null && await HaRecibidoAsync(idCliente.Value, id, ct), await EnvioAsync(ct));
+    }
+
+    private async Task<EnvioVista> EnvioAsync(CancellationToken ct)
+    {
+        string[] claves = ["coste_envio_domicilio", "coste_envio_punto", "iva_general", "dias_entrega"];
+        var valores = await bd.Configuracion.AsNoTracking().Where(c => claves.Contains(c.Clave)).ToDictionaryAsync(c => c.Clave, c => c.Valor, ct);
+        decimal Valor(string clave, decimal porDefecto) =>
+            decimal.TryParse(valores.GetValueOrDefault(clave), NumberStyles.Number, CultureInfo.InvariantCulture, out var v) ? v : porDefecto;
+        var iva = Valor("iva_general", 21m);
+        return new EnvioVista(ConIva(Valor("coste_envio_domicilio", 4.95m), iva), ConIva(Valor("coste_envio_punto", 2.95m), iva), (int)Valor("dias_entrega", 3));
     }
 
     /// <summary>Solo valora quien ha recibido el producto. Una reseña por cliente: si ya tiene una, se cambia.</summary>

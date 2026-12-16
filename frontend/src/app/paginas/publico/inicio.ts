@@ -1,49 +1,40 @@
 import { HttpClient } from '@angular/common/http';
-import { CurrencyPipe, DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { mensajeDeError } from '../../core/errores';
-import { PaginaProductos, ProductoTienda } from '../../core/modelos';
+import { CategoriaTienda, PaginaProductos, ProductoTienda } from '../../core/modelos';
 import { T, t } from '../../core/textos';
 import { EstadoVista } from '../../ui/estado-vista';
+import { ilustracionDe } from '../../ui/ilustracion-producto';
+import { TarjetaProducto } from '../tienda/tienda';
 
 /**
- * Portada. Lo primero es lo que más se busca en una paquetería: dónde está mi paquete.
- * La ruta en S del logo se dibuja grande con las cuatro fases reales de un envío.
+ * Portada. A un lado, lo que más se busca en una paquetería: dónde está mi paquete. Al otro, el escaparate:
+ * la ruta en S del logo, convertida en la estantería de los productos.
  */
 @Component({
   selector: 'app-inicio',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, FormsModule, CurrencyPipe, DecimalPipe, EstadoVista, T],
+  imports: [RouterLink, FormsModule, EstadoVista, TarjetaProducto, T],
   template: `
     <section class="portada">
-      <div class="contenedor portada__rejilla">
-        <div class="portada__texto">
-          <h1>{{ "inicio.titulo" | t }}</h1>
-          <p class="entrada">{{ "inicio.entrada" | t }}</p>
-          <form class="buscador" (ngSubmit)="seguir()" role="search">
-            <label for="numero-portada" class="solo-lectores">{{ "inicio.numero" | t }}</label>
-            <input id="numero-portada" name="numero" [(ngModel)]="numero" placeholder="AMS000000001"
-                   autocapitalize="characters" spellcheck="false" autocomplete="off" />
-            <button type="submit" class="boton boton--principal">{{ "inicio.seguir" | t }}</button>
-          </form>
-          @if (aviso()) {
-            <p class="aviso-campo" role="alert">{{ aviso() }}</p>
-          }
-        </div>
-
-        <svg class="ruta" viewBox="0 0 360 380" role="img"
-             [attr.aria-label]="'inicio.fases' | t">
-          <path d="M60 340 H230 a70 70 0 0 0 0-140 H130 a70 70 0 0 1 0-140 H300"
-                fill="none" stroke="var(--borde)" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" />
-          <path d="M60 340 H230 a70 70 0 0 0 0-140 H130 a70 70 0 0 1 0-140 H300"
-                fill="none" stroke="var(--verde-oscuro)" stroke-width="4" stroke-dasharray="2 12" stroke-linecap="round" />
-          <g class="parada"><circle cx="60" cy="340" r="11" /><text x="60" y="372" text-anchor="middle">{{ "estado.en_preparacion" | t }}</text></g>
-          <g class="parada"><circle cx="300" cy="270" r="11" /><text x="320" y="275">{{ "estado.enviado" | t }}</text></g>
-          <g class="parada"><circle cx="60" cy="130" r="11" /><text x="60" y="105" text-anchor="middle">{{ "estado.en_reparto" | t }}</text></g>
-          <g class="parada parada--fin"><circle cx="300" cy="60" r="15" /><text x="300" y="30" text-anchor="middle">{{ "estado.entregado" | t }}</text></g>
-        </svg>
+      <div class="seguir">
+        <h1>{{ "inicio.titulo" | t }}</h1>
+        <p class="entrada">{{ "inicio.entrada" | t }}</p>
+        <form class="buscador" (ngSubmit)="seguir()" role="search">
+          <label for="numero-portada">{{ "inicio.numero" | t }}</label>
+          <input id="numero-portada" name="numero" [(ngModel)]="numero" placeholder="AMS000000001"
+                 autocapitalize="characters" spellcheck="false" autocomplete="off" />
+          <button type="submit" class="boton boton--principal">{{ "inicio.seguir" | t }}</button>
+        </form>
+        @if (aviso()) {
+          <p class="aviso-campo" role="alert">{{ aviso() }}</p>
+        }
+      </div>
+      <div class="escaparate">
+        <img src="/ilustraciones/escaparate.svg" width="620" height="600" [alt]="'inicio.escaparate' | t" />
+        <a routerLink="/productos" class="boton boton--oscuro">{{ "inicio.tienda.titulo" | t }}</a>
       </div>
     </section>
 
@@ -53,9 +44,9 @@ import { EstadoVista } from '../../ui/estado-vista';
         <span class="acceso__titulo">{{ "inicio.punto.titulo" | t }}</span>
         <span class="acceso__texto">{{ "inicio.punto.texto" | t }}</span>
       </a>
-      <a routerLink="/productos" class="acceso">
-        <span class="acceso__titulo">{{ "inicio.tienda.titulo" | t }}</span>
-        <span class="acceso__texto">{{ "inicio.tienda.texto" | t }}</span>
+      <a routerLink="/cuenta/pedidos" class="acceso">
+        <span class="acceso__titulo">{{ "inicio.devolver.titulo" | t }}</span>
+        <span class="acceso__texto">{{ "inicio.devolver.texto" | t }}</span>
       </a>
       <a routerLink="/registro" [queryParams]="{ tipo: 'empresa' }" class="acceso">
         <span class="acceso__titulo">{{ "inicio.empresas.titulo" | t }}</span>
@@ -63,8 +54,8 @@ import { EstadoVista } from '../../ui/estado-vista';
       </a>
     </section>
 
-    <section class="contenedor destacados" aria-labelledby="titulo-destacados">
-      <div class="destacados__cabecera">
+    <section class="contenedor bloque" aria-labelledby="titulo-destacados">
+      <div class="bloque__cabecera">
         <h2 id="titulo-destacados">{{ "inicio.destacados" | t }}</h2>
         <a routerLink="/productos">{{ "inicio.ver_productos" | t }}</a>
       </div>
@@ -72,65 +63,81 @@ import { EstadoVista } from '../../ui/estado-vista';
                         [textoVacio]="'inicio.sin_productos' | t" (reintentar)="cargar()">
         <ul class="productos">
           @for (p of productos(); track p.id) {
-            <li class="producto">
-              <a [routerLink]="['/productos', p.id]" class="producto__nombre">{{ p.nombre }}</a>
-              <span class="producto__precio">{{ p.precioConIva | currency }}</span>
-              <span class="pequeno secundario">
-                @if (p.valoracion !== null) {
-                  {{ "producto.valoracion" | t: { nota: (p.valoracion | number: "1.1-1") } }}
-                } @else {
-                  {{ "producto.sin_resenas" | t }}
-                }
-              </span>
-              @if (p.disponibilidad === "agotado") {
-                <span class="pequeno agotado">{{ "estado.agotado" | t }}</span>
-              }
-            </li>
+            <li><app-tarjeta-producto [producto]="p" /></li>
           }
         </ul>
       </app-estado-vista>
     </section>
+
+    @if (categorias().length) {
+      <section class="contenedor bloque" aria-labelledby="titulo-categorias">
+        <div class="bloque__cabecera"><h2 id="titulo-categorias">{{ "inicio.categorias" | t }}</h2></div>
+        <ul class="categorias">
+          @for (c of categorias(); track c.id) {
+            <li>
+              <a routerLink="/productos" [queryParams]="{ categoria: c.id }" class="categoria">
+                <img [src]="dibujo(c)" alt="" width="110" height="110" loading="lazy" />
+                <span class="categoria__nombre">{{ c.nombre }}</span>
+                <span>{{ (c.productos === 1 ? "productos.uno" : "productos.total") | t: { n: c.productos } }}</span>
+              </a>
+            </li>
+          }
+        </ul>
+      </section>
+    }
   `,
   styles: `
-    .portada { background: var(--verde-claro); border-bottom: 1px solid var(--borde); }
-    .portada__rejilla {
-      display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: center; gap: 2rem;
-      padding-block: 3.5rem;
+    .portada { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .seguir {
+      display: flex; flex-direction: column; justify-content: center; gap: 1.5rem; background: var(--verde-oscuro); color: var(--blanco);
+      /* El texto empieza donde el resto de la página, aunque el fondo llegue al borde */
+      padding: 5rem 3rem 5rem max(1.25rem, calc((100vw - var(--ancho-max)) / 2 + 1.25rem));
     }
-    h1 { font-size: clamp(2.25rem, 6vw, 4rem); letter-spacing: -0.035em; line-height: 1.02; color: var(--verde-oscuro); margin-bottom: 1rem; }
-    .entrada { font-size: var(--t-l); color: var(--texto-secundario); max-width: 34rem; }
-    .buscador { display: flex; gap: 0.5rem; max-width: 34rem; }
-    .buscador input { font-size: var(--t-l); min-height: 3.25rem; letter-spacing: 0.04em; }
-    .buscador .boton { min-height: 3.25rem; flex: none; }
-    .aviso-campo { color: var(--error); font-weight: 500; margin-top: 0.5rem; }
+    .seguir > * { margin: 0; }
+    h1 { font-size: clamp(2.75rem, 5.4vw, 4.5rem); letter-spacing: -0.035em; line-height: 1; }
+    .entrada { font-size: var(--t-l); color: var(--verde-claro); max-width: 32ch; }
+    .buscador { display: flex; flex-wrap: wrap; gap: 0.625rem; max-width: 34rem; }
+    .buscador label { flex: 1 1 100%; font-weight: 500; color: var(--verde-claro); }
+    .buscador input { flex: 1 1 13rem; width: auto; min-width: 0; min-height: 3.5rem; border: 0; font-size: var(--t-l); font-weight: 500; letter-spacing: 0.04em; }
+    .buscador .boton { flex: none; min-height: 3.5rem; }
+    .seguir :focus-visible { outline-color: var(--lima); }
+    .aviso-campo { color: var(--melocoton); font-weight: 700; }
+    .escaparate { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.25rem; padding: 3rem 2.5rem 2.5rem; background: var(--verde-claro); }
+    .escaparate img { width: 100%; max-width: 32rem; height: auto; }
 
-    .ruta { width: 100%; max-width: 22rem; justify-self: end; overflow: visible; }
-    .parada circle { fill: var(--blanco); stroke: var(--verde-oscuro); stroke-width: 4; }
-    .parada--fin circle { fill: var(--lima); }
-    .parada text { font: 500 15px var(--fuente); fill: var(--texto); }
-
-    .accesos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; margin-block: 3rem; }
-    .acceso {
-      display: grid; gap: 0.375rem; align-content: start; padding: 0.5rem 1.5rem 0.75rem;
-      border-left: 4px solid var(--borde); color: var(--texto); text-decoration: none;
-    }
-    .acceso:hover { border-left-color: var(--lima); color: var(--texto); }
+    .accesos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 2.5rem; margin-top: 1.5rem; }
+    .acceso { display: grid; gap: 0.375rem; align-content: start; padding: 1.625rem 0; border-bottom: 2px solid var(--verde-oscuro); color: var(--texto); text-decoration: none; }
     .acceso:hover .acceso__titulo { text-decoration: underline; }
     .acceso__titulo { font-size: var(--t-xl); font-weight: 700; color: var(--verde-oscuro); }
     .acceso__texto { color: var(--texto-secundario); }
 
-    .destacados__cabecera { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.5rem 1rem; }
-    .productos { list-style: none; padding: 0; margin: 1rem 0 0; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); }
-    .producto { display: grid; gap: 0.25rem; padding: 1rem 0; border-top: 2px solid var(--verde-oscuro); }
-    .producto__nombre { font-weight: 700; color: var(--texto); font-size: var(--t-l); }
-    .producto__precio { font-size: var(--t-xl); font-weight: 700; color: var(--verde-oscuro); }
-    .agotado { font-weight: 700; color: var(--error); }
+    .bloque { margin-top: 5rem; }
+    .bloque__cabecera { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.5rem 1.5rem; margin-bottom: 1.5rem; }
+    .bloque h2 { margin: 0; font-size: clamp(1.625rem, 3vw, 2.125rem); letter-spacing: -0.02em; color: var(--verde-oscuro); }
+    .productos, .categorias { list-style: none; padding: 0; margin: 0; display: grid; gap: 2rem 1.5rem; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .productos li, .categorias li { display: grid; }
+    .categorias { gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); }
+    .categoria { display: grid; gap: 0.125rem; padding: 1rem; border-radius: var(--radio-panel); background: var(--verde-claro); color: var(--verde-oscuro); text-decoration: none; }
+    .categoria img { justify-self: end; }
+    .categoria__nombre { font-size: var(--t-l); font-weight: 700; }
+    .categoria:hover .categoria__nombre { text-decoration: underline; }
 
+    @media (max-width: 62rem) {
+      .productos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
     @media (max-width: 48rem) {
-      .portada__rejilla { grid-template-columns: 1fr; padding-block: 2.5rem; }
-      .ruta { display: none; }
-      .buscador { flex-direction: column; }
-      .accesos { grid-template-columns: 1fr; gap: 1.25rem; }
+      .portada { grid-template-columns: minmax(0, 1fr); }
+      .seguir { padding: 2.75rem 1.25rem 3rem; gap: 1.25rem; }
+      .buscador .boton { flex: 1 1 100%; }
+      .escaparate { padding: 2.25rem 1.25rem 1.75rem; }
+      .escaparate img { max-width: 22rem; }
+      .accesos { grid-template-columns: minmax(0, 1fr); margin-top: 0.5rem; }
+      .acceso { padding: 1.125rem 0; }
+      .bloque { margin-top: 3.25rem; }
+      .productos { gap: 1.75rem 0.875rem; }
+      .categorias { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
+      .categorias li:last-child:nth-child(odd) { grid-column: 1 / -1; }
+      .categoria img { width: 5.25rem; height: 5.25rem; }
     }
   `,
 })
@@ -140,11 +147,14 @@ export class Inicio {
   protected numero = '';
   protected readonly aviso = signal<string | null>(null);
   protected readonly productos = signal<ProductoTienda[]>([]);
+  protected readonly categorias = signal<CategoriaTienda[]>([]);
   protected readonly cargando = signal(true);
   protected readonly error = signal<string | null>(null);
 
   constructor() {
     this.cargar();
+    // Las categorías son un atajo: si fallan, la portada sigue valiendo sin ellas
+    this.http.get<CategoriaTienda[]>('/api/tienda/categorias').subscribe({ next: (c) => this.categorias.set(c), error: () => undefined });
   }
 
   protected cargar(): void {
@@ -160,6 +170,12 @@ export class Inicio {
         this.cargando.set(false);
       },
     });
+  }
+
+  /** Un producto típico de cada categoría; las que no conocemos llevan la caja. */
+  protected dibujo(c: CategoriaTienda): string {
+    const tipico: Record<string, string> = { Electrónica: 'auriculares', Papelería: 'cuadernos', Hogar: 'lámpara', Deporte: 'botella', Moda: 'gorra' };
+    return ilustracionDe(tipico[c.nombre] ?? c.nombre);
   }
 
   protected seguir(): void {

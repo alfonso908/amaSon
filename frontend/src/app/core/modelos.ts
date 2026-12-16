@@ -323,6 +323,8 @@ export interface FichaProducto {
   resenas: ResenaVista[];
   similares: ProductoTienda[];
   puedoValorar: boolean;
+  /** Costes con IVA. */
+  envio: { domicilio: number; puntoRecogida: number; dias: number };
 }
 
 export type TipoEntrega = 'domicilio' | 'punto_recogida';

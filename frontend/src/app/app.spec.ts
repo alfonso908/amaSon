@@ -19,6 +19,8 @@ import { CarritoServicio } from './core/carrito';
 import { Cuenta } from './paginas/cuenta';
 import { Reclamaciones } from './paginas/reclamaciones';
 import { MisPedidos } from './paginas/tienda/compra';
+import { FichaProducto } from './paginas/tienda/tienda';
+import { ilustracionDe } from './ui/ilustracion-producto';
 import { tamano } from './paginas/correo/correo-comun';
 import { rellenar, t, TextosServicio } from './core/textos';
 
@@ -375,5 +377,43 @@ describe('Devolución desde Mis pedidos', () => {
     pulsar('mis_pedidos.devolucion.qr');
     f.detectChanges();
     expect(pagina.querySelector('app-etiqueta-qr')).not.toBeNull();
+  });
+});
+
+describe('Escaparate', () => {
+  it('cada producto sin foto tiene su dibujo, y si no, la caja', () => {
+    expect(ilustracionDe('Lámpara LED de escritorio')).toBe('/ilustraciones/lampara.svg');
+    expect(ilustracionDe('Libro de recetas de temporada')).toBe('/ilustraciones/recetas.svg');
+    expect(ilustracionDe('Algo sin dibujo')).toBe('/ilustraciones/caja.svg');
+  });
+
+  it('añade al carrito los productos parecidos marcados, de una vez', async () => {
+    configurar(null);
+    const control = TestBed.inject(HttpTestingController);
+    const f = TestBed.createComponent(FichaProducto);
+    const pagina = f.nativeElement as HTMLElement;
+    const producto = (id: number) => ({ id, nombre: `P${id}`, idCategoria: 1, categoria: 'Hogar', precio: 10, ivaPorcentaje: 21, precioConIva: 12.1,
+      imagenUrl: null, disponibilidad: 'disponible', quedan: null, valoracion: null, resenas: 0 });
+    const vacio = { lineas: [], articulos: 0, entrega: 'domicilio', importes: { subtotal: 0, costeEnvio: 0, impuestos: 0, total: 0 }, sePuedeComprar: false };
+    f.componentRef.setInput('id', '1');
+    f.detectChanges();
+    control.expectOne('/api/tienda/productos/1').flush({ producto: producto(1), sku: 'A', descripcion: null, pesoKg: 1, medidas: null, fragil: false,
+      imagenes: [], resenas: [], similares: [producto(2), producto(3), producto(4)], puedoValorar: false, envio: { domicilio: 5.99, puntoRecogida: 3.57, dias: 3 } });
+    await f.whenStable();
+    f.detectChanges();
+
+    const casillas = pagina.querySelectorAll<HTMLInputElement>('.marcar input');
+    casillas[0].click();
+    casillas[2].click();
+    f.detectChanges();
+    pagina.querySelector<HTMLButtonElement>('.varios button')!.click();
+    for (let i = 0; i < 2; i++) {
+      control.expectOne('/api/tienda/carrito/calcular').flush(vacio);
+      await new Promise((r) => setTimeout(r));
+    }
+    f.detectChanges();
+
+    expect(JSON.parse(localStorage.getItem('amason.carrito')!).map((l: { idProducto: number; cantidad: number }) => [l.idProducto, l.cantidad])).toEqual([[2, 1], [4, 1]]);
+    expect(pagina.querySelector('.varios a')).not.toBeNull();
   });
 });
