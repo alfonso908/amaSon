@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <!-- Pestaña "Paquetes" del punto de recogida: los que ya tiene guardados (esperando al cliente)
-     y los que vienen de camino en una furgoneta. -->
+     los que vienen de camino y los terminados hace poco.
+     Al tocar uno se abren todos sus cambios de estado. -->
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:controles="clr-namespace:AmaSonReparto.Controles"
@@ -60,7 +61,7 @@
                             Style="{StaticResource BotonMarca}" HorizontalOptions="Start"
                             Clicked="OnReintentarClicked" />
 
-                    <Label x:Name="SeccionLabel" Text="Paquetes de hoy" Style="{StaticResource Seccion}"
+                    <Label x:Name="SeccionLabel" Text="Toca un envío para ver sus cambios" Style="{StaticResource Seccion}"
                            Margin="4,4,0,0" IsVisible="False" />
                 </VerticalStackLayout>
             </CollectionView.Header>
@@ -69,6 +70,9 @@
                 <DataTemplate x:DataType="pages:FilaPaquetePunto">
                     <Grid Padding="16,4,16,10">
                         <Border Style="{StaticResource Tarjeta}" Padding="16,14">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Tapped="OnPaqueteTocado" />
+                            </Border.GestureRecognizers>
                             <!-- El estado va debajo del texto: en el móvil no cabe a la derecha sin partir el código -->
                             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
                                 <!-- Icono: verde si ya está en el punto, suave si viene de camino -->
@@ -84,6 +88,25 @@
                                             BackgroundColor="{Binding ColorEstado}">
                                         <Label Text="{Binding Estado}" Style="{StaticResource TextoChip}" />
                                     </Border>
+                                    <Label Text="{Binding TextoAbrir}" IsVisible="{Binding HayCambios}" Margin="0,8,0,0"
+                                           FontSize="13" FontFamily="BricolageSemiBold" TextColor="{StaticResource Marca}" />
+
+                                    <!-- Cambios de estado, del más reciente al más antiguo -->
+                                    <VerticalStackLayout IsVisible="{Binding Abierto}" Spacing="8" Margin="0,8,0,0"
+                                                         BindableLayout.ItemsSource="{Binding Cambios}">
+                                        <BindableLayout.ItemTemplate>
+                                            <DataTemplate x:DataType="pages:FilaCambio">
+                                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                                                    <BoxView WidthRequest="10" HeightRequest="10" CornerRadius="5" Margin="0,5,0,0"
+                                                             VerticalOptions="Start" Color="{Binding Color}" />
+                                                    <VerticalStackLayout Grid.Column="1">
+                                                        <Label Text="{Binding Estado}" FontSize="14" FontFamily="BricolageSemiBold" />
+                                                        <Label Text="{Binding Fecha}" Style="{StaticResource Subtitulo}" FontSize="12" />
+                                                    </VerticalStackLayout>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </BindableLayout.ItemTemplate>
+                                    </VerticalStackLayout>
                                 </VerticalStackLayout>
                             </Grid>
                         </Border>

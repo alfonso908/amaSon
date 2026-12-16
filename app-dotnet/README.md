@@ -227,7 +227,7 @@ Son las cuentas de la base del instituto con un rol que la app acepta. Es la bas
 | `sergio.navarro@amason.com`  | Repartidor     | Repartidor           |
 | 3 cuentas de tiendas (correos externos, no se publican) | PuntoRecogida | Punto de recogida |
 
-**Las contraseñas no se escriben aquí**: en la base solo está su hash BCrypt y este repositorio es público. Pídelas a quien gestiona la base. Ya no hay usuarios de prueba: solo entran las cuentas de la base.
+**Las contraseñas no se escriben aquí**: en la base solo está su hash (BCrypt o ASP.NET Identity, que es el que usa la web; la app acepta los dos) y este repositorio es público. Pídelas a quien gestiona la base. Ya no hay usuarios de prueba: solo entran las cuentas de la base.
 
 Para probar el login sin la app, arranca la API y abre `src/AmaSonApi/AmaSonApi.http` en VS Code ("Send Request").
 
@@ -278,10 +278,10 @@ La API protege todo esto con el rol del token: un repartidor recibe un 403 si ll
 
 Entra con la cuenta de un punto de recogida:
 
-- **Paquetes**: los que ya están en el punto esperando al cliente y los que vienen de camino (con la furgoneta y el repartidor que los trae).
+- **Paquetes**: los que ya están en el punto esperando al cliente, los que vienen de camino (con la furgoneta y el repartidor que los trae) y los entregados, devueltos o cancelados en los últimos 30 días. Toca uno para ver todos sus cambios de estado con su fecha. La lista se actualiza sola cada 30 segundos.
 - **Mi QR**: el código del punto (por ejemplo, `AMS-PR-0016`), el que escanea el repartidor al dejar un paquete. Al confirmarlo, el paquete pasa de "En camino" a "En el punto".
 
-En MySQL, el punto es un usuario con el rol `PuntoRecogida` y su fila en `punto_colaborador`. Su código QR es `AMS-PR-` seguido de su `id_usuario` con 4 cifras (por ejemplo, `AMS-PR-0016`). Los paquetes "en camino" son los suyos en estado `en_preparacion`, `enviado` o `en_reparto`, y los que están "en el punto", los de estado `en_punto_recogida`.
+En MySQL, el punto es un usuario con el rol `PuntoRecogida` y su fila en `punto_colaborador`. Igual que en la web, solo puede entrar si está aprobado (`estado = 'aprobada'`) y activo. El historial sale de `evento_seguimiento`. Su código QR es `AMS-PR-` seguido de su `id_usuario` con 4 cifras (por ejemplo, `AMS-PR-0016`). Los paquetes "en camino" son los suyos en estado `en_preparacion`, `enviado` o `en_reparto`, y los que están "en el punto", los de estado `en_punto_recogida`.
 
 ---
 

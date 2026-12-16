@@ -11,9 +11,11 @@ internal sealed class RepartidorRepositoryMySql(MySqlDataSource mysql) : IRepart
             SELECT u.id_usuario, CONCAT_WS(' ', u.nombre, u.apellidos), u.email, u.password_hash,
                    CASE -- En la base no hay rol "Administrador": Ceo y Logistica entran como tal.
                         WHEN r.nombre IN ('Ceo', 'Logistica') THEN 'Administrador'
-                        ELSE r.nombre END
+                        ELSE r.nombre END,
+                   pc.id_usuario IS NULL OR (pc.estado = 'aprobada' AND pc.activo = TRUE)
             FROM usuario u
             JOIN rol r ON r.id_rol = u.id_rol
+            LEFT JOIN punto_colaborador pc ON pc.id_usuario = u.id_usuario
             WHERE u.email = @email AND u.activo = TRUE
               AND r.nombre IN ('Ceo', 'Logistica', 'Repartidor', 'PuntoRecogida')
             """;
@@ -30,7 +32,8 @@ internal sealed class RepartidorRepositoryMySql(MySqlDataSource mysql) : IRepart
             Nombre = lector.GetString(1),
             Email = lector.GetString(2),
             PasswordHash = lector.GetString(3),
-            Rol = lector.GetString(4)
+            Rol = lector.GetString(4),
+            PuntoAprobado = Convert.ToInt32(lector.GetValue(5)) == 1
         };
     }
 

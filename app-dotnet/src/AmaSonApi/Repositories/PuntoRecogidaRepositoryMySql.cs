@@ -13,16 +13,27 @@ internal sealed class PuntoRecogidaRepositoryMySql(MySqlDataSource mysql) : IPun
             FROM punto_colaborador
             WHERE id_usuario = @id
             """;
-        // 2. Sus paquetes: los que van en una ruta hacia él y los que ya ha dejado el repartidor.
+        // 2. Sus paquetes: los que van hacia él, los que ya ha dejado el repartidor y los terminados hace poco.
         const string sqlPaquetes = """
-            SELECT p.codigo_qr, p.estado, CONCAT_WS(' ', u.nombre, u.apellidos), v.matricula
+            SELECT p.codigo_qr, p.estado, CONCAT_WS(' ', u.nombre, u.apellidos), v.matricula, p.id_paquete
             FROM paquete p
             LEFT JOIN ruta r ON r.id_ruta = p.id_ruta
             LEFT JOIN usuario u ON u.id_usuario = r.id_repartidor
             LEFT JOIN vehiculo v ON v.id_vehiculo = r.id_vehiculo
             WHERE p.id_punto = @id AND p.tipo_entrega = 'punto_recogida'
-              AND p.estado IN ('en_preparacion', 'enviado', 'en_reparto', 'en_punto_recogida')
+              AND (p.estado IN ('en_preparacion', 'enviado', 'en_reparto', 'en_punto_recogida')
+                   OR EXISTS (SELECT 1 FROM evento_seguimiento e
+                              WHERE e.id_paquete = p.id_paquete AND e.estado = p.estado
+                                AND e.fecha >= NOW() - INTERVAL 30 DAY))
             ORDER BY p.estado = 'en_punto_recogida', p.id_paquete
+            """;
+        // 3. El historial de esos paquetes. Los segundos que hace evitan depender de la zona horaria de MySQL.
+        const string sqlCambios = """
+            SELECT e.id_paquete, e.estado, TIMESTAMPDIFF(SECOND, e.fecha, NOW())
+            FROM evento_seguimiento e
+            JOIN paquete p ON p.id_paquete = e.id_paquete
+            WHERE p.id_punto = @id AND p.tipo_entrega = 'punto_recogida'
+            ORDER BY e.fecha, e.id_evento
             """;
 
         await using var conexion = await mysql.OpenConnectionAsync(cancellationToken);
@@ -42,25 +53,46 @@ internal sealed class PuntoRecogidaRepositoryMySql(MySqlDataSource mysql) : IPun
             telefono = lector.IsDBNull(4) ? null : lector.GetString(4);
         }
 
+        var cambios = new List<(int Paquete, CambioEstadoDto Cambio)>();
+        await using (var comando = new MySqlCommand(sqlCambios, conexion))
+        {
+            comando.Parameters.AddWithValue("@id", idUsuario);
+            await using var lector = await comando.ExecuteReaderAsync(cancellationToken);
+            while (await lector.ReadAsync(cancellationToken))
+                cambios.Add((lector.GetInt32(0), new CambioEstadoDto(lector.GetString(1),
+                    DateTime.UtcNow.AddSeconds(-Convert.ToInt64(lector.GetValue(2))))));
+        }
+        var historial = cambios.ToLookup(fila => fila.Paquete, fila => fila.Cambio);
+
         var paquetes = new List<PaquetePuntoDto>();
+        var terminados = new List<PaquetePuntoDto>();
         await using (var comando = new MySqlCommand(sqlPaquetes, conexion))
         {
             comando.Parameters.AddWithValue("@id", idUsuario);
             await using var lector = await comando.ExecuteReaderAsync(cancellationToken);
             while (await lector.ReadAsync(cancellationToken))
             {
-                var enPunto = lector.GetString(1) == "en_punto_recogida";
-                paquetes.Add(new PaquetePuntoDto(lector.GetString(0),
+                var estado = lector.GetString(1);
+                var enPunto = estado == "en_punto_recogida";
+                var terminado = estado is "entregado" or "devuelto" or "cancelado";
+                var susCambios = historial[lector.GetInt32(4)].ToArray();
+                (terminado ? terminados : paquetes).Add(new PaquetePuntoDto(lector.GetString(0),
                     enPunto ? EstadoPaquetePunto.EnElPunto : EstadoPaquetePunto.EnCamino)
                 {
-                    Repartidor = enPunto || lector.IsDBNull(2) ? null : lector.GetString(2),
-                    Matricula = enPunto || lector.IsDBNull(3) ? null : lector.GetString(3)
+                    Repartidor = enPunto || terminado || lector.IsDBNull(2) ? null : lector.GetString(2),
+                    Matricula = enPunto || terminado || lector.IsDBNull(3) ? null : lector.GetString(3),
+                    Llegada = susCambios.LastOrDefault(cambio => cambio.Estado == "en_punto_recogida")?.Fecha,
+                    EstadoActual = estado,
+                    Cambios = susCambios
                 });
             }
         }
 
         return new PuntoRecogidaDto(idUsuario, nombre, direccion, codigoPostal, horario, telefono,
-            CodigoQr(idUsuario), paquetes);
+            CodigoQr(idUsuario), paquetes)
+        {
+            Terminados = terminados.OrderByDescending(paquete => paquete.Cambios.LastOrDefault()?.Fecha).ToList()
+        };
     }
 
     public async Task<IReadOnlyList<PuntoAdminDto>> ListarAsync(CancellationToken cancellationToken)
