@@ -46,7 +46,7 @@ services:
       TLS_C: ES
       TLS_USE_DSAPRM: "true"
     ports:
-      - "21:21"
+      - "2121:21"   # el 21 suele estar ocupado en Windows (FileZilla Server, IIS)
       - "30000-30009:30000-30009"
     volumes:
       - ftp-datos:/home/ftpusers

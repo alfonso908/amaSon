@@ -134,7 +134,7 @@ La API revisa el correo nuevo del buzón cada `minutos_revision_imap` minutos (`
 
 ## 4a. Ficheros por FTP
 
-Los adjuntos del correo, los documentos, las reclamaciones y las firmas de entrega se guardan en un servidor FTP, siempre cifrado (FTPS). `docker compose up -d` arranca uno (`amason-ftp`, puertos 21 y 30000-30009). Sus datos van en el `.env`: `FTP_SERVIDOR`, `FTP_PUERTO`, `FTP_USUARIO`, `FTP_PASSWORD` y `FTP_CERTIFICADO_PROPIO=true`, este último solo para el de docker, que usa un certificado hecho por él mismo. Si `FTP_SERVIDOR` está vacío, los ficheros se guardan en una carpeta de este ordenador, como antes.
+Los adjuntos del correo, los documentos, las reclamaciones y las firmas de entrega se guardan en un servidor FTP, siempre cifrado (FTPS). `docker compose up -d` arranca uno (`amason-ftp`, puerto 2121 y 30000-30009 para las transferencias). Sus datos van en el `.env`: `FTP_SERVIDOR`, `FTP_PUERTO`, `FTP_USUARIO`, `FTP_PASSWORD` y `FTP_CERTIFICADO_PROPIO=true`, este último solo para el de docker, que usa un certificado hecho por él mismo. Si `FTP_SERVIDOR` está vacío, los ficheros se guardan en una carpeta de este ordenador, como antes.
 
 Para subir al FTP los ficheros que ya estaban en esa carpeta (con la misma ruta, así se siguen abriendo):
 
