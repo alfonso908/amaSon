@@ -355,7 +355,7 @@ Render está conectado a la rama **`rama-alfonso`**. Al subir un commit que camb
 ### Comprobar que funciona
 
 - `https://amason-api.onrender.com/salud` responde `"ok"` si la API está viva. La dirección principal (`/`) da **404**: es normal, la API no tiene página de inicio.
-- Si falla la base de datos, la API responde 503 con la causa que da MySQL (por ejemplo, `Access denied for user ...`), sin mostrar nunca la contraseña.
+- Si falla la base de datos, la API responde 503 sin detalles. En **Logs** queda el número del error de MySQL (por ejemplo, 1045 es usuario o contraseña incorrectos).
 - **Se duerme tras unos 15 minutos sin uso.** La primera petición después puede tardar hasta un minuto. Antes de una demostración, abre `/salud` un minuto antes.
 
 ### Desplegarla desde cero
