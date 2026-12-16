@@ -6,6 +6,7 @@ namespace AmaSonApi.Services;
 
 // Avisa si una furgoneta se sale de su ruta.
 // Cada vez que se planifica una ruta (al abrirla el repartidor o el administrador) se guarda su trazado.
+// Si no está guardado (la API se ha reiniciado), se vuelve a pedir al consultar las posiciones.
 // Con cada posición que manda el móvil se mide la distancia hasta el trazado más cercano de esa ruta:
 // si pasa de "Rutas:DesvioMetros" (150 m si no se configura), la furgoneta está desviada.
 // Se guardan todos los trazados del día de esa ruta porque, tras cada entrega, el recorrido se vuelve
@@ -16,6 +17,9 @@ public sealed class VigilanciaRutas(IConfiguration config)
 {
     private const double RadioTierra = 6_371_000; // metros
 
+    // Si no se puede calcular el trazado, cuánto se espera para volver a intentarlo (cupo de OpenRouteService)
+    private static readonly TimeSpan EsperaEntreIntentos = TimeSpan.FromMinutes(1);
+
     private readonly ConcurrentDictionary<int, Estado> _estados = new();
 
     // Para volver a "en ruta" tiene que acercarse algo más: así no parpadea el aviso cerca del límite
@@ -24,28 +28,37 @@ public sealed class VigilanciaRutas(IConfiguration config)
 
     public void Registrar(int idRepartidor, RutaRepartoDto ruta)
     {
-        // Un recorrido incompleto (AvisoPlan) no sirve: al ir a la parada que falta parecería un desvío
-        if (ruta.Plan is not { Trazado.Count: >= 2 } plan || ruta.AvisoPlan is not null)
+        // Un recorrido incompleto (AvisoPlan) también se vigila: si no, una sola dirección sin localizar dejaría
+        // la ruta sin avisos. A cambio, puede avisar cuando vaya a la parada que falta.
+        if (ruta.Plan is not { Trazado.Count: >= 2 } plan)
             return;
 
         var estado = _estados.GetOrAdd(idRepartidor, _ => new Estado());
         lock (estado)
         {
-            if (estado.IdRuta != ruta.Id)
-            {
-                // Ruta nueva: se olvida lo de la anterior
-                estado.IdRuta = ruta.Id;
-                estado.Trazados.Clear();
-                estado.Distancia = null;
-                estado.DesviadoDesde = null;
-            }
+            estado.UsarRuta(ruta.Id);
             if (!estado.Trazados.Any(trazado => ReferenceEquals(trazado, plan.Trazado) || trazado.SequenceEqual(plan.Trazado)))
                 estado.Trazados.Add(plan.Trazado);
         }
     }
 
-    // Se llama con cada posición nueva de la furgoneta
-    public void Comprobar(int idRepartidor, double latitud, double longitud)
+    // True si aún no se conoce el trazado de esa ruta y toca intentar calcularlo
+    public bool FaltaTrazado(int idRepartidor, int idRuta)
+    {
+        var estado = _estados.GetOrAdd(idRepartidor, _ => new Estado());
+        lock (estado)
+        {
+            estado.UsarRuta(idRuta);
+            if (estado.Trazados.Count > 0 || DateTimeOffset.UtcNow - estado.UltimoIntento < EsperaEntreIntentos)
+                return false;
+
+            estado.UltimoIntento = DateTimeOffset.UtcNow;
+            return true;
+        }
+    }
+
+    // Se llama con cada posición de la furgoneta. Hora: cuándo se tomó
+    public void Comprobar(int idRepartidor, double latitud, double longitud, DateTimeOffset hora)
     {
         if (!_estados.TryGetValue(idRepartidor, out var estado))
             return;
@@ -58,7 +71,7 @@ public sealed class VigilanciaRutas(IConfiguration config)
             var distancia = estado.Trazados.Min(trazado => DistanciaALinea(latitud, longitud, trazado));
             estado.Distancia = distancia;
             if (estado.DesviadoDesde is null && distancia > Umbral)
-                estado.DesviadoDesde = DateTimeOffset.UtcNow;
+                estado.DesviadoDesde = hora;
             else if (estado.DesviadoDesde is not null && distancia < Umbral * 0.7)
                 estado.DesviadoDesde = null;
         }
@@ -112,5 +125,19 @@ public sealed class VigilanciaRutas(IConfiguration config)
         public readonly List<IReadOnlyList<CoordenadaDto>> Trazados = [];
         public double? Distancia;
         public DateTimeOffset? DesviadoDesde;
+        public DateTimeOffset UltimoIntento;
+
+        // Con una ruta nueva se olvida lo de la anterior
+        public void UsarRuta(int idRuta)
+        {
+            if (IdRuta == idRuta)
+                return;
+
+            IdRuta = idRuta;
+            Trazados.Clear();
+            Distancia = null;
+            DesviadoDesde = null;
+            UltimoIntento = default;
+        }
     }
 }
