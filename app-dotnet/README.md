@@ -259,6 +259,10 @@ dotnet user-secrets set "Rutas:Almacen:Longitud" "-4.443150" --project src/AmaSo
 
 Reinicia la API tras configurar los secretos. La clave anterior `Rutas:ApiKey` también funciona. La API envía al geocodificador la calle y el código postal. El mapa marca el destino como aproximado si el geocodificador ubica la calle o estima la posición del portal. Si alguna dirección impide ordenar el recorrido completo, puedes seguir abriendo desde **Pedidos** las entregas que sí se puedan ubicar.
 
+### Direcciones en Málaga
+
+`sql/direcciones_malaga.sql` pasa a calles reales de Málaga las direcciones que estén fuera (clientes, paquetes, puntos, almacén, proveedores y pasos de los paquetes). Para ejecutarlo en la base que usa la API de este PC, haz doble clic en `cambiar-direcciones-malaga.bat`: enseña qué hay fuera, pide confirmación y guarda antes en Documentos un `.sql` con los valores de antes (importándolo se vuelve atrás).
+
 ### Administrador
 
 Entra con una cuenta con rol Ceo o Logistica para ver la barra del administrador:
