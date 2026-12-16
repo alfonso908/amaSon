@@ -50,7 +50,8 @@ export function textoAlerta(a: AlertaVista): string {
     </form>
   `,
   styles: `
-    .buscador { display: grid; gap: 0.375rem; margin-bottom: 1.5rem; max-width: 40rem; }
+    :host { display: block; margin-bottom: 1.5rem; }
+    .buscador { display: grid; gap: 0.375rem; max-width: 40rem; }
     .buscador label { font-weight: 500; }
     .buscador div { display: flex; gap: 0.5rem; }
     .buscador input { flex: 1; min-width: 0; }
@@ -82,7 +83,12 @@ export class Buscador {
     <p class="fecha secundario">{{ hoy() }}</p>
     <h1>{{ saludo() | t: { nombre: sesion.perfil()?.nombre } }}</h1>
     <p class="intro secundario">{{ 'admin.panel.entrada' | t }}</p>
-    <app-buscador />
+    <div class="atajos">
+      <app-buscador />
+      @if (sesion.tienePermiso('documentos')) {
+        <a routerLink="/admin/documentos" class="boton boton--oscuro">{{ 'panel.archivos' | t }}</a>
+      }
+    </div>
 
     <app-estado-vista [cargando]="panel.cargando() && !panel.datos()" [error]="panel.error()" (reintentar)="panel.cargar()">
       @if (panel.datos(); as p) {
@@ -143,6 +149,8 @@ export class Buscador {
   styles: `
     ${ESTILOS_OFICINA}
     ul { list-style: none; margin: 0; padding: 0; }
+    .atajos { display: flex; flex-wrap: wrap; align-items: end; gap: 0.75rem 1.5rem; margin-bottom: 1.5rem; }
+    .atajos app-buscador { flex: 1 1 24rem; max-width: 40rem; margin-bottom: 0; }
     .fecha { margin: 0; font-size: var(--t-s); }
     h2 { font-size: var(--t-xl); margin: 0 0 0.75rem; }
     section { margin-bottom: 2rem; }

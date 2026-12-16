@@ -38,13 +38,13 @@ public class OficinaTests(ApiAmason api) : IClassFixture<ApiAmason>
         await using var transaccion = await bd.Database.BeginTransactionAsync();
         var documentos = s.GetRequiredService<ServicioDocumentos>();
 
-        var deElena = await documentos.ListarAsync(Elena, null, null, false);
+        var deElena = await documentos.ListarAsync(Elena, new FiltroDocumentos());
         Assert.False(deElena.VeTodos);
         Assert.All(deElena.Documentos, d => Assert.Equal(3, d.IdDepartamento));
         Assert.Contains(deElena.Documentos, d => d.Nombre == "Manual de reparto");
         var ajeno = await Assert.ThrowsAsync<ExcepcionNegocio>(() => documentos.VersionesAsync(Elena, 1));   // factura de Contabilidad
         Assert.Equal(404, ajeno.Estado);
-        Assert.True((await documentos.ListarAsync(Laura, null, null, false)).VeTodos);
+        Assert.True((await documentos.ListarAsync(Laura, new FiltroDocumentos())).VeTodos);
 
         using var fichero = new MemoryStream(Encoding.UTF8.GetBytes("v1"));
         var subir = await Assert.ThrowsAsync<ExcepcionNegocio>(() => documentos.SubirAsync(Elena, "Plan", "otro", 6, fichero, "plan.txt", 2));
@@ -57,6 +57,45 @@ public class OficinaTests(ApiAmason api) : IClassFixture<ApiAmason>
         var almacen = s.GetRequiredService<AlmacenAdjuntos>();
         foreach (var ruta in await bd.DocumentoVersion.Where(v => v.IdDocumento == id).Select(v => v.RutaFichero).ToListAsync())
             await almacen.BorrarAsync(ruta);
+    }
+
+    [FactBd]
+    public async Task Los_archivos_se_ordenan_en_carpetas_y_una_carpeta_con_documentos_no_se_borra()
+    {
+        using var ambito = api.Services.CreateScope();
+        var s = ambito.ServiceProvider;
+        var bd = s.GetRequiredService<AmasonContext>();
+        await using var transaccion = await bd.Database.BeginTransactionAsync();
+        var documentos = s.GetRequiredService<ServicioDocumentos>();
+        var carpeta = "Prueba " + Guid.NewGuid().ToString("N")[..6];
+
+        await documentos.CrearCarpetaAsync(Elena, new PeticionCarpetaArchivos(null, null, carpeta));
+        await Assert.ThrowsAsync<ExcepcionNegocio>(() => documentos.CrearCarpetaAsync(Elena, new PeticionCarpetaArchivos(null, null, carpeta)));
+        await Assert.ThrowsAsync<ExcepcionNegocio>(() => documentos.CrearCarpetaAsync(Elena, new PeticionCarpetaArchivos(null, null, "../fuera")));
+        var ajena = await Assert.ThrowsAsync<ExcepcionNegocio>(() => documentos.CrearCarpetaAsync(Elena, new PeticionCarpetaArchivos(6, null, "Mía")));
+        Assert.Equal(403, ajena.Estado);
+        var exe = await Assert.ThrowsAsync<ExcepcionNegocio>(() => documentos.SubirAsync(Elena, "Virus", "otro", null, new MemoryStream([1]), "x.exe", 1));
+        Assert.Equal(400, exe.Estado);
+
+        var id = await documentos.SubirAsync(Elena, "Ruta norte", "otro", null, new MemoryStream(Encoding.UTF8.GetBytes("a")), "ruta.txt", 1, default, carpeta);
+        var dentro = await documentos.ListarAsync(Elena, new FiltroDocumentos(Carpeta: carpeta));
+        Assert.Equal(["Ruta norte"], dentro.Documentos.Select(d => d.Nombre));
+        Assert.Contains(carpeta, dentro.Carpetas);
+        Assert.DoesNotContain((await documentos.ListarAsync(Elena, new FiltroDocumentos())).Documentos, d => d.Id == id);
+        Assert.Contains((await documentos.ListarAsync(Elena, new FiltroDocumentos(Buscar: "Ruta norte"))).Documentos, d => d.Id == id && d.Carpeta == carpeta);
+
+        var llena = await Assert.ThrowsAsync<ExcepcionNegocio>(() => documentos.BorrarCarpetaAsync(Elena, null, carpeta));
+        Assert.Equal(409, llena.Estado);
+        await documentos.RenombrarCarpetaAsync(Elena, new PeticionCarpetaArchivos(null, carpeta, carpeta + " bis"));
+        Assert.Equal(carpeta + " bis", (await documentos.ListarAsync(Elena, new FiltroDocumentos(Buscar: "Ruta norte"))).Documentos.Single(d => d.Id == id).Carpeta);
+        await documentos.MoverAsync(Elena, id, new PeticionMover(""));
+        var versiones = await documentos.VersionesAsync(Elena, id);
+        Assert.Equal("Movido a la carpeta principal", versiones[0].Comentario);
+        Assert.Equal("a", Encoding.UTF8.GetString((await documentos.FicheroAsync(Elena, id, null)).Contenido));
+        await documentos.BorrarCarpetaAsync(Elena, null, carpeta + " bis");
+
+        var almacen = s.GetRequiredService<AlmacenAdjuntos>();
+        await almacen.BorrarAsync((await bd.Documento.AsNoTracking().SingleAsync(d => d.IdDocumento == id)).RutaFichero);
     }
 
     [FactBd]

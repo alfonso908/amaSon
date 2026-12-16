@@ -19,18 +19,54 @@ public sealed class DocumentosController(ServicioDocumentos documentos) : Contro
 
     [HttpGet]
     [Permiso("documentos")]
-    public Task<DocumentosDe> Listar([FromQuery] int? departamento, [FromQuery] string? buscar, [FromQuery] bool eliminados, CancellationToken ct) =>
-        documentos.ListarAsync(Yo, departamento, buscar, eliminados, ct);
+    public Task<DocumentosDe> Listar([FromQuery] FiltroDocumentos filtro, CancellationToken ct) => documentos.ListarAsync(Yo, filtro, ct);
+
+    [HttpPost("carpetas")]
+    [Permiso("documentos", NivelPermiso.Editar)]
+    [Accion("crear_carpeta", "documento")]
+    public async Task<IActionResult> CrearCarpeta(PeticionCarpetaArchivos p, CancellationToken ct)
+    {
+        await documentos.CrearCarpetaAsync(Yo, p, ct);
+        return StatusCode(201);
+    }
+
+    [HttpPut("carpetas")]
+    [Permiso("documentos", NivelPermiso.Editar)]
+    [Accion("renombrar_carpeta", "documento")]
+    public async Task<IActionResult> RenombrarCarpeta(PeticionCarpetaArchivos p, CancellationToken ct)
+    {
+        await documentos.RenombrarCarpetaAsync(Yo, p, ct);
+        return NoContent();
+    }
+
+    [HttpDelete("carpetas")]
+    [Permiso("documentos", NivelPermiso.Editar)]
+    [Accion("borrar_carpeta", "documento")]
+    public async Task<IActionResult> BorrarCarpeta([FromQuery] int? departamento, [FromQuery] string? carpeta, CancellationToken ct)
+    {
+        await documentos.BorrarCarpetaAsync(Yo, departamento, carpeta, ct);
+        return NoContent();
+    }
+
+    [HttpPut("{id:int}/carpeta")]
+    [Permiso("documentos", NivelPermiso.Editar)]
+    [Accion("mover_documento", "documento")]
+    public async Task<IActionResult> Mover(int id, PeticionMover p, CancellationToken ct)
+    {
+        await documentos.MoverAsync(Yo, id, p, ct);
+        return NoContent();
+    }
 
     [HttpPost]
     [Permiso("documentos", NivelPermiso.Editar)]
     [Accion("subir_documento", "documento")]
     [RequestSizeLimit(ServicioDocumentos.TamanoMaximo + 64 * 1024)]
-    public async Task<IActionResult> Subir([FromForm] string? nombre, [FromForm] string? tipo, [FromForm] int? departamento, IFormFile? fichero, CancellationToken ct)
+    public async Task<IActionResult> Subir([FromForm] string? nombre, [FromForm] string? tipo, [FromForm] int? departamento, [FromForm] string? carpeta,
+        IFormFile? fichero, CancellationToken ct)
     {
         if (fichero is null) return BadRequest(new { mensaje = "Elige un fichero." });
         await using var contenido = fichero.OpenReadStream();
-        var id = await documentos.SubirAsync(Yo, nombre, tipo, departamento, contenido, fichero.FileName, fichero.Length, ct);
+        var id = await documentos.SubirAsync(Yo, nombre, tipo, departamento, contenido, fichero.FileName, fichero.Length, ct, carpeta);
         HttpContext.Items[ClavesContexto.IdAfectado] = (long)id;
         return StatusCode(201, new Creado(id));
     }

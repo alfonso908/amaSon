@@ -227,3 +227,13 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **Cómo.** Comprueba la firma del comercio, pide la tarjeta (número correcto, caducidad futura y CVV), registra la respuesta como lo haría el aviso de REDSYS y vuelve a `/pedido/resultado` con la respuesta firmada. Respuestas: `0000` aceptado, `0190` con la tarjeta 4000 0000 0000 0002, `9915` al cancelar. Las devoluciones se dan por hechas (`0900`).
 - **Clave.** Se crea al arrancar la API y no se guarda: si la API se reinicia en mitad de un pago, ese pago se repite desde Mis pedidos.
 - **Textos.** La página imita la del banco, que no es de amaSón, así que sus textos están en el código y solo en español.
+
+## Archivos como un drive (16/12)
+
+- **Carpetas.** Son carpetas de verdad del FTP: `documentos/d{departamento}/{carpeta}/{fichero}`. No hay tabla de carpetas: la lista sale del FTP y de las rutas de los documentos. Los documentos subidos antes están en la carpeta principal de su departamento.
+- **Mover y renombrar.** Al cambiar `ruta_fichero`, el trigger sube la versión del documento. Se aprovecha: la versión nueva lleva en `comentario` el cambio ("Movido a «Facturas»", "Carpeta … renombrada …"), así queda en el historial. Las versiones anteriores se mueven con el documento.
+- **Borrar carpeta.** Solo si no queda ningún documento dentro, tampoco eliminados ni versiones antiguas.
+- **Quién ve qué.** Hace falta el permiso `documentos`. Cada uno ve su departamento; Dirección y el nivel total ven todos. Lo compartido con `documento_permiso` sale al buscar. Crear, mover y renombrar piden editar; eliminar un documento, total.
+- **Buscar.** Con texto busca en todas las carpetas de lo que puede ver y dice dónde está cada resultado; sin texto, enseña la carpeta abierta.
+- **Ficheros.** Hasta 10 MB y solo PDF, Office/OpenOffice, texto, CSV, imágenes y ZIP. Lo comprueba la API; la web avisa antes.
+- **Panel.** Quien tiene el permiso de documentos ve el botón "Abrir los archivos" junto al buscador.

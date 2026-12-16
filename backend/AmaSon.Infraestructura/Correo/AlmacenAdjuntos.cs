@@ -60,6 +60,63 @@ public sealed class AlmacenAdjuntos(IConfiguration config)
         if (await ftp.FileExists(ruta, ct)) await ftp.DeleteFile(ruta, ct);
     }
 
+    /// <summary>Todas las carpetas que hay debajo de una (rutas relativas a ella, con /). Vacío si no existe.</summary>
+    public async Task<List<string>> CarpetasAsync(string ruta, CancellationToken ct = default)
+    {
+        if (!ConFtp)
+            return Directory.Exists(Local(ruta))
+                ? Directory.EnumerateDirectories(Local(ruta), "*", SearchOption.AllDirectories)
+                    .Select(d => Path.GetRelativePath(Local(ruta), d).Replace(Path.DirectorySeparatorChar, '/')).ToList()
+                : [];
+        await using var ftp = await ConectarAsync(ct);
+        if (!await ftp.DirectoryExists(ruta, ct)) return [];
+        var raiz = (await ftp.GetListing(ruta, FtpListOption.Recursive, ct))
+            .Where(i => i.Type == FtpObjectType.Directory).Select(i => i.FullName).ToList();
+        var prefijo = "/" + ruta.Trim('/') + "/";
+        return raiz.Select(r => "/" + r.TrimStart('/')).Where(r => r.Contains(prefijo))
+            .Select(r => r[(r.IndexOf(prefijo, StringComparison.Ordinal) + prefijo.Length)..]).ToList();
+    }
+
+    public async Task CrearCarpetaAsync(string ruta, CancellationToken ct = default)
+    {
+        if (!ConFtp)
+        {
+            Directory.CreateDirectory(Local(ruta));
+            return;
+        }
+        await using var ftp = await ConectarAsync(ct);
+        if (!await ftp.CreateDirectory(ruta, true, ct)) throw new IOException("No se ha podido crear la carpeta en el servidor FTP.");
+    }
+
+    /// <summary>Mueve o renombra un fichero o una carpeta (con lo que tenga dentro).</summary>
+    public async Task MoverAsync(string de, string a, bool esCarpeta, CancellationToken ct = default)
+    {
+        if (!ConFtp)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Local(a))!);
+            if (esCarpeta) Directory.Move(Local(de), Local(a));
+            else File.Move(Local(de), Local(a));
+            return;
+        }
+        await using var ftp = await ConectarAsync(ct);
+        var padre = a[..Math.Max(0, a.LastIndexOf('/'))];
+        if (padre.Length > 0) await ftp.CreateDirectory(padre, true, ct);
+        var hecho = esCarpeta ? await ftp.MoveDirectory(de, a, FtpRemoteExists.NoCheck, ct) : await ftp.MoveFile(de, a, FtpRemoteExists.NoCheck, ct);
+        if (!hecho) throw new IOException("No se ha podido mover en el servidor FTP.");
+    }
+
+    /// <summary>Borra una carpeta con sus subcarpetas. Quien llama comprueba antes que no queda ningún fichero que se use.</summary>
+    public async Task BorrarCarpetaAsync(string ruta, CancellationToken ct = default)
+    {
+        if (!ConFtp)
+        {
+            if (Directory.Exists(Local(ruta))) Directory.Delete(Local(ruta), true);
+            return;
+        }
+        await using var ftp = await ConectarAsync(ct);
+        if (await ftp.DirectoryExists(ruta, ct)) await ftp.DeleteDirectory(ruta, ct);
+    }
+
     /// <summary>Sube al FTP los ficheros que se guardaron en disco antes de usar FTP, con la misma ruta. Devuelve cuántos.</summary>
     public async Task<int> SubirLocalesAsync(CancellationToken ct = default)
     {

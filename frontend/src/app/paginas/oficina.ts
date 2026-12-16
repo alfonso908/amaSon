@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { CurrencyPipe, DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, effect, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -38,11 +38,16 @@ interface DocumentoVista {
   fecha: string;
   version: number;
   eliminado: boolean;
+  carpeta: string;
+  extension: string;
 }
 interface DocumentosDe {
   documentos: DocumentoVista[];
   departamentos: { id: number; nombre: string }[];
   veTodos: boolean;
+  departamento: number;
+  carpeta: string;
+  carpetas: string[];
 }
 interface Historial {
   versiones: { version: number; subidoPor: string; fecha: string; comentario: string | null }[];
@@ -50,7 +55,31 @@ interface Historial {
 }
 
 const TIPOS_DOCUMENTO = ['otro', 'factura', 'albaran', 'reclamacion'];
+/** Las mismas que acepta la API; aquí solo para avisar antes de subir. */
+const EXTENSIONES = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'odt', 'ods', 'odp', 'txt', 'csv', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'zip'];
+const TAMANO_MAXIMO = 10 * 1024 * 1024;
+const NOMBRE_CARPETA = /^[\p{L}\p{N} _\-().,]{1,60}$/u;
 
+/** Qué falla en el fichero elegido, o null. La API lo vuelve a comprobar. */
+export function errorFichero(f: File | undefined): string | null {
+  if (!f) return t('oficina.documentos.falta_fichero');
+  if (f.size === 0) return t('oficina.documentos.fichero_vacio');
+  if (f.size > TAMANO_MAXIMO) return t('oficina.documentos.fichero_grande');
+  if (!EXTENSIONES.includes(f.name.split('.').pop()?.toLowerCase() ?? '')) return t('oficina.documentos.fichero_tipo');
+  return null;
+}
+
+/** Qué falla en el nombre de una carpeta, o null. */
+export function errorCarpeta(nombre: string): string | null {
+  const n = nombre.trim();
+  if (!n) return t('oficina.documentos.carpeta.falta');
+  return !NOMBRE_CARPETA.test(n) || /^\.+$/.test(n) ? t('oficina.documentos.carpeta.no_valida') : null;
+}
+
+/**
+ * Archivos del departamento organizados en carpetas, como un drive. Arriba se elige el departamento (si puede ver
+ * otros), se busca en todas las carpetas o se filtra por tipo; la ruta de la carpeta abierta se puede pulsar para subir.
+ */
 @Component({
   selector: 'app-documentos',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -61,62 +90,155 @@ const TIPOS_DOCUMENTO = ['otro', 'factura', 'albaran', 'reclamacion'];
     @if (hecho()) { <app-aviso tipo="exito">{{ hecho() }}</app-aviso> }
     @if (errorAccion()) { <app-aviso tipo="error">{{ errorAccion() }}</app-aviso> }
 
-    @if (puede('editar')) {
-      <form class="panel" (ngSubmit)="subir(ficheroNuevo)">
-        <h2>{{ 'oficina.documentos.subir' | t }}</h2>
-        <div class="barra">
-          <div><label for="doc-nombre">{{ 'oficina.documentos.nombre' | t }}</label><input id="doc-nombre" name="nombre" [(ngModel)]="nuevo.nombre" maxlength="150" required /></div>
-          <div>
-            <label for="doc-tipo">{{ 'oficina.documentos.tipo' | t }}</label>
-            <select id="doc-tipo" name="tipo" [(ngModel)]="nuevo.tipo">
-              @for (tp of tipos; track tp) { <option [value]="tp">{{ 'oficina.documentos.tipo.' + tp | t }}</option> }
-            </select>
-          </div>
-          @if (datos()?.veTodos) {
-            <div>
-              <label for="doc-dep">{{ 'oficina.documentos.departamento' | t }}</label>
-              <select id="doc-dep" name="departamento" [(ngModel)]="nuevo.departamento">
-                @for (d of datos()?.departamentos ?? []; track d.id) { <option [ngValue]="d.id">{{ d.nombre }}</option> }
-              </select>
-            </div>
-          }
-          <div><label for="doc-fichero">{{ 'oficina.documentos.fichero' | t }}</label><input #ficheroNuevo id="doc-fichero" type="file" /></div>
-          <button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">{{ 'oficina.documentos.subir' | t }}</button>
+    <form class="barra filtros" role="search" (ngSubmit)="cargar()">
+      @if ((datos()?.departamentos?.length ?? 0) > 1) {
+        <div>
+          <label for="filtro-dep">{{ 'oficina.documentos.departamento' | t }}</label>
+          <select id="filtro-dep" name="dep" [(ngModel)]="filtro.departamento" (ngModelChange)="abrir('')">
+            @for (d of datos()?.departamentos ?? []; track d.id) { <option [ngValue]="d.id">{{ d.nombre }}</option> }
+          </select>
         </div>
-      </form>
-    }
-
-    <div class="barra">
+      }
+      <div class="crece">
+        <label for="filtro-buscar">{{ 'oficina.documentos.buscar' | t }}</label>
+        <input id="filtro-buscar" name="buscar" type="search" [(ngModel)]="filtro.buscar" />
+      </div>
       <div>
-        <label for="filtro-dep">{{ 'oficina.documentos.departamento' | t }}</label>
-        <select id="filtro-dep" [(ngModel)]="filtro.departamento" (ngModelChange)="cargar()">
-          <option [ngValue]="null">{{ 'oficina.todos' | t }}</option>
-          @for (d of datos()?.departamentos ?? []; track d.id) { <option [ngValue]="d.id">{{ d.nombre }}</option> }
+        <label for="filtro-tipo">{{ 'oficina.documentos.tipo' | t }}</label>
+        <select id="filtro-tipo" name="tipo" [(ngModel)]="filtro.tipo" (ngModelChange)="cargar()">
+          <option value="">{{ 'oficina.todos' | t }}</option>
+          @for (tp of tipos; track tp) { <option [value]="tp">{{ 'oficina.documentos.tipo.' + tp | t }}</option> }
         </select>
       </div>
-      <div><label for="filtro-buscar">{{ 'oficina.buscar' | t }}</label><input id="filtro-buscar" type="search" [(ngModel)]="filtro.buscar" (keyup.enter)="cargar()" /></div>
-      <label class="casilla"><input type="checkbox" [(ngModel)]="filtro.eliminados" (ngModelChange)="cargar()" /> {{ 'oficina.documentos.ver_eliminados' | t }}</label>
-      <button type="button" class="boton" (click)="cargar()">{{ 'oficina.buscar' | t }}</button>
-    </div>
+      <div>
+        <label for="filtro-orden">{{ 'oficina.documentos.orden' | t }}</label>
+        <select id="filtro-orden" name="orden" [(ngModel)]="filtro.orden" (ngModelChange)="cargar()">
+          <option value="fecha">{{ 'oficina.documentos.orden.fecha' | t }}</option>
+          <option value="nombre">{{ 'oficina.documentos.orden.nombre' | t }}</option>
+          <option value="tipo">{{ 'oficina.documentos.orden.tipo' | t }}</option>
+        </select>
+      </div>
+      <label class="casilla"><input type="checkbox" name="eliminados" [(ngModel)]="filtro.eliminados" (ngModelChange)="cargar()" /> {{ 'oficina.documentos.ver_eliminados' | t }}</label>
+      <button type="submit" class="boton">{{ 'oficina.buscar' | t }}</button>
+    </form>
 
-    <app-estado-vista [cargando]="cargando()" [error]="error()" [vacio]="(datos()?.documentos?.length ?? 0) === 0" [textoVacio]="'oficina.documentos.vacio' | t" (reintentar)="cargar()">
+    @if (buscando()) {
+      <p class="ruta">
+        {{ 'oficina.documentos.resultados' | t: { texto: ultimaBusqueda() } }}
+        <button type="button" class="boton boton--texto" (click)="abrir(filtro.carpeta)">{{ 'oficina.documentos.quitar_busqueda' | t }}</button>
+      </p>
+    } @else {
+      <nav class="ruta" [attr.aria-label]="'oficina.documentos.ruta' | t">
+        <ol>
+          <li><button type="button" class="boton boton--texto" (click)="abrir('')" [attr.aria-current]="carpeta() === '' ? 'page' : null">{{ nombreDepartamento() }}</button></li>
+          @for (paso of pasos(); track paso.ruta) {
+            <li><button type="button" class="boton boton--texto" (click)="abrir(paso.ruta)" [attr.aria-current]="paso.ruta === carpeta() ? 'page' : null">{{ paso.nombre }}</button></li>
+          }
+        </ol>
+      </nav>
+    }
+
+    @if (puede('editar') && !buscando()) {
+      <div class="acciones crear">
+        <button type="button" class="boton boton--oscuro" [attr.aria-expanded]="panel() === 'subir'" (click)="alternar('subir')">{{ 'oficina.documentos.subir' | t }}</button>
+        <button type="button" class="boton" [attr.aria-expanded]="panel() === 'carpeta'" (click)="alternar('carpeta')">{{ 'oficina.documentos.carpeta.nueva' | t }}</button>
+      </div>
+
+      @if (panel() === 'subir') {
+        <form class="panel" (ngSubmit)="subir(ficheroNuevo)" novalidate>
+          <h2>{{ 'oficina.documentos.subir_en' | t: { carpeta: carpeta() || nombreDepartamento() } }}</h2>
+          <div class="barra">
+            <div class="crece">
+              <label for="doc-fichero">{{ 'oficina.documentos.fichero' | t }}</label>
+              <input #ficheroNuevo id="doc-fichero" type="file" [attr.accept]="aceptar" (change)="elegido(ficheroNuevo)"
+                     [attr.aria-invalid]="errores.fichero ? true : null" [attr.aria-describedby]="errores.fichero ? 'err-fichero' : 'ayuda-fichero'" />
+              @if (errores.fichero) { <p id="err-fichero" class="error-campo">{{ errores.fichero }}</p> }
+              @else { <p id="ayuda-fichero" class="pequeno secundario">{{ 'oficina.documentos.fichero.ayuda' | t }}</p> }
+            </div>
+            <div class="crece">
+              <label for="doc-nombre">{{ 'oficina.documentos.nombre' | t }} <span class="secundario">{{ 'comun.campo.opcional' | t }}</span></label>
+              <input id="doc-nombre" name="nombre" [(ngModel)]="nuevo.nombre" maxlength="150" />
+            </div>
+            <div>
+              <label for="doc-tipo">{{ 'oficina.documentos.tipo' | t }}</label>
+              <select id="doc-tipo" name="tipo" [(ngModel)]="nuevo.tipo">
+                @for (tp of tipos; track tp) { <option [value]="tp">{{ 'oficina.documentos.tipo.' + tp | t }}</option> }
+              </select>
+            </div>
+            <button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">{{ (ocupado() ? 'comun.enviando' : 'oficina.documentos.subir') | t }}</button>
+          </div>
+        </form>
+      }
+
+      @if (panel() === 'carpeta') {
+        <form class="panel" (ngSubmit)="crearCarpeta()" novalidate>
+          <h2>{{ 'oficina.documentos.carpeta.nueva_en' | t: { carpeta: carpeta() || nombreDepartamento() } }}</h2>
+          <div class="barra">
+            <div class="crece">
+              <label for="carpeta-nombre">{{ 'oficina.documentos.carpeta.nombre' | t }}</label>
+              <input id="carpeta-nombre" name="carpeta" [(ngModel)]="nombreCarpeta" maxlength="60"
+                     [attr.aria-invalid]="errores.carpeta ? true : null" [attr.aria-describedby]="errores.carpeta ? 'err-carpeta' : null" />
+              @if (errores.carpeta) { <p id="err-carpeta" class="error-campo">{{ errores.carpeta }}</p> }
+            </div>
+            <button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">{{ 'oficina.documentos.carpeta.crear' | t }}</button>
+          </div>
+        </form>
+      }
+    }
+
+    <app-estado-vista [cargando]="cargando()" [error]="error()" [vacio]="subcarpetas().length === 0 && (datos()?.documentos?.length ?? 0) === 0"
+                      [textoVacio]="(buscando() ? 'oficina.documentos.vacio' : 'oficina.documentos.carpeta_vacia') | t" (reintentar)="cargar()">
       <div class="tabla-contenedor">
         <table class="tabla">
-          <caption class="solo-lectores">{{ 'oficina.documentos.titulo' | t }}</caption>
+          <caption class="solo-lectores">{{ carpeta() || nombreDepartamento() }}</caption>
           <thead>
             <tr>
               <th scope="col">{{ 'oficina.documentos.nombre' | t }}</th><th scope="col">{{ 'oficina.documentos.tipo' | t }}</th>
-              <th scope="col">{{ 'oficina.documentos.departamento' | t }}</th><th scope="col">{{ 'oficina.documentos.version' | t }}</th>
+              <th scope="col">{{ (buscando() ? 'oficina.documentos.donde' : 'oficina.documentos.version') | t }}</th>
               <th scope="col">{{ 'oficina.documentos.subido' | t }}</th><th scope="col">{{ 'oficina.acciones' | t }}</th>
             </tr>
           </thead>
           <tbody>
+            @for (c of subcarpetas(); track c) {
+              <tr>
+                <td>
+                  @if (renombrando() === c) {
+                    <form class="en-linea" (ngSubmit)="renombrar(c)" novalidate>
+                      <label [for]="'ren-' + $index" class="solo-lectores">{{ 'oficina.documentos.carpeta.nombre' | t }}</label>
+                      <input [id]="'ren-' + $index" name="nombre" [(ngModel)]="nombreCarpeta" maxlength="60"
+                             [attr.aria-invalid]="errores.carpeta ? true : null" [attr.aria-describedby]="errores.carpeta ? 'err-ren' : null" />
+                      <button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">{{ 'oficina.documentos.carpeta.guardar' | t }}</button>
+                      <button type="button" class="boton" (click)="renombrando.set(null)">{{ 'oficina.documentos.cancelar' | t }}</button>
+                      @if (errores.carpeta) { <p id="err-ren" class="error-campo">{{ errores.carpeta }}</p> }
+                    </form>
+                  } @else {
+                    <button type="button" class="boton boton--texto nombre-carpeta" (click)="abrir(c)">{{ ultimo(c) }}</button>
+                  }
+                </td>
+                <td>{{ 'oficina.documentos.carpeta' | t }}</td>
+                <td></td><td></td>
+                <td>
+                  @if (puede('editar') && renombrando() !== c) {
+                    <div class="acciones">
+                      <button type="button" class="boton" (click)="empezarRenombrar(c)">{{ 'oficina.documentos.carpeta.renombrar' | t }}</button>
+                      <button type="button" class="boton boton--peligro" (click)="borrarCarpeta(c)">{{ 'oficina.documentos.carpeta.borrar' | t }}</button>
+                    </div>
+                  }
+                </td>
+              </tr>
+            }
             @for (d of datos()?.documentos ?? []; track d.id) {
               <tr>
-                <td>{{ d.nombre }} @if (d.eliminado) { <app-etiqueta-estado estado="eliminado" /> }</td>
+                <td>
+                  {{ d.nombre }} <span class="pequeno secundario">{{ d.extension.toUpperCase() }}</span>
+                  @if (d.eliminado) { <app-etiqueta-estado estado="eliminado" /> }
+                </td>
                 <td>{{ 'oficina.documentos.tipo.' + d.tipo | t }}</td>
-                <td>{{ d.departamento }}</td>
-                <td class="num">{{ d.version }}</td>
+                @if (buscando()) {
+                  <td><button type="button" class="boton boton--texto" (click)="irA(d)">{{ d.departamento }}{{ d.carpeta ? ' / ' + d.carpeta : '' }}</button></td>
+                } @else {
+                  <td class="num">{{ d.version }}</td>
+                }
                 <td>{{ d.subidoPor }}, {{ d.fecha | date: 'dd/MM/yyyy HH:mm' }}</td>
                 <td>
                   <div class="acciones">
@@ -125,8 +247,9 @@ const TIPOS_DOCUMENTO = ['otro', 'factura', 'albaran', 'reclamacion'];
                     @if (puede('editar') && !d.eliminado) {
                       <label class="boton boton--fichero">
                         {{ 'oficina.documentos.nueva_version' | t }}
-                        <input type="file" class="solo-lectores" (change)="nuevaVersion(d, $event)" />
+                        <input type="file" class="solo-lectores" [attr.accept]="aceptar" (change)="nuevaVersion(d, $event)" />
                       </label>
+                      <button type="button" class="boton" [attr.aria-expanded]="moviendo() === d.id" (click)="empezarMover(d)">{{ 'oficina.documentos.mover' | t }}</button>
                     }
                     @if (puede('total')) {
                       <button type="button" class="boton" [class.boton--peligro]="!d.eliminado" (click)="eliminar(d)">
@@ -134,11 +257,22 @@ const TIPOS_DOCUMENTO = ['otro', 'factura', 'albaran', 'reclamacion'];
                       </button>
                     }
                   </div>
+                  @if (moviendo() === d.id) {
+                    <form class="en-linea mover" (ngSubmit)="mover(d)">
+                      <label [for]="'mover-' + d.id">{{ 'oficina.documentos.mover_a' | t }}</label>
+                      <select [id]="'mover-' + d.id" name="destino" [(ngModel)]="destino">
+                        <option value="">{{ d.departamento }}</option>
+                        @for (c of datos()?.carpetas ?? []; track c) { <option [value]="c">{{ c }}</option> }
+                      </select>
+                      <button type="submit" class="boton boton--oscuro" [disabled]="ocupado() || destino === d.carpeta">{{ 'oficina.documentos.mover' | t }}</button>
+                      <button type="button" class="boton" (click)="moviendo.set(null)">{{ 'oficina.documentos.cancelar' | t }}</button>
+                    </form>
+                  }
                 </td>
               </tr>
               @if (abierto() === d.id) {
                 <tr>
-                  <td colspan="6">
+                  <td colspan="5">
                     @if (historial(); as h) {
                       <div class="historial">
                         <section>
@@ -147,7 +281,7 @@ const TIPOS_DOCUMENTO = ['otro', 'factura', 'albaran', 'reclamacion'];
                             @for (v of h.versiones; track v.version) {
                               <li>
                                 <button type="button" class="boton boton--texto" (click)="bajar(d, v.version)">{{ 'oficina.documentos.version_n' | t: { n: v.version } }}</button>
-                                {{ v.subidoPor }}, {{ v.fecha | date: 'dd/MM/yyyy HH:mm' }}
+                                {{ v.subidoPor }}, {{ v.fecha | date: 'dd/MM/yyyy HH:mm' }}@if (v.comentario) {<span>. {{ v.comentario }}</span>}
                               </li>
                             }
                           </ul>
@@ -175,7 +309,18 @@ const TIPOS_DOCUMENTO = ['otro', 'factura', 'albaran', 'reclamacion'];
     </app-estado-vista>
   `,
   styles: ESTILOS_OFICINA + `
+    .barra .crece { flex: 1 1 14rem; }
     .casilla { display: flex; gap: 0.5rem; align-items: center; min-height: 44px; font-weight: 400; }
+    .ruta { margin: 0 0 1rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+    .ruta ol { list-style: none; display: flex; flex-wrap: wrap; align-items: center; margin: 0; padding: 0; }
+    .ruta li + li::before { content: '/'; margin: 0 0.375rem; color: var(--texto-secundario); }
+    .ruta [aria-current] { font-weight: 700; text-decoration: none; color: var(--texto); }
+    .crear { margin-bottom: 1rem; }
+    .nombre-carpeta { font-weight: 700; }
+    .en-linea { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+    .en-linea input, .en-linea select { width: auto; flex: 1 1 10rem; }
+    .mover { margin-top: 0.5rem; }
+    .error-campo { margin: 0; color: var(--error); font-weight: 500; flex: 1 1 100%; }
     .boton--fichero { cursor: pointer; }
     .boton--fichero:focus-within { outline: 3px solid var(--verde-oscuro); outline-offset: 2px; }
     .historial { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem; }
@@ -187,45 +332,175 @@ export class Documentos extends PantallaOficina<DocumentosDe> {
   private readonly sesion = inject(SesionServicio);
   private readonly confirmacion = inject(Confirmacion);
   protected readonly tipos = TIPOS_DOCUMENTO;
+  protected readonly aceptar = EXTENSIONES.map((e) => '.' + e).join(',');
   protected readonly abierto = signal<number | null>(null);
   protected readonly historial = signal<Historial | null>(null);
-  protected filtro = { departamento: null as number | null, buscar: '', eliminados: false };
-  protected nuevo = { nombre: '', tipo: 'otro', departamento: null as number | null };
+  protected readonly panel = signal<'subir' | 'carpeta' | null>(null);
+  protected readonly renombrando = signal<string | null>(null);
+  protected readonly moviendo = signal<number | null>(null);
+  protected readonly ultimaBusqueda = signal('');
+  protected filtro = { departamento: null as number | null, carpeta: '', buscar: '', tipo: '', orden: 'fecha', eliminados: false };
+  protected nuevo = { nombre: '', tipo: 'otro' };
+  protected nombreCarpeta = '';
+  protected destino = '';
+  protected errores: { fichero?: string | null; carpeta?: string | null } = {};
+
+  protected readonly carpeta = computed(() => this.datos()?.carpeta ?? '');
+  protected readonly buscando = computed(() => this.datos() !== null && this.ultimaBusqueda() !== '');
+  protected readonly pasos = computed(() => {
+    const partes = this.carpeta() ? this.carpeta().split('/') : [];
+    return partes.map((nombre, i) => ({ nombre, ruta: partes.slice(0, i + 1).join('/') }));
+  });
+  /** Las carpetas que cuelgan directamente de la abierta. */
+  protected readonly subcarpetas = computed(() => {
+    if (this.buscando()) return [];
+    const base = this.carpeta() ? this.carpeta() + '/' : '';
+    return (this.datos()?.carpetas ?? []).filter((c) => c.startsWith(base) && c !== this.carpeta() && !c.slice(base.length).includes('/'));
+  });
+  protected readonly nombreDepartamento = computed(() => {
+    const d = this.datos();
+    return d?.departamentos.find((x) => x.id === d.departamento)?.nombre ?? t('oficina.documentos.titulo');
+  });
 
   constructor() {
     super();
-    this.cargar();
+    void this.cargar();
+  }
+
+  override async cargar(): Promise<void> {
+    this.ultimaBusqueda.set(this.filtro.buscar.trim());
+    await super.cargar();
+    const d = this.datos();
+    if (d) {
+      this.filtro.departamento = d.departamento;
+      this.filtro.carpeta = d.carpeta;
+    }
   }
 
   protected url(): string {
     return '/api/documentos';
   }
   protected override parametros() {
-    return { departamento: this.filtro.departamento ?? '', buscar: this.filtro.buscar, eliminados: this.filtro.eliminados };
+    const f = this.filtro;
+    return { departamento: f.departamento ?? '', carpeta: f.carpeta, buscar: f.buscar.trim(), tipo: f.tipo, orden: f.orden, eliminados: f.eliminados };
   }
 
   protected puede(nivel: 'editar' | 'total'): boolean {
     return this.sesion.tienePermiso('documentos', nivel);
   }
 
+  protected ultimo(ruta: string): string {
+    return ruta.slice(ruta.lastIndexOf('/') + 1);
+  }
+
+  protected abrir(carpeta: string): void {
+    this.filtro.carpeta = carpeta;
+    this.hecho.set(null);
+    this.filtro.buscar = '';
+    this.abierto.set(null);
+    this.moviendo.set(null);
+    this.renombrando.set(null);
+    void this.cargar();
+  }
+
+  /** Desde un resultado de búsqueda, abre la carpeta donde está. */
+  protected irA(d: DocumentoVista): void {
+    this.filtro.departamento = d.idDepartamento;
+    this.abrir(d.carpeta);
+  }
+
+  protected alternar(p: 'subir' | 'carpeta'): void {
+    this.errores = {};
+    this.nombreCarpeta = '';
+    this.panel.set(this.panel() === p ? null : p);
+  }
+
+  protected elegido(campo: HTMLInputElement): void {
+    const f = campo.files?.[0];
+    this.errores = { fichero: errorFichero(f) };
+  }
+
   protected async subir(campo: HTMLInputElement): Promise<void> {
     const fichero = campo.files?.[0];
-    if (!this.nuevo.nombre.trim() || !fichero) return this.errorAccion.set(t('oficina.documentos.falta'));
+    this.errores = { fichero: errorFichero(fichero) };
+    if (this.errores.fichero || !fichero) return;
+    // Sin nombre, la API usa el del fichero
+    const nombre = this.nuevo.nombre.trim();
     const datos = new FormData();
-    datos.set('nombre', this.nuevo.nombre);
+    if (nombre) datos.set('nombre', nombre);
     datos.set('tipo', this.nuevo.tipo);
-    if (this.nuevo.departamento) datos.set('departamento', String(this.nuevo.departamento));
+    datos.set('departamento', String(this.datos()?.departamento ?? ''));
+    datos.set('carpeta', this.carpeta());
     datos.set('fichero', fichero);
-    if (await this.accion(() => firstValueFrom(this.http.post<Creado>('/api/documentos', datos)), t('oficina.documentos.subido_ok', { nombre: this.nuevo.nombre }))) {
-      this.nuevo = { nombre: '', tipo: 'otro', departamento: null };
+    const texto = t('oficina.documentos.subido_ok', { nombre: nombre || fichero.name });
+    if (await this.accion(() => firstValueFrom(this.http.post<Creado>('/api/documentos', datos)), texto)) {
+      this.nuevo = { nombre: '', tipo: 'otro' };
       campo.value = '';
+      this.panel.set(null);
+    }
+  }
+
+  protected async crearCarpeta(): Promise<void> {
+    this.errores = { carpeta: errorCarpeta(this.nombreCarpeta) };
+    if (this.errores.carpeta) return;
+    const nombre = this.nombreCarpeta.trim();
+    const cuerpo = { departamento: this.datos()?.departamento, carpeta: this.carpeta(), nombre };
+    if (await this.accion(() => firstValueFrom(this.http.post('/api/documentos/carpetas', cuerpo)), t('oficina.documentos.carpeta.creada', { nombre }))) {
+      this.panel.set(null);
+      this.nombreCarpeta = '';
+    }
+  }
+
+  protected empezarRenombrar(c: string): void {
+    this.errores = {};
+    this.nombreCarpeta = this.ultimo(c);
+    this.renombrando.set(c);
+  }
+
+  protected async renombrar(c: string): Promise<void> {
+    this.errores = { carpeta: errorCarpeta(this.nombreCarpeta) };
+    if (this.errores.carpeta) return;
+    const nombre = this.nombreCarpeta.trim();
+    const cuerpo = { departamento: this.datos()?.departamento, carpeta: c, nombre };
+    if (await this.accion(() => firstValueFrom(this.http.put('/api/documentos/carpetas', cuerpo)), t('oficina.documentos.carpeta.renombrada', { nombre }))) {
+      this.renombrando.set(null);
+    }
+  }
+
+  protected async borrarCarpeta(c: string): Promise<void> {
+    const si = await this.confirmacion.preguntar({
+      titulo: t('oficina.documentos.carpeta.borrar.titulo', { nombre: this.ultimo(c) }),
+      mensaje: t('oficina.documentos.carpeta.borrar.mensaje'),
+      confirmar: t('oficina.documentos.carpeta.borrar'),
+      peligro: true,
+    });
+    if (!si) return;
+    const params = { departamento: String(this.datos()?.departamento ?? ''), carpeta: c };
+    await this.accion(() => firstValueFrom(this.http.delete('/api/documentos/carpetas', { params })), t('oficina.documentos.carpeta.borrada', { nombre: this.ultimo(c) }));
+  }
+
+  protected empezarMover(d: DocumentoVista): void {
+    this.destino = d.carpeta;
+    this.moviendo.set(this.moviendo() === d.id ? null : d.id);
+  }
+
+  protected async mover(d: DocumentoVista): Promise<void> {
+    const donde = this.destino || d.departamento;
+    const hecho = t('oficina.documentos.movido_ok', { nombre: d.nombre, carpeta: donde });
+    if (await this.accion(() => firstValueFrom(this.http.put(`/api/documentos/${d.id}/carpeta`, { carpeta: this.destino })), hecho)) {
+      this.moviendo.set(null);
     }
   }
 
   protected async nuevaVersion(d: DocumentoVista, evento: Event): Promise<void> {
     const campo = evento.target as HTMLInputElement;
     const fichero = campo.files?.[0];
-    if (!fichero) return;
+    const error = errorFichero(fichero);
+    if (error || !fichero) {
+      this.errorAccion.set(error);
+      campo.value = '';
+      return;
+    }
     const datos = new FormData();
     datos.set('fichero', fichero);
     await this.accion(() => firstValueFrom(this.http.post(`/api/documentos/${d.id}/version`, datos)), t('oficina.documentos.version_ok', { nombre: d.nombre }));
@@ -252,7 +527,7 @@ export class Documentos extends PantallaOficina<DocumentosDe> {
   protected async bajar(d: DocumentoVista, version?: number): Promise<void> {
     this.errorAccion.set(null);
     try {
-      await descargar(this.http, `/api/documentos/${d.id}/fichero${version ? '?version=' + version : ''}`, d.nombre);
+      await descargar(this.http, `/api/documentos/${d.id}/fichero${version ? '?version=' + version : ''}`, `${d.nombre}.${d.extension}`);
       if (this.abierto() === d.id) await this.leerHistorial(d.id);
     } catch (e) {
       this.errorAccion.set(mensajeDeError(e));
