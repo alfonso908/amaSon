@@ -22,8 +22,7 @@ public sealed class AdminController(
     private const int LongitudMinimaPassword = 8;
 
     // GET api/admin/rutas
-    // Todas las rutas para pintarlas en el mapa: primero la actual de cada repartidor, con su recorrido ordenado,
-    // y después las siguientes y las terminadas.
+    // La ruta actual de cada repartidor, con el recorrido ordenado para pintarlo en el mapa.
     [HttpGet("rutas")]
     public async Task<IReadOnlyList<RutaAdminDto>> Rutas(CancellationToken cancellationToken)
     {
@@ -38,6 +37,18 @@ public sealed class AdminController(
             resultado.Add(new(asignada.IdRepartidor, asignada.Repartidor, planificada, asignada.Entregadas));
             sinUbicar[asignada.Ruta.Id] = asignada.SinUbicar;
         }
+        await CompletarHechasAsync(resultado, sinUbicar, cancellationToken);
+        return resultado;
+    }
+
+    // GET api/admin/rutas/otras
+    // Las demás: las siguientes de cada repartidor y las últimas finalizadas. Van aparte para que calcular
+    // las terminadas no retrase las que están en marcha.
+    [HttpGet("rutas/otras")]
+    public async Task<IReadOnlyList<RutaAdminDto>> OtrasRutas(CancellationToken cancellationToken)
+    {
+        var resultado = new List<RutaAdminDto>();
+        var sinUbicar = new Dictionary<int, IReadOnlyList<EntregaHechaDto>>();
         foreach (var asignada in await rutas.ListarOtrasAsync(cancellationToken))
         {
             // De las finalizadas no hay nada que planificar. Solo se vigilan los desvíos de la actual
@@ -46,7 +57,13 @@ public sealed class AdminController(
             resultado.Add(new(asignada.IdRepartidor, asignada.Repartidor, ruta, asignada.Entregadas));
             sinUbicar[ruta.Id] = asignada.SinUbicar;
         }
+        await CompletarHechasAsync(resultado, sinUbicar, cancellationToken);
+        return resultado;
+    }
 
+    private async Task CompletarHechasAsync(List<RutaAdminDto> resultado,
+        Dictionary<int, IReadOnlyList<EntregaHechaDto>> sinUbicar, CancellationToken cancellationToken)
+    {
         // Las entregas hechas pueden ser muchas: lo que no dé tiempo a calcular ahora saldrá al recargar
         using var plazo = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         plazo.CancelAfter(TimeSpan.FromSeconds(10));
@@ -56,7 +73,6 @@ public sealed class AdminController(
                 Ruta = await planificador.CompletarHechasAsync(resultado[i].Ruta, sinUbicar[resultado[i].Ruta.Id],
                     resultado[i].Terminada, plazo.Token)
             };
-        return resultado;
     }
 
     // GET api/admin/posiciones

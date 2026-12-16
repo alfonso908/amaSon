@@ -7,10 +7,10 @@ namespace AmaSon.Shared.Dtos;
 // Ruta.Entregas son las que le faltan; Entregadas, las que ya ha hecho.
 public sealed record RutaAdminDto(int IdRepartidor, string Repartidor, RutaRepartoDto Ruta, int Entregadas)
 {
-    // Finalizada en la base de datos, o en curso pero con todo entregado
+    // Finalizada en la base de datos, o con todo entregado aunque nadie la haya cerrado
     [System.Text.Json.Serialization.JsonIgnore]
     public bool Terminada => Ruta.Estado == "finalizada"
-        || Ruta.Estado == "en_curso" && Ruta.Entregas.Count == 0 && Entregadas > 0;
+        || Ruta.Entregas.Count == 0 && Entregadas > 0;
 }
 
 // Un repartidor de la lista, con un resumen de su ruta actual (si tiene).

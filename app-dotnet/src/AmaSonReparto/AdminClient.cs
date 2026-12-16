@@ -11,6 +11,10 @@ internal static class AdminClient
     public static Task<List<RutaAdminDto>> ObtenerRutasAsync(CancellationToken cancellationToken) =>
         ObtenerListaAsync<RutaAdminDto>("api/admin/rutas", cancellationToken);
 
+    // Las siguientes de cada repartidor y las terminadas
+    public static Task<List<RutaAdminDto>> ObtenerOtrasRutasAsync(CancellationToken cancellationToken) =>
+        ObtenerListaAsync<RutaAdminDto>("api/admin/rutas/otras", cancellationToken);
+
     public static Task<List<RepartidorDto>> ObtenerRepartidoresAsync(CancellationToken cancellationToken) =>
         ObtenerListaAsync<RepartidorDto>("api/admin/repartidores", cancellationToken);
 
