@@ -182,6 +182,8 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
     private void DibujarFurgonetas()
     {
         var elementos = new List<IFeature>();
+        var dibujadas = new List<MPoint>();
+        var resolucion = Mapa.Map.Navigator.Viewport.Resolution;   // Metros del mapa que ocupa cada píxel
         foreach (var posicion in _posiciones)
         {
             var indice = _rutas.FindIndex(ruta => ruta.IdRepartidor == posicion.IdRepartidor);
@@ -189,14 +191,22 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
                 continue;   // Ruta nueva que aún no está en el mapa: saldrá al recargar
 
             var apagada = _repartidorSeleccionado is not null && posicion.IdRepartidor != _repartidorSeleccionado;
-            var marcador = new PointFeature(APunto(new(posicion.Latitud, posicion.Longitud)));
+            var color = ColoresRuta[indice % ColoresRuta.Length];
+            var punto = APunto(new(posicion.Latitud, posicion.Longitud));
+            // Si hay otras furgonetas casi en el mismo sitio (por ejemplo, en el almacén), su etiqueta baja
+            // un escalón por cada una para que se lean todas
+            var juntas = dibujadas.Count(otra => Math.Abs(otra.X - punto.X) < 130 * resolucion
+                && Math.Abs(otra.Y - punto.Y) < 30 * resolucion);
+            dibujadas.Add(punto);
+
+            var marcador = new PointFeature(punto);
             marcador.Styles.Add(new ImageStyle
             {
-                Image = "svg-content://" + SvgFurgoneta(ColoresRuta[indice % ColoresRuta.Length], posicion.Rumbo is not null,
-                    posicion.DesviadoDesde is not null),
+                Image = "svg-content://" + SvgFurgoneta(color, posicion.DesviadoDesde is not null),
                 SymbolRotation = posicion.Rumbo ?? 0,
                 Opacity = apagada ? 0.4f : 1f
             });
+            marcador.Styles.Add(EtiquetaFurgoneta(posicion, color, 40 + juntas * 24, apagada ? 0.4f : 1f));
             elementos.Add(marcador);
         }
         _capaFurgonetas.Features = elementos;
@@ -395,20 +405,37 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
         return marcador;
     }
 
-    // Furgoneta: círculo del color de su ruta con borde blanco y, si se sabe hacia dónde va,
-    // una flecha lima apuntando hacia allí (el marcador se gira con el rumbo).
+    // Debajo de cada furgoneta, quién la lleva y su matrícula. No gira con ella, así siempre se lee.
+    private static LabelStyle EtiquetaFurgoneta(PosicionFurgonetaDto posicion, string color, double bajada, float opacidad) => new()
+    {
+        Text = $"{posicion.Repartidor.Split(' ')[0]} · {posicion.Matricula}",
+        Font = new Mapsui.Styles.Font { Size = 13, Bold = true },
+        ForeColor = Color.FromString("#0F3D2E"),
+        BackColor = new Mapsui.Styles.Brush(Color.White),
+        BorderColor = Color.FromString(color),
+        BorderThickness = 2,
+        CornerRounding = 6,
+        Offset = new Offset(0, bajada),
+        Opacity = opacidad
+    };
+
+    // Furgoneta vista desde arriba, del color de su ruta y con el parabrisas lima delante
+    // (el marcador se gira con el rumbo, así se ve hacia dónde va).
     // Si se ha salido de su ruta, lleva además un anillo grande del color de aviso.
-    private static string SvgFurgoneta(string color, bool conRumbo, bool desviada) =>
+    private static string SvgFurgoneta(string color, bool desviada) =>
         "<svg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 56 56'>" +
         (desviada
             ? "<circle cx='28' cy='28' r='27' fill='#FF9A76' fill-opacity='0.35'/>" +
-              "<circle cx='28' cy='28' r='23' fill='none' stroke='#FF9A76' stroke-width='4'/>"
+              "<circle cx='28' cy='28' r='25' fill='none' stroke='#FF9A76' stroke-width='4'/>"
             : "") +
-        "<circle cx='28' cy='28' r='19' fill='#FFFFFF'/>" +
-        $"<circle cx='28' cy='28' r='15.5' fill='{color}'/>" +
-        (conRumbo
-            ? "<polygon points='28,17 36.5,36 28,31.5 19.5,36' fill='#C8F04B'/>"
-            : "<circle cx='28' cy='28' r='5.5' fill='#C8F04B'/>") +
+        // Retrovisores, carrocería con borde blanco, parabrisas y puertas de atrás
+        "<rect x='13' y='17' width='30' height='6' rx='3' fill='#FFFFFF'/>" +
+        $"<rect x='14.5' y='18.5' width='27' height='3' rx='1.5' fill='{color}'/>" +
+        "<rect x='16' y='6' width='24' height='44' rx='8' fill='#FFFFFF'/>" +
+        $"<rect x='18.5' y='8.5' width='19' height='39' rx='6' fill='{color}'/>" +
+        "<path d='M21 19 L22.5 12.5 Q28 10.5 33.5 12.5 L35 19 Q28 17 21 19 Z' fill='#C8F04B'/>" +
+        "<rect x='21.5' y='23' width='13' height='20' rx='2' fill='#FFFFFF' fill-opacity='0.22'/>" +
+        "<rect x='27.3' y='43' width='1.4' height='4.5' fill='#FFFFFF'/>" +
         "</svg>";
 
     // Parada pendiente: círculo blanco con borde del color de la ruta

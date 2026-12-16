@@ -10,6 +10,13 @@ public partial class AppShell : Shell
     private bool _consultando;
     private int[]? _pendientes;
 
+    // Administrador: cada cuánto se mira si alguna furgoneta se ha salido de su ruta, esté en la pestaña que esté
+    private static readonly TimeSpan EsperaEntreDesvios = TimeSpan.FromSeconds(10);
+    private readonly IDispatcherTimer _vigilancia;
+    private readonly HashSet<int> _desviadosAvisados = [];
+    private CancellationTokenSource? _sesionAdmin;
+    private bool _vigilando;
+
     public AppShell()
     {
         InitializeComponent();
@@ -34,6 +41,57 @@ public partial class AppShell : Shell
             _consulta.Start();
             await ConsultarAsync();
         };
+
+        _vigilancia = Dispatcher.CreateTimer();
+        _vigilancia.Interval = EsperaEntreDesvios;
+        _vigilancia.Tick += async (_, _) => await VigilarDesviosAsync();
+        Navigated += async (_, _) =>
+        {
+            if (CurrentItem?.Route != "admin" || Preferences.Get("rol", "") != Roles.Administrador)
+            {
+                _vigilancia.Stop();
+                _sesionAdmin?.Cancel();
+                _sesionAdmin?.Dispose();
+                _sesionAdmin = null;
+                _desviadosAvisados.Clear();
+                return;
+            }
+            if (_sesionAdmin != null) return;
+            _sesionAdmin = new();
+            _vigilancia.Start();
+            await VigilarDesviosAsync();
+        };
+    }
+
+    // Avisa una vez por cada desvío: si la furgoneta vuelve a su ruta y se sale otra vez, avisa de nuevo
+    private async Task VigilarDesviosAsync()
+    {
+        if (_sesionAdmin == null || _vigilando) return;
+        var token = _sesionAdmin.Token;
+        _vigilando = true;
+        try
+        {
+            var posiciones = await AdminClient.ObtenerPosicionesAsync(token);
+            token.ThrowIfCancellationRequested();
+            var desviadas = posiciones.Where(posicion => posicion.DesviadoDesde is not null).ToArray();
+            _desviadosAvisados.IntersectWith(desviadas.Select(posicion => posicion.IdRepartidor));
+            foreach (var desviada in desviadas.Where(posicion => _desviadosAvisados.Add(posicion.IdRepartidor)))
+            {
+                var titulo = $"{desviada.Repartidor} se ha salido de su ruta";
+                var detalle = $"{AdminMapaPage.TextoDesvio(desviada)} · Furgoneta {desviada.Matricula}";
+#if ANDROID
+                await NotificarAndroidAsync("desvios", "Desvíos de ruta", 1000 + desviada.IdRepartidor, titulo, detalle, token);
+#else
+                await DisplayAlertAsync(titulo, detalle, "Entendido");
+#endif
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException
+            or System.Text.Json.JsonException)
+        {
+            // Si no hay conexión, reintentar en la siguiente consulta.
+        }
+        finally { _vigilando = false; }
     }
 
     // Botón "atrás" de Android: hace lo mismo que el botón ← de la pantalla.
@@ -58,33 +116,33 @@ public partial class AppShell : Shell
             [("android.permission.POST_NOTIFICATIONS", true)];
     }
 
-    private static async Task NotificarAndroidAsync(string mensaje, CancellationToken token)
+    private static async Task NotificarAndroidAsync(
+        string canal, string nombreCanal, int id, string titulo, string detalle, CancellationToken token)
     {
-        const string canal = "recogidas";
         var contexto = Android.App.Application.Context;
         var gestor = AndroidX.Core.App.NotificationManagerCompat.From(contexto);
         if (gestor != null && OperatingSystem.IsAndroidVersionAtLeast(26))
-            gestor.CreateNotificationChannel(new Android.App.NotificationChannel(canal, "Recogidas",
+            gestor.CreateNotificationChannel(new Android.App.NotificationChannel(canal, nombreCanal,
                 Android.App.NotificationImportance.High));
         if (OperatingSystem.IsAndroidVersionAtLeast(33))
             await Permissions.RequestAsync<PermisoAvisos>();
         token.ThrowIfCancellationRequested();
         if (gestor == null || !gestor.AreNotificationsEnabled())
         {
-            Android.Widget.Toast.MakeText(contexto, mensaje + ". Consulta Inicio.",
+            Android.Widget.Toast.MakeText(contexto, $"{titulo}. {detalle}",
                 Android.Widget.ToastLength.Long)?.Show();
             return;
         }
         var intent = contexto.PackageManager?.GetLaunchIntentForPackage(contexto.PackageName!);
         var aviso = new AndroidX.Core.App.NotificationCompat.Builder(contexto, canal);
         aviso.SetSmallIcon(Android.Resource.Drawable.IcDialogInfo);
-        aviso.SetContentTitle(mensaje);
-        aviso.SetContentText("Consulta las recogidas pendientes en Inicio.");
+        aviso.SetContentTitle(titulo);
+        aviso.SetContentText(detalle);
         aviso.SetAutoCancel(true);
         if (intent != null)
             aviso.SetContentIntent(Android.App.PendingIntent.GetActivity(contexto, 0, intent,
                 Android.App.PendingIntentFlags.Immutable | Android.App.PendingIntentFlags.UpdateCurrent));
-        gestor.Notify(901, aviso.Build());
+        gestor.Notify(id, aviso.Build());
     }
 #endif
 
@@ -104,7 +162,8 @@ public partial class AppShell : Shell
             {
                 var mensaje = nuevas.Length == 1 ? "Nueva devolución para recoger" : $"{nuevas.Length} nuevas devoluciones";
 #if ANDROID
-                await NotificarAndroidAsync(mensaje, token);
+                await NotificarAndroidAsync("recogidas", "Recogidas", 901, mensaje,
+                    "Consulta las recogidas pendientes en Inicio.", token);
 #else
                 await DisplayAlertAsync(mensaje, "Consulta las recogidas en Inicio.", "Entendido");
 #endif

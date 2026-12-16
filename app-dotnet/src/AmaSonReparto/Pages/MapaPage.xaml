@@ -100,7 +100,7 @@
                         Clicked="OnEntregarClicked" IsVisible="False" />
 
                 <!-- En el móvil la posición sale del GPS; en el PC se puede simular el trayecto -->
-                <VerticalStackLayout Grid.Column="1" VerticalOptions="Center">
+                <VerticalStackLayout Grid.Column="1" VerticalOptions="Center" Spacing="8">
                     <Button x:Name="SimularButton"
                             Text="Simular"
                             Clicked="OnSimularClicked"
@@ -111,6 +111,11 @@
                             CornerRadius="22"
                             HeightRequest="44"
                             Padding="20,0" />
+                    <!-- Solo al simular: saca la furgoneta de la ruta para probar el aviso del administrador -->
+                    <Button x:Name="DesviarButton" Text="Desviar"
+                            Style="{StaticResource BotonSecundario}"
+                            HeightRequest="44" CornerRadius="22" Padding="16,0"
+                            Clicked="OnDesviarClicked" IsVisible="False" />
                     <Button x:Name="ReintentarButton" Text="Reintentar"
                             Style="{StaticResource BotonMarca}"
                             HeightRequest="44"

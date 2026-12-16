@@ -76,7 +76,7 @@ public sealed class RepartoController(
 
         await reparto.GuardarPosicionAsync(
             idRepartidor, peticion.Latitud, peticion.Longitud, peticion.Simulada, cancellationToken);
-        vigilancia.Comprobar(idRepartidor, peticion.Latitud, peticion.Longitud);
+        vigilancia.Comprobar(idRepartidor, peticion.Latitud, peticion.Longitud, DateTimeOffset.UtcNow);
         return NoContent();
     }
 }

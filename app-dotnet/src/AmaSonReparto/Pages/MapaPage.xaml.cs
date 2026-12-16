@@ -23,6 +23,10 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     private static readonly TimeSpan PasoSimulacion = TimeSpan.FromMilliseconds(250);
     private const double MetrosPorPasoSimulacion = 15;
 
+    // Botón "Desviar" del simulador: cuánto se aparta de la ruta y a qué ritmo, para probar el aviso del administrador
+    private const double MetrosDesvioSimulado = 800;
+    private const double MetrosPorPasoDesvio = 30;
+
     // GPS: lecturas con un error mayor que este (en metros) no se usan para guiar
     private const double PrecisionMinima = 30;
 
@@ -50,6 +54,8 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     private MemoryLayer? _capaEntregas;
     private bool _simulando;
     private double _metrosSimulados;
+    private bool _desviando;
+    private double _metrosDesvio;
     private bool _gpsActivo;
     private bool _siguiendo;               // La cámara sigue a la furgoneta y gira con ella
     private DateTime _ultimoCalculo = DateTime.MinValue;
@@ -383,7 +389,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
 
         if (estado.FueraDeRuta)
         {
-            MostrarAviso("Fuera de la ruta", estado.HayQueRecalcular ? "Recalculando la ruta..." : "Vuelva a la ruta");
+            MostrarAviso("Fuera de la ruta", estado.HayQueRecalcular && !_simulando ? "Recalculando la ruta..." : "Vuelva a la ruta");
             return;
         }
 
@@ -471,10 +477,18 @@ public partial class MapaPage : ContentPage, IQueryAttributable
 
         _simulando = true;
         SimularButton.Text = "Parar";
+        DesviarButton.IsVisible = true;
         if (_metrosSimulados >= _navegacion.LongitudTotal) _metrosSimulados = 0; // Empezar de nuevo
         Seguir(true);
 
         _temporizador.Start();
+    }
+
+    // Aparta la furgoneta de la ruta y la deja allí; al tocarlo otra vez, vuelve y sigue
+    private void OnDesviarClicked(object? sender, EventArgs e)
+    {
+        _desviando = !_desviando;
+        DesviarButton.Text = _desviando ? "Volver a la ruta" : "Desviar";
     }
 
     private void OnPasoSimulacion(object? sender, EventArgs e)
@@ -482,13 +496,30 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         if (_navegacion is null || !_simulando)
             return;
 
-        _metrosSimulados = Math.Min(_metrosSimulados + MetrosPorPasoSimulacion, _navegacion.LongitudTotal);
+        _metrosDesvio = Math.Clamp(
+            _metrosDesvio + (_desviando ? MetrosPorPasoDesvio : -MetrosPorPasoDesvio), 0, MetrosDesvioSimulado);
+        var desviada = _metrosDesvio > 0;
+        if (!desviada)   // Fuera de la ruta no avanza por ella
+            _metrosSimulados = Math.Min(_metrosSimulados + MetrosPorPasoSimulacion, _navegacion.LongitudTotal);
         var (lat, lon, rumbo) = _navegacion.PuntoA(_metrosSimulados);
+
+        if (desviada)
+        {
+            // Hacia la derecha del sentido de la marcha
+            var angulo = (rumbo + 90) * Math.PI / 180;
+            lat += _metrosDesvio * Math.Cos(angulo) / 110540;
+            lon += _metrosDesvio * Math.Sin(angulo) / (111320 * Math.Cos(lat * Math.PI / 180));
+        }
 
         // Error de GPS de hasta ±6 m (1 metro ≈ 0,000009 grados)
         lat += (_azar.NextDouble() - 0.5) * 12 * 0.000009;
         lon += (_azar.NextDouble() - 0.5) * 12 * 0.000012;
         var velocidad = MetrosPorPasoSimulacion / PasoSimulacion.TotalSeconds;
+        if (desviada)
+        {
+            ProcesarPosicion(lat, lon);
+            return;
+        }
         ProcesarPosicion(lat, lon, rumbo + (_azar.NextDouble() - 0.5) * 10, velocidad);
 
         if (_metrosSimulados >= _navegacion.LongitudTotal)
@@ -501,6 +532,10 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         _simulando = false;
         _temporizador.Stop();
         SimularButton.Text = "Simular";
+        _desviando = false;
+        _metrosDesvio = 0;
+        DesviarButton.IsVisible = false;
+        DesviarButton.Text = "Desviar";
         if (!_gpsActivo) Seguir(false);
     }
 

@@ -189,11 +189,11 @@ La conexión al servidor usa TLS sin validar la identidad del servidor. No requi
 
 Las operaciones disponibles dependen de los permisos de la cuenta MySQL. En desarrollo hay que iniciar sesión de nuevo al reiniciar la API. La cuenta de la aplicación es distinta de la cuenta MySQL.
 
-Desde esta carpeta ejecuta `iniciar.bat` para Windows o `instalar-movil.bat` para Android por USB. Los lanzadores reutilizan la API que esté escuchando en el puerto 5164. Reiníciala si has cambiado el código o la configuración. No ejecutes scripts SQL sobre el servidor compartido.
+Desde esta carpeta ejecuta `iniciar.bat` para Windows o `instalar-movil.bat` para Android por USB. Los dos usan la API de Render: no hace falta arrancar la API en tu PC ni configurar nada de esta sección. No ejecutes scripts SQL sobre el servidor compartido.
 
 > **Ojo: todo lo que hagas en la app se guarda en la base compartida.** Comenzar una ruta, confirmar una entrega, dar de alta a alguien o simular el recorrido escribe datos de verdad. Para hacer pruebas, usa una copia local (ver más abajo).
 
-Esos lanzadores abren una app que usa la API de Render. Para probar cambios de la API antes de publicarlos, usa `iniciar-local.bat` (Windows) o `instalar-movil-local.bat` (Android): arrancan la API de tu PC en el puerto 5165 y la app se conecta a ella. Los datos son los de la conexión que tengas en los user-secrets. Al terminar, cierra la app y la ventana «amaSon API local». Para volver al modo habitual en el móvil, ejecuta `instalar-movil.bat`.
+Para probar cambios de la API antes de publicarlos, usa `iniciar-local.bat` (Windows) o `instalar-movil-local.bat` (Android): arrancan la API de tu PC en el puerto 5165 y la app se conecta a ella. Los datos son los de la conexión que tengas en los user-secrets. Al terminar, cierra la app y la ventana «amaSon API local». Para volver al modo habitual en el móvil, ejecuta `instalar-movil.bat`.
 
 El lanzador de Android usa letras de unidad temporales para acortar las rutas de compilación y evitar el error `APT2265` de AAPT2 cuando hay tildes en la ruta. Las libera al terminar la compilación.
 
@@ -261,7 +261,7 @@ Reinicia la API tras configurar los secretos. La clave anterior `Rutas:ApiKey` t
 
 Entra con una cuenta con rol Ceo o Logistica para ver la barra del administrador:
 
-- **Rutas**: las rutas actuales de todos los repartidores en un mapa, cada una de un color, con el almacén y las paradas. Toca una tarjeta de abajo para acercarte a esa ruta (y otra vez, o **Ver todas las rutas**, para volver). Si una furgoneta se aleja más de 150 m de su recorrido (se cambia con `Rutas:DesvioMetros`), sale un aviso naranja bajo el resumen con el repartidor, la distancia y desde qué hora; su furgoneta lleva un anillo naranja y su tarjeta se marca. Tocar el aviso acerca el mapa a ella. Necesita el recorrido calculado (clave de OpenRouteService) y no avisa cuando ya ha hecho todas las entregas y vuelve al almacén. Las líneas necesitan la clave de OpenRouteService, igual que el mapa del repartidor.
+- **Rutas**: las rutas actuales de todos los repartidores en un mapa, cada una de un color, con el almacén y las paradas. Toca una tarjeta de abajo para acercarte a esa ruta (y otra vez, o **Ver todas las rutas**, para volver). Si una furgoneta se aleja más de 150 m de su recorrido (se cambia con `Rutas:DesvioMetros`), sale un aviso naranja bajo el resumen con el repartidor, la distancia y desde qué hora; su furgoneta lleva un anillo naranja y su tarjeta se marca. Tocar el aviso acerca el mapa a ella. Además, en cualquier pestaña del administrador salta una notificación (en Windows, una ventana) una vez por desvío, mientras la app está abierta. Si alguna dirección no se localiza, se vigila el recorrido con las demás y puede avisar al ir a la parada que falta. Para probarlo sin moverte, con la ruta en curso pulsa **Simular** y **Desviar** en el mapa del repartidor. Necesita el recorrido calculado (clave de OpenRouteService) y no avisa cuando ya ha hecho todas las entregas y vuelve al almacén. Las líneas necesitan la clave de OpenRouteService, igual que el mapa del repartidor.
 - **Repartidores**: la lista con la furgoneta y el progreso de cada uno. **+ Nuevo** da de alta a un repartidor, con su cuenta `nombre@amason.com` y su ficha de empleado (la contraseña se guarda con BCrypt y debe tener al menos 8 caracteres). **Dar de baja** impide que vuelva a iniciar sesión, pero no borra sus rutas ni sus entregas; **Reactivar** lo deshace.
 - **Pedidos**: los pedidos de los clientes, del más reciente al más antiguo, con buscador (cliente o número) y filtro por estado. Al tocar uno se ven sus productos (cantidad, precio e importe), los totales, el cliente, la forma de pago y los paquetes en los que se envía.
 - **Puntos**: los puntos de recogida con su dirección, su QR y cuántos paquetes tienen en el punto y en camino. **+ Nuevo** da de alta una tienda o kiosco: sus datos (nombre comercial, CIF, dirección, horario y teléfono) y el email y la contraseña con los que entrará en la app como punto de recogida.
@@ -307,7 +307,7 @@ La dirección se decide en `src/AmaSonReparto/Constantes.cs`, en este orden:
 
 1. En **Windows**, si existe la variable de entorno `AMASON_API_LOCAL`, la app usa esa dirección (lo hace `iniciar-local.bat`).
 2. Si `UrlServidor` tiene una dirección, la app usa siempre esa. Ahora es **`https://amason-api.onrender.com/`** (Render), tanto en el móvil como en el emulador y en Windows.
-3. Si se compila con `-p:ApiLocal=true`, `UrlServidor` queda vacía y la app usa la API de tu equipo: `http://10.0.2.2:5164` en el emulador y `http://localhost:5164` en Windows o en un móvil por cable USB (`instalar-movil.bat` redirige el puerto).
+3. Si se compila con `-p:ApiLocal=true`, `UrlServidor` queda vacía y la app usa la API de tu equipo: `http://10.0.2.2:5164` en el emulador y `http://localhost:5164` en Windows o en un móvil por cable USB (`instalar-movil-local.bat` redirige el puerto).
 
 Para probar cambios en la API antes de publicarlos, añade `-p:ApiLocal=true` al comando que compila la app. No hace falta cambiar el código.
 
@@ -315,15 +315,15 @@ Para probar cambios en la API antes de publicarlos, añade `-p:ApiLocal=true` al
 
 Es la forma más rápida de probar mientras desarrollas. Con el interruptor `-p:EnWindows=true` se compila la app como programa de Windows. **Es solo para probar: la app que se entrega es la de Android.**
 
-**Lo más fácil: doble clic en `iniciar.bat`** (en la carpeta `app-dotnet`). Arranca la API en otra ventana (si no lo estaba ya), espera a que responda y abre la app. Para cerrarlo todo, cierra la app y la ventana "amaSon API".
+**Lo más fácil: doble clic en `iniciar.bat`** (en la carpeta `app-dotnet`). Despierta la API de Render (puede tardar hasta un minuto si llevaba un rato sin uso) y abre la app. No arranca la API en tu PC; para eso está `iniciar-local.bat`.
 
-Si prefieres hacerlo a mano: con la API arrancada (5.1), en otra terminal:
+Si prefieres hacerlo a mano:
 
 ```powershell
 dotnet run --project src/AmaSonReparto -p:EnWindows=true
 ```
 
-Se abrirá una ventana con la app. El repartidor entra en Inicio. Comenzar ruta abre el mapa y recuerda el inicio de navegación en el dispositivo. No cambia la ruta en MySQL. La campana muestra avisos de planificación y recogidas pendientes. Mientras la app está activa comprueba las devoluciones cada 30 segundos. En Android permite las notificaciones para recibirlas en el sistema. Ver recorrido está debajo del botón de navegación y numera los destinos pendientes. Si falta el trazado se muestran las ubicaciones disponibles. Pedidos incluye las entregas y recogidas pendientes con los mismos números de parada. El historial resume las últimas 50 rutas finalizadas del repartidor con datos existentes de solo lectura. El mapa requiere conexión a internet. Las funciones de móvil (GPS real, cámara para el QR) se tienen que probar en Android.
+Se abrirá una ventana con la app. El repartidor entra en Inicio. Comenzar ruta pone la ruta en curso en MySQL y abre el mapa. La campana muestra avisos de planificación y recogidas pendientes. Mientras la app está activa comprueba las devoluciones cada 30 segundos. En Android permite las notificaciones para recibirlas en el sistema. Ver recorrido está debajo del botón de navegación y numera los destinos pendientes. Si falta el trazado se muestran las ubicaciones disponibles. Pedidos incluye las entregas y recogidas pendientes con los mismos números de parada. El historial resume las últimas 50 rutas finalizadas del repartidor. El mapa requiere conexión a internet. Las funciones de móvil (GPS real, cámara para el QR) se tienen que probar en Android.
 
 ---
 

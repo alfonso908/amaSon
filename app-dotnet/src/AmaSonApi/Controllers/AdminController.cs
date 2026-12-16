@@ -51,6 +51,15 @@ public sealed class AdminController(
             if (!posiciones.TryGetValue(asignada.Ruta.Id, out var posicion))
                 continue;
 
+            // Se comprueba aquí también, con la posición guardada: así sigue avisando aunque la API se haya reiniciado
+            if (asignada.Ruta.Entregas.Count > 0)
+            {
+                if (vigilancia.FaltaTrazado(asignada.IdRepartidor, asignada.Ruta.Id))
+                    vigilancia.Registrar(asignada.IdRepartidor,
+                        await planificador.PlanificarAsync(asignada.Ruta, cancellationToken, permitirParcial: true));
+                vigilancia.Comprobar(asignada.IdRepartidor, posicion.Latitud, posicion.Longitud, posicion.Hora);
+            }
+
             // Con todas las entregas hechas vuelve al almacén por donde quiera: ya no hay ruta que seguir
             var (distancia, desviadoDesde) = asignada.Ruta.Entregas.Count > 0
                 ? vigilancia.Buscar(asignada.IdRepartidor, asignada.Ruta.Id)
