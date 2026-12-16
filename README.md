@@ -142,6 +142,17 @@ Para subir al FTP los ficheros que ya estaban en esa carpeta (con la misma ruta,
 dotnet run --project backend/AmaSon.Api -- subir-ficheros-ftp
 ```
 
+### Ver la base de datos y los ficheros en el navegador
+
+Los navegadores no abren MySQL ni FTP, así que `docker compose up -d` arranca también dos páginas, solo accesibles desde este ordenador:
+
+| Qué | Dirección | Cómo se entra |
+|---|---|---|
+| Base de datos (phpMyAdmin) | http://localhost:8080 | Servidor `mysql`, usuario y contraseña `MYSQL_USER` / `MYSQL_PASSWORD` del `.env`. Para la del centro, su IP y sus datos `BD_` |
+| Ficheros del FTP | http://localhost:8081 | Sin contraseña; solo lectura |
+
+Para el FTP con un programa (FileZilla Client): `localhost`, puerto 2121, "Requiere FTP explícito sobre TLS", usuario `FTP_USUARIO` y contraseña `FTP_PASSWORD`.
+
 ## 4b. Vincular una empresa colaboradora
 
 Una empresa se registra sola en la web, pero no ve los paquetes que amaSón reparte por ella hasta que se vincula su cuenta. Comprueba antes que la cuenta es suya: verá los datos de todos los destinatarios.

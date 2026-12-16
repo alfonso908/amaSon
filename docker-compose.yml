@@ -51,6 +51,32 @@ services:
     volumes:
       - ftp-datos:/home/ftpusers
 
+  # Para ver la base de datos en el navegador: http://localhost:8080 (usuario y contraseña de MySQL del .env).
+  # En "Servidor" se puede poner mysql (la de docker) u otra base de datos.
+  phpmyadmin:
+    image: phpmyadmin:5
+    container_name: amason-phpmyadmin
+    restart: unless-stopped
+    environment:
+      PMA_HOST: mysql
+      PMA_ARBITRARY: 1
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      - mysql
+
+  # Para ver en el navegador los ficheros guardados en el FTP: http://localhost:8081. Solo lectura y solo desde
+  # este ordenador (los navegadores ya no abren direcciones ftp://).
+  ficheros:
+    image: filebrowser/filebrowser:v2
+    container_name: amason-ficheros
+    restart: unless-stopped
+    command: ["--noauth", "--root", "/srv", "--address", "0.0.0.0", "--port", "80", "--database", "/tmp/filebrowser.db"]
+    ports:
+      - "127.0.0.1:8081:80"
+    volumes:
+      - ftp-datos:/srv:ro
+
 volumes:
   mysql-datos:
   ftp-datos:
