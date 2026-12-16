@@ -70,7 +70,7 @@
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
                         <VerticalStackLayout Spacing="2" VerticalOptions="Center">
                             <Label x:Name="FurgonetaLabel" Style="{StaticResource Seccion}" />
-                            <Label x:Name="RestanteLabel" FontSize="20" FontFamily="BricolageBold"
+                            <Label x:Name="RestanteLabel" FontSize="18" FontFamily="BricolageBold"
                                    TextColor="{StaticResource Marca}" />
                         </VerticalStackLayout>
                         <Button Grid.Column="1" x:Name="Camara" Text="Centrar" IsVisible="False"

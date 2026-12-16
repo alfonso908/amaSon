@@ -604,7 +604,9 @@ public partial class MapaPage : ContentPage, IQueryAttributable
             _ => ""
         };
 
-        RestanteLabel.Text = $"{Navegacion.FormatearTiempo(estado.SegundosRestantes)} · {Navegacion.FormatearDistancia(estado.MetrosRestantes)}";
+        var llegada = estado.SegundosRestantes > 0
+            ? $"{DateTime.Now.AddSeconds(estado.SegundosRestantes):HH:mm} · " : "";
+        RestanteLabel.Text = $"{llegada}{Navegacion.FormatearTiempo(estado.SegundosRestantes)} · {Navegacion.FormatearDistancia(estado.MetrosRestantes)}";
     }
 
     private void MostrarAviso(string titulo, string mensaje)
