@@ -1,4 +1,3 @@
-import { SECCIONES } from '../core/secciones';
 import { HttpClient } from '@angular/common/http';
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
@@ -182,25 +181,15 @@ export class Cuenta {
 
 const sinTildes = (texto: string) => texto.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 
-/** Inicio del área de empleado. Explica qué puede hacer cada uno según sus permisos. */
+/** Mi cuenta en el área de empleado: sus datos y sus permisos. Aquí llegan también los guards cuando falta un permiso. */
 @Component({
   selector: 'app-empleado-inicio',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, Aviso, PerfilCuenta, T],
+  imports: [Aviso, PerfilCuenta, T],
   template: `
     @if (sesion.perfil(); as p) {
       <h1>{{ 'cuenta.hola' | t: { nombre: p.nombre } }}</h1>
       <app-perfil [perfil]="p" />
-      @if (secciones().length) {
-        <nav class="secciones" aria-labelledby="titulo-secciones">
-          <h2 id="titulo-secciones">{{ 'empleado.secciones' | t }}</h2>
-          <ul>
-            @for (s of secciones(); track s.ruta) {
-              <li><a [routerLink]="s.ruta" class="boton boton--oscuro">{{ s.texto | t }}</a></li>
-            }
-          </ul>
-        </nav>
-      }
       @if (sinPermiso()) {
         <app-aviso tipo="alerta" [titulo]="'empleado.sin_acceso' | t">
           <p>{{ 'empleado.sin_acceso.texto' | t: { permiso: sinPermiso() } }}</p>
@@ -232,8 +221,6 @@ const sinTildes = (texto: string) => texto.normalize('NFD').replace(/\p{Diacriti
   styles: `
     :host { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
     h1 { margin: 0; }
-    .secciones h2 { font-size: var(--t-l); }
-    .secciones ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.75rem; }
   `,
 })
 export class EmpleadoInicio {
@@ -241,8 +228,6 @@ export class EmpleadoInicio {
   readonly sinPermiso = input<string>();
   protected readonly sesion = inject(SesionServicio);
 
-  /** Las secciones ya hechas a las que tiene acceso. Se irán añadiendo en cada fase. */
-  protected readonly secciones = computed(() => SECCIONES.filter((s) => this.sesion.tienePermiso(s.permiso)));
   protected readonly permisos = computed(() =>
     [...(this.sesion.perfil()?.permisos ?? [])].sort((a, b) => a.modulo.localeCompare(b.modulo) || a.codigo.localeCompare(b.codigo)),
   );

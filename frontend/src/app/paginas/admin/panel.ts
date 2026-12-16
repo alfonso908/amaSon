@@ -3,39 +3,16 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { AlertaVista, PanelServicio, cifrasDe } from '../../core/panel';
+import { categoriasVisibles, rutaCategoria, ubicar } from '../../core/secciones';
 import { SesionServicio } from '../../core/sesion';
-import { T, t } from '../../core/textos';
+import { T, TextosServicio, t } from '../../core/textos';
 import { Aviso } from '../../ui/aviso';
 import { EstadoVista } from '../../ui/estado-vista';
 import { EtiquetaEstado } from '../../ui/etiqueta-estado';
 import { ESTILOS_OFICINA, PaginaDe, Paginador, PantallaOficina } from './comun';
 
-export interface AlertaVista {
-  id: number;
-  tipo: string;
-  mensaje: string;
-  claveTexto: string | null;
-  parametros: string | null;
-  fecha: string;
-  leida: boolean;
-  departamento: string | null;
-  paquete: string | null;
-}
-
-interface PanelDia {
-  pedidosPorRevisar: number | null;
-  pedidosSinAlbaran: number | null;
-  albaranesPorFacturar: number | null;
-  correosSinLeer: number | null;
-  facturasSinPagar: number | null;
-  facturasVencidas: number | null;
-  reclamacionesAbiertas: number | null;
-  solicitudes: { clave: string; n: number }[] | null;
-  contactosPendientes: number | null;
-  productosStockBajo: number | null;
-  alertasSinLeer: number;
-  ultimasAlertas: AlertaVista[];
-}
+export type { AlertaVista } from '../../core/panel';
 
 interface Resultado {
   tipo: 'cliente' | 'producto' | 'pedido' | 'paquete';
@@ -93,103 +70,135 @@ export class Buscador {
   }
 }
 
-/** Panel del día: solo salen las cifras de lo que el usuario puede ver (la API manda null en lo demás). */
+/**
+ * Inicio del área de empleado: el panel del día. Solo salen las cifras de lo que el usuario puede ver
+ * (la API manda null en lo demás); cada una lleva a la sección donde se resuelve.
+ */
 @Component({
   selector: 'app-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DatePipe, RouterLink, T, EstadoVista, Buscador],
   template: `
-    <h1>{{ 'admin.panel.titulo' | t }}</h1>
+    <p class="fecha secundario">{{ hoy() }}</p>
+    <h1>{{ saludo() | t: { nombre: sesion.perfil()?.nombre } }}</h1>
     <p class="intro secundario">{{ 'admin.panel.entrada' | t }}</p>
     <app-buscador />
 
-    <app-estado-vista [cargando]="cargando()" [error]="error()" (reintentar)="cargar()">
-      @if (datos(); as p) {
-        <ul class="cifras">
-          @for (c of cifras(); track c.texto) {
-            <li>
-              @if (c.ruta) {
-                <a [routerLink]="c.ruta" [queryParams]="c.filtro" class="cifra" [class.cifra--aviso]="c.n > 0 && c.aviso">
-                  <span class="cifra__n">{{ c.n }}</span><span>{{ c.texto | t }}</span>
-                </a>
-              } @else {
-                <div class="cifra" [class.cifra--aviso]="c.n > 0 && c.aviso"><span class="cifra__n">{{ c.n }}</span><span>{{ c.texto | t }}</span></div>
-              }
-            </li>
-          }
-        </ul>
-
-        @if (p.solicitudes) {
-          <section class="panel" aria-labelledby="titulo-solicitudes">
-            <h2 id="titulo-solicitudes">{{ 'admin.panel.solicitudes' | t }}</h2>
-            @if (p.solicitudes.length) {
-              <ul class="etiquetas">
-                @for (s of p.solicitudes; track s.clave) {<li><strong>{{ s.n }}</strong> {{ 'admin.solicitud.' + s.clave | t }}</li>}
-              </ul>
-            } @else {
-              <p class="secundario">{{ 'admin.panel.sin_solicitudes' | t }}</p>
-            }
-          </section>
-        }
-
-        <section class="panel" aria-labelledby="titulo-alertas">
-          <div class="cabecera-ficha">
-            <h2 id="titulo-alertas">{{ 'admin.panel.alertas' | t: { n: p.alertasSinLeer } }}</h2>
-            <a routerLink="/admin/alertas" class="volver">{{ 'admin.panel.ver_alertas' | t }}</a>
-          </div>
-          @if (p.ultimasAlertas.length) {
-            <ul class="alertas">
-              @for (a of p.ultimasAlertas; track a.id) {
-                <li><span>{{ texto(a) }}</span> <span class="pequeno secundario">{{ a.fecha | date: ('formato.dia_hora' | t) }}</span></li>
+    <app-estado-vista [cargando]="panel.cargando() && !panel.datos()" [error]="panel.error()" (reintentar)="panel.cargar()">
+      @if (panel.datos(); as p) {
+        <section aria-labelledby="titulo-tareas">
+          <h2 id="titulo-tareas">{{ 'panel.tareas' | t }}</h2>
+          @if (cifras().length) {
+            <ul class="cifras">
+              @for (c of cifras(); track c.texto) {
+                <li>
+                  <a [routerLink]="c.ruta" [queryParams]="c.filtro" class="cifra">
+                    <span class="cifra__n" [class.cifra__n--aviso]="c.n > 0 && c.aviso">{{ c.n }}</span>
+                    <span class="cifra__texto">{{ c.texto | t }}</span>
+                    <span class="pequeno secundario">{{ c.donde }}</span>
+                  </a>
+                </li>
               }
             </ul>
           } @else {
-            <p class="secundario">{{ 'admin.alertas.vacia' | t }}</p>
+            <p class="secundario">{{ 'panel.sin_tareas' | t }}</p>
           }
         </section>
+
+        <div class="columnas">
+          @if (areas().length) {
+            <section aria-labelledby="titulo-areas">
+              <h2 id="titulo-areas">{{ 'panel.areas' | t }}</h2>
+              <ul class="areas">
+                @for (a of areas(); track a.ruta) {
+                  <li>
+                    <a [routerLink]="a.ruta" class="area">
+                      <span class="area__nombre">{{ a.texto | t }}</span>
+                      <span class="pequeno secundario">{{ a.lista }}</span>
+                    </a>
+                  </li>
+                }
+              </ul>
+            </section>
+          }
+          <section class="panel" aria-labelledby="titulo-alertas">
+            <div class="cabecera-ficha">
+              <h2 id="titulo-alertas">{{ 'admin.panel.alertas' | t: { n: p.alertasSinLeer } }}</h2>
+              <a routerLink="/admin/alertas" class="volver">{{ 'admin.panel.ver_alertas' | t }}</a>
+            </div>
+            @if (p.ultimasAlertas.length) {
+              <ul class="alertas">
+                @for (a of p.ultimasAlertas; track a.id) {
+                  <li><span>{{ texto(a) }}</span> <span class="pequeno secundario">{{ a.fecha | date: ('formato.dia_hora' | t) }}</span></li>
+                }
+              </ul>
+            } @else {
+              <p class="secundario">{{ 'admin.alertas.vacia' | t }}</p>
+            }
+          </section>
+        </div>
       }
     </app-estado-vista>
   `,
   styles: `
     ${ESTILOS_OFICINA}
     ul { list-style: none; margin: 0; padding: 0; }
-    .cifras { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 0.75rem; margin-bottom: 1.25rem; }
-    .cifra { display: grid; gap: 0.25rem; padding: 1rem 1.25rem; min-height: 6rem; background: var(--blanco); border: 1px solid var(--borde);
-             border-radius: var(--radio-panel); color: var(--texto); text-decoration: none; }
-    .cifra:hover { border-color: var(--verde-oscuro); }
+    .fecha { margin: 0; font-size: var(--t-s); }
+    h2 { font-size: var(--t-xl); margin: 0 0 0.75rem; }
+    section { margin-bottom: 2rem; }
+    .cifras { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 0.75rem; }
+    .cifra { display: grid; align-content: start; gap: 0.25rem; padding: 1rem 1.25rem; min-height: 7rem; background: var(--blanco);
+             border: 1px solid var(--borde); border-radius: var(--radio-panel); color: var(--texto); text-decoration: none; }
+    .cifra:hover { border-color: var(--verde-oscuro); color: var(--texto); }
     .cifra__n { font-size: 2rem; font-weight: 700; line-height: 1; color: var(--verde-oscuro); }
-    .cifra--aviso { border-left: 6px solid var(--melocoton); }
-    .etiquetas { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; }
+    .cifra__n--aviso { color: var(--error); }
+    .cifra__texto { font-weight: 500; }
+    .columnas { display: flex; flex-wrap: wrap; gap: 0 1.5rem; align-items: start; }
+    .columnas > section { flex: 1 1 20rem; min-width: 0; }
+    .areas { display: grid; gap: 0.625rem; }
+    .area { display: grid; gap: 0.125rem; padding: 1rem 1.25rem; background: var(--blanco); border: 1px solid var(--borde);
+            border-radius: var(--radio-panel); color: var(--texto); text-decoration: none; }
+    .area:hover { border-color: var(--verde-oscuro); color: var(--texto); }
+    .area__nombre { font-weight: 700; font-size: var(--t-l); }
     .alertas { display: grid; gap: 0.5rem; }
     .alertas li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem; border-bottom: 1px solid var(--borde); padding-bottom: 0.5rem; }
   `,
 })
-export class Panel extends PantallaOficina<PanelDia> {
+export class Panel {
+  protected readonly panel = inject(PanelServicio);
+  protected readonly sesion = inject(SesionServicio);
+  private readonly textos = inject(TextosServicio);
   protected readonly texto = textoAlerta;
+
+  /** Cada tarea con el sitio donde está («Ventas › Pedidos»), para saber adónde lleva. */
   protected readonly cifras = computed(() => {
-    const p = this.datos();
+    const p = this.panel.datos();
     if (!p) return [];
-    const todas = [
-      { n: p.pedidosPorRevisar, texto: 'admin.panel.pedidos_revisar', ruta: '/admin/pedidos', filtro: { estado: 'pendiente' }, aviso: true },
-      { n: p.pedidosSinAlbaran, texto: 'admin.panel.sin_albaran', ruta: '/admin/pedidos', filtro: { estado: 'en_curso' }, aviso: false },
-      { n: p.albaranesPorFacturar, texto: 'admin.panel.por_facturar', ruta: '/admin/albaranes', filtro: { pendientes: 'facturar' }, aviso: true },
-      { n: p.facturasSinPagar, texto: 'admin.panel.facturas_sin_pagar', ruta: '/admin/facturas', filtro: { estado: 'sin_pagar' }, aviso: false },
-      { n: p.facturasVencidas, texto: 'admin.panel.facturas_vencidas', ruta: '/admin/facturas', filtro: { estado: 'vencida' }, aviso: true },
-      { n: p.correosSinLeer, texto: 'admin.panel.correos', ruta: '/correo/entrada', filtro: {}, aviso: false },
-      { n: p.contactosPendientes, texto: 'admin.panel.contactos', ruta: '/lista-confianza', filtro: {}, aviso: true },
-      { n: p.productosStockBajo, texto: 'admin.panel.stock_bajo', ruta: '/admin/productos', filtro: { estado: 'stock_bajo' }, aviso: true },
-      { n: p.reclamacionesAbiertas, texto: 'admin.panel.reclamaciones', ruta: '/reclamaciones', filtro: {}, aviso: true },
-    ];
-    return todas.filter((c): c is typeof c & { n: number } => c.n !== null);
+    return cifrasDe(p).map((c) => {
+      const lugar = ubicar(c.ruta);
+      const donde = lugar ? `${t(lugar.categoria.texto)} › ${t(lugar.seccion?.texto ?? '')}` : t(c.ruta.startsWith('/correo') ? 'correo.titulo' : 'admin.panel.titulo');
+      return { ...c, donde };
+    });
   });
 
-  constructor() {
-    super();
-    void this.cargar();
+  protected readonly areas = computed(() =>
+    categoriasVisibles((codigo) => this.sesion.tienePermiso(codigo)).map((c) => ({
+      ruta: rutaCategoria(c), texto: c.texto, lista: c.secciones.map((s) => t(s.texto)).join(' · '),
+    })),
+  );
+
+  protected readonly hoy = computed(() => {
+    const texto = new Intl.DateTimeFormat(this.textos.idioma(), { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
+    return texto.charAt(0).toUpperCase() + texto.slice(1);
+  });
+
+  protected saludo(): string {
+    const hora = new Date().getHours();
+    return hora < 14 ? 'panel.saludo.manana' : hora < 21 ? 'panel.saludo.tarde' : 'panel.saludo.noche';
   }
 
-  protected url(): string {
-    return '/api/admin/panel';
+  constructor() {
+    void this.panel.cargar();
   }
 }
 
@@ -331,7 +340,10 @@ export class Alertas extends PantallaOficina<PaginaDe<AlertaVista>> {
     return { sinLeer: this.sinLeer(), todas: this.todas(), pagina: this.pagina() };
   }
 
-  protected marcar(a: AlertaVista): void {
-    void this.accion(() => firstValueFrom(this.http.put(`/api/admin/alertas/${a.id}/leida`, { leida: !a.leida })), '');
+  private readonly panel = inject(PanelServicio);
+
+  protected async marcar(a: AlertaVista): Promise<void> {
+    // El contador de la campana de arriba también cambia
+    if (await this.accion(() => firstValueFrom(this.http.put(`/api/admin/alertas/${a.id}/leida`, { leida: !a.leida })), '')) void this.panel.cargar();
   }
 }

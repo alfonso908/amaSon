@@ -1897,6 +1897,57 @@ INSERT INTO t_texto VALUES
     ('lista_confianza.descartar.mensaje', 'lista_confianza', 'texto', 'El correo «{asunto}» no se entregará a nadie. El contacto sigue como está. No se puede deshacer.', 'The email "{asunto}" will not be delivered to anyone. The contact stays as it is. This cannot be undone.'),
     ('lista_confianza.descartado', 'lista_confianza', 'mensaje', 'Correo descartado.', 'Email discarded.');
 
+-- Navegación del área de empleado por categorías (barra superior, menú lateral, resumen de cada categoría e inicio)
+INSERT IGNORE INTO pantalla (codigo, nombre, area, plataforma, ruta, orden) VALUES
+    ('area',              'Resumen de cada categoría', 'comun', 'web', '/area/:categoria', 41);
+
+INSERT INTO t_texto VALUES
+    ('categoria.ventas',                 'area', 'menu',     'Ventas', 'Sales'),
+    ('categoria.ventas.texto',           'area', 'parrafo',  'Pedidos de los clientes, sus fichas y las reclamaciones.', 'Customer orders, customer records and complaints.'),
+    ('categoria.compras',                'area', 'menu',     'Compras', 'Purchasing'),
+    ('categoria.compras.texto',          'area', 'parrafo',  'Catálogo de la tienda y lo que se compra a los proveedores.', 'The shop catalogue and what is bought from suppliers.'),
+    ('categoria.contabilidad',           'area', 'menu',     'Contabilidad', 'Accounting'),
+    ('categoria.contabilidad.texto',     'area', 'parrafo',  'Del albarán a la factura y el cobro, con sus informes.', 'From delivery note to invoice and payment, with reports.'),
+    ('categoria.logistica',              'area', 'menu',     'Logística', 'Logistics'),
+    ('categoria.logistica.texto',        'area', 'parrafo',  'Rutas, furgonetas, entregas y puntos de recogida.', 'Routes, vans, deliveries and pickup points.'),
+    ('categoria.administracion',         'area', 'menu',     'Administración', 'Administration'),
+    ('categoria.administracion.texto',   'area', 'parrafo',  'Trabajadores, peticiones, contactos externos, ajustes y registro de actividad.', 'Staff, requests, external contacts, settings and activity log.'),
+    ('seccion.pedidos.texto',            'area', 'parrafo',  'Pedidos de la tienda y por teléfono.', 'Shop and phone orders.'),
+    ('seccion.clientes.texto',           'area', 'parrafo',  'Fichas de clientes y formas de pago especiales.', 'Customer records and special payment methods.'),
+    ('seccion.empresas.texto',           'area', 'parrafo',  'Fichas de las empresas colaboradoras.', 'Partner company records.'),
+    ('seccion.reclamaciones.texto',      'area', 'parrafo',  'Reclamaciones de los clientes y su documento.', 'Customer complaints and their document.'),
+    ('seccion.productos.texto',          'area', 'parrafo',  'Catálogo, precios y stock.', 'Catalogue, prices and stock.'),
+    ('seccion.categorias.texto',         'area', 'parrafo',  'Categorías de la tienda.', 'Shop categories.'),
+    ('seccion.proveedores.texto',        'area', 'parrafo',  'Fichas de los proveedores.', 'Supplier records.'),
+    ('seccion.compras',                  'area', 'menu',     'Pedidos a proveedores', 'Supplier orders'),
+    ('seccion.compras.texto',            'area', 'parrafo',  'Compras hechas a los proveedores y su estado.', 'Purchases from suppliers and their status.'),
+    ('seccion.albaranes.texto',          'area', 'parrafo',  'Albaranes de los pedidos enviados.', 'Delivery notes for shipped orders.'),
+    ('seccion.facturas.texto',           'area', 'parrafo',  'Facturas, anulaciones y facturas a mano.', 'Invoices, cancellations and manual invoices.'),
+    ('seccion.pagos.texto',              'area', 'parrafo',  'Cobros, enlaces de pago y reembolsos.', 'Payments, payment links and refunds.'),
+    ('seccion.informes.texto',           'area', 'parrafo',  'Historial de pedidos y ventas, en CSV.', 'Order and sales history, as CSV.'),
+    ('seccion.mapa.texto',               'area', 'parrafo',  'Furgonetas en directo y simulador.', 'Live vans and simulator.'),
+    ('seccion.rutas.texto',              'area', 'parrafo',  'Proponer y revisar rutas, vehículos y repartidores.', 'Plan and review routes, vehicles and drivers.'),
+    ('seccion.pruebas.texto',            'area', 'parrafo',  'DNI, hora, firma e historial de cada paquete.', 'ID, time, signature and history of each parcel.'),
+    ('seccion.puntos.texto',             'area', 'parrafo',  'Aprobar o rechazar puntos de recogida.', 'Approve or reject pickup points.'),
+    ('seccion.empleados.texto',          'area', 'parrafo',  'Altas, cuentas y permisos.', 'New staff, accounts and permissions.'),
+    ('seccion.solicitudes.texto',        'area', 'parrafo',  'Peticiones de repartidores, puntos y empresas.', 'Requests from drivers, pickup points and companies.'),
+    ('seccion.lista_confianza.texto',    'area', 'parrafo',  'Contactos externos del correo.', 'External email contacts.'),
+    ('seccion.ajustes.texto',            'area', 'parrafo',  'Valores generales y tarifas.', 'General values and rates.'),
+    ('seccion.caja_negra.texto',         'area', 'parrafo',  'Registro de todas las acciones.', 'Log of every action.'),
+    ('empleado.inicio',                  'empleado', 'menu',     'Inicio', 'Home'),
+    ('empleado.categorias',              'empleado', 'etiqueta', 'Categorías', 'Categories'),
+    ('empleado.secciones_de',            'empleado', 'etiqueta', 'Secciones de {categoria}', '{categoria} sections'),
+    ('empleado.resumen',                 'empleado', 'menu',     'Resumen', 'Overview'),
+    ('empleado.alertas_sin_leer',        'empleado', 'etiqueta', 'Alertas: {n} sin leer', 'Alerts: {n} unread'),
+    ('empleado.correos_sin_leer',        'empleado', 'etiqueta', 'Correo: {n} sin leer', 'Email: {n} unread'),
+    ('panel.saludo.manana',              'admin_panel', 'titulo',  'Buenos días, {nombre}', 'Good morning, {nombre}'),
+    ('panel.saludo.tarde',               'admin_panel', 'titulo',  'Buenas tardes, {nombre}', 'Good afternoon, {nombre}'),
+    ('panel.saludo.noche',               'admin_panel', 'titulo',  'Buenas noches, {nombre}', 'Good evening, {nombre}'),
+    ('panel.tareas',                     'admin_panel', 'titulo',  'Tareas del día', 'Today''s tasks'),
+    ('panel.sin_tareas',                 'admin_panel', 'mensaje', 'No tienes nada pendiente hoy.', 'You have nothing pending today.'),
+    ('panel.areas',                      'admin_panel', 'titulo',  'Tus áreas', 'Your areas'),
+    ('panel.abrir',                      'area',        'enlace',  'Abrir', 'Open');
+
 -- Se pasa todo a las tablas de textos
 INSERT IGNORE INTO texto (clave, id_pantalla, tipo)
 SELECT t.clave, p.id_pantalla, t.tipo FROM t_texto t LEFT JOIN pantalla p ON p.codigo = t.pantalla;

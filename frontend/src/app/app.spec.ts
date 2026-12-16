@@ -6,7 +6,8 @@ import { ActivatedRouteSnapshot, provideRouter, RouterStateSnapshot, UrlTree } f
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { SesionServicio } from './core/sesion';
-import { conPermiso, conRol } from './core/guards';
+import { conCategoria, conPermiso, conRol } from './core/guards';
+import { categoriasVisibles, ubicar } from './core/secciones';
 import { interceptorSesion } from './core/interceptor';
 import { mensajeDeError } from './core/errores';
 import { Perfil, Sesion } from './core/modelos';
@@ -114,6 +115,42 @@ describe('Guards', () => {
   it('un cliente no entra en zonas de otro rol', () => {
     configurar(perfil({ rol: 'cliente', esEmpleado: false, permisos: [] }));
     expect((ejecutar(conRol('repartidor')) as UrlTree).toString()).toBe('/cuenta');
+  });
+});
+
+describe('Categorías del área de empleado', () => {
+  const de = (...permisos: string[]) => categoriasVisibles((c) => permisos.includes(c));
+
+  it('solo salen las categorías con alguna sección permitida, y en ellas solo esas secciones', () => {
+    const categorias = de('pedidos', 'clientes', 'solicitudes');
+    expect(categorias.map((c) => c.id)).toEqual(['ventas', 'administracion']);
+    expect(categorias[0].secciones.map((s) => s.ruta)).toEqual(['/admin/pedidos', '/admin/clientes']);
+    expect(categorias[1].secciones.map((s) => s.ruta)).toEqual(['/admin/solicitudes']);
+    expect(de('correo', 'documentos', 'panel')).toEqual([]);
+  });
+
+  it('cada pantalla cae en su categoría y su sección, también las fichas y con filtros', () => {
+    expect(ubicar('/admin/pedidos/12?estado=pendiente')?.seccion?.ruta).toBe('/admin/pedidos');
+    expect(ubicar('/logistica/rutas')?.seccion?.ruta).toBe('/logistica/rutas');
+    expect(ubicar('/logistica')?.seccion?.ruta).toBe('/logistica');
+    expect(ubicar('/area/compras')).toEqual({ categoria: jasmine.objectContaining({ id: 'compras' }), seccion: null });
+    expect(ubicar('/admin')).toBeNull();
+    expect(ubicar('/admin/documentos')).toBeNull();
+    expect(ubicar('/admin/pedidosx')).toBeNull();
+  });
+
+  it('el inicio de un empleado es su panel del día; sin ese permiso, su cuenta', () => {
+    configurar(perfil({ permisos: [{ codigo: 'panel', modulo: 'administracion', nivel: 'leer' }] }));
+    expect(TestBed.inject(SesionServicio).inicioDe()).toBe('/admin');
+    TestBed.resetTestingModule();
+    configurar(perfil({ permisos: [] }));
+    expect(TestBed.inject(SesionServicio).inicioDe()).toBe('/empleado');
+  });
+
+  it('el resumen de una categoría necesita alguna de sus secciones', () => {
+    configurar(perfil());
+    expect(ejecutar(conCategoria('ventas'))).toBeTrue();
+    expect((ejecutar(conCategoria('contabilidad')) as UrlTree).toString()).toBe('/empleado?sinPermiso=albaranes');
   });
 });
 

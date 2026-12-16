@@ -1,6 +1,7 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { Nivel } from './modelos';
+import { CATEGORIAS, categoriasVisibles } from './secciones';
 import { SesionServicio } from './sesion';
 
 /**
@@ -33,6 +34,18 @@ export const soloEmpleados: CanActivateFn = (_, estado) => {
   if (!sesion.conSesion()) return router.createUrlTree(['/acceso'], { queryParams: { volver: estado.url } });
   return sesion.esEmpleado() || router.parseUrl(sesion.inicioDe());
 };
+
+/** El resumen de una categoría: hace falta poder abrir alguna de sus secciones. */
+export const conCategoria =
+  (id: string): CanActivateFn =>
+  (ruta, estado) => {
+    const sesion = inject(SesionServicio);
+    const soloEmpleado = soloEmpleados(ruta, estado);
+    if (soloEmpleado !== true) return soloEmpleado;
+    if (categoriasVisibles((codigo) => sesion.tienePermiso(codigo)).some((c) => c.id === id)) return true;
+    const permiso = CATEGORIAS.find((c) => c.id === id)?.secciones[0]?.permiso ?? id;
+    return inject(Router).createUrlTree(['/empleado'], { queryParams: { sinPermiso: permiso } });
+  };
 
 /** Sin el permiso, vuelve al inicio del área de empleado, que explica qué permisos tiene. */
 export const conPermiso =

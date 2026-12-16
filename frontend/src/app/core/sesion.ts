@@ -82,7 +82,8 @@ export class SesionServicio {
   inicioDe(perfil: Perfil | null = this.perfil()): string {
     if (!perfil) return '/';
     if (perfil.rol === 'repartidor') return '/reparto';
-    if (perfil.esEmpleado) return '/empleado';
+    // Los empleados de oficina empiezan en su panel del día; sin ese permiso, en su cuenta (que explica qué permisos tienen)
+    if (perfil.esEmpleado) return perfil.permisos.some((p) => p.codigo === 'panel') ? '/admin' : '/empleado';
     return '/cuenta';
   }
 

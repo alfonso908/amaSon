@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
-import { conPermiso, conRol, conSesion, sinSesion, soloEmpleados } from './core/guards';
+import { conCategoria, conPermiso, conRol, conSesion, sinSesion, soloEmpleados } from './core/guards';
+import { CATEGORIAS } from './core/secciones';
 import { LayoutPublico } from './marco/layout-publico';
 import { LayoutEmpleado } from './marco/layout-empleado';
 
@@ -55,7 +56,12 @@ export const routes: Routes = [
     component: LayoutEmpleado,
     canActivate: [soloEmpleados],
     children: [
-      { path: 'empleado', title: 'titulo.empleado', loadComponent: () => import('./paginas/cuenta').then((m) => m.EmpleadoInicio) },
+      { path: 'empleado', title: 'titulo.cuenta', loadComponent: () => import('./paginas/cuenta').then((m) => m.EmpleadoInicio) },
+      // Resumen de cada categoría (Ventas, Compras…): sus secciones salen en el menú de la izquierda
+      ...CATEGORIAS.map((c) => ({
+        path: `area/${c.id}`, title: c.texto, canActivate: [conCategoria(c.id)], data: { categoriaId: c.id },
+        loadComponent: () => import('./paginas/area').then((m) => m.Area),
+      })),
       { path: 'logistica', title: 'mapa_logistica.titulo', canActivate: [conPermiso('rutas')], loadComponent: () => import('./paginas/logistica/mapa-logistica').then((m) => m.MapaLogistica) },
       { path: 'logistica/rutas', title: 'rutas.titulo', canActivate: [conPermiso('rutas')], loadComponent: () => import('./paginas/logistica/rutas-dia').then((m) => m.RutasDia) },
       { path: 'logistica/puntos', title: 'altas.titulo', canActivate: [conPermiso('puntos')], loadComponent: () => import('./paginas/colaboradores').then((m) => m.AltaPuntos) },
