@@ -32,6 +32,9 @@ public partial class PedidosPage : ContentPage, IQueryAttributable
         "pendientes" => "Pedidos pendientes",
         "entregados" => "Pedidos entregados",
         "cancelados" => "Pedidos cancelados",
+        "devoluciones" => "Devoluciones",
+        "recogidas" => "Devoluciones recogidas",
+        "porRecoger" => "Devoluciones pendientes",
         _ => "Pedidos"
     };
 
@@ -40,12 +43,20 @@ public partial class PedidosPage : ContentPage, IQueryAttributable
     private void Filtrar()
     {
         var texto = Busqueda.Text?.Trim() ?? "";
-        var grupos = _grupos.Select(g => new GrupoPedidos(_filtro != null ? TituloFiltro : g.Titulo,
+        var grupos = _grupos.Select(g => new GrupoPedidos(_filtro switch
+            {
+                null => g.Titulo,
+                "devoluciones" => g.Any(f => f.PuedeNavegar) ? "Por recoger" : "Recogidas",
+                _ => TituloFiltro
+            },
             g.Where(f => _filtro switch
             {
                 "pendientes" => f.PuedeNavegar && f.IdPaquete > 0,
                 "entregados" => f.Estado is "entregado" or "en_punto_recogida",
                 "cancelados" => f.Estado == "cancelado",
+                "devoluciones" => f.IdPaquete < 0,
+                "recogidas" => f.IdPaquete < 0 && !f.PuedeNavegar,
+                "porRecoger" => f.IdPaquete < 0 && f.PuedeNavegar,
                 _ => true
             }).Where(f => texto.Length == 0 || f.Direccion.Contains(texto, StringComparison.CurrentCultureIgnoreCase)
                 || f.Detalle.Contains(texto, StringComparison.CurrentCultureIgnoreCase))))

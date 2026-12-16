@@ -112,6 +112,12 @@
                                     <Label x:Name="Cancelados" Grid.Column="4" Style="{StaticResource Dato}"/>
                                     <Label Grid.Row="1" Text="Entregados" Style="{StaticResource Pie}"/>
                                     <Label Grid.Row="1" Grid.Column="2" Text="Pendientes" Style="{StaticResource Pie}"/>
+                                    <Button Grid.Column="0" Grid.RowSpan="2" Style="{StaticResource FilaInicio}"
+                                            CommandParameter="devoluciones" Clicked="VerPedidos" SemanticProperties.Description="Ver todas las devoluciones"/>
+                                    <Button Grid.Column="1" Grid.RowSpan="2" Style="{StaticResource FilaInicio}"
+                                            CommandParameter="recogidas" Clicked="VerPedidos" SemanticProperties.Description="Ver devoluciones recogidas"/>
+                                    <Button Grid.Column="2" Grid.RowSpan="2" Style="{StaticResource FilaInicio}"
+                                            CommandParameter="porRecoger" Clicked="VerPedidos" SemanticProperties.Description="Ver devoluciones pendientes"/>
                                     <Label Grid.Row="1" Grid.Column="4" Text="Cancelados" Style="{StaticResource Pie}"/>
                                     <Button Grid.Column="0" Grid.RowSpan="2" Style="{StaticResource FilaInicio}"
                                             CommandParameter="entregados" Clicked="VerPedidos" SemanticProperties.Description="Ver pedidos entregados"/>
