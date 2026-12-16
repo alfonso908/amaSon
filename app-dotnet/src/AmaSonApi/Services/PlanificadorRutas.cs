@@ -83,6 +83,56 @@ public sealed class PlanificadorRutas(
         }
     }
 
+    // Para el mapa del administrador: pone en su dirección las entregas sin posición guardada y, si la ruta
+    // ha terminado, calcula el recorrido que pasa por las entregas en el orden en que se hicieron.
+    // Si OpenRouteService falla o se acaba el plazo, devuelve lo que tenga: el mapa las une con líneas rectas.
+    public async Task<RutaRepartoDto> CompletarHechasAsync(RutaRepartoDto ruta,
+        IReadOnlyList<EntregaHechaDto> sinUbicar, bool terminada, CancellationToken plazo)
+    {
+        if (!ors.TieneClave)
+            return ruta;
+
+        try
+        {
+            foreach (var entrega in sinUbicar)
+            {
+                var destino = await ors.BuscarEntregaAsync(new EntregaDto(0, null, entrega.CodigoPedido, entrega.Destino,
+                    entrega.CodigoPostal ?? "", entrega.Tipo), plazo);
+                if (destino is null)
+                    continue;
+
+                entrega.Lat = destino.Ubicacion.Latitud;
+                entrega.Lon = destino.Ubicacion.Longitud;
+                ruta = ruta with { EntregasHechas = ruta.EntregasHechas.Append(entrega).OrderBy(hecha => hecha.Hora).ToArray() };
+            }
+
+            if (!terminada || ruta.EntregasHechas.Count is 0 or > 45 || LeerSalida() is not { } salida)
+                return ruta;
+
+            var puntos = ruta.EntregasHechas.Select(entrega => new CoordenadaDto(entrega.Lat, entrega.Lon)).Distinct().ToList();
+            // Una entrega a más de 100 km no salió de este almacén
+            if (Math.Abs(puntos[0].Latitud - salida.Latitud) < 1 && Math.Abs(puntos[0].Longitud - salida.Longitud) < 1)
+                puntos.Insert(0, salida);
+            if (puntos.Count < 2)
+                return ruta;
+
+            var clave = ("terminada", string.Join(";", puntos));
+            if (!cache.TryGetValue<PlanRutaDto>(clave, out var plan) || plan is null)
+            {
+                var trazado = await ors.TrazarAsync(puntos, plazo);
+                plan = new(salida, [], trazado.Puntos, trazado.Metros, trazado.Segundos, 0, 0);
+                cache.Set(clave, plan, TimeSpan.FromHours(12));
+            }
+            return ruta with { Plan = plan };
+        }
+        catch (Exception error) when (error is HttpRequestException or JsonException or InvalidDataException
+            or InvalidOperationException or FormatException or OperationCanceledException)
+        {
+            logger.LogWarning("No se pudo completar la ruta {RutaId} ({TipoError}).", ruta.Id, error.GetType().Name);
+            return ruta;
+        }
+    }
+
     private static RutaRepartoDto ConRecorrido(RutaRepartoDto ruta, Recorrido recorrido)
     {
         var entregas = ruta.Entregas.ToDictionary(entrega => entrega.IdPaquete);

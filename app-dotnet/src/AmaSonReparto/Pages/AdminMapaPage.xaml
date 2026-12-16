@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8" ?>
-<!-- Pestaña "Rutas" del administrador: las rutas actuales de todos los repartidores en un mapa,
-     cada una de un color, con su furgoneta moviéndose en tiempo real, y abajo una tarjeta por repartidor (tócala para acercarte a su ruta). -->
+<!-- Pestaña "Rutas" del administrador: todas las rutas en un mapa, cada una de un color y las terminadas en tonos claros,
+     con las furgonetas moviéndose en tiempo real y los puntos donde se ha dejado cada paquete (tócalos para ver sus datos).
+     Abajo, una tarjeta por ruta (tócala para acercarte a ella). -->
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:controles="clr-namespace:AmaSonReparto.Controles"
@@ -14,13 +15,13 @@
         <mapsui:MapControl x:Name="Mapa" />
 
         <!-- Arriba: resumen del día y botón para recargar; debajo, el aviso de desvío -->
-        <VerticalStackLayout VerticalOptions="Start" Margin="12" Spacing="8">
+        <VerticalStackLayout x:Name="Cabecera" VerticalOptions="Start" Margin="12" Spacing="8">
             <Border Padding="16,14"
                     Style="{StaticResource TarjetaMarca}">
                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
                     <controles:BotonVolver VerticalOptions="Start" />
                     <VerticalStackLayout Grid.Column="1" Spacing="4" VerticalOptions="Center">
-                        <Label Text="Rutas de hoy"
+                        <Label Text="Rutas"
                                FontSize="22" FontFamily="BricolageBold"
                                TextColor="{StaticResource Base}" />
                         <Label x:Name="ResumenLabel"
@@ -146,6 +147,56 @@
                     </BindableLayout.ItemTemplate>
                 </HorizontalStackLayout>
             </ScrollView>
+        </VerticalStackLayout>
+
+        <!-- Datos de la entrega que se ha tocado: un globo encima de su marca, que se mueve con el mapa
+             (el código le pone la posición) -->
+        <VerticalStackLayout x:Name="EntregaGlobo"
+                             IsVisible="False"
+                             InputTransparent="True"
+                             CascadeInputTransparent="False"
+                             HorizontalOptions="Start"
+                             VerticalOptions="Start"
+                             WidthRequest="270">
+            <Border Style="{StaticResource Tarjeta}" Padding="14,10">
+                <VerticalStackLayout Spacing="2">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                        <Ellipse x:Name="EntregaPunto" WidthRequest="12" HeightRequest="12" VerticalOptions="Center" />
+                        <Label x:Name="EntregaTitulo" Grid.Column="1" FontSize="14" FontFamily="BricolageBold"
+                               VerticalOptions="Center" />
+                        <Button Grid.Column="2" Text="✕"
+                                SemanticProperties.Description="Cerrar los datos de la entrega"
+                                Style="{StaticResource BotonSuave}"
+                                Clicked="OnEntregaCerrarClicked"
+                                FontSize="13"
+                                WidthRequest="36" HeightRequest="36" MinimumHeightRequest="36" MinimumWidthRequest="36"
+                                CornerRadius="18" Padding="0" />
+                    </Grid>
+                    <Label x:Name="EntregaDireccion" FontSize="14" FontFamily="BricolageSemiBold"
+                           MaxLines="2" LineBreakMode="TailTruncation" />
+                    <Label x:Name="EntregaHora" Style="{StaticResource Subtitulo}" FontSize="12" />
+                    <Label x:Name="EntregaDestinatario" FontSize="13" LineBreakMode="TailTruncation" />
+                    <Label x:Name="EntregaRepartidor" FontSize="13" LineBreakMode="TailTruncation" />
+                    <Label x:Name="EntregaCodigo" Style="{StaticResource Subtitulo}" FontSize="12"
+                           LineBreakMode="MiddleTruncation" />
+                    <Label x:Name="EntregaAproximada" IsVisible="False" Style="{StaticResource Subtitulo}" FontSize="12"
+                           Text="Posición no guardada: es la de la dirección." />
+                    <HorizontalStackLayout Spacing="8" Margin="0,6,0,0">
+                        <Button x:Name="EntregaPedidoButton" Text="Ver pedido"
+                                Style="{StaticResource BotonMarca}"
+                                Clicked="OnEntregaPedidoClicked"
+                                FontSize="13" HeightRequest="40" MinimumHeightRequest="40" CornerRadius="20" Padding="16,0" />
+                        <Button x:Name="EntregaSiguienteButton"
+                                SemanticProperties.Description="Ver el siguiente paquete de este sitio"
+                                Style="{StaticResource BotonSecundario}"
+                                Clicked="OnEntregaSiguienteClicked"
+                                FontSize="13" HeightRequest="40" MinimumHeightRequest="40" CornerRadius="20" Padding="16,0" />
+                    </HorizontalStackLayout>
+                </VerticalStackLayout>
+            </Border>
+            <!-- El pico que señala la marca -->
+            <Polygon Points="0,0 20,0 10,10" Fill="White" WidthRequest="20" HeightRequest="10"
+                     HorizontalOptions="Center" Margin="0,-1,0,0" InputTransparent="True" />
         </VerticalStackLayout>
     </Grid>
 </ContentPage>
