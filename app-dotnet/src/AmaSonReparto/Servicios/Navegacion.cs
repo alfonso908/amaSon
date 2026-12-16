@@ -184,6 +184,17 @@ public class Navegacion
     private static (double X, double Y) AMetros(double lat, double lon, double latReferencia) =>
         (lon * 111320 * Math.Cos(latReferencia * Math.PI / 180), lat * 110540);
 
+    public static int NivelZoom(double metros, int anterior) => metros switch
+    {
+        <= 100 => 18,
+        <= 130 when anterior == 18 => 18,
+        <= 350 => 17,
+        <= 410 when anterior == 17 => 17,
+        <= 900 => 16,
+        <= 1000 when anterior == 16 => 16,
+        _ => 15
+    };
+
     // ---- Textos para la pantalla ----
 
     public static string FormatearDistancia(double metros) =>

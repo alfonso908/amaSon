@@ -69,6 +69,8 @@ Verificar(!nav.Actualizar(40, -3).HaLlegado, "Salida");
 Verificar(!nav.Actualizar(40, -3.1).HayQueRecalcular && !nav.Actualizar(40, -3.1).HayQueRecalcular
     && nav.Actualizar(40, -3.1).HayQueRecalcular, "Tres desvíos");
 Verificar(nav.Actualizar(40.01, -3).HaLlegado, "Llegada");
+Verificar(Navegacion.NivelZoom(1200, 0) == 15 && Navegacion.NivelZoom(80, 15) == 18
+    && Navegacion.NivelZoom(115, 18) == 18 && Navegacion.NivelZoom(150, 18) == 17, "Zoom y margen de giro");
 var larga = new Navegacion(new RutaDto { Puntos = Enumerable.Range(0, 2000).Select(i => new[] { 40 + i * .00001, -3 }).ToList() });
 var reloj = Stopwatch.StartNew();
 for (var i = 0; i < 500; i++) larga.Actualizar(40 + i * .00001, -3);

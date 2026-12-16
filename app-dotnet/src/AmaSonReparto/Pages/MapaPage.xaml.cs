@@ -623,9 +623,17 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     }
 
     // Seguir a la furgoneta (navegando) o ver la ruta entera con el norte arriba
+    private int _nivelZoom;
+
     private void Enfocar(EstadoNavegacion estado)
     {
         var nav = Mapa.Map.Navigator;
+        var nivel = estado.FueraDeRuta ? 16 : Navegacion.NivelZoom(estado.MetrosHastaManiobra, _nivelZoom);
+        if (nivel != _nivelZoom)
+        {
+            nav.ZoomToLevel(nivel);
+            _nivelZoom = nivel;
+        }
         var punto = APunto(estado.Lat, estado.Lon);
         var angulo = estado.Rumbo * Math.PI / 180;
         // Reservar margen para la flecha en horizontal y centrar al llegar.
@@ -642,11 +650,8 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         Camara.Text = seguir ? "Ver ruta" : "Centrar";
         if (_capaPlan is not null)
             _capaPlan.Enabled = !seguir;
-        if (seguir)
-        {
-            Mapa.Map.Navigator.ZoomToLevel(17); // Acercar, como un navegador
-        }
-        else
+        _nivelZoom = 0;
+        if (!seguir)
         {
             Mapa.Map.Navigator.RotateTo(0);
             EncuadrarRuta();
