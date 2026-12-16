@@ -185,6 +185,9 @@ public class Navegacion
     private static (double X, double Y) AMetros(double lat, double lon, double latReferencia) =>
         (lon * 111320 * Math.Cos(latReferencia * Math.PI / 180), lat * 110540);
 
+    public static bool Aproximacion(EstadoNavegacion estado) =>
+        !estado.FueraDeRuta && !estado.HaLlegado && estado.MetrosRestantes <= 200;
+
     public static int NivelZoom(double metros, int anterior) => metros switch
     {
         <= 100 => 18,

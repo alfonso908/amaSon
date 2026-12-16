@@ -76,6 +76,11 @@
                         <Button Grid.Column="1" x:Name="Camara" Text="Centrar" IsVisible="False"
                                 Style="{StaticResource AccionRuta}" Clicked="CambiarCamara" />
                     </Grid>
+                    <Border x:Name="Proximidad" IsVisible="False" Padding="12,6"
+                            BackgroundColor="{StaticResource Marca}" StrokeThickness="0" StrokeShape="RoundRectangle 12">
+                        <Label x:Name="ProximidadLabel" FontSize="16" FontFamily="BricolageBold"
+                               TextColor="{StaticResource Boton}" />
+                    </Border>
                     <Label x:Name="DestinoLabel" FontSize="17" FontFamily="BricolageSemiBold"
                            TextColor="{StaticResource Marca}" />
                     <Label x:Name="GpsLabel" FontSize="14" TextColor="{StaticResource AlertaOscura}" IsVisible="False"/>

@@ -97,6 +97,8 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         {
             if (_gpsActivo && !GpsReciente)
             {
+                Proximidad.IsVisible = false;
+                RestanteLabel.Text = "Esperando GPS";
                 GpsLabel.Text = "Sin señal GPS reciente · Posición sin actualizar";
                 GpsLabel.IsVisible = true;
             }
@@ -213,6 +215,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
                 && anterior.Puntos.Zip(ruta.Puntos).All(p => p.First.SequenceEqual(p.Second));
             if (ruta.Puntos.Any(p => p is not { Length: >= 2 } || !CalidadGps.Coordenadas(p[0], p[1])))
                 throw new InvalidDataException();
+            Proximidad.IsVisible = false;
             _ruta = ruta;
             _paqueteActual = ruta.IdPaquete ?? _paqueteActual;
             FurgonetaLabel.Text = ruta.IdPaquete is null ? ruta.Matricula :
@@ -312,6 +315,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         Seguir(false);
         Atajos.IsVisible = Opciones.IsVisible = Camara.IsVisible = false;
         Mas.Text = "Más";
+        Proximidad.IsVisible = false;
         _ultimaVista = null;
         _ruta = null;
         _navegacion = null;
@@ -554,6 +558,10 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         if (_siguiendo) Enfocar(estado);
         Mapa.Map.RefreshGraphics();
 
+        Proximidad.IsVisible = !ReintentarButton.IsVisible && (GpsReciente || _posicionSimulada != null)
+            && Navegacion.Aproximacion(estado);
+        if (Proximidad.IsVisible)
+            ProximidadLabel.Text = $"Destino a {Navegacion.FormatearDistancia(estado.MetrosRestantes)}";
         MostrarIndicacion(estado);
     }
 
@@ -625,6 +633,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
 
     private void MostrarAviso(string titulo, string mensaje)
     {
+        Proximidad.IsVisible = false;
         PanelIndicacion.BackgroundColor = (Microsoft.Maui.Graphics.Color)Application.Current!.Resources["AlertaOscura"];
         FlechaLabel.Text = "!";
         SalidaLabel.IsVisible = false;
@@ -645,7 +654,8 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     private void Enfocar(EstadoNavegacion estado)
     {
         var nav = Mapa.Map.Navigator;
-        var nivel = estado.FueraDeRuta ? 16 : Navegacion.NivelZoom(estado.MetrosHastaManiobra, _nivelZoom);
+        var nivel = estado.FueraDeRuta ? 16 : Navegacion.NivelZoom(
+            Math.Min(estado.MetrosRestantes, estado.MetrosHastaManiobra), _nivelZoom);
         if (nivel != _nivelZoom)
         {
             nav.ZoomToLevel(nivel);
