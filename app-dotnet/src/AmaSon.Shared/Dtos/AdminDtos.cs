@@ -55,7 +55,14 @@ public sealed record EnviarPosicionRequest(double Latitud, double Longitud, bool
 // Un punto de recogida de la lista del administrador, con cuántos paquetes tiene.
 public sealed record PuntoAdminDto(
     int Id, string Nombre, string Email, string Direccion, string CodigoPostal, string Ciudad,
-    string? Horario, string? Telefono, string CodigoQr, bool Activo, int EnCamino, int EnElPunto);
+    string? Horario, string? Telefono, string CodigoQr, bool Activo, int EnCamino, int EnElPunto)
+{
+    // Dónde está, si se conoce
+    public double? Latitud { get; init; }
+    public double? Longitud { get; init; }
+
+    public bool Aprobado { get; init; }   // Falso si su solicitud está pendiente o rechazada
+}
 
 // Alta de un punto de recogida (una tienda o kiosco colaborador) desde la app.
 // Con el email y la contraseña, el punto entra en la app para ver sus paquetes y su QR.

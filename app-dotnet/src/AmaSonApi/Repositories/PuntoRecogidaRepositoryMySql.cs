@@ -69,12 +69,13 @@ internal sealed class PuntoRecogidaRepositoryMySql(MySqlDataSource mysql) : IPun
             SELECT pc.id_usuario, pc.nombre_comercial, u.email, pc.direccion, pc.codigo_postal, pc.ciudad,
                    pc.horario, pc.telefono, pc.activo AND u.activo,
                    COUNT(CASE WHEN p.estado IN ('en_preparacion', 'enviado', 'en_reparto') THEN 1 END),
-                   COUNT(CASE WHEN p.estado = 'en_punto_recogida' THEN 1 END)
+                   COUNT(CASE WHEN p.estado = 'en_punto_recogida' THEN 1 END),
+                   pc.latitud, pc.longitud, pc.estado = 'aprobada'
             FROM punto_colaborador pc
             JOIN usuario u ON u.id_usuario = pc.id_usuario
             LEFT JOIN paquete p ON p.id_punto = pc.id_usuario AND p.tipo_entrega = 'punto_recogida'
             GROUP BY pc.id_usuario, pc.nombre_comercial, u.email, pc.direccion, pc.codigo_postal, pc.ciudad,
-                     pc.horario, pc.telefono, pc.activo, u.activo
+                     pc.horario, pc.telefono, pc.activo, u.activo, pc.latitud, pc.longitud, pc.estado
             ORDER BY pc.nombre_comercial
             """;
         await using var conexion = await mysql.OpenConnectionAsync(cancellationToken);
@@ -89,7 +90,12 @@ internal sealed class PuntoRecogidaRepositoryMySql(MySqlDataSource mysql) : IPun
                 lector.GetString(3), lector.GetString(4), lector.GetString(5),
                 lector.IsDBNull(6) ? null : lector.GetString(6), lector.IsDBNull(7) ? null : lector.GetString(7),
                 CodigoQr(id), Convert.ToBoolean(lector.GetValue(8)),
-                Convert.ToInt32(lector.GetValue(9)), Convert.ToInt32(lector.GetValue(10))));
+                Convert.ToInt32(lector.GetValue(9)), Convert.ToInt32(lector.GetValue(10)))
+            {
+                Latitud = lector.IsDBNull(11) ? null : (double)lector.GetDecimal(11),
+                Longitud = lector.IsDBNull(12) ? null : (double)lector.GetDecimal(12),
+                Aprobado = Convert.ToBoolean(lector.GetValue(13))
+            });
         }
         return lista;
     }

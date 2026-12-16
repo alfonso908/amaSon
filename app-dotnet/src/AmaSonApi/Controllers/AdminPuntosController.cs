@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using AmaSon.Shared;
 using AmaSon.Shared.Dtos;
 using AmaSonApi.Repositories;
+using AmaSonApi.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -13,7 +14,8 @@ namespace AmaSonApi.Controllers;
 [Route("api/admin/puntos")]
 [Authorize(Roles = Roles.Administrador)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed partial class AdminPuntosController(IPuntoRecogidaRepository puntos) : ControllerBase
+public sealed partial class AdminPuntosController(
+    IPuntoRecogidaRepository puntos, OpenRouteServiceCliente ors, ILogger<AdminPuntosController> logger) : ControllerBase
 {
     private const int LongitudMinimaPassword = 8;
 
@@ -21,6 +23,41 @@ public sealed partial class AdminPuntosController(IPuntoRecogidaRepository punto
     [HttpGet]
     public Task<IReadOnlyList<PuntoAdminDto>> Listar(CancellationToken cancellationToken) =>
         puntos.ListarAsync(cancellationToken);
+
+    // GET api/admin/puntos/mapa
+    // Los puntos aprobados y activos con su posición, para el mapa. Los que no la tienen guardada (por ejemplo, los creados
+    // desde la app) se buscan por su dirección; si no se encuentran, no salen.
+    [HttpGet("mapa")]
+    public async Task<IReadOnlyList<PuntoAdminDto>> Mapa(CancellationToken cancellationToken)
+    {
+        var resultado = new List<PuntoAdminDto>();
+        using var plazo = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        plazo.CancelAfter(TimeSpan.FromSeconds(10));
+        foreach (var punto in (await puntos.ListarAsync(cancellationToken)).Where(punto => punto is { Activo: true, Aprobado: true }))
+        {
+            if (punto is { Latitud: not null, Longitud: not null })
+            {
+                resultado.Add(punto);
+                continue;
+            }
+            if (!ors.TieneClave || plazo.IsCancellationRequested)
+                continue;
+
+            try
+            {
+                var lugar = await ors.BuscarEntregaAsync(new EntregaDto(0, null, "", punto.Direccion, punto.CodigoPostal,
+                    TipoEntrega.PuntoRecogida), plazo.Token);
+                if (lugar is not null)
+                    resultado.Add(punto with { Latitud = lugar.Ubicacion.Latitud, Longitud = lugar.Ubicacion.Longitud });
+            }
+            catch (Exception error) when (!cancellationToken.IsCancellationRequested && error is HttpRequestException
+                or System.Text.Json.JsonException or InvalidDataException or OperationCanceledException)
+            {
+                logger.LogWarning("No se pudo ubicar el punto {PuntoId} ({TipoError}).", punto.Id, error.GetType().Name);
+            }
+        }
+        return resultado;
+    }
 
     // POST api/admin/puntos   con un JSON: { "nombre", "cif", "direccion", "codigoPostal", "ciudad",
     //                                        "telefono", "horario", "email", "password" }

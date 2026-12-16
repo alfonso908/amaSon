@@ -34,14 +34,24 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
     // A cuántos píxeles del centro de la chincheta vale un toque (el ancho de un dedo)
     private const double RadioToque = 28;
 
-    // Píxeles del sitio de la entrega a la punta del globo con sus datos, y margen del globo con los bordes
-    private const double SeparacionGlobo = AltoMarca + 2;
+    // Y a cuántos de la línea de una ruta
+    private const double RadioLinea = 16;
+
+    // Píxeles libres alrededor de una ruta al acercarse a ella
+    private const double MargenRuta = 32;
+    private const double AltoVerTodas = 48;   // El botón "Ver todas las rutas" con su separación
+
+    // Lado de la marca de un punto de recogida
+    private const double LadoPunto = 36;
+
+    // Margen del globo con los bordes
     private const double MargenGlobo = 8;
 
     // Cada cuánto se pregunta a la API dónde están las furgonetas
     private static readonly TimeSpan EsperaEntrePosiciones = TimeSpan.FromSeconds(5);
 
     private readonly List<MemoryLayer> _capas = [];
+    private readonly MemoryLayer _capaPuntos = new("Puntos de recogida") { Style = null };
     private readonly MemoryLayer _capaFurgonetas = new("Furgonetas") { Style = null };
     private readonly IDispatcherTimer _temporizador;
     private List<PosicionFurgonetaDto> _posiciones = [];
@@ -53,7 +63,8 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
     private CancellationTokenSource? _carga;
     private Dictionary<int, string> _colores = [];   // Color de cada ruta, por su id
     private Dictionary<int, int> _rutaActual = [];   // La ruta actual de cada repartidor
-    private List<(RutaAdminDto Ruta, EntregaHechaDto Entrega)> _tocadas = [];   // Entregas bajo el último toque
+    private List<PuntoAdminDto> _puntos = [];
+    private List<Marca> _tocadas = [];   // Entregas y puntos de recogida bajo el último toque
     private int _tocada;
     private int? _rutaSeleccionada;
     private int? _repartidorPedido;   // El que llega desde la pestaña Repartidores
@@ -71,6 +82,7 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
         var fondo = OpenStreetMap.CreateTileLayer("amaSon-Reparto");
         fondo.Opacity = 0.45f;
         mapa.Layers.Add(fondo);
+        mapa.Layers.Add(_capaPuntos);
         mapa.Layers.Add(_capaFurgonetas);
 
         Mapa.MapTapped += OnMapaTocado;
@@ -155,6 +167,7 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
             // Las que están en marcha se enseñan ya; las demás tardan más y se añaden después
             // (mientras tanto se siguen viendo las de la carga anterior)
             MostrarRutas(rutas, _rutas);
+            _ = CargarPuntosAsync(carga.Token);
             try
             {
                 var otras = await AdminClient.ObtenerOtrasRutasAsync(carga.Token);
@@ -183,6 +196,24 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
                 _carga = null;
                 RecargarButton.IsEnabled = true;
             }
+        }
+    }
+
+    // Los puntos de recogida son un añadido: si fallan, el mapa sigue con las rutas
+    private async Task CargarPuntosAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var puntos = await AdminClient.ObtenerPuntosMapaAsync(cancellationToken);
+            if (cancellationToken.IsCancellationRequested)
+                return;
+
+            _puntos = puntos;
+            DibujarPuntos();
+        }
+        catch (Exception error) when (error is HttpRequestException or OperationCanceledException
+            or System.Text.Json.JsonException)
+        {
         }
     }
 
@@ -352,28 +383,76 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
         Dibujar();
     }
 
-    // ---- Información de una entrega ----
+    // ---- Tocar el mapa ----
 
-    // Se buscan las entregas cercanas al toque. Con una ruta elegida, solo las suyas
+    // Algo que se puede tocar: una entrega hecha (con su ruta) o un punto de recogida
+    private sealed record Marca(RutaAdminDto? Ruta, EntregaHechaDto? Entrega, PuntoAdminDto? Punto)
+    {
+        public CoordenadaDto Sitio => Entrega is not null
+            ? new(Entrega.Lat, Entrega.Lon) : new(Punto!.Latitud!.Value, Punto.Longitud!.Value);
+
+        // Píxeles del sitio a la punta del globo, para que no tape la marca
+        public double Separacion => Entrega is not null ? AltoMarca + 2 : LadoPunto / 2 + 2;
+    }
+
+    // Lo primero, las entregas y los puntos de recogida cercanos al toque. Si no hay, la ruta que pase por ahí
     private void OnMapaTocado(object? sender, MapEventArgs e)
     {
         var resolucion = Mapa.Map.Navigator.Viewport.Resolution;
-        var radio = RadioToque * resolucion;
         // La chincheta queda por encima de su sitio: se compara con el centro del dibujo
         var toque = new MPoint(e.WorldPosition.X, e.WorldPosition.Y - AltoMarca / 2 * resolucion);
-        MostrarEntregas(_rutas
+        var entregas = _rutas
             .Where(ruta => _rutaSeleccionada is null || ruta.Ruta.Id == _rutaSeleccionada)
-            .SelectMany(ruta => ruta.Ruta.EntregasHechas.Select(entrega =>
-                (Ruta: ruta, Entrega: entrega, Distancia: APunto(new(entrega.Lat, entrega.Lon)).Distance(toque))))
-            .Where(cercana => cercana.Distancia <= radio)
+            .SelectMany(ruta => ruta.Ruta.EntregasHechas.Select(entrega => new Marca(ruta, entrega, null)))
+            .Select(marca => (Marca: marca, Distancia: APunto(marca.Sitio).Distance(toque)));
+        var puntos = _puntos
+            .Select(punto => new Marca(null, null, punto))
+            .Select(marca => (Marca: marca, Distancia: APunto(marca.Sitio).Distance(e.WorldPosition)));
+
+        var marcas = entregas.Concat(puntos)
+            .Where(cercana => cercana.Distancia <= RadioToque * resolucion)
             .OrderBy(cercana => cercana.Distancia)
-            .Select(cercana => (cercana.Ruta, cercana.Entrega))
-            .ToList());
+            .Select(cercana => cercana.Marca)
+            .ToList();
+        // Con el globo abierto, tocar fuera solo lo cierra
+        var cerrar = marcas.Count == 0 && _tocadas.Count > 0;
+        MostrarEntregas(marcas);
+        if (marcas.Count == 0 && !cerrar && RutaCercana(e.WorldPosition, RadioLinea * resolucion) is int idRuta
+            && idRuta != _rutaSeleccionada)
+            Seleccionar(idRuta);
     }
 
-    private void MostrarEntregas(List<(RutaAdminDto Ruta, EntregaHechaDto Entrega)> entregas)
+    // La ruta cuya línea pasa más cerca (si hay varias juntas, la que está dibujada encima)
+    private int? RutaCercana(MPoint toque, double maximo)
     {
-        _tocadas = entregas;
+        var punto = new NetTopologySuite.Geometries.Point(toque.X, toque.Y);
+        int? cercana = null;
+        foreach (var ruta in _rutas)
+        {
+            if (TrazadoDe(ruta) is not { } trazado)
+                continue;
+
+            var distancia = punto.Distance(ALinea(trazado));
+            if (distancia < maximo)
+                (cercana, maximo) = (ruta.Ruta.Id, distancia);
+        }
+        return cercana;
+    }
+
+    // Lo que se dibuja como línea: el recorrido por calles o, en una terminada que no lo tenga,
+    // sus entregas unidas en línea recta
+    private static IReadOnlyList<CoordenadaDto>? TrazadoDe(RutaAdminDto ruta) =>
+        ruta.Ruta.Plan is { } plan
+            ? plan.Trazado.Count >= 2 ? plan.Trazado : null
+            : ruta.Terminada && ruta.Ruta.EntregasHechas.Count >= 2
+                ? ruta.Ruta.EntregasHechas.Select(entrega => new CoordenadaDto(entrega.Lat, entrega.Lon)).ToArray()
+                : null;
+
+    // ---- Información de una entrega o de un punto de recogida ----
+
+    private void MostrarEntregas(List<Marca> marcas)
+    {
+        _tocadas = marcas;
         _tocada = 0;
         MostrarEntrega();
     }
@@ -384,29 +463,54 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
         if (_tocadas.Count == 0)
             return;
 
-        var (ruta, entrega) = _tocadas[_tocada];
-        EntregaPunto.Fill = new Microsoft.Maui.Controls.SolidColorBrush(ColorMaui.FromArgb(_colores.GetValueOrDefault(ruta.Ruta.Id, ColoresRuta[0])));
-        EntregaTitulo.Text = entrega.Tipo == TipoEntrega.PuntoRecogida ? "En punto de recogida" : "Entregado a domicilio";
-        EntregaHora.Text = $"{entrega.Hora.ToLocalTime():dd/MM/yyyy · HH:mm}";
-        EntregaDireccion.Text = string.IsNullOrEmpty(entrega.CodigoPostal)
-            ? entrega.Destino : $"{entrega.Destino}, {entrega.CodigoPostal}";
-        EntregaDestinatario.Text = $"Para {entrega.Destinatario}";
-        EntregaDestinatario.IsVisible = !string.IsNullOrEmpty(entrega.Destinatario);
-        EntregaRepartidor.Text = $"{ruta.Repartidor} · Furgoneta {ruta.Ruta.Matricula}";
-        EntregaCodigo.Text = $"Paquete {entrega.CodigoPedido}";
-        EntregaAproximada.IsVisible = entrega.Aproximada;
-        EntregaPedidoButton.IsVisible = entrega.IdPedido is not null;
+        var marca = _tocadas[_tocada];
+        if (marca is { Ruta: { } ruta, Entrega: { } entrega })
+        {
+            EscribirGlobo(_colores.GetValueOrDefault(ruta.Ruta.Id, ColoresRuta[0]),
+                entrega.Tipo == TipoEntrega.PuntoRecogida ? "En punto de recogida" : "Entregado a domicilio",
+                ConCodigoPostal(entrega.Destino, entrega.CodigoPostal),
+                $"{entrega.Hora.ToLocalTime():dd/MM/yyyy · HH:mm}",
+                string.IsNullOrEmpty(entrega.Destinatario) ? "" : $"Para {entrega.Destinatario}",
+                $"{ruta.Repartidor} · Furgoneta {ruta.Ruta.Matricula}",
+                $"Paquete {entrega.CodigoPedido}");
+        }
+        else if (marca.Punto is { } punto)
+        {
+            EscribirGlobo(ColoresRuta[0], punto.Nombre,
+                ConCodigoPostal(punto.Direccion, punto.CodigoPostal),
+                string.IsNullOrEmpty(punto.Horario) ? "" : $"Horario: {punto.Horario}",
+                $"{Plural(punto.EnElPunto, "paquete", "paquetes")} en el punto · {punto.EnCamino} en camino",
+                string.IsNullOrEmpty(punto.Telefono) ? "" : $"Teléfono: {punto.Telefono}",
+                $"Punto de recogida {punto.CodigoQr}");
+        }
+        EntregaAproximada.IsVisible = marca.Entrega?.Aproximada == true;
+        EntregaPedidoButton.IsVisible = marca.Entrega?.IdPedido is not null;
         EntregaSiguienteButton.IsVisible = _tocadas.Count > 1;
         EntregaSiguienteButton.Text = $"{_tocada + 1} de {_tocadas.Count}  ›";
         EncajarGlobo();
     }
 
-    // Dónde cae en la pantalla la marca de la entrega que se está enseñando
-    private ScreenPosition PosicionMarca()
+    // Las líneas vacías no ocupan sitio
+    private void EscribirGlobo(string color, string titulo, string direccion, string hora, string linea1, string linea2, string codigo)
     {
-        var entrega = _tocadas[_tocada].Entrega;
-        return Mapa.Map.Navigator.Viewport.WorldToScreen(APunto(new(entrega.Lat, entrega.Lon)));
+        EntregaPunto.Fill = new Microsoft.Maui.Controls.SolidColorBrush(ColorMaui.FromArgb(color));
+        foreach (var (etiqueta, texto) in new[]
+        {
+            (EntregaTitulo, titulo), (EntregaDireccion, direccion), (EntregaHora, hora),
+            (EntregaDestinatario, linea1), (EntregaRepartidor, linea2), (EntregaCodigo, codigo)
+        })
+        {
+            etiqueta.Text = texto;
+            etiqueta.IsVisible = texto != "";
+        }
     }
+
+    private static string ConCodigoPostal(string direccion, string? codigoPostal) =>
+        string.IsNullOrEmpty(codigoPostal) ? direccion : $"{direccion}, {codigoPostal}";
+
+    // Dónde cae en la pantalla la marca que se está enseñando
+    private ScreenPosition PosicionMarca() =>
+        Mapa.Map.Navigator.Viewport.WorldToScreen(APunto(_tocadas[_tocada].Sitio));
 
     // Pone el globo encima de la marca, centrado con ella
     private void ColocarGlobo()
@@ -416,7 +520,7 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
 
         var marca = PosicionMarca();
         EntregaGlobo.TranslationX = marca.X - EntregaGlobo.Width / 2;
-        EntregaGlobo.TranslationY = marca.Y - SeparacionGlobo - EntregaGlobo.Height;
+        EntregaGlobo.TranslationY = marca.Y - _tocadas[_tocada].Separacion - EntregaGlobo.Height;
     }
 
     // Si la marca está tan cerca de un borde que el globo no cabe, se mueve el mapa lo justo para que quepa
@@ -427,7 +531,7 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
 
         var marca = PosicionMarca();
         var medio = EntregaGlobo.Width / 2 + MargenGlobo;
-        var alto = Cabecera.Y + Cabecera.Height + MargenGlobo + EntregaGlobo.Height + SeparacionGlobo;
+        var alto = Cabecera.Y + Cabecera.Height + MargenGlobo + EntregaGlobo.Height + _tocadas[_tocada].Separacion;
         var x = Math.Max(medio, Math.Min(marca.X, Mapa.Width - medio));
         var y = Math.Max(marca.Y, alto);
         if (Math.Abs(x - marca.X) > 1 || Math.Abs(y - marca.Y) > 1)
@@ -454,7 +558,7 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
 
     private async void OnEntregaPedidoClicked(object? sender, EventArgs e)
     {
-        if (_tocadas.Count > 0 && _tocadas[_tocada].Entrega.IdPedido is int idPedido)
+        if (_tocadas.Count > 0 && _tocadas[_tocada].Entrega?.IdPedido is int idPedido)
             await Navigation.PushAsync(new PedidoDetallePage(idPedido));
     }
 
@@ -481,15 +585,9 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
             if (asignada.Ruta.Plan is { } plan)
             {
                 almacen ??= plan.Salida;
-                if (plan.Trazado.Count >= 2)
-                    elementos.Add(Linea(plan.Trazado, color, apagada ? 0.25f : 1f, seleccionada ? 7 : 5, asignada.Terminada));
             }
-            else if (asignada.Terminada && asignada.Ruta.EntregasHechas.Count >= 2)
-            {
-                // Sin el recorrido por calles, las entregas se unen en línea recta
-                elementos.Add(Linea(asignada.Ruta.EntregasHechas.Select(entrega => new CoordenadaDto(entrega.Lat, entrega.Lon)),
-                    color, apagada ? 0.25f : 1f, seleccionada ? 7 : 5, true));
-            }
+            if (TrazadoDe(asignada) is { } trazado)
+                elementos.Add(Linea(trazado, color, apagada ? 0.25f : 1f, seleccionada ? 7 : 5, asignada.Terminada));
             // Sin recorrido (por ejemplo, si falla el cálculo) se enseñan al menos las paradas localizadas
             elementos.AddRange((asignada.Ruta.Plan?.Paradas ?? asignada.Ruta.Localizadas).Select(parada =>
                 (IFeature)Marcador(parada.Ubicacion, SvgParada(color), apagada ? 0.35f : 1f)));
@@ -519,7 +617,9 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
             Mapa.Map.Layers.Add(capaAlmacen);
         }
 
-        // Las entregas, encima de todas las líneas para que ninguna las tape
+        // Los puntos de recogida y las entregas, encima de todas las líneas para que ninguna las tape
+        Mapa.Map.Layers.Remove(_capaPuntos);
+        Mapa.Map.Layers.Add(_capaPuntos);
         var capaEntregas = new MemoryLayer("Entregas") { Style = null, Features = [.. entregas, .. entregasElegidas] };
         _capas.Add(capaEntregas);
         Mapa.Map.Layers.Add(capaEntregas);
@@ -530,11 +630,20 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
         DibujarFurgonetas();
 
         ActualizarTarjetas();
+        // El botón aún no ha ocupado su sitio cuando se calcula el hueco: se reserva aquí
+        var reservado = _rutaSeleccionada is not null && !VerTodasButton.IsVisible ? AltoVerTodas : 0;
         VerTodasButton.IsVisible = _rutaSeleccionada is not null;
         Mapa.Map.RefreshGraphics();
         // Si se está leyendo una entrega, no se le mueve el mapa
         if (_tocadas.Count == 0)
-            Encuadrar();
+            Encuadrar(reservado);
+    }
+
+    private void DibujarPuntos()
+    {
+        _capaPuntos.Features = _puntos
+            .Select(punto => (IFeature)Marcador(new(punto.Latitud!.Value, punto.Longitud!.Value), SvgPunto, 1f)).ToList();
+        Mapa.Map.RefreshGraphics();
     }
 
     private void ActualizarTarjetas()
@@ -552,7 +661,7 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
 
     // Encuadra la ruta elegida. Si no hay ninguna, las que están en marcha y las de hoy (o todas, si no hay):
     // una ruta antigua en otra ciudad alejaría demasiado el mapa
-    private void Encuadrar()
+    private void Encuadrar(double reservado = 0)
     {
         if (Mapa.Width <= 0 || Mapa.Height <= 0)
             return;
@@ -574,9 +683,21 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
         if (puntos.Count == 0)
             return;
 
+        // La parte del mapa que se ve: la que queda entre la cabecera y las tarjetas de abajo
+        var arriba = Math.Max(0, Cabecera.Y + Cabecera.Height);
+        var abajo = Pie.Height > 0 ? Pie.Y - reservado : Mapa.Height;
+        if (abajo - arriba < 150)
+            (arriba, abajo) = (0, Mapa.Height);   // Ventana muy baja: no hay hueco entre las dos
+
+        // Un margen alrededor, y más por arriba, para que quepan enteras las marcas
         var caja = new MRect(puntos.Min(p => p.X), puntos.Min(p => p.Y), puntos.Max(p => p.X), puntos.Max(p => p.Y));
-        // Más margen arriba y abajo, que es donde están el resumen y las tarjetas
-        Mapa.Map.Navigator.ZoomToBox(caja.Grow(Math.Max(caja.Width * 0.2, 150), Math.Max(caja.Height * 0.8, 150)), MBoxFit.Fit);
+        var resolucion = Math.Max(1, Math.Max(
+            caja.Width / Math.Max(50, Mapa.Width - 2 * MargenRuta),
+            caja.Height / Math.Max(50, abajo - arriba - MargenRuta - AltoMarca)));
+        var centro = (arriba + AltoMarca + abajo - MargenRuta) / 2;   // Dónde tiene que quedar el centro de la ruta
+        Mapa.Map.Navigator.CenterOnAndZoomTo(
+            new MPoint(caja.Centroid.X, caja.Centroid.Y + (centro - Mapa.Height / 2) * resolucion), resolucion,
+            _rutas.Count > 0 && Seleccionada() is not null ? 400 : 0);
     }
 
     private static bool DeHoy(RutaAdminDto ruta) =>
@@ -588,10 +709,12 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
         return new MPoint(x, y);
     }
 
+    private static LineString ALinea(IEnumerable<CoordenadaDto> puntos) =>
+        new(puntos.Select(APunto).Select(p => new Coordinate(p.X, p.Y)).ToArray());
+
     private static GeometryFeature Linea(IEnumerable<CoordenadaDto> puntos, string color, float opacidad, double grosor, bool discontinua)
     {
-        var linea = new GeometryFeature(new LineString(puntos
-            .Select(APunto).Select(p => new Coordinate(p.X, p.Y)).ToArray()));
+        var linea = new GeometryFeature(ALinea(puntos));
         var lapiz = new Pen(Color.FromString(color), grosor) { PenStrokeCap = PenStrokeCap.Round, StrokeJoin = StrokeJoin.Round };
         if (discontinua)
         {
@@ -672,6 +795,14 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
               "<rect x='18' y='20.5' width='4' height='5' fill='#C8F04B'/>"
             : "<polyline points='14.5,19.5 18.5,23.5 25.5,15' fill='none' stroke='#0F3D2E' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/>") +
         "</svg>";
+
+    // Punto de recogida: una tienda sobre un cuadrado lima, para no confundirla con el almacén
+    private static readonly string SvgPunto =
+        $"<svg xmlns='http://www.w3.org/2000/svg' width='{LadoPunto}' height='{LadoPunto}' viewBox='0 0 36 36'>" +
+        "<rect x='1' y='1' width='34' height='34' rx='9' fill='#0F3D2E'/>" +
+        "<rect x='3' y='3' width='30' height='30' rx='7.5' fill='#C8F04B'/>" +
+        "<path d='M8 16 L10.5 9 L25.5 9 L28 16 Z M10 18 L26 18 L26 27 L10 27 Z' fill='#0F3D2E'/>" +
+        "<rect x='15.5' y='20.5' width='5' height='6.5' fill='#C8F04B'/></svg>";
 
     // Almacén: cuadrado verde de marca con una casita lima
     private const string SvgAlmacen =

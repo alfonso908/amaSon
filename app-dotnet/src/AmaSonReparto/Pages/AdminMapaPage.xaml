@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <!-- Pestaña "Rutas" del administrador: todas las rutas en un mapa, cada una de un color y las terminadas en tonos claros,
-     con las furgonetas moviéndose en tiempo real y los puntos donde se ha dejado cada paquete (tócalos para ver sus datos).
-     Abajo, una tarjeta por ruta (tócala para acercarte a ella). -->
+     con las furgonetas moviéndose en tiempo real y los puntos de recogida y los sitios donde se ha dejado cada paquete (tócalos para ver sus datos).
+     Abajo, una tarjeta por ruta. Tocar la tarjeta, o la línea en el mapa, acerca el mapa a esa ruta. -->
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:controles="clr-namespace:AmaSonReparto.Controles"
@@ -76,7 +76,7 @@
         </VerticalStackLayout>
 
         <!-- Abajo: una tarjeta por ruta, con el color de su línea en el mapa -->
-        <VerticalStackLayout VerticalOptions="End" Margin="0,0,0,12" Spacing="8">
+        <VerticalStackLayout x:Name="Pie" VerticalOptions="End" Margin="0,0,0,12" Spacing="8">
             <Button x:Name="VerTodasButton"
                     Text="Ver todas las rutas"
                     Style="{StaticResource BotonSecundario}"
@@ -149,7 +149,7 @@
             </ScrollView>
         </VerticalStackLayout>
 
-        <!-- Datos de la entrega que se ha tocado: un globo encima de su marca, que se mueve con el mapa
+        <!-- Datos de la entrega o del punto de recogida que se ha tocado: un globo encima de su marca, que se mueve con el mapa
              (el código le pone la posición) -->
         <VerticalStackLayout x:Name="EntregaGlobo"
                              IsVisible="False"
@@ -165,7 +165,7 @@
                         <Label x:Name="EntregaTitulo" Grid.Column="1" FontSize="14" FontFamily="BricolageBold"
                                VerticalOptions="Center" />
                         <Button Grid.Column="2" Text="✕"
-                                SemanticProperties.Description="Cerrar los datos de la entrega"
+                                SemanticProperties.Description="Cerrar los datos"
                                 Style="{StaticResource BotonSuave}"
                                 Clicked="OnEntregaCerrarClicked"
                                 FontSize="13"
@@ -187,7 +187,7 @@
                                 Clicked="OnEntregaPedidoClicked"
                                 FontSize="13" HeightRequest="40" MinimumHeightRequest="40" CornerRadius="20" Padding="16,0" />
                         <Button x:Name="EntregaSiguienteButton"
-                                SemanticProperties.Description="Ver el siguiente paquete de este sitio"
+                                SemanticProperties.Description="Ver lo siguiente de este sitio"
                                 Style="{StaticResource BotonSecundario}"
                                 Clicked="OnEntregaSiguienteClicked"
                                 FontSize="13" HeightRequest="40" MinimumHeightRequest="40" CornerRadius="20" Padding="16,0" />

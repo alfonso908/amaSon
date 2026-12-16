@@ -24,6 +24,10 @@ internal static class AdminClient
     public static Task<List<PuntoAdminDto>> ObtenerPuntosAsync(CancellationToken cancellationToken) =>
         ObtenerListaAsync<PuntoAdminDto>("api/admin/puntos", cancellationToken);
 
+    // Solo los activos que se pueden poner en el mapa
+    public static Task<List<PuntoAdminDto>> ObtenerPuntosMapaAsync(CancellationToken cancellationToken) =>
+        ObtenerListaAsync<PuntoAdminDto>("api/admin/puntos/mapa", cancellationToken);
+
     public static Task<string?> CrearPuntoAsync(NuevoPuntoRequest nuevo) =>
         EnviarAsync(HttpMethod.Post, "api/admin/puntos", nuevo, "No se pudo dar de alta el punto de recogida.");
 
