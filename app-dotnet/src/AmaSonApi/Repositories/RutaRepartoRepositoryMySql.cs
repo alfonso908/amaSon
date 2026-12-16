@@ -36,11 +36,9 @@ internal sealed class RutaRepartoRepositoryMySql(MySqlDataSource mysql) : IRutaR
         const string sql = """
             SELECT r.id_ruta, r.fecha, r.estado, v.matricula,
                    p.id_paquete, p.id_pedido, p.codigo_qr,
-                   COALESCE(pc.direccion, p.direccion_destino),
+                   COALESCE(pc.direccion, p.direccion_destino, ''),
                    COALESCE(pc.codigo_postal, p.cp_destino), p.tipo_entrega, p.orden_ruta,
-                   (SELECT COUNT(*) FROM paquete e WHERE e.id_ruta=r.id_ruta
-                    AND e.estado IN ('entregado', 'en_punto_recogida')),
-                   (SELECT COUNT(*) FROM paquete e WHERE e.id_ruta=r.id_ruta AND e.estado='cancelado')
+                   p.estado
             FROM (
                 SELECT id_ruta, fecha, estado, id_vehiculo, hora_inicio
                 FROM ruta
@@ -52,7 +50,7 @@ internal sealed class RutaRepartoRepositoryMySql(MySqlDataSource mysql) : IRutaR
                 LIMIT 1
             ) r
             JOIN vehiculo v ON v.id_vehiculo = r.id_vehiculo
-            LEFT JOIN paquete p ON p.id_ruta = r.id_ruta AND p.estado IN ('en_preparacion', 'enviado', 'en_reparto')
+            LEFT JOIN paquete p ON p.id_ruta = r.id_ruta
             LEFT JOIN punto_colaborador pc ON pc.id_usuario = p.id_punto AND p.tipo_entrega = 'punto_recogida'
             ORDER BY p.id_paquete
             """;
@@ -65,26 +63,37 @@ internal sealed class RutaRepartoRepositoryMySql(MySqlDataSource mysql) : IRutaR
             return null;
 
         var entregas = new List<EntregaDto>();
+        var noPendientes = new List<EntregaDto>();
         var ruta = new RutaRepartoDto(
             lector.GetInt32(0), DateOnly.FromDateTime(lector.GetDateTime(1)),
             lector.GetString(2), lector.GetString(3), entregas)
         {
-            EntregadosPrevios = lector.GetInt32(11), Cancelados = lector.GetInt32(12),
             PermiteConfirmar = lector.GetString(2) == "en_curso"
         };
         do
         {
             if (!lector.IsDBNull(4))
             {
-                entregas.Add(new EntregaDto(
+                var estado = lector.GetString(11);
+                var paquete = new EntregaDto(
                     lector.GetInt32(4), lector.IsDBNull(5) ? null : lector.GetInt32(5),
-                    lector.GetString(6), lector.GetString(7), lector.GetString(8),
+                    lector.GetString(6), lector.GetString(7), lector.IsDBNull(8) ? "" : lector.GetString(8),
                     Tipo(lector.GetString(9)),
-                    lector.IsDBNull(10) ? null : lector.GetInt32(10)));
+                    lector.IsDBNull(10) ? null : lector.GetInt32(10)) { Estado = estado };
+                if (estado is "en_preparacion" or "enviado" or "en_reparto")
+                    entregas.Add(paquete);
+                else
+                    noPendientes.Add(paquete);
             }
         } while (await lector.ReadAsync(cancellationToken));
 
         await lector.CloseAsync();
+        ruta = ruta with
+        {
+            PaquetesNoPendientes = noPendientes,
+            EntregadosPrevios = noPendientes.Count(p => p.Estado is "entregado" or "en_punto_recogida"),
+            Cancelados = noPendientes.Count(p => p.Estado == "cancelado")
+        };
         ruta = ConEntregasHechas(ruta, await LeerEntregasHechasAsync(conexion, [ruta.Id], cancellationToken));
 
         const string sqlRecogidas = """

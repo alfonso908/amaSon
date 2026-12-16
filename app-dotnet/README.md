@@ -235,7 +235,9 @@ Para probar el login sin la app, arranca la API y abre `src/AmaSonApi/AmaSonApi.
 
 Entra con la cuenta de un repartidor. **Inicio** enseña su ruta actual: la que tiene en curso o, si no hay, la siguiente planificada. **Comenzar ruta** la pone en curso en la base de datos (solo si es de hoy y su furgoneta está disponible) y pasa a «en reparto» los paquetes ya cargados.
 
-**Pedidos** muestra la matrícula y los paquetes pendientes del repartidor autenticado. **Mapa** abre la primera parada del recorrido. Toca otra entrega en **Pedidos** para navegar a esa dirección. En Android se usa el GPS para seguir el trayecto y recalcularlo si te desvías. En Windows, usa **Simular** para ver las indicaciones y el avance.
+**Pedidos** muestra la matrícula y las entregas y recogidas de la ruta actual, con su estado. Las paradas pendientes conservan el orden del recorrido. Toca una para abrirla en **Mapa**. En Android se usa el GPS para seguir el trayecto y recalcularlo si te desvías.
+
+En **Mapa**, pulsa **Simular** para iniciar el trayecto. **Pausar** mantiene la furgoneta en su posición y **Reanudar** continúa desde ahí. **Reiniciar** vuelve al inicio del trayecto simulado y arranca de nuevo.
 
 Con la ruta en curso, **Confirmar entrega** pide el QR del paquete y, según el destino:
 

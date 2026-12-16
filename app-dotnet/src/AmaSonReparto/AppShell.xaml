@@ -17,7 +17,6 @@
         <ShellContent Title="Inicio" Icon="tab_inicio.png" Route="inicio" ContentTemplate="{DataTemplate pages:InicioPage}" />
         <ShellContent Title="Mapa"     Icon="tab_mapa.png"     Route="mapa"    ContentTemplate="{DataTemplate pages:MapaPage}" />
         <ShellContent Title="Pedidos"  Icon="tab_pedidos.png"  Route="pedidos" ContentTemplate="{DataTemplate pages:PedidosPage}" />
-        <ShellContent Title="Escanear" Icon="tab_escanear.png" Route="escanear" ContentTemplate="{DataTemplate pages:EscanerPage}" />
         <ShellContent Title="Perfil"   Icon="tab_perfil.png"   Route="perfil"  ContentTemplate="{DataTemplate pages:PerfilPage}" />
     </TabBar>
 

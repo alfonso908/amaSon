@@ -111,6 +111,10 @@
                             CornerRadius="22"
                             HeightRequest="44"
                             Padding="20,0" />
+                    <Button x:Name="ReiniciarButton" Text="Reiniciar"
+                            Style="{StaticResource BotonSecundario}"
+                            HeightRequest="44" CornerRadius="22" Padding="16,0"
+                            Clicked="OnReiniciarClicked" IsVisible="False" />
                     <!-- Solo al simular: saca la furgoneta de la ruta para probar el aviso del administrador -->
                     <Button x:Name="DesviarButton" Text="Desviar"
                             Style="{StaticResource BotonSecundario}"

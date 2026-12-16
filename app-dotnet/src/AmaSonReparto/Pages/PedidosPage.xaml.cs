@@ -31,6 +31,9 @@ public partial class PedidosPage : ContentPage
             return;
 
         Entregas.SelectedItem = null;
+        if (!fila.PuedeNavegar)
+            return;
+
         await Shell.Current.GoToAsync("//mapa", new ShellNavigationQueryParameters
         {
             ["paquete"] = fila.IdPaquete
@@ -48,7 +51,6 @@ public partial class PedidosPage : ContentPage
             EstadoLabel.Text = "Cargando pedidos y recogidas…";
             Reintentar.IsVisible = false;
             AvisoBorder.IsVisible = false;
-            SeccionLabel.IsVisible = false;
             Entregas.ItemsSource = null;
         }
 
@@ -61,7 +63,6 @@ public partial class PedidosPage : ContentPage
             {
                 MatriculaLabel.Text = "Tu ruta de hoy";
                 Entregas.ItemsSource = null;
-                SeccionLabel.IsVisible = false;
                 EstadoLabel.Text = "No tienes una ruta asignada.";
                 return;
             }
@@ -80,10 +81,21 @@ public partial class PedidosPage : ContentPage
             }
 
             Reintentar.IsVisible = ruta.AvisoPlan is not null;
-            SeccionLabel.IsVisible = visitas.Count > 0;
             var numeros = visitas.Select(v => (v.Direccion, v.CodigoPostal)).Distinct()
                 .Select((clave, i) => (clave, numero: i + 1)).ToDictionary(x => x.clave, x => x.numero);
-            Entregas.ItemsSource = visitas.Select(v => FilaPedido.Crear(v, numeros[(v.Direccion, v.CodigoPostal)])).ToList();
+            var tramitados = ruta.PaquetesNoPendientes;
+            GrupoPedidos[] grupos =
+            [
+                new("Entregas y recogidas pendientes",
+                    visitas.Select(v => FilaPedido.Crear(v, numeros[(v.Direccion, v.CodigoPostal)]))),
+                new("Entregados", tramitados.Where(p => p.Estado is "entregado" or "en_punto_recogida")
+                    .Select(p => FilaPedido.Crear(p))),
+                new("Recogidos", ruta.Devoluciones.Where(d => d.Recogida).Select(FilaPedido.CrearRecogida)),
+                new("Cancelados", tramitados.Where(p => p.Estado == "cancelado").Select(p => FilaPedido.Crear(p))),
+                new("Otros estados", tramitados.Where(p => p.Estado is not ("entregado" or "en_punto_recogida" or "cancelado"))
+                    .Select(p => FilaPedido.Crear(p)))
+            ];
+            Entregas.ItemsSource = grupos.Where(grupo => grupo.Count > 0).ToArray();
         }
         catch (Exception error)
         {
@@ -103,24 +115,48 @@ public partial class PedidosPage : ContentPage
     }
 }
 
-// Lo que enseña cada entrega de la lista
+public sealed class GrupoPedidos(string titulo, IEnumerable<FilaPedido> filas) : List<FilaPedido>(filas)
+{
+    public string Titulo { get; } = titulo;
+}
+
 public sealed class FilaPedido
 {
     public int IdPaquete { get; init; }
-    public int Numero { get; init; }        // Orden en el recorrido
+    public int? Numero { get; init; }
+    public bool PuedeNavegar => Numero.HasValue;
     public string Direccion { get; init; } = "";
     public string Detalle { get; init; } = "";
     public string Tipo { get; init; } = "";
     public Color ColorTipo { get; init; } = Colors.Transparent;
 
-    public static FilaPedido Crear(EntregaDto entrega, int numero) => new()
+    public static FilaPedido Crear(EntregaDto entrega, int? numero = null) => new()
     {
         IdPaquete = entrega.IdPaquete,
         Numero = numero,
-        Direccion = entrega.Direccion,
-        Detalle = $"CP {entrega.CodigoPostal} · {entrega.Codigo}",
-        Tipo = (entrega.IdPaquete < 0 ? "Recoger" : "Entregar") +
+        Direccion = string.IsNullOrWhiteSpace(entrega.Direccion) ? "Dirección sin indicar" : entrega.Direccion,
+        Detalle = string.IsNullOrEmpty(entrega.CodigoPostal) ? entrega.Codigo : $"CP {entrega.CodigoPostal} · {entrega.Codigo}",
+        Tipo = TextoEstado(entrega) +
             (entrega.Tipo == TipoEntrega.Cliente ? " · Domicilio" : " · Punto"),
-        ColorTipo = Color.FromArgb(entrega.IdPaquete < 0 ? "#FFE2B8" : "#DBF4D6")
+        ColorTipo = Color.FromArgb(entrega.Estado == "cancelado" ? "#FFDCCA"
+            : entrega.IdPaquete < 0 && numero.HasValue ? "#FFE2B8" : "#DBF4D6")
+    };
+
+    public static FilaPedido CrearRecogida(DevolucionDto devolucion) =>
+        Crear(new EntregaDto(-devolucion.Id, null, $"Devolución #{devolucion.Id}", devolucion.Direccion,
+            devolucion.CodigoPostal, devolucion.Tipo) { Estado = "recogida" });
+
+    private static string TextoEstado(EntregaDto entrega) => entrega.Estado switch
+    {
+        "en_preparacion" => "En preparación",
+        "enviado" => "Enviado",
+        "en_reparto" => "En reparto",
+        "entregado" => "Entregado",
+        "en_punto_recogida" => "En punto de recogida",
+        "cancelado" => "Cancelado",
+        "recogida" => "Recogido",
+        "devuelto" => "Devuelto",
+        { } estado => estado.Replace('_', ' '),
+        null => entrega.IdPaquete < 0 ? "Por recoger" : "Por entregar"
     };
 }
