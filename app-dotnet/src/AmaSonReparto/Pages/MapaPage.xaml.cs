@@ -119,7 +119,9 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         mapa.ViewportInitialized += (_, _) => EncuadrarRuta();
         Mapa.SizeChanged += (_, _) =>
         {
-            if (Mapa.Width > 0 && Mapa.Height > 0 && !_siguiendo) EncuadrarRuta();
+            if (Mapa.Width <= 0 || Mapa.Height <= 0) return;
+            if (!_siguiendo) EncuadrarRuta();
+            else if (_ultimaVista is { } vista) Enfocar(vista);
         };
     }
 
@@ -532,12 +534,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         // coordenadas del antiguo, Mapsui sigue creyendo que está donde empezó y deja de dibujarlo.)
         _capaFurgoneta.Features = [MarcadorFurgoneta(punto, estado.Rumbo)];
 
-        if (_siguiendo)
-        {
-            // Como un navegador: la furgoneta en el centro y el mapa girado hacia donde va
-            Mapa.Map.Navigator.CenterOn(punto);
-            Mapa.Map.Navigator.RotateTo(-estado.Rumbo);
-        }
+        if (_siguiendo) Enfocar(estado);
         Mapa.Map.RefreshGraphics();
 
         MostrarIndicacion(estado);
@@ -626,6 +623,19 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     }
 
     // Seguir a la furgoneta (navegando) o ver la ruta entera con el norte arriba
+    private void Enfocar(EstadoNavegacion estado)
+    {
+        var nav = Mapa.Map.Navigator;
+        var punto = APunto(estado.Lat, estado.Lon);
+        var angulo = estado.Rumbo * Math.PI / 180;
+        // Reservar margen para la flecha en horizontal y centrar al llegar.
+        var avance = estado.HaLlegado || estado.FueraDeRuta ? 0 :
+            Math.Clamp(nav.Viewport.Height * .19, 0, Math.Max(0, nav.Viewport.Height / 2 - 42))
+            * nav.Viewport.Resolution;
+        nav.RotateTo(-estado.Rumbo);
+        nav.CenterOn(new MPoint(punto.X + avance * Math.Sin(angulo), punto.Y + avance * Math.Cos(angulo)));
+    }
+
     private void Seguir(bool seguir)
     {
         _siguiendo = seguir;
