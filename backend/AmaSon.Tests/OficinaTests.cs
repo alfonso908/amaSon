@@ -230,6 +230,10 @@ public class FacturaManualTests(ApiAmason api) : IClassFixture<ApiAmason>
         var f = await bd.Factura.Include(x => x.IdAlbaranNavigation).ThenInclude(a => a.IdPedidoNavigation).FirstAsync(x => x.IdFactura == id);
         Assert.Equal(70.02m, f.BaseImponible);   // 2 × 30,01 + 10
         Assert.Equal(13.60m, f.Iva);             // 60,02 × 21 % + 10 × 10 %
+        var conceptos = await facturas.BuscarConceptosAsync("Montaje");
+        Assert.Contains(conceptos, c => c.Tipo == "anterior" && c.Concepto == "Montaje de estanterías" && c.Precio == 30.01m);
+        Assert.Contains(await facturas.BuscarConceptosAsync("CAJ-S"), c => c.Tipo == "producto" && c.Detalle == "CAJ-S");
+        Assert.Empty(await facturas.BuscarConceptosAsync("M"));
         Assert.Equal(83.62m, f.Total);
         Assert.Equal("entregado", f.IdAlbaranNavigation.IdPedidoNavigation.Estado);
         Assert.StartsWith("FAC-", f.Numero);

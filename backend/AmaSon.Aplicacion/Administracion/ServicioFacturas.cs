@@ -23,6 +23,11 @@ public sealed record PeticionPagoFactura(decimal Importe, string? Metodo);
 
 public sealed record LineaManual(string? Concepto, decimal Cantidad, decimal PrecioUnitario, decimal? IvaPorcentaje);
 
+/// <summary>Lo que se puede poner en una línea de factura: un producto, una tarifa de envío o un concepto ya usado.</summary>
+/// <param name="Tipo">producto, envio o anterior.</param>
+/// <param name="Precio">Sin IVA.</param>
+public sealed record ConceptoFactura(string Tipo, string Concepto, string? Detalle, decimal Precio, decimal IvaPorcentaje);
+
 public sealed record PeticionFacturaManual(int IdCliente, string FormaPago, List<LineaManual>? Lineas, string? Observaciones);
 
 public sealed record FiltroPagos(string? Estado, string? Metodo, string? Origen, int Pagina = 1);
@@ -116,6 +121,29 @@ public sealed class ServicioFacturas(AmasonContext bd)
     }
 
     public static readonly string[] FormasPagoFactura = ["tarjeta", "efectivo", "plazos", "fecha_indicada", "fraccionado"];
+
+    /// <summary>Busca en la base de datos qué poner en una línea: productos (nombre o SKU), tarifas de envío y conceptos ya facturados.</summary>
+    public async Task<List<ConceptoFactura>> BuscarConceptosAsync(string? texto, CancellationToken ct = default)
+    {
+        var t = Validaciones.Limpio(texto);
+        if (t is null || t.Length < 2) return [];
+        var productos = await bd.Producto.AsNoTracking()
+            .Where(p => p.Activo != false && p.Precio != null && (p.Nombre.Contains(t) || p.Sku.Contains(t)))
+            .OrderBy(p => p.Nombre).Take(6)
+            .Select(p => new ConceptoFactura("producto", p.Nombre, p.Sku, p.Precio!.Value, p.IvaPorcentaje))
+            .ToListAsync(ct);
+        // Pocas tarifas: el texto se arma y se filtra aquí
+        var tarifas = (await bd.Tarifa.AsNoTracking().Where(x => x.Activa != false).OrderBy(x => x.TipoEnvio).ThenBy(x => x.PesoMaxKg).ToListAsync(ct))
+            .Select(x => new ConceptoFactura("envio", $"Envío de {x.TipoEnvio} {x.Tamano}", $"hasta {x.PesoMaxKg:0.##} kg", x.Precio, 21m))
+            .Where(c => $"{c.Concepto} {c.Detalle} envio".Contains(t, StringComparison.CurrentCultureIgnoreCase)).Take(4);
+        var anteriores = await bd.LineaFactura.AsNoTracking()
+            .Where(l => l.IdProducto == null && l.Concepto.Contains(t))
+            .OrderByDescending(l => l.IdLineaFactura).Take(30)
+            .Select(l => new ConceptoFactura("anterior", l.Concepto, null, l.PrecioUnitario, l.IvaPorcentaje))
+            .ToListAsync(ct);
+        var vistos = new HashSet<string>(StringComparer.CurrentCultureIgnoreCase);
+        return productos.Concat(tarifas).Concat(anteriores).Where(c => vistos.Add(c.Concepto)).Take(10).ToList();
+    }
 
     /// <summary>
     /// Factura escrita a mano para un cliente. El esquema exige que toda factura cuelgue de un albarán de un pedido entregado,

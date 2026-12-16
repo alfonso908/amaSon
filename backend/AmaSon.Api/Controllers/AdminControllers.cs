@@ -137,6 +137,11 @@ public sealed class AdminVentasController(ServicioPedidosAdmin pedidos, Servicio
     public Task<List<AmaSon.Aplicacion.Reclamaciones.ClienteEncontrado>> ClientesFactura([FromQuery] string? buscar, CancellationToken ct) =>
         reclamaciones.BuscarClientesAsync(buscar, ct);
 
+    /// <summary>Qué poner en una línea de la factura manual (productos, envíos y conceptos ya usados; 10 como mucho).</summary>
+    [HttpGet("facturas/conceptos")]
+    [Permiso("facturas", NivelPermiso.Editar)]
+    public Task<List<ConceptoFactura>> ConceptosFactura([FromQuery] string? buscar, CancellationToken ct) => facturas.BuscarConceptosAsync(buscar, ct);
+
     /// <summary>Factura escrita a mano: crea por detrás un pedido entregado y su albarán.</summary>
     [HttpPost("facturas/manual")]
     [Permiso("facturas", NivelPermiso.Editar)]

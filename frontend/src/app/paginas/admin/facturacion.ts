@@ -693,6 +693,15 @@ export class Comisiones extends PantallaOficina<ComisionesAdmin> {
   }
 }
 
+/** Sugerencia del buscador de conceptos: precio sin IVA. */
+interface ConceptoFactura {
+  tipo: 'producto' | 'envio' | 'anterior';
+  concepto: string;
+  detalle: string | null;
+  precio: number;
+  ivaPorcentaje: number;
+}
+
 interface LineaManual {
   concepto: string;
   cantidad: number | null;
@@ -740,7 +749,25 @@ interface LineaManual {
       @for (l of lineas(); track $index; let i = $index) {
         <fieldset class="linea">
           <legend class="solo-lectores">{{ 'factura_manual.linea_n' | t: { n: i + 1 } }}</legend>
-          <div class="concepto"><label [for]="'fm-c' + i">{{ 'factura_manual.concepto' | t }}</label><input [id]="'fm-c' + i" [name]="'c' + i" maxlength="200" [(ngModel)]="l.concepto" /></div>
+          <div class="concepto buscador-concepto">
+            <label [for]="'fm-c' + i">{{ 'factura_manual.concepto' | t }}</label>
+            <input [id]="'fm-c' + i" [name]="'c' + i" maxlength="200" autocomplete="off" role="combobox" aria-autocomplete="list"
+                   [attr.aria-expanded]="abierta() === i && sugerencias().length > 0" [attr.aria-controls]="'fm-s' + i"
+                   [attr.aria-activedescendant]="abierta() === i && activa() >= 0 ? 'fm-s' + i + '-' + activa() : null"
+                   [attr.aria-describedby]="'fm-ayuda-c'" [(ngModel)]="l.concepto"
+                   (ngModelChange)="sugerir(i, $event)" (keydown)="teclas(i, $event)" (blur)="cerrarLuego()" />
+            @if (abierta() === i && sugerencias().length) {
+              <ul class="sugerencias" role="listbox" [id]="'fm-s' + i" [attr.aria-label]="'factura_manual.sugerencias' | t">
+                @for (s of sugerencias(); track $index; let j = $index) {
+                  <li role="option" [id]="'fm-s' + i + '-' + j" [attr.aria-selected]="activa() === j" [class.activa]="activa() === j"
+                      (mousedown)="$event.preventDefault(); elegirConcepto(i, s)">
+                    <span>{{ s.concepto }}@if (s.detalle) {<span class="secundario">, {{ s.detalle }}</span>}</span>
+                    <span class="pequeno">{{ 'factura_manual.sugerencia.' + s.tipo | t }}, {{ s.precio | currency }} + {{ s.ivaPorcentaje }} %</span>
+                  </li>
+                }
+              </ul>
+            }
+          </div>
           <div><label [for]="'fm-n' + i">{{ 'factura_manual.cantidad' | t }}</label><input [id]="'fm-n' + i" [name]="'n' + i" type="number" min="0.01" step="0.01" [(ngModel)]="l.cantidad" /></div>
           <div><label [for]="'fm-p' + i">{{ 'factura_manual.precio' | t }}</label><input [id]="'fm-p' + i" [name]="'p' + i" type="number" min="0" step="0.01" [(ngModel)]="l.precioUnitario" /></div>
           <div><label [for]="'fm-i' + i">{{ 'factura_manual.iva' | t }}</label><input [id]="'fm-i' + i" [name]="'i' + i" type="number" min="0" max="100" step="0.01" [(ngModel)]="l.ivaPorcentaje" /></div>
@@ -749,6 +776,7 @@ interface LineaManual {
           }
         </fieldset>
       }
+      <p id="fm-ayuda-c" class="pequeno secundario">{{ 'factura_manual.concepto.ayuda' | t }}</p>
       <button type="button" class="boton" [disabled]="lineas().length >= 30" (click)="anadir()">{{ 'factura_manual.anadir' | t }}</button>
 
       <div class="barra separado">
@@ -773,6 +801,11 @@ interface LineaManual {
     .linea input { width: 100%; }
     .separado { margin-top: 1rem; }
     .total { font-size: var(--t-l); font-weight: 600; }
+    .buscador-concepto { position: relative; }
+    .sugerencias { position: absolute; top: 100%; left: 0; right: 0; z-index: 5; list-style: none; margin: 0.25rem 0 0; padding: 0.25rem 0;
+      background: var(--blanco); border: 1px solid var(--texto-secundario); border-radius: var(--radio-control); max-height: 18rem; overflow-y: auto; }
+    .sugerencias li { display: grid; gap: 0.125rem; padding: 0.5rem 0.75rem; min-height: 44px; cursor: pointer; }
+    .sugerencias li.activa, .sugerencias li:hover { background: var(--verde-claro); }
   `,
 })
 export class FacturaManual {
@@ -785,6 +818,10 @@ export class FacturaManual {
   protected readonly lineas = signal<LineaManual[]>([this.nueva()]);
   protected readonly ocupado = signal(false);
   protected readonly errorAccion = signal<string | null>(null);
+  protected readonly sugerencias = signal<ConceptoFactura[]>([]);
+  protected readonly abierta = signal<number | null>(null);
+  protected readonly activa = signal(-1);
+  private espera?: ReturnType<typeof setTimeout>;
   protected texto = '';
   protected formaPago = 'efectivo';
   protected observaciones = '';
@@ -804,6 +841,54 @@ export class FacturaManual {
 
   private importe(l: LineaManual): number {
     return Math.round((l.cantidad ?? 0) * Math.round((l.precioUnitario ?? 0) * 100)) / 100;
+  }
+
+  /** Busca en la base de datos lo que se va escribiendo en el concepto (desde 2 letras, sin lanzar una petición por tecla). */
+  protected sugerir(i: number, texto: string): void {
+    clearTimeout(this.espera);
+    this.abierta.set(i);
+    this.activa.set(-1);
+    const buscar = texto.trim();
+    if (buscar.length < 2) return this.sugerencias.set([]);
+    this.espera = setTimeout(async () => {
+      try {
+        const lista = await firstValueFrom(this.http.get<ConceptoFactura[]>('/api/admin/facturas/conceptos', { params: { buscar } }));
+        if (this.abierta() === i && this.lineas()[i]?.concepto.trim() === buscar) this.sugerencias.set(lista);
+      } catch {
+        this.sugerencias.set([]);   // sin sugerencias se puede seguir escribiendo el concepto a mano
+      }
+    }, 250);
+  }
+
+  protected teclas(i: number, e: KeyboardEvent): void {
+    const n = this.abierta() === i ? this.sugerencias().length : 0;
+    if (!n) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      this.activa.update((a) => (e.key === 'ArrowDown' ? (a + 1) % n : (a - 1 + n) % n));
+    } else if (e.key === 'Enter' && this.activa() >= 0) {
+      e.preventDefault();
+      this.elegirConcepto(i, this.sugerencias()[this.activa()]);
+    } else if (e.key === 'Escape') {
+      this.cerrar();
+    }
+  }
+
+  /** Rellena la línea con el concepto, el precio sin IVA y el IVA de lo elegido; se pueden cambiar después. */
+  protected elegirConcepto(i: number, s: ConceptoFactura): void {
+    this.lineas.update((ls) => ls.map((l, j) => (j === i ? { ...l, concepto: s.concepto, precioUnitario: s.precio, ivaPorcentaje: s.ivaPorcentaje } : l)));
+    this.cerrar();
+  }
+
+  protected cerrarLuego(): void {
+    setTimeout(() => this.cerrar(), 150);
+  }
+
+  private cerrar(): void {
+    clearTimeout(this.espera);
+    this.abierta.set(null);
+    this.sugerencias.set([]);
+    this.activa.set(-1);
   }
 
   protected anadir(): void {
