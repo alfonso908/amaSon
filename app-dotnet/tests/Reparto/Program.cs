@@ -82,6 +82,8 @@ Verificar(Navegacion.Aproximacion(nav.Actualizar(40.009, -3))
     && !Navegacion.Aproximacion(nav.Actualizar(40.01, -3)), "Aproximación solo en ruta antes de llegar");
 Verificar(Navegacion.Portal("Prado, 12 bis, 3º A") == "12 bis" && Navegacion.Portal("Prado 8A") == "8A"
     && Navegacion.Portal("Prado, 28014") == null && Navegacion.Portal("Prado s/n") == null, "Portal sin CP ni piso");
+Verificar(Navegacion.EsNoche(0, 20) && Navegacion.EsNoche(0, 6) && !Navegacion.EsNoche(0, 7)
+    && !Navegacion.EsNoche(0, 19) && !Navegacion.EsNoche(1, 21) && Navegacion.EsNoche(2, 12), "Tema automático y manual");
 var larga = new Navegacion(new RutaDto { Puntos = Enumerable.Range(0, 2000).Select(i => new[] { 40 + i * .00001, -3 }).ToList() });
 var reloj = Stopwatch.StartNew();
 for (var i = 0; i < 500; i++) larga.Actualizar(40 + i * .00001, -3);

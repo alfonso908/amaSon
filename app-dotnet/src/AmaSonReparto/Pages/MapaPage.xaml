@@ -59,7 +59,7 @@
             </Grid>
         </Border>
 
-        <Border Grid.Row="2" Padding="16,12"
+        <Border x:Name="Ficha" Grid.Row="2" Padding="16,12"
                 BackgroundColor="{StaticResource Base}" Stroke="{StaticResource Borde}"
                 StrokeThickness="0">
             <Border.Shadow>
@@ -93,7 +93,9 @@
                             <Button Grid.Column="2" x:Name="Mas" Text="Más" Style="{StaticResource AccionRuta}"
                                     Clicked="VerOpciones" SemanticProperties.Description="Opciones de GPS y simulación"/>
                         </Grid>
-                        <Grid x:Name="Opciones" IsVisible="False" ColumnDefinitions="*,*,*" ColumnSpacing="4">
+                        <Grid x:Name="Opciones" IsVisible="False" ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto" RowSpacing="6" ColumnSpacing="4">
+                            <Button x:Name="TemaMapa" Grid.Row="1" Grid.ColumnSpan="3" Style="{StaticResource AccionRuta}"
+                                    Clicked="CambiarTema" Text="Mapa automático" />
                             <Button x:Name="SimularButton" Text="Simular" Clicked="OnSimularClicked" Style="{StaticResource AccionRuta}" />
                             <Button Grid.Column="1" x:Name="ReiniciarButton" Text="Reiniciar" Style="{StaticResource AccionRuta}"
                                     Clicked="OnReiniciarClicked" IsVisible="False" />

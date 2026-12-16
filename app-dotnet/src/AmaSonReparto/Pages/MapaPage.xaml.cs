@@ -30,6 +30,10 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     private DateTimeOffset _ultimaLectura;
     private EstadoNavegacion? _ultimaVista;
     private readonly IDispatcherTimer _vigilarGps;
+    private readonly IDispatcherTimer _relojTema;
+    private readonly Mapsui.Tiling.Layers.TileLayer _callejero;
+    private int _modoTema = Preferences.Get("mapa.tema", 0);
+    private bool? _noche;
     private bool _abriendoEntrega;
     private bool GpsReciente => _posicionGps.HasValue && CalidadGps.Reciente(_ultimaLectura, DateTimeOffset.UtcNow);
 
@@ -111,9 +115,11 @@ public partial class MapaPage : ContentPage, IQueryAttributable
 
         // Mantener los nombres de las calles legibles bajo el trazado.
         mapa.BackColor = Color.FromString("#F3F6EF");
-        var fondo = OpenStreetMap.CreateTileLayer("amaSon-Reparto");
-        fondo.Opacity = 0.78f;
-        mapa.Layers.Add(fondo);
+        _callejero = OpenStreetMap.CreateTileLayer("amaSon-Reparto");
+        mapa.Layers.Add(_callejero);
+        _relojTema = Dispatcher.CreateTimer();
+        _relojTema.Interval = TimeSpan.FromMinutes(1);
+        _relojTema.Tick += (_, _) => AplicarTema();
 
         // Permitir girar el mapa (para ponerlo en el sentido de la marcha, como un navegador)
         mapa.Navigator.RotationLock = false;
@@ -129,6 +135,46 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         };
     }
 
+    private void CambiarTema(object? sender, EventArgs e)
+    {
+        _modoTema = (_modoTema + 1) % 3;
+        Preferences.Set("mapa.tema", _modoTema);
+        AplicarTema();
+    }
+
+    private void AplicarTema()
+    {
+        var noche = Navegacion.EsNoche(_modoTema, DateTime.Now.Hour);
+        TemaMapa.Text = _modoTema switch
+        {
+            1 => "Mapa · Día", 2 => "Mapa · Noche",
+            _ => "Mapa · Automático (20:00 a 07:00)"
+        };
+        if (_noche == noche) return;
+        _noche = noche;
+        var recursos = Application.Current!.Resources;
+        Microsoft.Maui.Graphics.Color Tinta(string clave) => (Microsoft.Maui.Graphics.Color)recursos[clave];
+        Ficha.BackgroundColor = noche ? Microsoft.Maui.Graphics.Color.FromArgb("#0B261F") : Tinta("Base");
+        DestinoLabel.TextColor = noche ? Tinta("FondoSuave") : Tinta("Marca");
+        RestanteLabel.TextColor = noche ? Tinta("Boton") : Tinta("Marca");
+        FurgonetaLabel.TextColor = noche ? Tinta("FondoSuave") : Tinta("TextoSuave");
+        GpsLabel.TextColor = noche ? Tinta("Aviso") : Tinta("AlertaOscura");
+        foreach (var boton in Atajos.Children.Concat(Opciones.Children).OfType<Button>().Append(Camara))
+        {
+            boton.BackgroundColor = noche ? Tinta("Marca") : Tinta("Base");
+            boton.TextColor = noche ? Tinta("FondoSuave") : Tinta("Marca");
+            boton.BorderColor = noche ? Tinta("TextoSuave") : Tinta("Borde");
+        }
+        Mapa.Map.BackColor = Color.FromString(noche ? "#061C17" : "#F3F6EF");
+        _callejero.Opacity = noche ? .36f : .78f;
+        if (_ruta != null)
+        {
+            DibujarRuta();
+            if (_ultimaVista is { } vista && _capaFurgoneta != null) PintarVehiculo(vista);
+        }
+        Mapa.Map.RefreshGraphics();
+    }
+
     public void ApplyQueryAttributes(IDictionary<string, object> query)
     {
         if (query.TryGetValue("paquete", out var paquete) && paquete is int id)
@@ -138,6 +184,8 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        AplicarTema();
+        _relojTema.Start();
         _pantalla = new CancellationTokenSource();
         _posicionGps = null;
         _abriendoEntrega = false;
@@ -156,6 +204,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
 
     protected override void OnDisappearing()
     {
+        _relojTema.Stop();
         _pantalla?.Cancel();
         _pantalla?.Dispose();
         _pantalla = null;
@@ -216,6 +265,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
             if (ruta.Puntos.Any(p => p is not { Length: >= 2 } || !CalidadGps.Coordenadas(p[0], p[1])))
                 throw new InvalidDataException();
             Proximidad.IsVisible = false;
+            if (!conservarSimulacion) _ultimaVista = null;
             _ruta = ruta;
             _paqueteActual = ruta.IdPaquete ?? _paqueteActual;
             FurgonetaLabel.Text = ruta.IdPaquete is null ? ruta.Matricula :
@@ -397,11 +447,11 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         var destino = ruta.PuntoDestino is { } portal ? APunto(portal.Latitud, portal.Longitud) : puntos[^1];
         var elementos = new List<IFeature>
         {
-            Linea(puntos),
+            Linea(puntos, noche: _noche == true),
             Marcador(destino, SvgPunto, SinCodigoPostal(ruta.DireccionDestino))
         };
         if (!destino.Equals(puntos[^1]))
-            elementos.Insert(1, Linea([puntos[^1], destino], punteada: true));
+            elementos.Insert(1, Linea([puntos[^1], destino], punteada: true, noche: _noche == true));
 
         _trazado = puntos;
         _destino = elementos.Skip(1).ToArray();
@@ -546,6 +596,13 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         _ultimaVista = estado;
         ActualizarPantalla();
         Camara.IsVisible = true;
+        PintarVehiculo(estado);
+        ActualizarProximidad(estado);
+    }
+
+    private void PintarVehiculo(EstadoNavegacion estado)
+    {
+        if (_capaFurgoneta == null) return;
         var punto = APunto(estado.Lat, estado.Lon);
 
         // Cortar en la proyección sobre la calle, sin unir desvíos al trazado.
@@ -554,7 +611,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
             var corte = estado.Tramo + 1;
             _capaRuta.Features = [
                 Linea([.. _trazado.AsSpan(0, corte), punto], tenue: true),
-                Linea([punto, .. _trazado.AsSpan(corte)]),
+                Linea([punto, .. _trazado.AsSpan(corte)], noche: _noche == true),
                 .. _destino
             ];
         }
@@ -565,7 +622,10 @@ public partial class MapaPage : ContentPage, IQueryAttributable
 
         if (_siguiendo) Enfocar(estado);
         Mapa.Map.RefreshGraphics();
+    }
 
+    private void ActualizarProximidad(EstadoNavegacion estado)
+    {
         Proximidad.IsVisible = !ReintentarButton.IsVisible && (GpsReciente || _posicionSimulada != null)
             && (Navegacion.Aproximacion(estado) || estado.HaLlegado);
         if (Proximidad.IsVisible)
@@ -992,10 +1052,10 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         return new MPoint(x, y);
     }
 
-    internal static GeometryFeature Linea(MPoint[] puntos, bool tenue = false, bool punteada = false)
+    internal static GeometryFeature Linea(MPoint[] puntos, bool tenue = false, bool punteada = false, bool noche = false)
     {
         var linea = new GeometryFeature(new LineString(puntos.Select(p => new Coordinate(p.X, p.Y)).ToArray()));
-        var lapiz = new Pen(tenue ? Color.FromString("#9BAC9F") : Marca, tenue ? 4 : 6)
+        var lapiz = new Pen(tenue ? Color.FromString("#9BAC9F") : noche ? Color.FromString("#C8F04B") : Marca, tenue ? 4 : 6)
             { PenStrokeCap = PenStrokeCap.Round, StrokeJoin = StrokeJoin.Round };
         if (punteada)
         {
