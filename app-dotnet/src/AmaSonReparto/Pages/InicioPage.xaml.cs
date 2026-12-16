@@ -224,6 +224,15 @@ public partial class InicioPage : ContentPage
         Mapa.Map.Navigator.ZoomToBox(caja.Grow(caja.Width * .12 + 30, caja.Height * .25 + 30), MBoxFit.Fit);
     }
 
+    private async void VerPedidos(object? sender, EventArgs e)
+    {
+        if (sender is not Button { CommandParameter: string filtro } || _ruta == null) return;
+        await Ejecutar(_ => Shell.Current.GoToAsync("//pedidos", new ShellNavigationQueryParameters
+        {
+            ["filtro"] = filtro
+        }));
+    }
+
     private async void Actualizar(object? sender, EventArgs e)
     {
         try { await Ejecutar(Cargar); }

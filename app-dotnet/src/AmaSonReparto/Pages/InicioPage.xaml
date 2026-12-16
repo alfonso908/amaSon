@@ -103,6 +103,7 @@
                                     <Label x:Name="Porcentaje" Grid.Column="1" MinimumWidthRequest="76" Style="{StaticResource Dato}" VerticalOptions="Center" FontSize="25"/>
                                 </Grid>
                                 <ProgressBar x:Name="Barra" Style="{StaticResource Progreso}" HeightRequest="9" BackgroundColor="{StaticResource Borde}"/>
+                                <Label Text="Toca una cifra para ver el detalle" Style="{StaticResource Pie}"/>
                                 <Grid ColumnDefinitions="*,1,*,1,*" RowDefinitions="Auto,Auto">
                                     <BoxView Grid.Column="1" Grid.RowSpan="2" Color="{StaticResource Borde}"/>
                                     <BoxView Grid.Column="3" Grid.RowSpan="2" Color="{StaticResource Borde}"/>
@@ -112,6 +113,12 @@
                                     <Label Grid.Row="1" Text="Entregados" Style="{StaticResource Pie}"/>
                                     <Label Grid.Row="1" Grid.Column="2" Text="Pendientes" Style="{StaticResource Pie}"/>
                                     <Label Grid.Row="1" Grid.Column="4" Text="Cancelados" Style="{StaticResource Pie}"/>
+                                    <Button Grid.Column="0" Grid.RowSpan="2" Style="{StaticResource FilaInicio}"
+                                            CommandParameter="entregados" Clicked="VerPedidos" SemanticProperties.Description="Ver pedidos entregados"/>
+                                    <Button Grid.Column="2" Grid.RowSpan="2" Style="{StaticResource FilaInicio}"
+                                            CommandParameter="pendientes" Clicked="VerPedidos" SemanticProperties.Description="Ver pedidos pendientes"/>
+                                    <Button Grid.Column="4" Grid.RowSpan="2" Style="{StaticResource FilaInicio}"
+                                            CommandParameter="cancelados" Clicked="VerPedidos" SemanticProperties.Description="Ver pedidos cancelados"/>
                                 </Grid>
                                 <BoxView HeightRequest="1" Color="{StaticResource Borde}"/>
                                 <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12" RowDefinitions="Auto,Auto">

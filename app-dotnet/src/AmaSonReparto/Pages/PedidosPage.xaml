@@ -40,6 +40,8 @@
                     </Grid>
                 </Border>
 
+                <Button x:Name="QuitarFiltro" Text="Ver todos los pedidos" Style="{StaticResource BotonSuave}"
+                        IsVisible="False" Clicked="VerTodos" />
                 <SearchBar x:Name="Busqueda" Placeholder="Dirección, CP o código" HeightRequest="48"
                            TextChanged="Buscar" IsVisible="False" TextColor="{StaticResource Marca}"
                            PlaceholderColor="{StaticResource TextoSuave}" SemanticProperties.Description="Buscar pedidos"/>

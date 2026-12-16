@@ -2,23 +2,60 @@ using AmaSon.Shared.Dtos;
 
 namespace AmaSonReparto.Pages;
 
-public partial class PedidosPage : ContentPage
+public partial class PedidosPage : ContentPage, IQueryAttributable
 {
     private CancellationTokenSource? _carga;
 
     private GrupoPedidos[] _grupos = [];
     private bool _abriendo;
+    private string? _filtro;
+
+    public void ApplyQueryAttributes(IDictionary<string, object> query)
+    {
+        if (query.TryGetValue("filtro", out var filtro))
+        {
+            _filtro = filtro as string;
+            if (_grupos.Length > 0) Filtrar();
+        }
+    }
+
+    private void VerTodos(object? sender, EventArgs e)
+    {
+        _filtro = null;
+        Busqueda.Text = "";
+        Filtrar();
+    }
+
+    private string? _resumen;
+    private string TituloFiltro => _filtro switch
+    {
+        "pendientes" => "Pedidos pendientes",
+        "entregados" => "Pedidos entregados",
+        "cancelados" => "Pedidos cancelados",
+        _ => "Pedidos"
+    };
 
     private void Buscar(object? sender, TextChangedEventArgs e) => Filtrar();
 
     private void Filtrar()
     {
         var texto = Busqueda.Text?.Trim() ?? "";
-        var grupos = texto.Length == 0 ? _grupos : _grupos.Select(g => new GrupoPedidos(g.Titulo,
-            g.Where(f => f.Direccion.Contains(texto, StringComparison.CurrentCultureIgnoreCase)
+        var grupos = _grupos.Select(g => new GrupoPedidos(_filtro != null ? TituloFiltro : g.Titulo,
+            g.Where(f => _filtro switch
+            {
+                "pendientes" => f.PuedeNavegar && f.IdPaquete > 0,
+                "entregados" => f.Estado is "entregado" or "en_punto_recogida",
+                "cancelados" => f.Estado == "cancelado",
+                _ => true
+            }).Where(f => texto.Length == 0 || f.Direccion.Contains(texto, StringComparison.CurrentCultureIgnoreCase)
                 || f.Detalle.Contains(texto, StringComparison.CurrentCultureIgnoreCase))))
             .Where(g => g.Count != 0).ToArray();
-        SinResultados.IsVisible = grupos.Length == 0 && _grupos.Length > 0;
+        QuitarFiltro.IsVisible = _filtro != null;
+        if (_resumen != null)
+            EstadoLabel.Text = _filtro == null ? _resumen : $"{TituloFiltro} · {grupos.Sum(g => g.Count)}";
+        SinResultados.Text = texto.Length > 0 ? "Sin coincidencias. Prueba otro código o dirección."
+            : $"Sin resultados para «{TituloFiltro}».";
+        SinResultados.IsVisible = grupos.Length == 0 && (_grupos.Length > 0 || _filtro != null);
         Entregas.ItemsSource = grupos;
     }
 
@@ -37,6 +74,8 @@ public partial class PedidosPage : ContentPage
 
     protected override void OnDisappearing()
     {
+        _filtro = null;
+        _resumen = null;
         _carga?.Cancel();
         base.OnDisappearing();
     }
@@ -68,6 +107,8 @@ public partial class PedidosPage : ContentPage
         _carga = carga;
         if (!silenciosa)
         {
+            QuitarFiltro.IsVisible = false;
+            _resumen = null;
             MatriculaLabel.Text = "Tu ruta de hoy";
             EstadoLabel.Text = "Cargando pedidos y recogidas…";
             Reintentar.IsVisible = false;
@@ -96,7 +137,7 @@ public partial class PedidosPage : ContentPage
             var visitas = ruta.Visitas;
             var entregas = ruta.Entregas.Count;
             var recogidas = visitas.Count - entregas;
-            EstadoLabel.Text = visitas.Count == 0 ? "Sin tareas pendientes" :
+            _resumen = visitas.Count == 0 ? "Sin tareas pendientes" :
                 (entregas == 1 ? "1 entrega" : $"{entregas} entregas") + " · " +
                 (recogidas == 1 ? "1 recogida" : $"{recogidas} recogidas");
             if (ruta.AvisoPlan is not null)
@@ -155,6 +196,7 @@ public sealed class GrupoPedidos(string titulo, IEnumerable<FilaPedido> filas) :
 
 public sealed class FilaPedido
 {
+    public string? Estado { get; init; }
     public int IdPaquete { get; init; }
     public int? Numero { get; init; }
     public bool PuedeNavegar => Numero.HasValue;
@@ -165,6 +207,7 @@ public sealed class FilaPedido
 
     public static FilaPedido Crear(EntregaDto entrega, int? numero = null) => new()
     {
+        Estado = entrega.Estado,
         IdPaquete = entrega.IdPaquete,
         Numero = numero,
         Direccion = string.IsNullOrWhiteSpace(entrega.Direccion) ? "Dirección sin indicar" : entrega.Direccion,
