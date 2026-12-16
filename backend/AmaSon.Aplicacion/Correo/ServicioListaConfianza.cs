@@ -1,6 +1,8 @@
 using AmaSon.Aplicacion.Autenticacion;
 using AmaSon.Aplicacion.Comun;
+using AmaSon.Aplicacion.Oficina;
 using AmaSon.Aplicacion.Permisos;
+using AmaSon.Aplicacion.Registro;
 using AmaSon.Dominio.Entidades;
 using AmaSon.Infraestructura.Datos;
 using Microsoft.EntityFrameworkCore;
@@ -20,7 +22,9 @@ public sealed record ContactoVista(
     string? RevisadoPor, DateTime? FechaRevision, string? ParecidoA, List<RetenidoVista> Retenidos,
     string? SolicitadoPor = null, string? Motivo = null);
 
-public sealed record PeticionContacto(string? Email, string? Nombre);
+/// <param name="Alta">Vacío: solo se aprueba el correo. "cliente": además se le crea su cuenta de cliente con ese correo.
+/// "empleado": además se le crea su cuenta nombre@amason.com con el rol elegido (Empleado lleva los datos).</param>
+public sealed record PeticionContacto(string? Email, string? Nombre, string? Alta = null, PeticionRegistroCliente? Cliente = null, PeticionEmpleado? Empleado = null);
 
 public sealed record PeticionSolicitudContacto(string? Email, string? Nombre, string? Motivo);
 
@@ -31,7 +35,8 @@ public sealed record SolicitudContacto(int Id, string Email, string? Nombre, str
 /// Lista de confianza: contactos de fuera con los que se puede intercambiar correo.
 /// Al aprobar, el trigger entrega los retenidos; al rechazar, los descarta.
 /// </summary>
-public sealed class ServicioListaConfianza(AmasonContext bd, ServicioDestinatarios destinatarios, ServicioPermisos permisos)
+public sealed class ServicioListaConfianza(AmasonContext bd, ServicioDestinatarios destinatarios, ServicioPermisos permisos,
+    ServicioRegistro registro, ServicioEmpleados empleados)
 {
     private static readonly string[] Estados = ["pendiente", "aprobado", "rechazado", "revocado"];
 
@@ -73,6 +78,9 @@ public sealed class ServicioListaConfianza(AmasonContext bd, ServicioDestinatari
     }
 
     /// <summary>Trabajadores que pueden recibir correo de fuera: a ellos se puede entregar un retenido.</summary>
+    /// <summary>Los roles de empleado que se pueden dar al añadir un contacto.</summary>
+    public Task<List<RolOpcion>> RolesAsync(CancellationToken ct = default) => empleados.RolesAsync(ct);
+
     public Task<List<TrabajadorCorreo>> TrabajadoresAsync(CancellationToken ct = default) =>
         destinatarios.ConCorreoExterno().AsNoTracking().OrderBy(u => u.Nombre)
             .Select(u => new TrabajadorCorreo(u.IdUsuario, (u.Nombre + " " + (u.Apellidos ?? "")).Trim(), u.Email!)).ToListAsync(ct);
@@ -84,14 +92,41 @@ public sealed class ServicioListaConfianza(AmasonContext bd, ServicioDestinatari
     public async Task EntregarAsync(int idRetenido, int idTrabajador, CancellationToken ct = default) =>
         await bd.Database.ExecuteSqlInterpolatedAsync($"CALL sp_entregar_retenido({idRetenido}, {idTrabajador})", ct);
 
-    /// <summary>Añade a mano un contacto (por ejemplo, un cliente) y lo deja aprobado.</summary>
+    /// <summary>
+    /// Añade a mano un contacto y lo deja aprobado. Con un rol, además le da de alta de verdad: como cliente (su cuenta
+    /// es ese correo) o como empleado (cuenta nombre@amason.com). Todo o nada: si falla el alta, no se añade el contacto.
+    /// </summary>
     public async Task<int> AnadirAsync(PeticionContacto p, int yo, CancellationToken ct = default)
     {
         var email = await EmailContactoAsync(p.Email, ct);
         if (await bd.ContactoExterno.AnyAsync(c => c.EmailBase == email, ct))
             throw new ExcepcionNegocio(409, "Ese correo ya está en la lista de confianza: búscalo y cambia su estado.");
-        var contacto = await NuevoContactoAsync(p.Email!, p.Nombre, email, ct);
         await using var transaccion = bd.Database.CurrentTransaction is null ? await bd.Database.BeginTransactionAsync(ct) : null;
+        int? idEmpleado = null;
+        switch (Validaciones.Limpio(p.Alta))
+        {
+            case null:
+                break;
+            case "cliente":
+                if (!await permisos.TieneAsync(yo, "clientes", NivelPermiso.Editar, ct))
+                    throw new ExcepcionNegocio(403, "Para dar de alta a un cliente necesitas el permiso de editar clientes.");
+                var datos = p.Cliente ?? throw new ExcepcionNegocio(400, "Faltan los datos del cliente.");
+                await registro.RegistrarClienteAsync(datos with { Email = p.Email!.Trim() }, ct, desdeOficina: true);
+                break;
+            case "empleado":
+                if (!await permisos.TieneAsync(yo, "empleados", NivelPermiso.Editar, ct))
+                    throw new ExcepcionNegocio(403, "Para dar de alta a un empleado necesitas el permiso de editar empleados.");
+                idEmpleado = await empleados.CrearAsync(yo, p.Empleado ?? throw new ExcepcionNegocio(400, "Faltan los datos del empleado."), ct);
+                break;
+            default:
+                throw new ExcepcionNegocio(400, "Elige cómo se da de alta: solo el correo, como cliente o como empleado.");
+        }
+        var contacto = await NuevoContactoAsync(p.Email!, p.Nombre, email, ct);
+        if (idEmpleado is not null)
+        {
+            contacto.IdUsuario = idEmpleado;
+            contacto.Nombre ??= p.Empleado is { } e ? $"{e.Nombre} {e.Apellidos}".Trim() : null;
+        }
         bd.ContactoExterno.Add(contacto);
         await bd.SaveChangesAsync(ct);   // el trigger rechaza los correos de empleados
         contacto.Estado = "aprobado";

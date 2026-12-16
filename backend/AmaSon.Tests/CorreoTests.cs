@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using AmaSon.Aplicacion.Comun;
 using AmaSon.Aplicacion.Correo;
+using AmaSon.Aplicacion.Registro;
 using AmaSon.Infraestructura.Correo;
 using AmaSon.Infraestructura.Datos;
 using Microsoft.EntityFrameworkCore;
@@ -312,6 +313,39 @@ public class CorreoTests(ApiAmason api) : IClassFixture<ApiAmason>
         Assert.False(await bd.ContactoExterno.AnyAsync(c => c.Email == "laura@amason.com"));
         Assert.Equal(400, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => lista.AnadirAsync(new PeticionContacto("nadie@amason.com", null), 2))).Estado);
         Assert.Equal(400, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => lista.AnadirAsync(new PeticionContacto("amason.empresa+carlos@gmail.com", null), 2))).Estado);
+    }
+
+    [FactBd]
+    public async Task Al_anadir_un_contacto_con_rol_se_le_da_de_alta_como_cliente_o_como_empleado()
+    {
+        using var ambito = api.Services.CreateScope();
+        var (bd, _) = await PrepararAsync(ambito);
+        var lista = ambito.ServiceProvider.GetRequiredService<ServicioListaConfianza>();
+        await using var t = await bd.Database.BeginTransactionAsync();
+        var n = Random.Shared.Next(10_000_000, 99_999_999);
+        var dni = $"{n}{"TRWAGMYFPDXBNJZSQVHLCKE"[n % 23]}";
+        var sufijo = Guid.NewGuid().ToString("N")[..6];
+
+        var cliente = new PeticionRegistroCliente("particular", "Rosa", "Prieto", dni, "", "Provisional1", null, "Calle Sol 3", "Málaga", "29001", null);
+        var idCliente = await lista.AnadirAsync(new PeticionContacto($"rosa.{sufijo}@example.com", null, "cliente", cliente), 2);
+        var contacto = await bd.ContactoExterno.AsNoTracking().SingleAsync(c => c.IdContactoExterno == idCliente);
+        Assert.Equal("aprobado", contacto.Estado);
+        Assert.NotNull(contacto.IdCliente);
+        var usuario = await bd.Usuario.AsNoTracking().SingleAsync(u => u.Email == $"rosa.{sufijo}@example.com");
+        Assert.True(usuario.DebeCambiarPassword);
+        Assert.Null(usuario.FechaAceptacionPrivacidad);
+
+        var empleado = new AmaSon.Aplicacion.Oficina.PeticionEmpleado("Iván", "Soto", null, null, $"ivan.{sufijo}", null, "Provisional1", 8, "Comercial");
+        var idEmpleado = await lista.AnadirAsync(new PeticionContacto($"ivan.{sufijo}@example.com", null, "empleado", null, empleado), 2);
+        var deEmpleado = await bd.ContactoExterno.AsNoTracking().SingleAsync(c => c.IdContactoExterno == idEmpleado);
+        Assert.Equal("Iván Soto", deEmpleado.Nombre);
+        Assert.True(await bd.Empleado.AnyAsync(e => e.IdUsuario == deEmpleado.IdUsuario && e.IdUsuarioNavigation.Email == $"ivan.{sufijo}@amason.com"));
+
+        // Si el alta falla, tampoco se añade el correo
+        var mala = await Assert.ThrowsAsync<ExcepcionNegocio>(() => lista.AnadirAsync(
+            new PeticionContacto($"otro.{sufijo}@example.com", null, "cliente", cliente with { NifCif = "123" }), 2));
+        Assert.Equal(400, mala.Estado);
+        Assert.False(await bd.ContactoExterno.AnyAsync(c => c.Email == $"otro.{sufijo}@example.com"));
     }
 
     [FactBd]

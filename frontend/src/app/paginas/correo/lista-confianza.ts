@@ -14,6 +14,48 @@ import { T, t } from '../../core/textos';
 
 type Filtro = 'pendiente' | 'aprobado' | 'rechazado' | 'revocado' | '';
 
+/** Lo que se escribe en el formulario de añadir: alta es '', 'cliente' o 'rol-<id>'. */
+function fichaVacia() {
+  return {
+    email: '', nombre: '', alta: '', tipo: 'particular', apellidos: '', nifCif: '', direccion: '', ciudad: '', codigoPostal: '',
+    cuenta: '', puesto: '', telefono: '', password: '',
+  };
+}
+
+const LETRAS_DNI = 'TRWAGMYFPDXBNJZSQVHLCKE';
+
+/** DNI o NIE con su letra bien calculada. */
+export function esDniONie(v: string): boolean {
+  const x = v.trim().toUpperCase();
+  if (!/^([0-9]{8}|[XYZ][0-9]{7})[A-Z]$/.test(x)) return false;
+  const numero = Number('XYZ'.includes(x[0]) ? 'XYZ'.indexOf(x[0]) + x.slice(1, 8) : x.slice(0, 8));
+  return LETRAS_DNI[numero % 23] === x[8];
+}
+
+/** Los mismos controles que hace la API, para avisar en cada campo antes de enviar. */
+export function erroresAlta(n: ReturnType<typeof fichaVacia>): Record<string, string> {
+  const e: Record<string, string> = {};
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(n.email.trim())) e['email'] = t('lista_confianza.alta.e.email');
+  else if (n.email.trim().toLowerCase().endsWith('@amason.com')) e['email'] = t('lista_confianza.alta.e.interno');
+  if (!n.alta) return e;
+  const empresa = n.alta === 'cliente' && n.tipo === 'empresa';
+  if (!n.nombre.trim()) e['nombre'] = t('lista_confianza.alta.e.obligatorio');
+  if (!empresa && !n.apellidos.trim()) e['apellidos'] = t('lista_confianza.alta.e.obligatorio');
+  if (n.telefono.trim() && !/^\+?[0-9 ]{9,15}$/.test(n.telefono.trim())) e['telefono'] = t('lista_confianza.alta.e.telefono');
+  if (n.password.length < 8 || !/[a-zA-ZñÑ]/.test(n.password) || !/\d/.test(n.password)) e['password'] = t('acceso.password.letras_numeros');
+  if (n.alta === 'cliente') {
+    const nif = n.nifCif.trim().toUpperCase();
+    if (empresa ? !/^[ABCDEFGHJNPQRSUVW][0-9]{7}[0-9A-J]$/.test(nif) : !esDniONie(nif))
+      e['nifCif'] = t(empresa ? 'lista_confianza.alta.e.cif' : 'lista_confianza.alta.e.dni');
+    if (!n.direccion.trim()) e['direccion'] = t('lista_confianza.alta.e.obligatorio');
+    if (!n.ciudad.trim()) e['ciudad'] = t('lista_confianza.alta.e.obligatorio');
+    if (!/^[0-9]{5}$/.test(n.codigoPostal.trim())) e['codigoPostal'] = t('lista_confianza.alta.e.cp');
+  } else if (!/^[a-z0-9]([a-z0-9._-]{0,62}[a-z0-9])?$/.test(n.cuenta.trim().toLowerCase())) {
+    e['cuenta'] = t('lista_confianza.alta.e.cuenta');
+  }
+  return e;
+}
+
 /**
  * Lista de confianza: direcciones de fuera a las que se puede escribir y cuyos correos llegan a la Entrada.
  * Los correos de alguien pendiente se quedan retenidos hasta que se aprueba. Los botones salen con el permiso
@@ -42,21 +84,125 @@ type Filtro = 'pendiente' | 'aprobado' | 'rechazado' | 'revocado' | '';
         </select>
       </div>
 
-      @if (puedeEditar) {
-        <form class="nuevo" (submit)="$event.preventDefault(); anadir()" aria-labelledby="titulo-nuevo">
-          <h2 id="titulo-nuevo" class="solo-lectores">{{ 'lista_confianza.nueva' | t }}</h2>
+    </div>
+
+    @if (puedeEditar) {
+      <form class="panel-alta" (ngSubmit)="anadir()" novalidate aria-labelledby="titulo-nuevo">
+        <h2 id="titulo-nuevo">{{ 'lista_confianza.nueva' | t }}</h2>
+        <p class="secundario">{{ 'lista_confianza.alta.intro' | t }}</p>
+        <div class="campos">
           <div>
             <label for="nuevo-email">{{ 'perfil.correo' | t }}</label>
-            <input id="nuevo-email" name="email" type="email" autocomplete="off" [(ngModel)]="nuevoEmail" required />
+            <input id="nuevo-email" name="email" type="email" autocomplete="off" maxlength="150" [(ngModel)]="nuevo.email"
+                   [attr.aria-invalid]="err('email') ? true : null" [attr.aria-describedby]="err('email') ? 'e-email' : null" />
+            @if (err('email'); as e) {<p id="e-email" class="error-campo">{{ e }}</p>}
           </div>
           <div>
-            <label for="nuevo-nombre">{{ 'perfil.nombre' | t }} <span class="secundario">{{ 'comun.campo.opcional' | t }}</span></label>
-            <input id="nuevo-nombre" name="nombre" type="text" autocomplete="off" [(ngModel)]="nuevoNombre" />
+            <label for="nuevo-alta">{{ 'lista_confianza.alta.como' | t }}</label>
+            <select id="nuevo-alta" name="alta" [(ngModel)]="nuevo.alta" (ngModelChange)="errores.set({})">
+              <option value="">{{ 'lista_confianza.alta.solo_correo' | t }}</option>
+              @if (puedeCliente) {<option value="cliente">{{ 'lista_confianza.alta.cliente' | t }}</option>}
+              @if (puedeEmpleado && roles().length) {
+                <optgroup [label]="'lista_confianza.alta.empleado' | t">
+                  @for (r of roles(); track r.id) {<option [value]="'rol-' + r.id">{{ r.nombre }} ({{ r.departamento }})</option>}
+                </optgroup>
+              }
+            </select>
           </div>
-          <button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">{{ 'lista_confianza.anadir' | t }}</button>
-        </form>
-      }
-    </div>
+        </div>
+
+        @if (!nuevo.alta) {
+          <div class="campos">
+            <div>
+              <label for="nuevo-nombre">{{ 'perfil.nombre' | t }} <span class="secundario">{{ 'comun.campo.opcional' | t }}</span></label>
+              <input id="nuevo-nombre" name="nombre" type="text" autocomplete="off" maxlength="150" [(ngModel)]="nuevo.nombre" />
+            </div>
+          </div>
+        } @else {
+          <fieldset class="campos">
+            <legend>{{ (nuevo.alta === 'cliente' ? 'lista_confianza.alta.datos_cliente' : 'lista_confianza.alta.datos_empleado') | t }}</legend>
+            @if (nuevo.alta === 'cliente') {
+              <div>
+                <label for="c-tipo">{{ 'lista_confianza.alta.tipo' | t }}</label>
+                <select id="c-tipo" name="ctipo" [(ngModel)]="nuevo.tipo">
+                  <option value="particular">{{ 'lista_confianza.alta.particular' | t }}</option>
+                  <option value="empresa">{{ 'lista_confianza.alta.empresa' | t }}</option>
+                </select>
+              </div>
+            }
+            <div>
+              <label for="a-nombre">{{ (nuevo.alta === 'cliente' && nuevo.tipo === 'empresa' ? 'lista_confianza.alta.razon_social' : 'perfil.nombre') | t }}</label>
+              <input id="a-nombre" name="anombre" maxlength="100" [(ngModel)]="nuevo.nombre" (ngModelChange)="proponerCuenta()"
+                     [attr.aria-invalid]="err('nombre') ? true : null" [attr.aria-describedby]="err('nombre') ? 'e-nombre' : null" />
+              @if (err('nombre'); as e) {<p id="e-nombre" class="error-campo">{{ e }}</p>}
+            </div>
+            @if (nuevo.alta !== 'cliente' || nuevo.tipo === 'particular') {
+              <div>
+                <label for="a-apellidos">{{ 'lista_confianza.alta.apellidos' | t }}</label>
+                <input id="a-apellidos" name="aapellidos" maxlength="150" [(ngModel)]="nuevo.apellidos" (ngModelChange)="proponerCuenta()"
+                       [attr.aria-invalid]="err('apellidos') ? true : null" [attr.aria-describedby]="err('apellidos') ? 'e-apellidos' : null" />
+                @if (err('apellidos'); as e) {<p id="e-apellidos" class="error-campo">{{ e }}</p>}
+              </div>
+            }
+            @if (nuevo.alta === 'cliente') {
+              <div>
+                <label for="c-nif">{{ (nuevo.tipo === 'empresa' ? 'lista_confianza.alta.cif' : 'lista_confianza.alta.dni') | t }}</label>
+                <input id="c-nif" name="cnif" maxlength="9" autocapitalize="characters" [(ngModel)]="nuevo.nifCif"
+                       [attr.aria-invalid]="err('nifCif') ? true : null" [attr.aria-describedby]="err('nifCif') ? 'e-nif' : null" />
+                @if (err('nifCif'); as e) {<p id="e-nif" class="error-campo">{{ e }}</p>}
+              </div>
+              <div class="ancho">
+                <label for="c-dir">{{ 'lista_confianza.alta.direccion' | t }}</label>
+                <input id="c-dir" name="cdir" maxlength="255" autocomplete="off" [(ngModel)]="nuevo.direccion"
+                       [attr.aria-invalid]="err('direccion') ? true : null" [attr.aria-describedby]="err('direccion') ? 'e-dir' : null" />
+                @if (err('direccion'); as e) {<p id="e-dir" class="error-campo">{{ e }}</p>}
+              </div>
+              <div>
+                <label for="c-ciudad">{{ 'lista_confianza.alta.ciudad' | t }}</label>
+                <input id="c-ciudad" name="cciudad" maxlength="100" [(ngModel)]="nuevo.ciudad"
+                       [attr.aria-invalid]="err('ciudad') ? true : null" [attr.aria-describedby]="err('ciudad') ? 'e-ciudad' : null" />
+                @if (err('ciudad'); as e) {<p id="e-ciudad" class="error-campo">{{ e }}</p>}
+              </div>
+              <div>
+                <label for="c-cp">{{ 'lista_confianza.alta.cp' | t }}</label>
+                <input id="c-cp" name="ccp" maxlength="5" inputmode="numeric" [(ngModel)]="nuevo.codigoPostal"
+                       [attr.aria-invalid]="err('codigoPostal') ? true : null" [attr.aria-describedby]="err('codigoPostal') ? 'e-cp' : null" />
+                @if (err('codigoPostal'); as e) {<p id="e-cp" class="error-campo">{{ e }}</p>}
+              </div>
+            } @else {
+              <div>
+                <label for="e-cuenta">{{ 'lista_confianza.alta.cuenta' | t }}</label>
+                <div class="con-sufijo">
+                  <input id="e-cuenta" name="ecuenta" maxlength="64" autocomplete="off" [(ngModel)]="nuevo.cuenta" (ngModelChange)="cuentaTocada = true"
+                         [attr.aria-invalid]="err('cuenta') ? true : null" [attr.aria-describedby]="err('cuenta') ? 'e-e-cuenta' : 'ayuda-cuenta'" />
+                  <span aria-hidden="true">&#64;amason.com</span>
+                </div>
+                @if (err('cuenta'); as e) {<p id="e-e-cuenta" class="error-campo">{{ e }}</p>}
+                @else {<p id="ayuda-cuenta" class="pequeno secundario">{{ 'lista_confianza.alta.cuenta.ayuda' | t: { cuenta: (nuevo.cuenta || '…') + '@amason.com' } }}</p>}
+              </div>
+              <div>
+                <label for="e-puesto">{{ 'lista_confianza.alta.puesto' | t }} <span class="secundario">{{ 'comun.campo.opcional' | t }}</span></label>
+                <input id="e-puesto" name="epuesto" maxlength="100" [(ngModel)]="nuevo.puesto" />
+              </div>
+            }
+            <div>
+              <label for="a-tel">{{ 'lista_confianza.alta.telefono' | t }} <span class="secundario">{{ 'comun.campo.opcional' | t }}</span></label>
+              <input id="a-tel" name="atel" type="tel" maxlength="20" [(ngModel)]="nuevo.telefono"
+                     [attr.aria-invalid]="err('telefono') ? true : null" [attr.aria-describedby]="err('telefono') ? 'e-tel' : null" />
+              @if (err('telefono'); as e) {<p id="e-tel" class="error-campo">{{ e }}</p>}
+            </div>
+            <div>
+              <label for="a-pass">{{ 'lista_confianza.alta.password' | t }}</label>
+              <input id="a-pass" name="apass" type="text" autocomplete="off" maxlength="100" [(ngModel)]="nuevo.password"
+                     [attr.aria-invalid]="err('password') ? true : null" [attr.aria-describedby]="err('password') ? 'e-pass' : 'ayuda-pass'" />
+              @if (err('password'); as e) {<p id="e-pass" class="error-campo">{{ e }}</p>}
+              @else {<p id="ayuda-pass" class="pequeno secundario">{{ 'lista_confianza.alta.password.ayuda' | t }}</p>}
+            </div>
+          </fieldset>
+        }
+        <button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">{{ (ocupado() ? 'comun.enviando' : nuevo.alta ? 'lista_confianza.alta.crear' : 'lista_confianza.anadir') | t }}</button>
+      </form>
+    }
 
     <app-estado-vista [cargando]="cargando()" [error]="error()" [vacio]="contactos().length === 0"
                       [textoVacio]="'lista_confianza.vacia' | t" (reintentar)="cargar()">
@@ -138,7 +284,17 @@ type Filtro = 'pendiente' | 'aprobado' | 'rechazado' | 'revocado' | '';
     .barra { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: end; justify-content: space-between; margin-bottom: 1.25rem; }
     .filtro, .nuevo div { display: grid; gap: 0.375rem; }
     label { font-weight: 500; }
-    .nuevo { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: end; }
+    .panel-alta { background: var(--blanco); border: 1px solid var(--borde); border-radius: var(--radio-panel); padding: 1.25rem; margin-bottom: 1.5rem; display: grid; gap: 1rem; }
+    .panel-alta h2 { font-size: var(--t-l); margin: 0; }
+    .panel-alta > p { margin: 0; max-width: 65ch; }
+    .campos { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 0.75rem 1rem; border: 0; margin: 0; padding: 0; }
+    .campos > div { display: grid; gap: 0.375rem; align-content: start; }
+    .campos .ancho { grid-column: 1 / -1; }
+    legend { font-weight: 700; margin-bottom: 0.5rem; padding: 0; }
+    .con-sufijo { display: flex; align-items: center; gap: 0.375rem; }
+    .con-sufijo input { flex: 1; min-width: 0; }
+    .error-campo { margin: 0; color: var(--error); font-weight: 500; }
+    .panel-alta .boton { justify-self: start; }
     ul { list-style: none; margin: 0; padding: 0; }
     .contactos { display: grid; gap: 0.75rem; }
     .contacto { background: var(--blanco); border: 1px solid var(--borde); border-radius: var(--radio-panel); padding: 1rem 1.25rem; display: grid; gap: 0.5rem; }
@@ -166,11 +322,18 @@ export class ListaConfianza {
   protected readonly errorAccion = signal<string | null>(null);
   protected readonly hecho = signal<string | null>(null);
   protected readonly ocupado = signal(false);
-  protected nuevoEmail = '';
-  protected nuevoNombre = '';
+  private readonly sesion = inject(SesionServicio);
+  protected readonly puedeCliente = this.sesion.tienePermiso('clientes', 'editar');
+  protected readonly puedeEmpleado = this.sesion.tienePermiso('empleados', 'editar');
+  protected readonly roles = signal<{ id: number; nombre: string; departamento: string }[]>([]);
+  protected readonly errores = signal<Record<string, string>>({});
+  protected nuevo = fichaVacia();
+  protected cuentaTocada = false;
 
   constructor() {
     void this.cargar();
+    if (this.puedeEditar && this.puedeEmpleado)
+      this.http.get<{ id: number; nombre: string; departamento: string }[]>('/api/lista-confianza/roles').subscribe({ next: (r) => this.roles.set(r), error: () => undefined });
     if (this.puedeEditar)
       this.http.get<TrabajadorCorreo[]>('/api/lista-confianza/trabajadores').subscribe({ next: (l) => this.trabajadores.set(l), error: () => undefined });
   }
@@ -231,17 +394,51 @@ export class ListaConfianza {
     });
   }
 
+  protected err(campo: string): string | null {
+    return this.errores()[campo] ?? null;
+  }
+
+  /** La cuenta amaSón sale del nombre y el primer apellido (sin acentos) mientras no se escriba otra. */
+  protected proponerCuenta(): void {
+    if (this.cuentaTocada || !this.nuevo.alta.startsWith('rol-')) return;
+    const limpio = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+    this.nuevo.cuenta = [limpio(this.nuevo.nombre.split(' ')[0] ?? ''), limpio(this.nuevo.apellidos.split(' ')[0] ?? '')].filter(Boolean).join('.');
+  }
+
   protected async anadir(): Promise<void> {
-    const email = this.nuevoEmail.trim();
-    if (!email) {
-      this.errorAccion.set(t('lista_confianza.error.sin_email'));
+    const n = this.nuevo;
+    const errores = erroresAlta(n);
+    this.errores.set(errores);
+    if (Object.keys(errores).length) {
+      this.errorAccion.set(t('lista_confianza.alta.revisa'));
       return;
     }
+    const email = n.email.trim();
+    const cuerpo: Record<string, unknown> = { email, nombre: n.nombre.trim() || null };
+    if (n.alta === 'cliente') {
+      cuerpo['alta'] = 'cliente';
+      cuerpo['cliente'] = {
+        tipo: n.tipo, nombre: n.nombre.trim(), apellidos: n.tipo === 'particular' ? n.apellidos.trim() : null, nifCif: n.nifCif.trim().toUpperCase(),
+        email, password: n.password, telefono: n.telefono.trim() || null, direccion: n.direccion.trim(), ciudad: n.ciudad.trim(),
+        codigoPostal: n.codigoPostal.trim(), provincia: null,
+      };
+    } else if (n.alta) {
+      cuerpo['alta'] = 'empleado';
+      cuerpo['empleado'] = {
+        nombre: n.nombre.trim(), apellidos: n.apellidos.trim(), dni: null, telefono: n.telefono.trim() || null, cuenta: n.cuenta.trim().toLowerCase(),
+        nombreUsuario: null, password: n.password, idRol: Number(n.alta.slice(4)), puesto: n.puesto.trim() || null,
+      };
+    }
     await this.accion(async () => {
-      await firstValueFrom(this.http.post('/api/lista-confianza', { email, nombre: this.nuevoNombre.trim() || null }));
-      this.hecho.set(t('lista_confianza.anadida', { email }));
-      this.nuevoEmail = '';
-      this.nuevoNombre = '';
+      await firstValueFrom(this.http.post('/api/lista-confianza', cuerpo));
+      this.hecho.set(
+        n.alta === 'cliente' ? t('lista_confianza.alta.hecho_cliente', { email })
+        : n.alta ? t('lista_confianza.alta.hecho_empleado', { email, cuenta: n.cuenta.trim().toLowerCase() + '@amason.com' })
+        : t('lista_confianza.anadida', { email }),
+      );
+      this.nuevo = fichaVacia();
+      this.cuentaTocada = false;
+      this.errores.set({});
     });
   }
 

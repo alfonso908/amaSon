@@ -237,3 +237,10 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **Buscar.** Con texto busca en todas las carpetas de lo que puede ver y dice dónde está cada resultado; sin texto, enseña la carpeta abierta.
 - **Ficheros.** Hasta 10 MB y solo PDF, Office/OpenOffice, texto, CSV, imágenes y ZIP. Lo comprueba la API; la web avisa antes.
 - **Panel.** Quien tiene el permiso de documentos ve el botón "Abrir los archivos" junto al buscador.
+
+## Alta con rol desde la lista de confianza (16/12)
+
+- Al añadir un correo se puede elegir "solo contacto", "cliente" o un rol de empleado. Como cliente, su cuenta es ese mismo correo; como empleado, se crea su cuenta nombre@amason.com con el rol elegido (el departamento sale del rol) y el contacto queda enlazado a ella.
+- Hace falta, además de editar la lista de confianza, el permiso de editar clientes o empleados. Se comprueba en la API.
+- La contraseña es provisional y tendrá que cambiarla al entrar. La privacidad la acepta el cliente, no quien le da de alta, así que su fecha queda vacía.
+- Todo va en una transacción: si el alta falla, el correo tampoco se añade.

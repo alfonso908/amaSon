@@ -25,7 +25,8 @@ public sealed class ServicioRegistro(AmasonContext bd, IPasswordHasher<Usuario> 
     public const string RolCliente = "Cliente";
     public const string RolPunto = "PuntoRecogida";
 
-    public async Task<int> RegistrarClienteAsync(PeticionRegistroCliente p, CancellationToken ct = default)
+    /// <param name="desdeOficina">Lo da de alta un trabajador: no acepta la privacidad por él y tendrá que cambiar la contraseña al entrar.</param>
+    public async Task<int> RegistrarClienteAsync(PeticionRegistroCliente p, CancellationToken ct = default, bool desdeOficina = false)
     {
         var tipo = p.Tipo?.Trim().ToLowerInvariant();
         if (tipo is not ("particular" or "empresa"))
@@ -45,9 +46,14 @@ public sealed class ServicioRegistro(AmasonContext bd, IPasswordHasher<Usuario> 
         if (tipo == "particular" && await bd.Usuario.AnyAsync(u => u.Dni == nif, ct))
             throw new ExcepcionNegocio(409, "Ya hay una cuenta con ese DNI o NIE.");
 
-        ExigirPrivacidad(p.AceptaPrivacidad);
+        if (!desdeOficina) ExigirPrivacidad(p.AceptaPrivacidad);
         var usuario = NuevoUsuario(email, p.Password, nombre, apellidos, Validaciones.Limpio(p.Telefono), await IdRolAsync(RolCliente, ct));
         usuario.Dni = tipo == "particular" ? nif : null;
+        if (desdeOficina)
+        {
+            usuario.FechaAceptacionPrivacidad = null;   // la acepta él al entrar, no quien le da de alta
+            usuario.DebeCambiarPassword = true;
+        }
         var cliente = new Cliente
         {
             IdUsuarioNavigation = usuario,

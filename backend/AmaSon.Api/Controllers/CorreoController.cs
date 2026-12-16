@@ -177,6 +177,10 @@ public sealed class ListaConfianzaController(ServicioListaConfianza lista) : Con
     public async Task<IActionResult> Anadir(PeticionContacto p, CancellationToken ct) =>
         Ok(new { id = await lista.AnadirAsync(p, User.IdUsuario()!.Value, ct) });
 
+    [HttpGet("roles")]
+    [Permiso("lista_confianza", NivelPermiso.Editar)]
+    public Task<List<AmaSon.Aplicacion.Oficina.RolOpcion>> Roles(CancellationToken ct) => lista.RolesAsync(ct);
+
     [HttpGet("trabajadores")]
     [Permiso("lista_confianza", NivelPermiso.Leer)]
     public Task<List<TrabajadorCorreo>> Trabajadores(CancellationToken ct) => lista.TrabajadoresAsync(ct);
