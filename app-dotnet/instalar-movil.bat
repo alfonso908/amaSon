@@ -4,7 +4,8 @@ rem ============================================================
 rem  amaSon - Instala la app en tu movil Android por cable USB
 rem  Uso: conecta el movil por USB (con la Depuracion USB activada)
 rem       y haz doble clic en este archivo.
-rem  La app se abre sola en el movil y usa la API de este PC por el cable.
+rem  La app se abre sola en el movil y usa la API de Render, sin este PC.
+rem  Con instalar-movil-local.bat usa la API de este PC por el cable.
 rem ============================================================
 title amaSon - Instalar en el movil
 cd /d "%~dp0"
@@ -40,27 +41,20 @@ echo Movil conectado.
 if /i "%~1"=="local" (
     call :arrancar_api_local
     if errorlevel 1 exit /b 1
-    set "PUERTO_API=5165"
-    set "VENTANA_API=amaSon API local"
     rem La app se compila para usar la API del PC en vez de la de Render
     set "OPCION_API=-p:ApiLocal=true"
+    rem El puerto 5164 del movil va a la API de este PC
+    adb -d reverse tcp:5164 tcp:5165 >nul
+    if errorlevel 1 (
+        echo ERROR: no se pudo conectar el movil con la API del PC.
+        pause
+        exit /b 1
+    )
 ) else (
-    set "PUERTO_API=5164"
-    set "VENTANA_API=amaSon API"
     set "OPCION_API="
-    curl.exe -s -o nul http://localhost:5164/openapi/v1.json
-    if errorlevel 1 start "amaSon API" cmd /k dotnet run --project src\AmaSonApi --launch-profile http
 )
 
-rem La app Android siempre conecta al puerto 5164 del movil.
-adb -d reverse tcp:5164 tcp:%PUERTO_API% >nul
-if errorlevel 1 (
-    echo ERROR: no se pudo conectar el movil con la API del PC.
-    pause
-    exit /b 1
-)
-
-rem 4. Compilar, instalar y abrir la app en el movil (-d = el movil del cable, no el emulador)
+rem 2. Compilar, instalar y abrir la app en el movil (-d = el movil del cable, no el emulador)
 rem AAPT2 necesita rutas cortas y sin tildes al empaquetar los recursos.
 set "UNIDAD_PROYECTO="
 set "UNIDAD_PERFIL="
@@ -96,7 +90,11 @@ if not "%RESULTADO%"=="0" (
 
 echo.
 echo Listo: la app esta abierta en el movil.
-echo Deja el cable conectado y la ventana "%VENTANA_API%" abierta mientras la usas.
+if /i "%~1"=="local" (
+    echo Deja el cable conectado y la ventana "amaSon API local" abierta mientras la usas.
+) else (
+    echo Ya puedes quitar el cable: la app usa la API de Render.
+)
 pause
 exit /b 0
 
