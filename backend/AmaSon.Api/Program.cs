@@ -67,6 +67,8 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
+// Para ver en el navegador que la API está encendida; todo lo demás va en /api
+app.MapGet("/", () => Results.Text("API de amaSón funcionando. La web está en http://localhost:4200 y las rutas de la API empiezan por /api.", "text/plain; charset=utf-8"));
 
 await app.RunAsync();
 return 0;
