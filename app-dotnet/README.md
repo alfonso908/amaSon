@@ -248,13 +248,13 @@ Los códigos se pueden escribir a mano. Cada entrega registra un evento en `even
 
 Mientras se navega, la posición se guarda en `posicion_vehiculo` cada 5 segundos. Las del botón **Simular** se marcan como simuladas.
 
-Para calcular el recorrido, crea una cuenta en [HeiGIT](https://account.heigit.org/), abre **API Key** y pulsa **Copiar** junto a **Basic Key**. El botón de las flechas regenera la clave. Guarda la clave en los secretos locales de la API. Las rutas salen del almacén de Málaga (Avenida de Velázquez 100, polígono de Guadaljaire), que ya viene en `appsettings.json` (también vale para Render). Solo hace falta guardar las coordenadas si el almacén es otro.
+Para calcular el recorrido, crea una cuenta en [HeiGIT](https://account.heigit.org/), abre **API Key** y pulsa **Copiar** junto a **Basic Key**. El botón de las flechas regenera la clave. Guarda la clave en los secretos locales de la API. Las rutas salen del almacén de Málaga (la puerta del Colegio San José, en Calle Virgen de las Flores), que ya viene en `appsettings.json` (también vale para Render). Solo hace falta guardar las coordenadas si el almacén es otro.
 
 ```powershell
 dotnet user-secrets set "OpenRouteService:ApiKey" "<TU_CLAVE>" --project src/AmaSonApi
 # Solo si el almacén es otro (estas son las de Málaga):
-dotnet user-secrets set "Rutas:Almacen:Latitud" "36.691985" --project src/AmaSonApi
-dotnet user-secrets set "Rutas:Almacen:Longitud" "-4.456094" --project src/AmaSonApi
+dotnet user-secrets set "Rutas:Almacen:Latitud" "36.720416" --project src/AmaSonApi
+dotnet user-secrets set "Rutas:Almacen:Longitud" "-4.443150" --project src/AmaSonApi
 ```
 
 Reinicia la API tras configurar los secretos. La clave anterior `Rutas:ApiKey` también funciona. La API envía al geocodificador la calle y el código postal. El mapa marca el destino como aproximado si el geocodificador ubica la calle o estima la posición del portal. Si alguna dirección impide ordenar el recorrido completo, puedes seguir abriendo desde **Pedidos** las entregas que sí se puedan ubicar.
@@ -264,7 +264,7 @@ Reinicia la API tras configurar los secretos. La clave anterior `Rutas:ApiKey` t
 Entra con una cuenta con rol Ceo o Logistica para ver la barra del administrador:
 
 - **Rutas**: las rutas actuales de todos los repartidores en un mapa, cada una de un color, con el almacén y las paradas. Toca una tarjeta de abajo para acercarte a esa ruta (y otra vez, o **Ver todas las rutas**, para volver). Si una furgoneta se aleja más de 150 m de su recorrido (se cambia con `Rutas:DesvioMetros`), sale un aviso naranja bajo el resumen con el repartidor, la distancia y desde qué hora; su furgoneta lleva un anillo naranja y su tarjeta se marca. Tocar el aviso acerca el mapa a ella. Además, en cualquier pestaña del administrador salta una notificación (en Windows, una ventana) una vez por desvío, mientras la app está abierta. Si alguna dirección no se localiza, se vigila el recorrido con las demás y puede avisar al ir a la parada que falta. Para probarlo sin moverte, con la ruta en curso pulsa **Simular** y **Desviar** en el mapa del repartidor. Necesita el recorrido calculado (clave de OpenRouteService) y no avisa cuando ya ha hecho todas las entregas y vuelve al almacén. Las líneas necesitan la clave de OpenRouteService, igual que el mapa del repartidor.
-- **Repartidores**: la lista con la furgoneta y el progreso de cada uno. **+ Nuevo** da de alta a un repartidor, con su cuenta `nombre@amason.com` y su ficha de empleado (la contraseña se guarda con BCrypt y debe tener al menos 8 caracteres). **Dar de baja** impide que vuelva a iniciar sesión, pero no borra sus rutas ni sus entregas; **Reactivar** lo deshace.
+- **Repartidores**: la lista con la furgoneta y el progreso de cada uno. Toca **Activos**, **Con ruta** o **De baja** para ver solo ese grupo. **+ Nuevo** da de alta a un repartidor, con su cuenta `nombre@amason.com` y su ficha de empleado (la contraseña se guarda con BCrypt y debe tener al menos 8 caracteres). **Dar de baja** impide que vuelva a iniciar sesión, pero no borra sus rutas ni sus entregas; **Reactivar** lo deshace.
 - **Pedidos**: los pedidos de los clientes, del más reciente al más antiguo, con buscador (cliente o número) y filtro por estado. Al tocar uno se ven sus productos (cantidad, precio e importe), los totales, el cliente, la forma de pago y los paquetes en los que se envía.
 - **Puntos**: los puntos de recogida con su dirección, su QR y cuántos paquetes tienen en el punto y en camino. **+ Nuevo** da de alta una tienda o kiosco: sus datos (nombre comercial, CIF, dirección, horario y teléfono) y el email y la contraseña con los que entrará en la app como punto de recogida.
 

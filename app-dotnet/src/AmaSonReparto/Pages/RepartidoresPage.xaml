@@ -39,24 +39,34 @@
                         </Button>
                     </Grid>
 
-                    <!-- Tres cifras: activos, con ruta hoy y de baja -->
+                    <!-- Tres cifras: activos, con ruta hoy y de baja. Al tocar una, la lista enseña solo esos
+                         repartidores; la elegida va en verde de marca -->
                     <Grid x:Name="Cifras" ColumnDefinitions="*,*,*" ColumnSpacing="10" IsVisible="False">
-                        <Border Style="{StaticResource TarjetaMarca}" Padding="12,10">
+                        <Border x:Name="ActivosBorder" Style="{StaticResource TarjetaMarca}" Padding="12,10">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Tapped="OnActivosTocado" />
+                            </Border.GestureRecognizers>
                             <VerticalStackLayout Spacing="0">
-                                <Label x:Name="ActivosLabel" Style="{StaticResource Cifra}" TextColor="{StaticResource Boton}" />
-                                <Label Text="Activos" FontSize="13" TextColor="{StaticResource Base}" />
+                                <Label x:Name="ActivosLabel" Style="{StaticResource Cifra}" />
+                                <Label x:Name="ActivosTexto" Text="Activos" FontSize="13" />
                             </VerticalStackLayout>
                         </Border>
-                        <Border Grid.Column="1" Style="{StaticResource Tarjeta}" Padding="12,10">
+                        <Border x:Name="EnRutaBorder" Grid.Column="1" Style="{StaticResource Tarjeta}" Padding="12,10">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Tapped="OnEnRutaTocado" />
+                            </Border.GestureRecognizers>
                             <VerticalStackLayout Spacing="0">
                                 <Label x:Name="EnRutaLabel" Style="{StaticResource Cifra}" />
-                                <Label Text="Con ruta" Style="{StaticResource Subtitulo}" FontSize="13" />
+                                <Label x:Name="EnRutaTexto" Text="Con ruta" FontSize="13" />
                             </VerticalStackLayout>
                         </Border>
-                        <Border Grid.Column="2" Style="{StaticResource Tarjeta}" Padding="12,10">
+                        <Border x:Name="BajaBorder" Grid.Column="2" Style="{StaticResource Tarjeta}" Padding="12,10">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Tapped="OnBajaTocado" />
+                            </Border.GestureRecognizers>
                             <VerticalStackLayout Spacing="0">
                                 <Label x:Name="BajaLabel" Style="{StaticResource Cifra}" />
-                                <Label Text="De baja" Style="{StaticResource Subtitulo}" FontSize="13" />
+                                <Label x:Name="BajaTexto" Text="De baja" FontSize="13" />
                             </VerticalStackLayout>
                         </Border>
                     </Grid>
@@ -68,7 +78,8 @@
                             IsVisible="False"
                             HorizontalOptions="Start" />
 
-                    <Label Text="Equipo de reparto" Style="{StaticResource Seccion}" Margin="4,4,0,0" />
+                    <Label x:Name="SeccionLabel" Text="Repartidores activos" Style="{StaticResource Seccion}" Margin="4,4,0,0" />
+                    <Label x:Name="VacioLabel" Style="{StaticResource Subtitulo}" Margin="4,0,0,0" IsVisible="False" />
                 </VerticalStackLayout>
             </CollectionView.Header>
 
