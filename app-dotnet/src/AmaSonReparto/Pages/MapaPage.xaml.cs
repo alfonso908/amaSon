@@ -846,9 +846,35 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         }
     }
 
+    private DateTimeOffset? _detenidoDesde;
+
+    private void AjustarAcciones(Microsoft.Maui.Devices.Sensors.Location lectura)
+    {
+        var velocidad = lectura.Speed;
+        if (velocidad is not >= 0 && _posicionGps is { } previa && lectura.Timestamp > _ultimaLectura)
+            velocidad = Microsoft.Maui.Devices.Sensors.Location.CalculateDistance(
+                previa.Latitud, previa.Longitud, lectura.Latitude, lectura.Longitude,
+                DistanceUnits.Kilometers) * 1000 / (lectura.Timestamp - _ultimaLectura).TotalSeconds;
+
+        if (velocidad >= 2)
+        {
+            AccionesParada.IsVisible = Opciones.IsVisible = false;
+            Mas.Text = "Más";
+        }
+        if (velocidad is >= 0 and < 1)
+        {
+            _detenidoDesde ??= lectura.Timestamp;
+            if (lectura.Timestamp - _detenidoDesde.Value >= TimeSpan.FromSeconds(5))
+                AccionesParada.IsVisible = true;
+        }
+        else _detenidoDesde = null;
+    }
+
     private void PararGps()
     {
         _vigilarGps.Stop();
+        _detenidoDesde = null;
+        AccionesParada.IsVisible = true;
         if (!_gpsActivo) return;
         Geolocation.LocationChanged -= OnUbicacionCambiada;
         Geolocation.StopListeningForeground();
@@ -877,6 +903,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         }
         GpsLabel.IsVisible = false;
         if (_posicionGps is null) Seguir(true);
+        AjustarAcciones(ubicacion);
         _ultimaLectura = ubicacion.Timestamp;
         _posicionGps = (ubicacion.Latitude, ubicacion.Longitude);
         ProcesarPosicion(ubicacion.Latitude, ubicacion.Longitude, ubicacion.Course, ubicacion.Speed);

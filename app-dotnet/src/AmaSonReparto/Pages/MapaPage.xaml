@@ -79,25 +79,27 @@
                     <Label x:Name="DestinoLabel" FontSize="17" FontFamily="BricolageSemiBold"
                            TextColor="{StaticResource Marca}" />
                     <Label x:Name="GpsLabel" FontSize="14" TextColor="{StaticResource AlertaOscura}" IsVisible="False"/>
-                    <Grid x:Name="Atajos" ColumnDefinitions="*,*,*" ColumnSpacing="6" IsVisible="False">
-                        <Button Text="Copiar" Style="{StaticResource AccionRuta}" Clicked="Copiar"
-                                SemanticProperties.Description="Copiar dirección de la parada"/>
-                        <Button Grid.Column="1" Text="Navegar" Style="{StaticResource AccionRuta}" Clicked="Navegar"
-                                SemanticProperties.Description="Abrir en mapas del dispositivo"/>
-                        <Button Grid.Column="2" x:Name="Mas" Text="Más" Style="{StaticResource AccionRuta}"
-                                Clicked="VerOpciones" SemanticProperties.Description="Opciones de GPS y simulación"/>
-                    </Grid>
-                    <Grid x:Name="Opciones" IsVisible="False" ColumnDefinitions="*,*,*" ColumnSpacing="4">
-                        <Button x:Name="SimularButton" Text="Simular" Clicked="OnSimularClicked" Style="{StaticResource AccionRuta}" />
-                        <Button Grid.Column="1" x:Name="ReiniciarButton" Text="Reiniciar" Style="{StaticResource AccionRuta}"
-                                Clicked="OnReiniciarClicked" IsVisible="False" />
-                        <Button Grid.Column="2" x:Name="DesviarButton" Text="Desviar" Style="{StaticResource AccionRuta}"
-                                Clicked="OnDesviarClicked" IsVisible="False" />
-                    </Grid>
-                    <Button x:Name="ReintentarButton" Text="Reintentar" Style="{StaticResource BotonMarca}"
-                            Clicked="OnReintentarClicked" IsVisible="False" IsEnabled="False"/>
-                    <Button x:Name="EntregarButton" Text="Verificar entrega" Style="{StaticResource BotonPrincipal}"
-                            Clicked="OnEntregarClicked" IsVisible="False" />
+                    <VerticalStackLayout x:Name="AccionesParada" Spacing="8">
+                        <Grid x:Name="Atajos" ColumnDefinitions="*,*,*" ColumnSpacing="6" IsVisible="False">
+                            <Button Text="Copiar" Style="{StaticResource AccionRuta}" Clicked="Copiar"
+                                    SemanticProperties.Description="Copiar dirección de la parada"/>
+                            <Button Grid.Column="1" Text="Navegar" Style="{StaticResource AccionRuta}" Clicked="Navegar"
+                                    SemanticProperties.Description="Abrir en mapas del dispositivo"/>
+                            <Button Grid.Column="2" x:Name="Mas" Text="Más" Style="{StaticResource AccionRuta}"
+                                    Clicked="VerOpciones" SemanticProperties.Description="Opciones de GPS y simulación"/>
+                        </Grid>
+                        <Grid x:Name="Opciones" IsVisible="False" ColumnDefinitions="*,*,*" ColumnSpacing="4">
+                            <Button x:Name="SimularButton" Text="Simular" Clicked="OnSimularClicked" Style="{StaticResource AccionRuta}" />
+                            <Button Grid.Column="1" x:Name="ReiniciarButton" Text="Reiniciar" Style="{StaticResource AccionRuta}"
+                                    Clicked="OnReiniciarClicked" IsVisible="False" />
+                            <Button Grid.Column="2" x:Name="DesviarButton" Text="Desviar" Style="{StaticResource AccionRuta}"
+                                    Clicked="OnDesviarClicked" IsVisible="False" />
+                        </Grid>
+                        <Button x:Name="ReintentarButton" Text="Reintentar" Style="{StaticResource BotonMarca}"
+                                Clicked="OnReintentarClicked" IsVisible="False" IsEnabled="False"/>
+                        <Button x:Name="EntregarButton" Text="Verificar entrega" Style="{StaticResource BotonPrincipal}"
+                                Clicked="OnEntregarClicked" IsVisible="False" />
+                    </VerticalStackLayout>
                 </VerticalStackLayout>
             </ScrollView>
         </Border>
