@@ -29,4 +29,10 @@ public class EntregaHechaDto
     public double Lat { get; set; }
     public double Lon { get; set; }
     public DateTime Hora { get; set; }
+
+    // Solo para el administrador (al repartidor le llegan vacíos)
+    public int? IdPedido { get; set; }
+    public string? Destinatario { get; set; }
+    public string? CodigoPostal { get; set; }
+    public bool Aproximada { get; set; }   // No se guardó dónde se entregó: está puesta en la dirección de destino
 }

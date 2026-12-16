@@ -22,11 +22,13 @@ public sealed class AdminController(
     private const int LongitudMinimaPassword = 8;
 
     // GET api/admin/rutas
-    // Las rutas actuales de todos los repartidores, con el recorrido ordenado para pintarlo en el mapa.
+    // Todas las rutas para pintarlas en el mapa: primero la actual de cada repartidor, con su recorrido ordenado,
+    // y después las siguientes y las terminadas.
     [HttpGet("rutas")]
     public async Task<IReadOnlyList<RutaAdminDto>> Rutas(CancellationToken cancellationToken)
     {
         var resultado = new List<RutaAdminDto>();
+        var sinUbicar = new Dictionary<int, IReadOnlyList<EntregaHechaDto>>();
         // Una detrás de otra (no a la vez) para no superar el límite de peticiones de OpenRouteService.
         // El planificador guarda cada recorrido calculado, así que la segunda vez es inmediato.
         foreach (var asignada in await rutas.ListarActualesAsync(cancellationToken))
@@ -34,7 +36,26 @@ public sealed class AdminController(
             var planificada = await planificador.PlanificarAsync(asignada.Ruta, cancellationToken, permitirParcial: true);
             vigilancia.Registrar(asignada.IdRepartidor, planificada);
             resultado.Add(new(asignada.IdRepartidor, asignada.Repartidor, planificada, asignada.Entregadas));
+            sinUbicar[asignada.Ruta.Id] = asignada.SinUbicar;
         }
+        foreach (var asignada in await rutas.ListarOtrasAsync(cancellationToken))
+        {
+            // De las finalizadas no hay nada que planificar. Solo se vigilan los desvíos de la actual
+            var ruta = asignada.Ruta.Estado == "finalizada" ? asignada.Ruta
+                : await planificador.PlanificarAsync(asignada.Ruta, cancellationToken, permitirParcial: true);
+            resultado.Add(new(asignada.IdRepartidor, asignada.Repartidor, ruta, asignada.Entregadas));
+            sinUbicar[ruta.Id] = asignada.SinUbicar;
+        }
+
+        // Las entregas hechas pueden ser muchas: lo que no dé tiempo a calcular ahora saldrá al recargar
+        using var plazo = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        plazo.CancelAfter(TimeSpan.FromSeconds(10));
+        for (var i = 0; i < resultado.Count && !plazo.IsCancellationRequested; i++)
+            resultado[i] = resultado[i] with
+            {
+                Ruta = await planificador.CompletarHechasAsync(resultado[i].Ruta, sinUbicar[resultado[i].Ruta.Id],
+                    resultado[i].Terminada, plazo.Token)
+            };
         return resultado;
     }
 
@@ -67,6 +88,7 @@ public sealed class AdminController(
             resultado.Add(new(asignada.IdRepartidor, asignada.Repartidor, asignada.Ruta.Matricula,
                 posicion.Latitud, posicion.Longitud, posicion.Rumbo, posicion.Hora)
             {
+                IdRuta = asignada.Ruta.Id,
                 DistanciaRuta = distancia is double metros ? Math.Round(metros) : null,
                 DesviadoDesde = desviadoDesde
             });

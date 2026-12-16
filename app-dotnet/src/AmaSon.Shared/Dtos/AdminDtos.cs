@@ -2,9 +2,16 @@ namespace AmaSon.Shared.Dtos;
 
 // Lo que ve el ADMINISTRADOR. La API solo lo entrega a quien tenga el rol Administrador.
 
-// Una ruta actual de un repartidor, con su recorrido planificado para pintarla en el mapa.
+// Una ruta de un repartidor, con su recorrido para pintarla en el mapa: el planificado o,
+// si ya ha terminado, el que pasa por las entregas hechas.
 // Ruta.Entregas son las que le faltan; Entregadas, las que ya ha hecho.
-public sealed record RutaAdminDto(int IdRepartidor, string Repartidor, RutaRepartoDto Ruta, int Entregadas);
+public sealed record RutaAdminDto(int IdRepartidor, string Repartidor, RutaRepartoDto Ruta, int Entregadas)
+{
+    // Finalizada en la base de datos, o en curso pero con todo entregado
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Terminada => Ruta.Estado == "finalizada"
+        || Ruta.Estado == "en_curso" && Ruta.Entregas.Count == 0 && Entregadas > 0;
+}
 
 // Un repartidor de la lista, con un resumen de su ruta actual (si tiene).
 public sealed record RepartidorDto(int Id, string Nombre, string Email, bool Activo)
@@ -33,6 +40,8 @@ public sealed record PosicionFurgonetaDto(
     int IdRepartidor, string Repartidor, string Matricula,
     double Latitud, double Longitud, double? Rumbo, DateTimeOffset Hora)
 {
+    public int IdRuta { get; init; }
+
     // Metros hasta el recorrido planificado (null si no se conoce, por ejemplo sin clave de OpenRouteService)
     public double? DistanciaRuta { get; init; }
 

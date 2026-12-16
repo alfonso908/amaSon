@@ -80,4 +80,5 @@ sealed class RutasPrueba(RutaRepartoDto inicial) : IRutaRepartoRepository
     public Task<RutaRepartoDto?> BuscarActualAsync(int id, CancellationToken token) => Task.FromResult(Ruta);
     public Task<IReadOnlyList<ResumenRutaDto>> HistorialAsync(int id, CancellationToken token) => throw new NotSupportedException();
     public Task<IReadOnlyList<RutaAsignada>> ListarActualesAsync(CancellationToken token) => throw new NotSupportedException();
+    public Task<IReadOnlyList<RutaAsignada>> ListarOtrasAsync(CancellationToken token) => throw new NotSupportedException();
 }
