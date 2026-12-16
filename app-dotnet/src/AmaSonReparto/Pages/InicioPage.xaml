@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-             xmlns:mapsui="clr-namespace:Mapsui.UI.Maui;assembly=Mapsui.UI.Maui"
              x:Class="AmaSonReparto.Pages.InicioPage" Title="Inicio"
              Shell.NavBarIsVisible="False" BackgroundColor="{StaticResource FondoSuave}">
     <ContentPage.Resources>
@@ -90,9 +89,6 @@
                                         Clicked="Actuar" ContentLayout="Left,8" HeightRequest="50"/>
                             </VerticalStackLayout>
                         </Border>
-                        <Button x:Name="Recorrido" Text="Ver recorrido" ImageSource="inicio_recorrido.png"
-                                Style="{StaticResource BotonSuave}" ContentLayout="Left,10" HeightRequest="48"
-                                HorizontalOptions="Fill" Clicked="VerRecorrido"/>
                         <Border Style="{StaticResource Tarjeta}" Padding="17,15" StrokeShape="RoundRectangle 23">
                             <VerticalStackLayout Spacing="13">
                                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
@@ -155,9 +151,6 @@
                     <ScrollView Grid.Row="1" x:Name="DetalleScroll">
                         <VerticalStackLayout Spacing="12">
                             <Label x:Name="Descripcion" Style="{StaticResource Subtitulo}"/>
-                            <Border x:Name="Vista" Style="{StaticResource Tarjeta}" Padding="0" IsVisible="False">
-                                <mapsui:MapControl x:Name="Mapa" HeightRequest="220"/>
-                            </Border>
                             <VerticalStackLayout x:Name="Filas" Spacing="10"/>
                         </VerticalStackLayout>
                     </ScrollView>

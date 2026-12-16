@@ -1,16 +1,10 @@
 using System.Globalization;
 using AmaSon.Shared.Dtos;
-using Mapsui;
-using Mapsui.Layers;
-using Mapsui.Projections;
-using Mapsui.Tiling;
 
 namespace AmaSonReparto.Pages;
 
 public partial class InicioPage : ContentPage
 {
-    private readonly MemoryLayer _trazado = new("Trazado") { Style = null };
-    private readonly MemoryLayer _recorrido = new("Recorrido") { Style = null };
     private CancellationTokenSource? _pantalla;
     private RutaRepartoDto? _ruta;
     private bool _ocupado;
@@ -18,36 +12,13 @@ public partial class InicioPage : ContentPage
     public InicioPage()
     {
         InitializeComponent();
-        var fondo = OpenStreetMap.CreateTileLayer("amaSon-Reparto");
-        fondo.Opacity = 0.8f;
-        Mapa.Map.Layers.Add(fondo);
-        Mapa.Map.Layers.Add(_trazado);
-        Mapa.Map.Layers.Add(_recorrido);
-        Mapa.Map.ViewportInitialized += (_, _) => Encuadrar();
-        Mapa.SizeChanged += (_, _) => Encuadrar();
         SizeChanged += (_, _) => DetalleScroll.MaximumHeightRequest = Math.Max(100, Height * .62);
     }
 
     internal async Task RefrescarRutaAsync()
     {
-        if (Hoja.IsVisible && !Vista.IsVisible) return;
-        await Ejecutar(async token =>
-        {
-            var anteriores = _ruta?.Visitas;
-            var planAnterior = _ruta?.Plan;
-            var locales = _ruta?.Localizadas;
-            var avisoAnterior = _ruta?.AvisoPlan;
-            await Cargar(token, silenciosa: true);
-            if (anteriores != null && _ruta != null && anteriores.SequenceEqual(_ruta.Visitas)
-                && avisoAnterior == _ruta.AvisoPlan
-                && (locales ?? []).SequenceEqual(_ruta.Localizadas)
-                && planAnterior?.Segundos == _ruta.Plan?.Segundos
-                && (planAnterior?.Paradas ?? []).SequenceEqual(_ruta.Plan?.Paradas ?? [])
-                && (planAnterior?.Trazado ?? []).SequenceEqual(_ruta.Plan?.Trazado ?? [])) return;
-            if (!Vista.IsVisible) return;
-            if (_ruta?.Visitas.Count > 0) VerRecorrido(this, EventArgs.Empty);
-            else Cerrar(this, EventArgs.Empty);
-        });
+        if (Hoja.IsVisible) return;
+        await Ejecutar(token => Cargar(token, silenciosa: true));
     }
 
     protected override async void OnAppearing()
@@ -56,7 +27,7 @@ public partial class InicioPage : ContentPage
         _pantalla = new();
         _ruta = null;
         Panel.IsVisible = SinRuta.IsVisible = Problema.IsVisible = false;
-        SinLeer.IsVisible = Recorrido.IsVisible = false;
+        SinLeer.IsVisible = false;
         Cerrar(this, EventArgs.Empty);
         var nombre = Preferences.Get("nombre", "").Trim().Split(' ')[0];
         Saludo.Text = nombre.Length == 0 ? "Hola" : $"Hola, {nombre}";
@@ -121,10 +92,8 @@ public partial class InicioPage : ContentPage
         SinRuta.IsVisible = actual is null;
         Panel.IsVisible = actual is not null;
         if (actual is not null) Mostrar(actual);
-        else SinLeer.IsVisible = Recorrido.IsVisible = false;
+        else SinLeer.IsVisible = false;
     }
-
-    private static string Duracion(TimeSpan t) => $"{(int)t.TotalHours:00} h {t.Minutes:00} min";
 
     private void Mostrar(RutaRepartoDto r)
     {
@@ -155,7 +124,6 @@ public partial class InicioPage : ContentPage
         SemanticProperties.SetDescription(Campana, SinLeer.IsVisible ? "Avisos sin leer" : "Avisos");
         AvisoPlan.Text = r.AvisoPlan;
         AvisoPlan.IsVisible = !string.IsNullOrEmpty(r.AvisoPlan);
-        Recorrido.IsVisible = quedan > 0;
         Accion.Text = fin ? "Ver resumen" : planificada ? "Comenzar ruta" : "Continuar ruta";
         Accion.IsEnabled = !planificada || quedan > 0;
         Accion.ImageSource = quedan > 0 ? "inicio_navegar.png" : null;
@@ -195,34 +163,6 @@ public partial class InicioPage : ContentPage
 
     private static bool HayRecogidasNuevas(RutaRepartoDto ruta) =>
         ruta.Devoluciones.Any(d => !d.Recogida && !Preferences.Get($"{ClaveAvisos(ruta)}-leida-{d.Id}", false));
-
-    private static MPoint Punto(CoordenadaDto c)
-    {
-        var (x, y) = SphericalMercator.FromLonLat(c.Longitud, c.Latitud);
-        return new MPoint(x,y);
-    }
-
-    private static string Pin(int numero, bool recogida)
-    {
-        var color = recogida ? "#853A11" : "#075441";
-        var tamano = numero < 10 ? 17 : numero < 100 ? 14 : 11;
-        return $"""
-            <svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36">
-              <circle cx="18" cy="18" r="16" stroke="white" stroke-width="3" fill="{color}"/>
-              <text x="18" y="23" text-anchor="middle" font-family="sans-serif" font-size="{tamano}" font-weight="bold" fill="white">{numero}</text>
-            </svg>
-            """;
-    }
-
-    private void Encuadrar()
-    {
-        if (_ruta is not { } ruta || Mapa.Width <= 0 || Mapa.Height <= 0) return;
-        var puntos = (ruta.Plan?.Trazado ?? []).Concat((ruta.Plan?.Paradas ?? ruta.Localizadas)
-            .Select(p => p.Ubicacion)).Select(Punto).ToArray();
-        if (puntos.Length == 0) return;
-        var caja = new MRect(puntos.Min(p => p.X), puntos.Min(p => p.Y), puntos.Max(p => p.X), puntos.Max(p => p.Y));
-        Mapa.Map.Navigator.ZoomToBox(caja.Grow(caja.Width * .12 + 30, caja.Height * .25 + 30), MBoxFit.Fit);
-    }
 
     private async void VerPedidos(object? sender, EventArgs e)
     {
@@ -269,7 +209,6 @@ public partial class InicioPage : ContentPage
     {
         TituloHoja.Text = titulo;
         Descripcion.Text = descripcion;
-        Vista.IsVisible = false;
         Filas.Clear();
         Refrescar.IsEnabled = false;
         Hoja.IsVisible = true;
@@ -288,7 +227,6 @@ public partial class InicioPage : ContentPage
     private void Cerrar(object? sender, EventArgs e)
     {
         Hoja.IsVisible = false;
-        Vista.IsVisible = false;
         Refrescar.IsEnabled = true;
     }
 
@@ -314,53 +252,5 @@ public partial class InicioPage : ContentPage
         }
         SinLeer.IsVisible = false;
         SemanticProperties.SetDescription(Campana, "Avisos");
-    }
-
-    private void VerRecorrido(object? sender, EventArgs e)
-    {
-        if (_ruta is not { } r) return;
-        var grupos = r.Visitas.GroupBy(e => (e.Direccion, e.CodigoPostal)).ToArray();
-        var detalle = $"{r.Matricula} · {r.Fecha:dd/MM/yyyy} · {grupos.Length} " +
-            (grupos.Length == 1 ? "parada pendiente" : "paradas pendientes");
-        if (r.Plan is { } plan)
-        {
-            var tiempo = TimeSpan.FromSeconds(plan.Segundos);
-            detalle += $"\n{plan.Metros / 1000:N1} km · {Duracion(tiempo)} de conducción";
-            if (r.Estado == "en_curso") detalle += $"\nFin estimado sin paradas · {DateTime.Now + tiempo:HH:mm}";
-        }
-        if (r.Plan is null) detalle += r.Localizadas.Count > 0
-            ? "\nSin trazado. Se muestran las ubicaciones disponibles."
-            : "\n" + (r.AvisoPlan ?? "No hay ubicaciones disponibles.");
-        else if (r.Devoluciones.Any(d => !d.Recogida)) detalle += "\nVerde · Entrega     Naranja · Recogida";
-        Abrir("Recorrido", detalle);
-        var puntos = (r.Plan?.Paradas ?? r.Localizadas).DistinctBy(p => p.IdPaquete).ToDictionary(p => p.IdPaquete);
-        var marcas = new List<IFeature>();
-        int numero = 0;
-        foreach (var grupo in grupos)
-        {
-            numero++;
-            var recogidas = grupo.Count(e => e.IdPaquete < 0);
-            var entregas = grupo.Count() - recogidas;
-            var partes = new List<string> { grupo.Key.CodigoPostal };
-            if (entregas > 0) partes.Add(entregas == 1 ? "1 entrega" : $"{entregas} entregas");
-            if (recogidas > 0) partes.Add(recogidas == 1 ? "1 recogida" : $"{recogidas} recogidas");
-            if (grupo.Select(v => puntos.GetValueOrDefault(v.IdPaquete)).FirstOrDefault(p => p != null) is { } punto)
-            {
-                marcas.Add(MapaPage.Marcador(Punto(punto.Ubicacion), Pin(numero, recogidas > 0)));
-                if (!punto.DestinoExacto) partes.Add("Ubicación aproximada");
-            }
-            else partes.Add("Sin ubicación");
-            Fila($"{numero}. {grupo.Key.Direccion}", string.Join(" · ", partes));
-        }
-        if (marcas.Count > 0)
-        {
-            _trazado.Features = r.Plan is { Trazado.Count: >= 2 } trazado
-                ? [MapaPage.Linea(trazado.Trazado.Select(Punto).ToArray())] : [];
-            _trazado.DataHasChanged();
-            Vista.IsVisible = true;
-            _recorrido.Features = marcas;
-            _recorrido.DataHasChanged();
-            Encuadrar();
-        }
     }
 }
