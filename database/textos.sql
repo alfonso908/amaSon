@@ -1491,6 +1491,14 @@ INSERT IGNORE INTO pantalla (codigo, nombre, area, plataforma, ruta, orden) VALU
 
 INSERT INTO t_texto (clave, pantalla, tipo, es, en) VALUES
     ('rutas.titulo',            'rutas_dia', 'titulo',   'Rutas del día', 'Daily routes'),
+    ('rutas.resumen',           'rutas_dia', 'parrafo',  'Rutas: {rutas}. Por revisar: {revisar}. Paquetes sin ruta: {sin}.', 'Routes: {rutas}. To review: {revisar}. Parcels without a route: {sin}.'),
+    ('rutas.ver',               'rutas_dia', 'etiqueta', 'Qué ver', 'What to show'),
+    ('rutas.pestana.rutas',     'rutas_dia', 'boton',    'Rutas ({n})', 'Routes ({n})'),
+    ('rutas.pestana.sin_ruta',  'rutas_dia', 'boton',    'Sin ruta ({n})', 'Without a route ({n})'),
+    ('rutas.pestana.flota',     'rutas_dia', 'boton',    'Repartidores y vehículos', 'Drivers and vehicles'),
+    ('rutas.ver_paradas',       'rutas_dia', 'boton',    'Ver las paradas ({n})', 'Show the stops ({n})'),
+    ('rutas.cambiar_quien',     'rutas_dia', 'boton',    'Cambiar repartidor o vehículo', 'Change driver or vehicle'),
+    ('mapa_logistica.siguiente','mapa_logistica', 'etiqueta', 'Siguiente parada:', 'Next stop:'),
     ('rutas.entrada',           'rutas_dia', 'parrafo',  'Propón las rutas con los repartidores y vehículos libres, revísalas y cámbialas antes de que salgan.', 'Propose routes with the free drivers and vehicles, then review and adjust them before they leave.'),
     ('rutas.proponer',          'rutas_dia', 'boton',    'Proponer rutas', 'Propose routes'),
     ('rutas.proponer.titulo',   'rutas_dia', 'titulo',   '¿Proponer las rutas de este día?', 'Propose the routes for this day?'),
@@ -1590,6 +1598,8 @@ INSERT INTO t_texto (clave, pantalla, tipo, es, en) VALUES
     ('reparto.escaneado',       'reparto', 'mensaje',  '{numero}: {estado}.', '{numero}: {estado}.'),
     ('reparto.mapa',            'reparto', 'etiqueta', 'Mapa de tu ruta', 'Map of your route'),
     ('reparto.paradas',         'reparto', 'titulo',   'Paradas', 'Stops'),
+    ('reparto.ver_mapa',        'reparto', 'boton',    'Ver el mapa de la ruta', 'Show the route map'),
+    ('reparto.hechas',          'reparto', 'boton',    'Paradas hechas ({n})', 'Stops done ({n})'),
     ('reparto.sin_paradas',     'reparto', 'mensaje',  'Tu ruta no tiene paradas.', 'Your route has no stops.'),
     ('reparto.sin_ruta',        'reparto', 'mensaje',  'Hoy no tienes ninguna ruta asignada.', 'You have no route assigned today.'),
     ('reparto.en_punto',        'reparto', 'etiqueta', 'en el punto {punto}', 'at pickup point {punto}'),

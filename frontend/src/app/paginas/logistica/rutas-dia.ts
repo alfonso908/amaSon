@@ -64,6 +64,16 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
 
     <app-estado-vista [cargando]="cargando()" [error]="error()" (reintentar)="cargar()">
       @if (datos(); as d) {
+        <p class="resumen" role="status">{{ 'rutas.resumen' | t: { rutas: d.rutas.length, revisar: porRevisar(), sin: d.sinRuta.length } }}</p>
+        <div class="pestanas" role="group" [attr.aria-label]="'rutas.ver' | t">
+          @for (p of pestanas; track p) {
+            <button type="button" class="pestana" [class.pestana--activa]="pestana() === p" [attr.aria-pressed]="pestana() === p" (click)="pestana.set(p)">
+              {{ 'rutas.pestana.' + p | t: { n: p === 'sin_ruta' ? d.sinRuta.length : d.rutas.length } }}
+            </button>
+          }
+        </div>
+
+        @if (pestana() === 'rutas') {
         <div class="panel">
           <app-mapa class="panel__mapa" [marcadores]="marcadores()" [lineas]="lineas()" [etiqueta]="'rutas.mapa' | t" />
 
@@ -90,6 +100,8 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
                   {{ r.revisadaPor ? ('rutas.revisada_por' | t: { nombre: r.revisadaPor }) : ('rutas.sin_revisar' | t) }}
                 </p>
 
+                <details class="plegable">
+                <summary>{{ 'rutas.ver_paradas' | t: { n: r.paradas.length } }}</summary>
                 <ol class="paradas">
                   @for (p of r.paradas; track p.tipo + p.id) {
                     <li>
@@ -111,8 +123,11 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
                     </li>
                   }
                 </ol>
+                </details>
 
                 @if (editable(r)) {
+                  <details class="plegable" [open]="!!cambios()[r.id]">
+                  <summary>{{ 'rutas.cambiar_quien' | t }}</summary>
                   <fieldset class="cambiar">
                     <legend class="solo-lectores">{{ 'rutas.cambiar' | t: { id: r.id } }}</legend>
                     <div class="formulario__fila">
@@ -134,6 +149,7 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
                       </div>
                     </div>
                   </fieldset>
+                  </details>
                   <div class="ruta__acciones">
                     @if (cambios()[r.id]) {
                       <button type="button" class="boton boton--oscuro" [disabled]="ocupado()" (click)="guardarCambio(r)">{{ 'rutas.guardar' | t }}</button>
@@ -147,7 +163,9 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
             }
           </div>
         </div>
+        }
 
+        @if (pestana() === 'sin_ruta') {
         <section aria-labelledby="titulo-sin-ruta">
           <h2 id="titulo-sin-ruta">{{ 'rutas.sin_ruta' | t }}</h2>
           @if (d.sinRuta.length === 0) {
@@ -190,7 +208,9 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
             </div>
           }
         </section>
+        }
 
+        @if (pestana() === 'flota') {
         <div class="flota">
           <section aria-labelledby="titulo-repartidores">
             <h2 id="titulo-repartidores">{{ 'rutas.repartidores' | t }}</h2>
@@ -263,6 +283,7 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
             </div>
           </section>
         </div>
+        }
       }
     </app-estado-vista>
   `,
@@ -298,6 +319,13 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
     .paradas__texto { display: grid; gap: 0.125rem; justify-items: start; }
     .paradas__numero { font-weight: 700; letter-spacing: 0.03em; }
 
+    .resumen { margin: 0; font-weight: 500; }
+    .pestanas { display: flex; flex-wrap: wrap; gap: 0.5rem; border-bottom: 1px solid var(--borde); }
+    .pestana { min-height: 44px; padding: 0 1rem; border: 0; border-bottom: 3px solid transparent; background: none; font: inherit; font-weight: 500; color: var(--texto-secundario); cursor: pointer; }
+    .pestana--activa { border-bottom-color: var(--verde-oscuro); color: var(--verde-oscuro); font-weight: 700; }
+    .pestana:focus-visible { outline: 3px solid var(--verde-oscuro); outline-offset: 2px; }
+    .plegable summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 500; color: var(--verde-medio); }
+    .plegable[open] summary { margin-bottom: 0.5rem; }
     .en-linea { display: flex; gap: 0.5rem; align-items: center; min-width: 16rem; }
     .flota { display: grid; grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr)); gap: 1.25rem; align-items: start; }
 
@@ -325,6 +353,10 @@ export class RutasDia {
   protected readonly propuesta = signal<ResultadoPropuesta | null>(null);
   /** Repartidor y vehículo elegidos en cada ruta y aún sin guardar. */
   protected readonly cambios = signal<Record<number, { rep?: number; veh?: number }>>({});
+
+  protected readonly pestanas = ['rutas', 'sin_ruta', 'flota'] as const;
+  protected readonly pestana = signal<(typeof this.pestanas)[number]>('rutas');
+  protected readonly porRevisar = computed(() => this.planificadas().filter((r) => !r.revisadaPor).length);
 
   protected readonly planificadas = computed(() => (this.datos()?.rutas ?? []).filter((r) => r.estado === 'planificada'));
 

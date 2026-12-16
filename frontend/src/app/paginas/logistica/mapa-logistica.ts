@@ -34,6 +34,8 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
     </div>
 
     @if (simulador(); as s) {
+      <details class="plegable simulador-plegable" [open]="s.activo">
+      <summary>{{ 'mapa_logistica.simulador' | t }}: {{ (s.activo ? 'mapa_logistica.simulador.en_marcha' : 'mapa_logistica.simulador.parado') | t }}</summary>
       <section class="simulador" [class.simulador--activo]="s.activo" aria-labelledby="titulo-simulador">
         <div>
           <h2 id="titulo-simulador">{{ 'mapa_logistica.simulador' | t }}</h2>
@@ -47,6 +49,7 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
           </button>
         }
       </section>
+      </details>
     }
 
     @if (errorAccion()) {
@@ -88,7 +91,12 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
                   @if (r.ultima) { {{ (r.ultima.simulada ? 'mapa_logistica.ultima.simulada' : 'mapa_logistica.ultima') | t: { hora: r.ultima.fechaHora.slice(11, 16) } }} }
                 </p>
 
+                @if (siguiente(r); as p) {
+                  <p class="siguiente"><strong>{{ 'mapa_logistica.siguiente' | t }}</strong> {{ p.destinatario }}, {{ p.direccion }}@if (p.horaEstimada) {. {{ 'mapa_logistica.llegada' | t: { hora: p.horaEstimada.slice(0, 5) } }}}</p>
+                }
                 @if (r.paradas.length) {
+                  <details class="plegable">
+                  <summary>{{ 'rutas.ver_paradas' | t: { n: r.paradas.length } }}</summary>
                   <ol class="paradas">
                     @for (p of r.paradas; track p.numeroSeguimiento) {
                       <li>
@@ -99,6 +107,7 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
                       </li>
                     }
                   </ol>
+                  </details>
                 }
 
                 @if (puedeEditar() && esHoy()) {
@@ -117,8 +126,8 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
           </div>
         </div>
 
-        <section class="vehiculos" aria-labelledby="titulo-vehiculos">
-          <h2 id="titulo-vehiculos">{{ 'mapa_logistica.vehiculos' | t }}</h2>
+        <details class="plegable vehiculos">
+          <summary><h2 id="titulo-vehiculos">{{ 'mapa_logistica.vehiculos' | t }}</h2></summary>
           <div class="tabla-contenedor">
             <table class="tabla">
               <caption class="solo-lectores">{{ 'mapa_logistica.vehiculos.tabla' | t }}</caption>
@@ -135,7 +144,7 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
               </tbody>
             </table>
           </div>
-        </section>
+        </details>
       }
     </app-estado-vista>
   `,
@@ -173,7 +182,10 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
     .paradas li { display: grid; gap: 0.125rem; justify-items: start; }
     .paradas__numero { font-weight: 700; letter-spacing: 0.03em; }
 
-    .vehiculos h2 { font-size: var(--t-l); }
+    .vehiculos h2 { font-size: var(--t-l); margin: 0; }
+    .plegable summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: 0.5rem; font-weight: 500; color: var(--verde-medio); }
+    .plegable[open] > summary { margin-bottom: 0.5rem; }
+    .siguiente { padding: 0.5rem 0.75rem; background: var(--verde-claro); border-radius: var(--radio-control); }
 
     @media (max-width: 60rem) {
       .panel { grid-template-columns: 1fr; }
@@ -194,6 +206,11 @@ export class MapaLogistica {
   protected readonly ocupado = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly errorAccion = signal<string | null>(null);
+  /** La primera parada que aún está en reparto: lo que más interesa de cada furgoneta. */
+  protected siguiente(r: RutaMapa) {
+    return r.estado === 'en_curso' ? r.paradas.find((p) => p.estado === 'en_reparto') ?? null : null;
+  }
+
   protected readonly esHoy = computed(() => this.fecha() === hoy());
   protected readonly puedeEditar = computed(() => this.sesion.tienePermiso('rutas', 'editar'));
 

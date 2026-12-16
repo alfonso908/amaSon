@@ -76,15 +76,18 @@ const TIPOS_INCIDENCIA = ['ausente', 'direccion_incorrecta', 'rechazado', 'danad
           }
 
           @if (r.recorrido.length) {
-            <app-mapa class="mapa" [marcadores]="marcadores()" [lineas]="lineas()" [etiqueta]="'reparto.mapa' | t" />
+            <details class="plegable">
+              <summary>{{ 'reparto.ver_mapa' | t }}</summary>
+              <app-mapa class="mapa" [marcadores]="marcadores()" [lineas]="lineas()" [etiqueta]="'reparto.mapa' | t" />
+            </details>
           }
 
           <section aria-labelledby="titulo-paradas">
             <h2 id="titulo-paradas">{{ 'reparto.paradas' | t }}</h2>
             @if (r.paradas.length === 0) { <p class="vacio">{{ 'reparto.sin_paradas' | t }}</p> }
             <ol class="paradas">
-              @for (p of r.paradas; track p.tipo + p.id) {
-                <li class="parada" [class.parada--cancelada]="p.estado === 'cancelado'" [class.parada--hecha]="hecha(p)">
+              @for (p of pendientes(); track p.tipo + p.id; let primera = $first) {
+                <li class="parada" [class.parada--siguiente]="primera && r.estado === 'en_curso'" [class.parada--cancelada]="p.estado === 'cancelado'" [class.parada--hecha]="hecha(p)">
                   <div class="parada__cabecera">
                     <span class="parada__orden" aria-hidden="true">{{ p.orden }}</span>
                     <div>
@@ -163,6 +166,22 @@ const TIPOS_INCIDENCIA = ['ausente', 'direccion_incorrecta', 'rechazado', 'danad
                 </li>
               }
             </ol>
+            @if (terminadas().length) {
+              <details class="plegable">
+                <summary>{{ 'reparto.hechas' | t: { n: terminadas().length } }}</summary>
+                <ol class="paradas">
+                  @for (p of terminadas(); track p.tipo + p.id) {
+                      <li class="parada parada--hecha">
+                        <div class="parada__cabecera">
+                          <span class="parada__orden" aria-hidden="true">{{ p.orden }}</span>
+                          <div><p class="parada__numero">{{ p.numero }}</p><app-etiqueta-estado [estado]="p.estado" /></div>
+                        </div>
+                        <p>{{ p.destinatario }}, {{ p.direccion }}</p>
+                      </li>
+                  }
+                </ol>
+              </details>
+            }
           </section>
         } @else {
           <p class="vacio">{{ 'reparto.sin_ruta' | t }}</p>
@@ -212,6 +231,9 @@ const TIPOS_INCIDENCIA = ['ausente', 'direccion_incorrecta', 'rechazado', 'danad
     .parada__acciones .boton { flex: 1 1 10rem; }
     .entrega { padding-top: 0.75rem; border-top: 1px solid var(--borde); }
 
+    .parada--siguiente { border: 2px solid var(--verde-oscuro); border-left-width: 6px; box-shadow: 0 0 0 3px var(--lima); }
+    .plegable summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 500; color: var(--verde-medio); }
+    .plegable[open] > summary { margin-bottom: 0.5rem; }
     .solicitudes { display: block; padding-top: 1rem; border-top: 1px solid var(--borde); }
   `,
 })
@@ -236,6 +258,10 @@ export class Reparto {
   protected incidenciaNota = '';
 
   protected readonly avisos = computed(() => this.datos()?.avisos ?? []);
+  /** Lo que queda por hacer, en orden: la primera es la siguiente parada. */
+  protected readonly pendientes = computed(() => (this.datos()?.ruta?.paradas ?? []).filter((p) => !this.hecha(p) || p.estado === 'cancelado'));
+  /** Las ya hechas, que se pliegan (las canceladas se quedan a la vista por su aviso). */
+  protected readonly terminadas = computed(() => (this.datos()?.ruta?.paradas ?? []).filter((p) => this.hecha(p) && p.estado !== 'cancelado'));
   protected readonly hechas = computed(() => (this.datos()?.ruta?.paradas ?? []).filter((p) => this.hecha(p)).length);
 
   protected readonly lineas = computed<Linea[]>(() => {
