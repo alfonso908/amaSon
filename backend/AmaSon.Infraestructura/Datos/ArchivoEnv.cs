@@ -12,6 +12,10 @@ public static class ArchivoEnv
     public static string? Version(string carpeta) =>
         Lineas(carpeta) is { } l && Leer(l).GetValueOrDefault("BD_VERSION") is { Length: > 0 } v ? v : null;
 
+    /// <summary>Un dato cualquiera del .env, o null si no está o está vacío.</summary>
+    public static string? Valor(string carpeta, string clave) =>
+        Lineas(carpeta) is { } l && Leer(l).GetValueOrDefault(clave) is { Length: > 0 } v ? v : null;
+
     private static string[]? Lineas(string carpeta)
     {
         for (var dir = new DirectoryInfo(carpeta); dir is not null; dir = dir.Parent)

@@ -163,7 +163,7 @@ public sealed class ServicioReparto(AmasonContext bd, ServicioMapa mapa, Almacen
         }
         catch
         {
-            almacen.Borrar(ruta);
+            await almacen.BorrarAsync(ruta, CancellationToken.None);
             throw;
         }
     }

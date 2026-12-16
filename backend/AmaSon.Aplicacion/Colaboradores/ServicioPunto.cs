@@ -99,7 +99,7 @@ public sealed class ServicioPunto(AmasonContext bd, AlmacenAdjuntos almacen)
         }
         catch
         {
-            almacen.Borrar(ruta);
+            await almacen.BorrarAsync(ruta, CancellationToken.None);
             throw;
         }
         return paquete.NumeroSeguimiento;

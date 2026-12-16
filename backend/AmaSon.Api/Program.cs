@@ -19,6 +19,12 @@ if (!builder.Environment.IsEnvironment("Testing") && ArchivoEnv.CadenaConexion(b
         builder.Configuration["BaseDatos:Version"] = version;
 }
 
+// El servidor FTP de los ficheros, también del .env
+if (!builder.Environment.IsEnvironment("Testing"))
+    foreach (var (env, clave) in new[] { ("FTP_SERVIDOR", "Servidor"), ("FTP_PUERTO", "Puerto"), ("FTP_USUARIO", "Usuario"), ("FTP_PASSWORD", "Password"), ("FTP_CERTIFICADO_PROPIO", "CertificadoPropio") })
+        if (ArchivoEnv.Valor(builder.Environment.ContentRootPath, env) is { } valor)
+            builder.Configuration[$"Ftp:{clave}"] = valor;
+
 builder.Services.AddAplicacion(builder.Configuration);
 builder.Services.AddControllers();
 builder.Services.AddHostedService<AmaSon.Api.Servicios.SimuladorEnSegundoPlano>();
@@ -44,6 +50,11 @@ var app = builder.Build();
 
 if (args is ["vincular-empresa", var cif])
     return await VincularEmpresa.EjecutarAsync(app.Services, cif);
+if (args is ["subir-ficheros-ftp"])
+{
+    Console.WriteLine($"Ficheros subidos al FTP: {await app.Services.GetRequiredService<AmaSon.Infraestructura.Correo.AlmacenAdjuntos>().SubirLocalesAsync()}");
+    return 0;
+}
 
 // Falla al arrancar, y no en el primer login, si falta el secreto de JWT
 app.Services.GetRequiredService<IOptions<OpcionesJwt>>().Value.ClaveFirma();

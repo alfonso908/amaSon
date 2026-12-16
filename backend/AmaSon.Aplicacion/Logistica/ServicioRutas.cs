@@ -320,17 +320,16 @@ public sealed class ServicioRutas(AmasonContext bd, GeocodificadorNominatim geo,
                     .FirstOrDefaultAsync(x => x.NumeroSeguimiento == numero, ct)
                 ?? throw new ExcepcionNegocio(404, "No hay ningún paquete con ese número de seguimiento.");
         return new PruebaEntrega(p.IdPaquete, p.NumeroSeguimiento, p.Estado, p.NombreDestinatario, p.FechaEntrega, p.EntregadoEn,
-            p.DniReceptor, p.FirmaUrl is not null && almacen.Existe(p.FirmaUrl),
+            p.DniReceptor, p.FirmaUrl is not null && await almacen.ExisteAsync(p.FirmaUrl, ct),
             p.IdRutaNavigation?.IdRepartidorNavigation.IdUsuarioNavigation is { } u ? Nombre(u) : null,
             p.EventoSeguimiento.OrderBy(e => e.Fecha).ThenBy(e => e.IdEvento)
                 .Select(e => new EventoPrueba(e.Fecha, e.Estado, e.Origen, e.IdUsuarioNavigation is { } q ? Nombre(q) : null)).ToList());
     }
 
-    public async Task<string> FirmaAsync(int idPaquete, CancellationToken ct = default)
+    public async Task<byte[]> FirmaAsync(int idPaquete, CancellationToken ct = default)
     {
         var ruta = await bd.Paquete.Where(p => p.IdPaquete == idPaquete).Select(p => p.FirmaUrl).FirstOrDefaultAsync(ct);
-        if (ruta is null || !almacen.Existe(ruta)) throw new ExcepcionNegocio(404, "Este paquete no tiene firma.");
-        return almacen.RutaCompleta(ruta);
+        return (ruta is null ? null : await almacen.LeerAsync(ruta, ct)) ?? throw new ExcepcionNegocio(404, "Este paquete no tiene firma.");
     }
 
     // ---------------------------------------------------------------------

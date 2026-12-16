@@ -190,9 +190,9 @@ public class CorreoTests(ApiAmason api) : IClassFixture<ApiAmason>
         await correo.EnviarAsync(2, borrador.Id, new PeticionCorreo(["carlos@amason.com"], "Con adjunto", "Va el fichero"));
 
         Assert.Equal("nadie@ejemplo.com", Assert.Single(borrador.Descartados).Email);
-        var (nombre, ruta) = await correo.AdjuntoAsync(3, adjunto.Id);
+        var (nombre, contenido) = await correo.AdjuntoAsync(3, adjunto.Id);
         Assert.Equal("notas.txt", nombre);
-        Assert.Equal("hola", await File.ReadAllTextAsync(ruta));
+        Assert.Equal("hola"u8.ToArray(), contenido);
         await Assert.ThrowsAsync<ExcepcionNegocio>(() => correo.AdjuntoAsync(4, adjunto.Id));
     }
 

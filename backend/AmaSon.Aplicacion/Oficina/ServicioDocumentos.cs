@@ -14,7 +14,7 @@ public sealed record VersionDocumento(int Version, string SubidoPor, DateTime Fe
 
 public sealed record AccesoDocumento(DateTime Fecha, string? Usuario, string Accion, string Resultado);
 
-public sealed record FicheroDocumento(int Id, string Ruta, string Nombre);
+public sealed record FicheroDocumento(int Id, byte[] Contenido, string Nombre);
 
 public sealed record DocumentosDe(List<DocumentoVista> Documentos, List<DepartamentoOpcionOficina> Departamentos, bool VeTodos);
 
@@ -85,7 +85,7 @@ public sealed class ServicioDocumentos(AmasonContext bd, AlmacenAdjuntos almacen
         }
         catch
         {
-            almacen.Borrar(ruta);
+            await almacen.BorrarAsync(ruta, CancellationToken.None);
             throw;
         }
     }
@@ -107,7 +107,7 @@ public sealed class ServicioDocumentos(AmasonContext bd, AlmacenAdjuntos almacen
         }
         catch
         {
-            almacen.Borrar(ruta);
+            await almacen.BorrarAsync(ruta, CancellationToken.None);
             throw;
         }
     }
@@ -127,9 +127,9 @@ public sealed class ServicioDocumentos(AmasonContext bd, AlmacenAdjuntos almacen
         if (version is { } v && v != d.Version)
             ruta = await bd.DocumentoVersion.Where(x => x.IdDocumento == id && x.Version == v).Select(x => x.RutaFichero).FirstOrDefaultAsync(ct)
                 ?? throw new ExcepcionNegocio(404, "Esa versión no existe.");
-        if (!almacen.Existe(ruta)) throw new ExcepcionNegocio(404, "El fichero del documento no está en este servidor.");
+        var contenido = await almacen.LeerAsync(ruta, ct) ?? throw new ExcepcionNegocio(404, "El fichero del documento no está en este servidor.");
         var nombre = string.Concat(d.Nombre.Split(Path.GetInvalidFileNameChars())) + (version is { } n ? $" v{n}" : "") + Path.GetExtension(ruta);
-        return new FicheroDocumento(d.IdDocumento, almacen.RutaCompleta(ruta), nombre);
+        return new FicheroDocumento(d.IdDocumento, contenido, nombre);
     }
 
     public async Task<List<VersionDocumento>> VersionesAsync(int yo, int id, CancellationToken ct = default)

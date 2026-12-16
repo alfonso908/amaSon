@@ -32,7 +32,7 @@ public sealed class ReclamacionesController(ServicioReclamaciones reclamaciones)
     {
         var d = await reclamaciones.DocumentoAsync(id, ct);
         HttpContext.Items[ClavesContexto.IdAfectado] = (long)d.Id;   // en la caja negra cuenta como acceso al documento
-        return PhysicalFile(d.Ruta, "application/octet-stream", d.Nombre);
+        return File(d.Contenido, "application/octet-stream", d.Nombre);
     }
 
     [HttpGet("departamentos")]

@@ -5,7 +5,7 @@ using MimeKit;
 
 namespace AmaSon.Infraestructura.Correo;
 
-public sealed record AdjuntoSaliente(string Nombre, string RutaCompleta);
+public sealed record AdjuntoSaliente(string Nombre, byte[] Contenido);
 
 /// <param name="Para">Direcciones que se ven en la cabecera "Para".</param>
 /// <param name="Envio">A quién se entrega de verdad; si es null, a todos los de "Para".</param>
@@ -43,7 +43,7 @@ public class EnviadorSmtp(IOptions<OpcionesCorreo> opciones)
 
         var cuerpo = new BodyBuilder { TextBody = correo.Cuerpo };
         foreach (var a in correo.Adjuntos ?? [])
-            await cuerpo.Attachments.AddAsync(a.Nombre, File.OpenRead(a.RutaCompleta), ct);
+            cuerpo.Attachments.Add(a.Nombre, a.Contenido);
         mensaje.Body = cuerpo.ToMessageBody();
 
         using var smtp = new SmtpClient();

@@ -143,8 +143,8 @@ public sealed class CorreoController(ServicioCorreo correo, ServicioDestinatario
     [Permiso("correo", NivelPermiso.Leer)]
     public async Task<IActionResult> Adjunto(int id, CancellationToken ct)
     {
-        var (nombre, ruta) = await correo.AdjuntoAsync(Yo, id, ct);
-        return PhysicalFile(ruta, "application/octet-stream", nombre);
+        var (nombre, contenido) = await correo.AdjuntoAsync(Yo, id, ct);
+        return File(contenido, "application/octet-stream", nombre);
     }
 
     /// <summary>Revisa ahora la cuenta propia, sin esperar a la revisión de cada minuto.</summary>

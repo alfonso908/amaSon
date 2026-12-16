@@ -25,7 +25,7 @@ public sealed record ReclamacionVista(
     string Canal, string Motivo, string Asunto, string Descripcion, string Prioridad, string Estado, string Departamento,
     int? IdPedido, string? NumeroSeguimiento, string? RegistradoPor, bool TieneDocumento);
 
-public sealed record DocumentoReclamacion(int Id, string Ruta, string Nombre);
+public sealed record DocumentoReclamacion(int Id, byte[] Contenido, string Nombre);
 
 /// <summary>
 /// Reclamaciones que llegan por teléfono o por correo. Al registrarlas se guardan unidas al cliente y se genera su
@@ -141,7 +141,7 @@ public sealed class ServicioReclamaciones(AmasonContext bd, AlmacenAdjuntos alma
             catch (Exception ex)
             {
                 if (reclamacion.IdReclamacion > 0 && bd.Entry(reclamacion).State == EntityState.Unchanged) throw;   // ya está guardada
-                almacen.Borrar(ruta);
+                await almacen.BorrarAsync(ruta, CancellationToken.None);
                 bd.ChangeTracker.Clear();
                 // Dos personas a la vez han cogido el mismo número: se prueba con el siguiente
                 if (intento < 3 && ex is DbUpdateException { InnerException: MySqlException { Number: 1062 } }) continue;
@@ -156,9 +156,9 @@ public sealed class ServicioReclamaciones(AmasonContext bd, AlmacenAdjuntos alma
             ?? throw new ExcepcionNegocio(404, "No se ha encontrado esa reclamación.");
         if (r.IdDocumentoNavigation is not { Eliminado: false } d)
             throw new ExcepcionNegocio(404, "Esa reclamación no tiene documento.");
-        if (!almacen.Existe(d.RutaFichero))
-            throw new ExcepcionNegocio(404, "El fichero del documento no está en este servidor.");
-        return new DocumentoReclamacion(d.IdDocumento, almacen.RutaCompleta(d.RutaFichero), $"{r.Numero}{Path.GetExtension(d.RutaFichero)}");
+        var contenido = await almacen.LeerAsync(d.RutaFichero, ct)
+            ?? throw new ExcepcionNegocio(404, "El fichero del documento no está en este servidor.");
+        return new DocumentoReclamacion(d.IdDocumento, contenido, $"{r.Numero}{Path.GetExtension(d.RutaFichero)}");
     }
 
     public static string Documento(Reclamacion r, Cliente c, string departamento, string? seguimiento, string registradoPor)

@@ -62,7 +62,7 @@ public sealed class DocumentosController(ServicioDocumentos documentos) : Contro
     public async Task<IActionResult> Fichero(int id, [FromQuery] int? version, CancellationToken ct)
     {
         var f = await documentos.FicheroAsync(Yo, id, version, ct);
-        return PhysicalFile(f.Ruta, "application/octet-stream", f.Nombre);
+        return File(f.Contenido, "application/octet-stream", f.Nombre);
     }
 
     [HttpGet("{id:int}/versiones")]

@@ -207,7 +207,7 @@ public sealed class ServicioCorreo(
     public async Task BorrarBorradorAsync(int yo, int id, CancellationToken ct = default)
     {
         var mensaje = await BorradorAsync(yo, id, ct);
-        foreach (var a in mensaje.Adjunto) almacen.Borrar(a.RutaFichero);
+        foreach (var a in mensaje.Adjunto) await almacen.BorrarAsync(a.RutaFichero, ct);
         bd.Adjunto.RemoveRange(mensaje.Adjunto.ToList());
         bd.MensajeDestinatario.RemoveRange(mensaje.MensajeDestinatario.ToList());
         bd.Mensaje.Remove(mensaje);
@@ -235,21 +235,22 @@ public sealed class ServicioCorreo(
         var mensaje = await BorradorAsync(yo, idBorrador, ct);
         var adjunto = mensaje.Adjunto.FirstOrDefault(a => a.IdAdjunto == idAdjunto)
                       ?? throw new ExcepcionNegocio(404, "Ese adjunto no está en el borrador.");
-        almacen.Borrar(adjunto.RutaFichero);
+        await almacen.BorrarAsync(adjunto.RutaFichero, ct);
         bd.Adjunto.Remove(adjunto);
         await bd.SaveChangesAsync(ct);
     }
 
     /// <summary>Solo lo descarga quien escribió o recibió el correo (o el retenido de su cuenta).</summary>
-    public async Task<(string Nombre, string RutaCompleta)> AdjuntoAsync(int yo, int id, CancellationToken ct = default)
+    public async Task<(string Nombre, byte[] Contenido)> AdjuntoAsync(int yo, int id, CancellationToken ct = default)
     {
         var a = await bd.Adjunto.AsNoTracking().FirstOrDefaultAsync(a => a.IdAdjunto == id && (
                     (a.IdMensajeNavigation != null && (a.IdMensajeNavigation.IdRemitente == yo
                         || (!a.IdMensajeNavigation.Borrador && a.IdMensajeNavigation.MensajeDestinatario.Any(d => d.IdUsuario == yo))))
                     || (a.IdMensajeRetenidoNavigation != null && a.IdMensajeRetenidoNavigation.IdDestinatario == yo)), ct)
                 ?? throw new ExcepcionNegocio(404, "No se ha encontrado ese adjunto.");
-        if (!almacen.Existe(a.RutaFichero)) throw new ExcepcionNegocio(404, "El fichero de este adjunto ya no está en el servidor.");
-        return (a.NombreFichero, almacen.RutaCompleta(a.RutaFichero));
+        var contenido = await almacen.LeerAsync(a.RutaFichero, ct)
+                        ?? throw new ExcepcionNegocio(404, "El fichero de este adjunto ya no está en el servidor.");
+        return (a.NombreFichero, contenido);
     }
 
     /// <summary>
@@ -291,9 +292,13 @@ public sealed class ServicioCorreo(
                         .Select(d => d.DireccionEnvio!).ToListAsync(ct);
                     var original = mensaje.IdRespuestaA is { } r
                         ? await bd.Mensaje.Where(x => x.IdMensaje == r).Select(x => x.MessageId).FirstOrDefaultAsync(ct) : null;
+                    var adjuntos = new List<AdjuntoSaliente>();
+                    foreach (var a in mensaje.Adjunto)
+                        adjuntos.Add(new AdjuntoSaliente(a.NombreFichero, await almacen.LeerAsync(a.RutaFichero, ct)
+                            ?? throw new ExcepcionNegocio(404, $"El adjunto {a.NombreFichero} ya no está en el servidor.")));
                     await smtp.EnviarAsync(cuenta.Email, password, $"{yoUsuario.Nombre} {yoUsuario.Apellidos}".Trim(),
                         new CorreoSaliente(mensaje.Asunto, mensaje.Cuerpo ?? "", para, null,
-                            mensaje.Adjunto.Select(a => new AdjuntoSaliente(a.NombreFichero, almacen.RutaCompleta(a.RutaFichero))).ToList(),
+                            adjuntos,
                             mensaje.MessageId, original),
                         BuzonEmpresa.DireccionExterna(cuenta.Email, yoUsuario.EtiquetaCorreo!), ct);
                 }

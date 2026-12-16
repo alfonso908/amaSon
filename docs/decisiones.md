@@ -188,3 +188,12 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **Descartar un retenido.** Administración puede descartar un correo retenido concreto sin rechazar al remitente.
 - **No leído y enviados.** Quien recibe un correo lo puede volver a marcar como no leído. Quien lo escribe lo puede archivar o mandar a la papelera (`carpeta_remitente`); salen en Archivados y Papelera, y "Volver a Enviados" los devuelve.
 - **Sin hacer.** La regla de recepción nueva (entregar lo de remitentes sin aprobar) necesita cambiar los triggers, y el esquema no se toca sin decidirlo. Tampoco se ha hecho la comprobación de la cuenta en cada petición ni el límite de `/api/correo/revisar` (gravedad baja en el informe).
+
+## Ficheros por FTP (16/12)
+
+- Todos los ficheros pasan por `AlmacenAdjuntos`, así que solo cambia esa clase: sube, descarga y borra por FTP con FluentFTP. La base de datos guarda la misma ruta relativa que antes; no cambia el esquema.
+- Siempre FTPS explícito: la contraseña y los ficheros nunca viajan sin cifrar. El servidor de docker (pure-ftpd) solo acepta conexiones cifradas (`--tls=2`).
+- El de docker usa un certificado hecho por él mismo, así que la API lo acepta solo si `FTP_CERTIFICADO_PROPIO=true`. Con un servidor real se deja en false.
+- Sin servidor FTP configurado (las pruebas automáticas), los ficheros van a una carpeta local, como antes.
+- La API descarga el fichero entero en memoria antes de mandarlo; el más grande permitido es de 20 MB (un correo).
+- `subir-ficheros-ftp` sube solo adjuntos, documentos y firmas: en la misma carpeta están las claves de cifrado, que no salen del ordenador.

@@ -56,7 +56,7 @@ public class OficinaTests(ApiAmason api) : IClassFixture<ApiAmason>
 
         var almacen = s.GetRequiredService<AlmacenAdjuntos>();
         foreach (var ruta in await bd.DocumentoVersion.Where(v => v.IdDocumento == id).Select(v => v.RutaFichero).ToListAsync())
-            almacen.Borrar(ruta);
+            await almacen.BorrarAsync(ruta);
     }
 
     [FactBd]

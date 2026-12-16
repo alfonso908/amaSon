@@ -28,5 +28,29 @@ services:
       timeout: 5s
       retries: 30
 
+  # Servidor FTP donde la API guarda adjuntos, documentos y firmas. Solo acepta conexiones cifradas (FTPS);
+  # el certificado lo genera él mismo al arrancar la primera vez.
+  ftp:
+    image: stilliard/pure-ftpd:latest
+    container_name: amason-ftp
+    restart: unless-stopped
+    environment:
+      PUBLICHOST: localhost
+      FTP_USER_NAME: ${FTP_USUARIO:?Copia .env.example a .env}
+      FTP_USER_PASS: ${FTP_PASSWORD:?Copia .env.example a .env}
+      FTP_USER_HOME: /home/ftpusers/amason
+      FTP_PASSIVE_PORTS: "30000:30009"
+      ADDED_FLAGS: "--tls=2"
+      TLS_CN: localhost
+      TLS_ORG: amason
+      TLS_C: ES
+      TLS_USE_DSAPRM: "true"
+    ports:
+      - "21:21"
+      - "30000-30009:30000-30009"
+    volumes:
+      - ftp-datos:/home/ftpusers
+
 volumes:
   mysql-datos:
+  ftp-datos:
