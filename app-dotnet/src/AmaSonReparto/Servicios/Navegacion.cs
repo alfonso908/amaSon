@@ -13,7 +13,8 @@ public record EstadoNavegacion(
     double Rumbo,               // Hacia dónde va, en grados (0 = norte, 90 = este)
     bool FueraDeRuta,           // Se ha salido de la ruta o va en sentido contrario
     bool HayQueRecalcular,      // Lleva varias lecturas fuera: hay que pedir una ruta nueva
-    bool HaLlegado);
+    bool HaLlegado,
+    int Tramo = 0);
 
 // Sigue el avance del repartidor por la ruta y decide qué indicación toca.
 // No sabe nada de la pantalla: solo hace cuentas con la ruta y la posición.
@@ -70,7 +71,7 @@ public class Navegacion
 
         if (restantes <= MetrosParaLlegar && !fuera)
             return new EstadoNavegacion(_ruta.Pasos.LastOrDefault(), 0, null, 0, 0,
-                latPintar, lonPintar, rumboPintar, false, false, true);
+                latPintar, lonPintar, rumboPintar, false, false, true, tramo);
 
         // Paso en el que estamos: el que contiene el trozo de la línea donde está la furgoneta.
         // La maniobra que hay que anunciar es la del paso SIGUIENTE (al final del actual).
@@ -86,7 +87,7 @@ public class Navegacion
             : Math.Max(0, _acumulado[maniobra.PuntoInicio] - recorrido);
 
         return new EstadoNavegacion(maniobra, hastaManiobra, luego, restantes, segundos,
-            latPintar, lonPintar, rumboPintar, fuera, _lecturasFuera >= LecturasParaRecalcular, false);
+            latPintar, lonPintar, rumboPintar, fuera, _lecturasFuera >= LecturasParaRecalcular, false, tramo);
     }
 
     // Punto de la ruta a 'metros' del inicio y su rumbo (lo usa el simulador para mover la furgoneta).

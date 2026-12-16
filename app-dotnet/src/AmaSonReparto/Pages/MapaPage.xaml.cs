@@ -51,6 +51,8 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     private CoordenadaDto? _origenTrasEntrega;
     private bool _cargando;
     private Navegacion? _navegacion;
+    private MPoint[] _trazado = [];
+    private IFeature[] _destino = [];
     private MemoryLayer? _capaPlan;
     private MemoryLayer? _capaRuta;        // Línea de la ruta y destino
     private MemoryLayer? _capaFurgoneta;   // Capa solo para el marcador que se mueve
@@ -325,6 +327,8 @@ public partial class MapaPage : ContentPage, IQueryAttributable
 
     private void QuitarCapas()
     {
+        _trazado = [];
+        _destino = [];
         if (_capaPlan != null) Mapa.Map.Layers.Remove(_capaPlan);
         if (_capaRuta != null) Mapa.Map.Layers.Remove(_capaRuta);
         if (_capaFurgoneta != null) Mapa.Map.Layers.Remove(_capaFurgoneta);
@@ -387,6 +391,8 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         if (!destino.Equals(puntos[^1]))
             elementos.Insert(1, Linea([puntos[^1], destino], punteada: true));
 
+        _trazado = puntos;
+        _destino = elementos.Skip(1).ToArray();
         _capaRuta = new MemoryLayer("Ruta")
         {
             Style = null, // Cada elemento lleva su propio estilo
@@ -529,6 +535,17 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         ActualizarPantalla();
         Camara.IsVisible = true;
         var punto = APunto(estado.Lat, estado.Lon);
+
+        // Cortar en la proyección sobre la calle, sin unir desvíos al trazado.
+        if (!estado.FueraDeRuta && _capaRuta != null && _trazado.Length >= 2)
+        {
+            var corte = estado.Tramo + 1;
+            _capaRuta.Features = [
+                Linea([.. _trazado.AsSpan(0, corte), punto], tenue: true),
+                Linea([punto, .. _trazado.AsSpan(corte)]),
+                .. _destino
+            ];
+        }
 
         // Se pone un marcador nuevo en la nueva posición. (Si solo se cambian las
         // coordenadas del antiguo, Mapsui sigue creyendo que está donde empezó y deja de dibujarlo.)
