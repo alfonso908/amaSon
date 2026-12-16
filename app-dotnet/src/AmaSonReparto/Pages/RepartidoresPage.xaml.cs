@@ -5,11 +5,16 @@ namespace AmaSonReparto.Pages;
 
 public partial class RepartidoresPage : ContentPage
 {
+    private enum Filtro { Activos, ConRuta, DeBaja }
+
     private CancellationTokenSource? _carga;
+    private List<RepartidorDto> _repartidores = [];
+    private Filtro _filtro = Filtro.Activos;
 
     public RepartidoresPage()
     {
         InitializeComponent();
+        MostrarLista();
     }
 
     protected override async void OnAppearing()
@@ -27,6 +32,55 @@ public partial class RepartidoresPage : ContentPage
     private async void OnReintentarClicked(object? sender, EventArgs e) => await CargarAsync();
 
     private async void OnRefrescando(object? sender, EventArgs e) => await CargarAsync();
+
+    private void OnActivosTocado(object? sender, TappedEventArgs e) => Filtrar(Filtro.Activos);
+
+    private void OnEnRutaTocado(object? sender, TappedEventArgs e) => Filtrar(Filtro.ConRuta);
+
+    private void OnBajaTocado(object? sender, TappedEventArgs e) => Filtrar(Filtro.DeBaja);
+
+    private void Filtrar(Filtro filtro)
+    {
+        _filtro = filtro;
+        MostrarLista();
+    }
+
+    private static bool Entra(RepartidorDto repartidor, Filtro filtro) => filtro switch
+    {
+        Filtro.ConRuta => repartidor.Activo && repartidor.Matricula is not null,
+        Filtro.DeBaja => !repartidor.Activo,
+        _ => repartidor.Activo
+    };
+
+    // Las cifras, cuál está elegida y los repartidores de ese grupo, por nombre (como llegan de la API)
+    private void MostrarLista()
+    {
+        MostrarCifra(Filtro.Activos, ActivosBorder, ActivosLabel, ActivosTexto);
+        MostrarCifra(Filtro.ConRuta, EnRutaBorder, EnRutaLabel, EnRutaTexto);
+        MostrarCifra(Filtro.DeBaja, BajaBorder, BajaLabel, BajaTexto);
+
+        var filas = _repartidores.Where(repartidor => Entra(repartidor, _filtro)).Select(FilaRepartidor.Crear).ToList();
+        (SeccionLabel.Text, VacioLabel.Text) = _filtro switch
+        {
+            Filtro.ConRuta => ("Con ruta hoy", "Ningún repartidor tiene ruta hoy."),
+            Filtro.DeBaja => ("De baja", "No hay repartidores de baja."),
+            _ => ("Repartidores activos", "No hay repartidores activos.")
+        };
+        VacioLabel.IsVisible = _repartidores.Count > 0 && filas.Count == 0;
+        Lista.ItemsSource = filas;
+    }
+
+    private void MostrarCifra(Filtro filtro, Border tarjeta, Label cifra, Label texto)
+    {
+        var elegida = filtro == _filtro;
+        cifra.Text = _repartidores.Count(repartidor => Entra(repartidor, filtro)).ToString();
+        tarjeta.Style = Recurso<Style>(elegida ? "TarjetaMarca" : "Tarjeta");
+        cifra.TextColor = Recurso<Color>(elegida ? "Boton" : "Marca");
+        texto.TextColor = Recurso<Color>(elegida ? "Base" : "TextoSuave");
+        SemanticProperties.SetDescription(tarjeta, $"{texto.Text}: {cifra.Text}{(elegida ? ", elegido" : "")}");
+    }
+
+    private static T Recurso<T>(string nombre) => (T)Application.Current!.Resources[nombre];
 
     private async void OnNuevoClicked(object? sender, EventArgs e)
     {
@@ -85,20 +139,12 @@ public partial class RepartidoresPage : ContentPage
             var repartidores = await AdminClient.ObtenerRepartidoresAsync(carga.Token);
             carga.Token.ThrowIfCancellationRequested();
 
-            var activos = repartidores.Count(repartidor => repartidor.Activo);
-            var enRuta = repartidores.Count(repartidor => repartidor.Activo && repartidor.Matricula is not null);
             EstadoLabel.Text = repartidores.Count == 0
                 ? "Todavía no hay repartidores."
                 : "Tu equipo y sus rutas de hoy";
-            ActivosLabel.Text = activos.ToString();
-            EnRutaLabel.Text = enRuta.ToString();
-            BajaLabel.Text = (repartidores.Count - activos).ToString();
             Cifras.IsVisible = repartidores.Count > 0;
-            // Primero los activos; dentro de cada grupo, por nombre (como llegan de la API)
-            Lista.ItemsSource = repartidores
-                .OrderByDescending(repartidor => repartidor.Activo)
-                .Select(FilaRepartidor.Crear)
-                .ToList();
+            _repartidores = repartidores;
+            MostrarLista();
         }
         catch (HttpRequestException error) when (!carga.IsCancellationRequested && error.StatusCode == HttpStatusCode.Unauthorized)
         {
