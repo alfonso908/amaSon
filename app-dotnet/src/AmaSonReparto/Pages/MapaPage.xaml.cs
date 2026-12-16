@@ -51,7 +51,12 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     private MemoryLayer? _capaRuta;        // Línea de la ruta y destino
     private MemoryLayer? _capaFurgoneta;   // Capa solo para el marcador que se mueve
     private MemoryLayer? _capaEntregas;
-    private bool _simulando;
+    private enum EstadoSimulacion { Inactiva, EnMarcha, Pausada, Finalizada }
+
+    private EstadoSimulacion _simulacion;
+    private bool Simulando => _simulacion == EstadoSimulacion.EnMarcha;
+    private EstadoNavegacion? _posicionSimulada;
+    private string? _correoSimulacion;
     private double _metrosSimulados;
     private bool _desviando;
     private double _metrosDesvio;
@@ -98,12 +103,16 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     {
         base.OnAppearing();
         _pantalla = new CancellationTokenSource();
-        _paqueteActual = _paqueteSeleccionado;
-        _paqueteSeleccionado = null;
         _posicionGps = null;
         var origen = _origenTrasEntrega;
         _origenTrasEntrega = null;
-        LimpiarRuta();
+        if (_posicionSimulada is null || origen is not null || _correoSimulacion != Preferences.Get("email", "")
+            || (_paqueteSeleccionado is int elegido && elegido != _paqueteActual))
+        {
+            _paqueteActual = _paqueteSeleccionado;
+            LimpiarRuta();
+        }
+        _paqueteSeleccionado = null;
         await CargarRutaAsync(origen?.Latitud, origen?.Longitud);
     }
 
@@ -113,7 +122,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         _pantalla?.Dispose();
         _pantalla = null;
         _cargando = false;
-        PararSimulacion();
+        PausarSimulacion();
         PararGps();
         Seguir(false);
         base.OnDisappearing();
@@ -154,6 +163,10 @@ public partial class MapaPage : ContentPage, IQueryAttributable
                 return;
             }
 
+            var conservarSimulacion = _posicionSimulada is not null && _ruta is { } anterior
+                && anterior.IdPaquete == ruta.IdPaquete && anterior.Matricula == ruta.Matricula
+                && anterior.Puntos.Count == ruta.Puntos.Count
+                && anterior.Puntos.Zip(ruta.Puntos).All(p => p.First.SequenceEqual(p.Second));
             _ruta = ruta;
             _paqueteActual = ruta.IdPaquete ?? _paqueteActual;
             FurgonetaLabel.Text = $"Furgoneta {ruta.Matricula}";
@@ -166,7 +179,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
             if (ruta.Puntos.Count < 2)
             {
                 _navegacion = null;
-                SimularButton.IsEnabled = false;
+                RestablecerSimulacion();
                 if (ruta.TotalParadas == 0 && ruta.EntregasHechas.Count > 0)
                     MostrarRutaTerminada(ruta.EntregasHechas.Count);
                 else
@@ -176,9 +189,15 @@ public partial class MapaPage : ContentPage, IQueryAttributable
                 return;
             }
 
+            if (conservarSimulacion && _posicionSimulada is { } guardada)
+            {
+                EncuadrarRuta();
+                DibujarPosicion(guardada);
+                return;
+            }
+
             _navegacion = new Navegacion(ruta);
-            _metrosSimulados = 0;
-            SimularButton.IsEnabled = true;
+            RestablecerSimulacion();
 
             if (lat != null && lon != null)
             {
@@ -229,8 +248,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     {
         _ruta = null;
         _navegacion = null;
-        _metrosSimulados = 0;
-        SimularButton.IsEnabled = false;
+        RestablecerSimulacion();
         EntregarButton.IsVisible = false;
         EntregarButton.IsEnabled = true;
         FurgonetaLabel.Text = "";
@@ -325,7 +343,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
             return;
 
         EntregarButton.IsEnabled = false;
-        PararSimulacion();
+        PausarSimulacion();
         _paqueteSeleccionado = id;
         _origenTrasEntrega = posicion;
         var pagina = new EntregaPage(ruta, async entrega =>
@@ -348,6 +366,21 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         if (_navegacion == null || _capaFurgoneta == null) return;
 
         var estado = _navegacion.Actualizar(lat, lon, rumbo, velocidad);
+        if (Simulando)
+            _posicionSimulada = estado;
+        DibujarPosicion(estado);
+        EnviarPosicion(estado);
+
+        // Se ha salido de la ruta (o va en sentido contrario): pedir una ruta nueva desde donde está
+        if (estado.HayQueRecalcular && _simulacion == EstadoSimulacion.Inactiva
+            && DateTime.UtcNow - _ultimoCalculo > EsperaEntreRecalculos)
+            _ = CargarRutaAsync(lat, lon);
+    }
+
+    private void DibujarPosicion(EstadoNavegacion estado)
+    {
+        if (_capaFurgoneta is null) return;
+
         var punto = APunto(estado.Lat, estado.Lon);
 
         // Se pone un marcador nuevo en la nueva posición. (Si solo se cambian las
@@ -363,22 +396,18 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         Mapa.Map.RefreshGraphics();
 
         MostrarIndicacion(estado);
-        EnviarPosicion(estado);
-
-        // Se ha salido de la ruta (o va en sentido contrario): pedir una ruta nueva desde donde está
-        if (estado.HayQueRecalcular && !_simulando && DateTime.UtcNow - _ultimoCalculo > EsperaEntreRecalculos)
-            _ = CargarRutaAsync(lat, lon);
     }
 
     // El administrador ve la furgoneta moverse en su mapa. No se manda la primera posición
     // (el inicio de la ruta, antes de tener GPS) para no enseñar una furgoneta donde no está.
     private void EnviarPosicion(EstadoNavegacion estado)
     {
-        if ((!_gpsActivo && !_simulando) || DateTime.UtcNow - _ultimoEnvio < EsperaEntreEnvios)
+        if ((!Simulando && (!_gpsActivo || _simulacion != EstadoSimulacion.Inactiva))
+            || DateTime.UtcNow - _ultimoEnvio < EsperaEntreEnvios)
             return;
 
         _ultimoEnvio = DateTime.UtcNow;
-        _ = RutaRepartoClient.EnviarPosicionAsync(estado.Lat, estado.Lon, _simulando);
+        _ = RutaRepartoClient.EnviarPosicionAsync(estado.Lat, estado.Lon, Simulando);
     }
 
     private void MostrarIndicacion(EstadoNavegacion estado)
@@ -388,7 +417,8 @@ public partial class MapaPage : ContentPage, IQueryAttributable
 
         if (estado.FueraDeRuta)
         {
-            MostrarAviso("Fuera de la ruta", estado.HayQueRecalcular && !_simulando ? "Recalculando la ruta..." : "Vuelva a la ruta");
+            MostrarAviso("Fuera de la ruta", estado.HayQueRecalcular && _simulacion == EstadoSimulacion.Inactiva
+                ? "Recalculando la ruta..." : "Vuelva a la ruta");
             return;
         }
 
@@ -442,7 +472,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     private void MostrarReintento(bool mostrar)
     {
         ReintentarButton.IsVisible = ReintentarButton.IsEnabled = mostrar;
-        SimularButton.IsVisible = !mostrar;
+        ActualizarControlesSimulacion();
     }
 
     // Seguir a la furgoneta (navegando) o ver la ruta entera con el norte arriba
@@ -467,19 +497,44 @@ public partial class MapaPage : ContentPage, IQueryAttributable
 
     private void OnSimularClicked(object? sender, EventArgs e)
     {
-        if (_navegacion == null) return;
-        if (_simulando)
+        if (_navegacion is null || _cargando || _simulacion == EstadoSimulacion.Finalizada)
+            return;
+
+        if (Simulando)
         {
-            PararSimulacion();
+            PausarSimulacion();
             return;
         }
 
-        _simulando = true;
-        SimularButton.Text = "Parar";
-        DesviarButton.IsVisible = true;
-        if (_metrosSimulados >= _navegacion.LongitudTotal) _metrosSimulados = 0; // Empezar de nuevo
-        Seguir(true);
+        if (_simulacion == EstadoSimulacion.Inactiva)
+            ReiniciarSimulacion();
+        else
+            IniciarSimulacion();
+    }
 
+    private void OnReiniciarClicked(object? sender, EventArgs e) => ReiniciarSimulacion();
+
+    private void ReiniciarSimulacion()
+    {
+        if (_ruta is null || _navegacion is null || _cargando)
+            return;
+
+        RestablecerSimulacion();
+        _navegacion = new Navegacion(_ruta);
+        _correoSimulacion = Preferences.Get("email", "");
+        IniciarSimulacion();
+        var (lat, lon, rumbo) = _navegacion.PuntoA(0);
+        ProcesarPosicion(lat, lon, rumbo);
+    }
+
+    private void IniciarSimulacion()
+    {
+        _simulacion = EstadoSimulacion.EnMarcha;
+        GpsLabel.IsVisible = false;
+        ActualizarControlesSimulacion();
+        Seguir(true);
+        if (_posicionSimulada is { } guardada)
+            DibujarPosicion(guardada);
         _temporizador.Start();
     }
 
@@ -492,7 +547,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
 
     private void OnPasoSimulacion(object? sender, EventArgs e)
     {
-        if (_navegacion is null || !_simulando)
+        if (_navegacion is null || !Simulando)
             return;
 
         _metrosDesvio = Math.Clamp(
@@ -522,20 +577,46 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         ProcesarPosicion(lat, lon, rumbo + (_azar.NextDouble() - 0.5) * 10, velocidad);
 
         if (_metrosSimulados >= _navegacion.LongitudTotal)
-            PararSimulacion();
+            DetenerTemporizador(EstadoSimulacion.Finalizada);
     }
 
-    private void PararSimulacion()
+    private void PausarSimulacion()
     {
-        if (!_simulando) return;
-        _simulando = false;
-        _temporizador.Stop();
-        SimularButton.Text = "Simular";
+        if (Simulando)
+            DetenerTemporizador(EstadoSimulacion.Pausada);
+    }
+
+    private void RestablecerSimulacion()
+    {
+        _metrosSimulados = 0;
+        _posicionSimulada = null;
+        _correoSimulacion = null;
         _desviando = false;
         _metrosDesvio = 0;
-        DesviarButton.IsVisible = false;
         DesviarButton.Text = "Desviar";
-        if (!_gpsActivo) Seguir(false);
+        DetenerTemporizador(EstadoSimulacion.Inactiva);
+    }
+
+    private void DetenerTemporizador(EstadoSimulacion estado)
+    {
+        _temporizador.Stop();
+        _simulacion = estado;
+        ActualizarControlesSimulacion();
+    }
+
+    private void ActualizarControlesSimulacion()
+    {
+        var disponible = _navegacion is not null && !ReintentarButton.IsVisible;
+        SimularButton.IsVisible = disponible && _simulacion != EstadoSimulacion.Finalizada;
+        SimularButton.IsEnabled = disponible;
+        SimularButton.Text = _simulacion switch
+        {
+            EstadoSimulacion.EnMarcha => "Pausar",
+            EstadoSimulacion.Pausada => "Reanudar",
+            _ => "Simular"
+        };
+        ReiniciarButton.IsVisible = disponible && _simulacion != EstadoSimulacion.Inactiva;
+        DesviarButton.IsVisible = disponible && Simulando;
     }
 
     // ---- GPS: en el móvil, la posición real del repartidor cada segundo ----
@@ -543,7 +624,8 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     private async Task IniciarGpsAsync(CancellationToken token)
     {
         // En Windows (solo para probar) no hay GPS: se usa el botón Simular
-        if (DeviceInfo.Platform != DevicePlatform.Android || _gpsActivo || _navegacion == null) return;
+        if (DeviceInfo.Platform != DevicePlatform.Android || _gpsActivo || _navegacion == null
+            || _simulacion != EstadoSimulacion.Inactiva) return;
 
         try
         {
@@ -567,7 +649,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
                     new GeolocationListeningRequest(GeolocationAccuracy.Best, TimeSpan.FromSeconds(1)));
                 if (token.IsCancellationRequested)
                     PararGps();
-                else if (_gpsActivo)
+                else if (_gpsActivo && _simulacion == EstadoSimulacion.Inactiva)
                     Seguir(true);
             }
             finally
@@ -608,7 +690,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
 
     private void UsarUbicacion(Microsoft.Maui.Devices.Sensors.Location ubicacion)
     {
-        if (_simulando || !_gpsActivo || _pantalla is null) return;
+        if (_simulacion != EstadoSimulacion.Inactiva || !_gpsActivo || _pantalla is null) return;
 
         // Precisión: cuántos metros puede estar equivocado el GPS.
         // Si es mala (por ejemplo, con la "ubicación aproximada" de Android) no se usa para guiar.

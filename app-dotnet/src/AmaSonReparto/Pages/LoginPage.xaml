@@ -2,6 +2,7 @@
 <!-- Pantalla de inicio de sesión. Fondo suave con una tarjeta blanca. -->
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:controles="clr-namespace:AmaSonReparto.Controles"
              x:Class="AmaSonReparto.Pages.LoginPage"
              Shell.NavBarIsVisible="False"
              BackgroundColor="{StaticResource FondoSuave}">
@@ -53,12 +54,8 @@
                     <Border BackgroundColor="{StaticResource FondoSuave}"
                             StrokeThickness="0"
                             StrokeShape="RoundRectangle 26"
-                            Padding="20,4">
-                        <Entry x:Name="PasswordEntry"
-                               Placeholder="Contraseña"
-                               IsPassword="True"
-                               TextColor="{StaticResource Marca}"
-                               PlaceholderColor="{StaticResource TextoSuave}" />
+                            Padding="20,4,8,4">
+                        <controles:CampoContrasena x:Name="PasswordEntry" Placeholder="Contraseña" />
                     </Border>
 
                     <!-- Mensaje de error: oculto hasta que algo falle -->

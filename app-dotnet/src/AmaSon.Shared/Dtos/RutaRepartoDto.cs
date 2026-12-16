@@ -7,6 +7,7 @@ public sealed record RutaRepartoDto(
     public int Cancelados { get; init; }
     public int Total => EntregadosPrevios + EntregasHechas.Count + Cancelados + Entregas.Count;
     public IReadOnlyList<DevolucionDto> Devoluciones { get; init; } = [];
+    public IReadOnlyList<EntregaDto> PaquetesNoPendientes { get; init; } = [];
 
     // Para navegación, las claves negativas identifican recogidas y nunca se confirman como entregas.
     [System.Text.Json.Serialization.JsonIgnore]
@@ -37,7 +38,10 @@ public sealed record DevolucionDto(int Id, bool Recogida, string Direccion, stri
 
 public sealed record EntregaDto(
     int IdPaquete, int? IdPedido, string Codigo, string Direccion, string CodigoPostal,
-    TipoEntrega Tipo = TipoEntrega.Cliente, int? Orden = null);
+    TipoEntrega Tipo = TipoEntrega.Cliente, int? Orden = null)
+{
+    public string? Estado { get; init; }
+}
 
 public sealed record CoordenadaDto(double Latitud, double Longitud);
 
