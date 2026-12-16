@@ -59,6 +59,8 @@ public sealed class RutasController(
             IdPaquete = tarea.IdPaquete,
             TotalParadas = numeros.Values.Max(),
             NumeroParada = numeros[tarea.IdPaquete],
+            PaquetesParada = numeros.Count(p => p.Key > 0 && p.Value == numeros[tarea.IdPaquete]),
+            RecogidasParada = numeros.Count(p => p.Key < 0 && p.Value == numeros[tarea.IdPaquete]),
             Destino = tarea.Codigo,
             CodigoPedido = tarea.Codigo,
             TipoEntrega = tarea.Tipo,

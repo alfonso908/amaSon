@@ -60,6 +60,10 @@ Verificar(await Estado(7) == 404, "Cancelado o ajeno");
 var entrega = (await api.Mia(null, null, 2, default)).Value;
 Verificar(entrega is { TotalParadas: 2, NumeroParada: 1, CodigoPedido: "B", PermiteConfirmar: true, Aviso: not null }, "Sin proveedor se conserva la tarea");
 Verificar((await api.Mia(null, null, -4, default)).Value is { PermiteConfirmar: false, NumeroParada: 1 }, "No entregar devolución");
+Verificar(entrega is { PaquetesParada: 2, RecogidasParada: 1 }
+    && (await api.Mia(null, null, -4, default)).Value is { PaquetesParada: 2, RecogidasParada: 1 }
+    && (await api.Mia(null, null, 3, default)).Value is { PaquetesParada: 1, RecogidasParada: 0 },
+    "Resumen de parada mixta por dirección y CP");
 repo.Ruta = ruta with { Entregas = [new(8, 8, "D", "Plaza", "28014")] };
 Verificar(await Estado(2) == 404 && (await api.Mia(null, null, 8, default)).Value?.CodigoPedido == "D", "Reasignación");
 repo.Ruta = null;

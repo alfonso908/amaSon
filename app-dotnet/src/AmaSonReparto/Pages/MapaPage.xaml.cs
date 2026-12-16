@@ -220,6 +220,14 @@ public partial class MapaPage : ContentPage, IQueryAttributable
             _paqueteActual = ruta.IdPaquete ?? _paqueteActual;
             FurgonetaLabel.Text = ruta.IdPaquete is null ? ruta.Matricula :
                 $"{(ruta.IdPaquete < 0 ? "Recogida" : "Entrega")} {ruta.NumeroParada}/{ruta.TotalParadas} · {ruta.CodigoPedido}";
+            // Con servidores antiguos se conserva la tarea individual, sin inventar totales.
+            if (ruta.IdPaquete != null && ruta.PaquetesParada is int paquetes && ruta.RecogidasParada is int recogidas)
+            {
+                var tareas = new List<string>();
+                if (paquetes > 0) tareas.Add(paquetes == 1 ? "1 paquete" : $"{paquetes} paquetes");
+                if (recogidas > 0) tareas.Add(recogidas == 1 ? "1 recogida" : $"{recogidas} recogidas");
+                FurgonetaLabel.Text = $"Parada {ruta.NumeroParada}/{ruta.TotalParadas} · {string.Join(" · ", tareas)}";
+            }
             Atajos.IsVisible = !string.IsNullOrWhiteSpace(ruta.DireccionDestino);
             Mas.IsVisible = ruta.Puntos.Count >= 2;
             if (!Mas.IsVisible) Opciones.IsVisible = false;

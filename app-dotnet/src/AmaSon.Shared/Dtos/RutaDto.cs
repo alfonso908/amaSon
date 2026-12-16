@@ -7,6 +7,8 @@ public record RutaDto
     public string Matricula { get; init; } = "";
     public int? IdPaquete { get; init; }
     public int NumeroParada { get; init; }
+    public int? PaquetesParada { get; init; }
+    public int? RecogidasParada { get; init; }
     public int TotalParadas { get; init; }
     public PlanRutaDto? Plan { get; init; }
     public string? Aviso { get; init; }
