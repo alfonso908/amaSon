@@ -1,7 +1,9 @@
 using System.Net;
 using AmaSon.Shared.Dtos;
 using Mapsui;
+using Mapsui.Extensions;
 using Mapsui.Layers;
+using Mapsui.Manipulations;
 using Mapsui.Nts;
 using Mapsui.Projections;
 using Mapsui.Styles;
@@ -27,6 +29,10 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
 
     // A cuántos píxeles de una entrega vale un toque (el ancho de un dedo)
     private const double RadioToque = 24;
+
+    // Píxeles del centro de una marca a la punta del globo con sus datos, y margen del globo con los bordes
+    private const double SeparacionGlobo = 17;
+    private const double MargenGlobo = 8;
 
     // Cada cuánto se pregunta a la API dónde están las furgonetas
     private static readonly TimeSpan EsperaEntrePosiciones = TimeSpan.FromSeconds(5);
@@ -63,6 +69,9 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
         mapa.Layers.Add(_capaFurgonetas);
 
         Mapa.MapTapped += OnMapaTocado;
+        // El globo sigue a su marca cuando el mapa se mueve o se acerca
+        mapa.Navigator.ViewportChanged += (_, _) => Dispatcher.Dispatch(ColocarGlobo);
+        EntregaGlobo.SizeChanged += (_, _) => EncajarGlobo();
         mapa.ViewportInitialized += (_, _) => Encuadrar();
         Mapa.SizeChanged += (_, _) =>
         {
@@ -137,6 +146,7 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
             _rutas = rutas.Where(ruta => !ruta.Terminada)
                 .Concat(rutas.Where(ruta => ruta.Terminada).OrderByDescending(ruta => ruta.Ruta.Fecha)).ToList();
             _colores = Colorear(_rutas);
+            MostrarEntregas([]);
             if (_repartidorPedido is int repartidor)
                 _rutaSeleccionada = rutas.FirstOrDefault(ruta => ruta.IdRepartidor == repartidor)?.Ruta.Id;
             _repartidorPedido = null;
@@ -335,13 +345,13 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
 
     private void MostrarEntrega()
     {
-        EntregaBorder.IsVisible = _tocadas.Count > 0;
+        EntregaGlobo.IsVisible = _tocadas.Count > 0;
         if (_tocadas.Count == 0)
             return;
 
         var (ruta, entrega) = _tocadas[_tocada];
         EntregaPunto.Fill = new Microsoft.Maui.Controls.SolidColorBrush(ColorMaui.FromArgb(_colores[ruta.Ruta.Id]));
-        EntregaTitulo.Text = (entrega.Tipo == TipoEntrega.PuntoRecogida ? "Dejado en un punto de recogida" : "Entregado a domicilio");
+        EntregaTitulo.Text = entrega.Tipo == TipoEntrega.PuntoRecogida ? "En punto de recogida" : "Entregado a domicilio";
         EntregaHora.Text = $"{entrega.Hora.ToLocalTime():dd/MM/yyyy · HH:mm}";
         EntregaDireccion.Text = string.IsNullOrEmpty(entrega.CodigoPostal)
             ? entrega.Destino : $"{entrega.Destino}, {entrega.CodigoPostal}";
@@ -352,7 +362,47 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
         EntregaAproximada.IsVisible = entrega.Aproximada;
         EntregaPedidoButton.IsVisible = entrega.IdPedido is not null;
         EntregaSiguienteButton.IsVisible = _tocadas.Count > 1;
-        EntregaSiguienteButton.Text = $"Siguiente ({_tocada + 1} de {_tocadas.Count})";
+        EntregaSiguienteButton.Text = $"{_tocada + 1} de {_tocadas.Count}  ›";
+        EncajarGlobo();
+    }
+
+    // Dónde cae en la pantalla la marca de la entrega que se está enseñando
+    private ScreenPosition PosicionMarca()
+    {
+        var entrega = _tocadas[_tocada].Entrega;
+        return Mapa.Map.Navigator.Viewport.WorldToScreen(APunto(new(entrega.Lat, entrega.Lon)));
+    }
+
+    // Pone el globo encima de la marca, centrado con ella
+    private void ColocarGlobo()
+    {
+        if (_tocadas.Count == 0 || EntregaGlobo.Height <= 0)
+            return;
+
+        var marca = PosicionMarca();
+        EntregaGlobo.TranslationX = marca.X - EntregaGlobo.Width / 2;
+        EntregaGlobo.TranslationY = marca.Y - SeparacionGlobo - EntregaGlobo.Height;
+    }
+
+    // Si la marca está tan cerca de un borde que el globo no cabe, se mueve el mapa lo justo para que quepa
+    private void EncajarGlobo()
+    {
+        if (_tocadas.Count == 0 || EntregaGlobo.Height <= 0)
+            return;
+
+        var marca = PosicionMarca();
+        var medio = EntregaGlobo.Width / 2 + MargenGlobo;
+        var alto = Cabecera.Y + Cabecera.Height + MargenGlobo + EntregaGlobo.Height + SeparacionGlobo;
+        var x = Math.Max(medio, Math.Min(marca.X, Mapa.Width - medio));
+        var y = Math.Max(marca.Y, alto);
+        if (Math.Abs(x - marca.X) > 1 || Math.Abs(y - marca.Y) > 1)
+        {
+            var vista = Mapa.Map.Navigator.Viewport;
+            Mapa.Map.Navigator.CenterOn(
+                vista.CenterX - (x - marca.X) * vista.Resolution,
+                vista.CenterY + (y - marca.Y) * vista.Resolution);
+        }
+        ColocarGlobo();
     }
 
     // Varios paquetes en el mismo sitio: se va pasando de uno a otro
