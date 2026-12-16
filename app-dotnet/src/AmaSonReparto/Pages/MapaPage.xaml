@@ -83,6 +83,8 @@
                     </Border>
                     <Label x:Name="DestinoLabel" FontSize="17" FontFamily="BricolageSemiBold"
                            TextColor="{StaticResource Marca}" />
+                    <Label x:Name="RedLabel" FontSize="14" FontFamily="BricolageSemiBold" IsVisible="False"
+                           TextColor="{StaticResource AlertaOscura}" />
                     <Label x:Name="GpsLabel" FontSize="14" TextColor="{StaticResource AlertaOscura}" IsVisible="False"/>
                     <VerticalStackLayout x:Name="AccionesParada" Spacing="8">
                         <Grid x:Name="Atajos" ColumnDefinitions="*,*,*" ColumnSpacing="6" IsVisible="False">

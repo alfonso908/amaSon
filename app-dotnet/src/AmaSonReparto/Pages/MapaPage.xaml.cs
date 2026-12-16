@@ -38,7 +38,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     private bool GpsReciente => _posicionGps.HasValue && CalidadGps.Reciente(_ultimaLectura, DateTimeOffset.UtcNow);
 
     // Tiempo mínimo entre dos recálculos de ruta (para no gastar el cupo de OpenRouteService)
-    private static readonly TimeSpan EsperaEntreRecalculos = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan EsperaEntreRecalculos = Navegacion.EsperaEntreRecalculos;
 
     // Cada cuánto se manda la posición de la furgoneta a la API (para el mapa del administrador)
     private static readonly TimeSpan EsperaEntreEnvios = TimeSpan.FromSeconds(5);
@@ -158,7 +158,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         DestinoLabel.TextColor = noche ? Tinta("FondoSuave") : Tinta("Marca");
         RestanteLabel.TextColor = noche ? Tinta("Boton") : Tinta("Marca");
         FurgonetaLabel.TextColor = noche ? Tinta("FondoSuave") : Tinta("TextoSuave");
-        GpsLabel.TextColor = noche ? Tinta("Aviso") : Tinta("AlertaOscura");
+        RedLabel.TextColor = GpsLabel.TextColor = noche ? Tinta("Aviso") : Tinta("AlertaOscura");
         foreach (var boton in Atajos.Children.Concat(Opciones.Children).OfType<Button>().Append(Camara))
         {
             boton.BackgroundColor = noche ? Tinta("Marca") : Tinta("Base");
@@ -187,6 +187,8 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         AplicarTema();
         _relojTema.Start();
         _pantalla = new CancellationTokenSource();
+        Connectivity.Current.ConnectivityChanged += CambioConexion;
+        ActualizarRed();
         _posicionGps = null;
         _abriendoEntrega = false;
         EntregarButton.IsEnabled = true;
@@ -204,6 +206,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
 
     protected override void OnDisappearing()
     {
+        Connectivity.Current.ConnectivityChanged -= CambioConexion;
         _relojTema.Stop();
         _pantalla?.Cancel();
         _pantalla?.Dispose();
@@ -215,6 +218,34 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         base.OnDisappearing();
     }
 
+    // El trayecto y sus pasos viven solo en esta pantalla. No guardar datos del cliente en disco.
+    private bool _sinRed;
+    private void ActualizarRed()
+    {
+        _sinRed = Connectivity.Current.NetworkAccess is NetworkAccess.None or NetworkAccess.ConstrainedInternet;
+        RedLabel.IsVisible = _sinRed;
+        RedLabel.Text = _navegacion == null ? "Sin conexión · Esperando red" :
+            "Sin conexión · Guía local sin recálculo";
+    }
+
+    private void CambioConexion(object? sender, ConnectivityChangedEventArgs e) =>
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            if (_pantalla == null) return;
+            var perdida = _sinRed;
+            ActualizarRed();
+            if (_simulacion != EstadoSimulacion.Inactiva) return;
+            if (perdida && !_sinRed)
+            {
+                _ultimoCalculo = DateTime.MinValue;
+                if (_navegacion == null && ReintentarButton.IsVisible)
+                    _ = CargarRutaAsync();
+                else if (GpsReciente && _posicionGps is { } gps && _ultimaVista is { HayQueRecalcular: true })
+                    _ = CargarRutaAsync(gps.Latitud, gps.Longitud);
+            }
+            if (GpsReciente && _ultimaVista is { } vista && _ruta != null) MostrarIndicacion(vista);
+        });
+
     private async void OnReintentarClicked(object? sender, EventArgs e) =>
         await CargarRutaAsync(GpsReciente ? _posicionGps?.Latitud : null, GpsReciente ? _posicionGps?.Longitud : null);
 
@@ -225,6 +256,16 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         if (pantalla is null || _cargando)
             return;
 
+        ActualizarRed();
+        if (_sinRed)
+        {
+            if (_navegacion == null)
+            {
+                MostrarAviso("Sin conexión", "Se necesita red para cargar el trayecto.");
+                MostrarReintento(true);
+            }
+            return;
+        }
         var token = pantalla.Token;
         _cargando = true;
         _ultimoCalculo = DateTime.UtcNow;
@@ -245,8 +286,9 @@ public partial class MapaPage : ContentPage, IQueryAttributable
 
             if (lat.HasValue && ruta.Aviso is not null && _navegacion is not null)
             {
-                MostrarAviso("No se pudo recalcular", ruta.Aviso);
-                MostrarReintento(true);
+                // La guía anterior sigue siendo válida si el vehículo vuelve al trazado.
+                if (_ultimaVista?.FueraDeRuta == true)
+                    MostrarAviso("Sin recálculo", "Se conserva el recorrido anterior.");
                 return;
             }
 
@@ -346,6 +388,14 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         {
             if (!token.IsCancellationRequested)
             {
+                if (_navegacion != null && lat.HasValue &&
+                    error is HttpRequestException { StatusCode: null or >= HttpStatusCode.InternalServerError } or OperationCanceledException)
+                {
+                    ActualizarRed();
+                    if (_ultimaVista?.FueraDeRuta == true)
+                        MostrarAviso("Sin recálculo", "Se conserva el recorrido anterior.");
+                    return;
+                }
                 if (error is HttpRequestException { StatusCode: HttpStatusCode.NotFound })
                 {
                     PararGps();
@@ -377,6 +427,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         _ultimaVista = null;
         _ruta = null;
         _navegacion = null;
+        ActualizarRed();
         RestablecerSimulacion();
         EntregarButton.IsVisible = false;
         EntregarButton.IsEnabled = true;
@@ -581,11 +632,11 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         if (Simulando)
             _posicionSimulada = estado;
         DibujarPosicion(estado);
-        if (Simulando || GpsReciente) EnviarPosicion(estado);
+        if (!_sinRed && (Simulando || GpsReciente)) EnviarPosicion(estado);
 
         // Se ha salido de la ruta (o va en sentido contrario): pedir una ruta nueva desde donde está
-        if (estado.HayQueRecalcular && _simulacion == EstadoSimulacion.Inactiva
-            && DateTime.UtcNow - _ultimoCalculo > EsperaEntreRecalculos)
+        if (Navegacion.PuedeRecalcular(estado, _sinRed, _simulacion != EstadoSimulacion.Inactiva,
+                DateTime.UtcNow - _ultimoCalculo))
             _ = CargarRutaAsync(lat, lon);
     }
 
@@ -660,7 +711,8 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         if (estado.FueraDeRuta)
         {
             RestanteLabel.Text = "Tiempo por calcular";
-            MostrarAviso("Fuera de la ruta", estado.HayQueRecalcular && _simulacion == EstadoSimulacion.Inactiva
+            MostrarAviso("Fuera de la ruta", _sinRed ? "Recálculo pendiente de conexión" :
+                estado.HayQueRecalcular && _simulacion == EstadoSimulacion.Inactiva
                 && (_cargando || DateTime.UtcNow - _ultimoCalculo > EsperaEntreRecalculos)
                 ? "Recalculando la ruta..." : "Vuelva a la ruta");
             return;

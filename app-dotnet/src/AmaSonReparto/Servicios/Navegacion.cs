@@ -199,6 +199,10 @@ public class Navegacion
     public static bool Aproximacion(EstadoNavegacion estado) =>
         !estado.FueraDeRuta && !estado.HaLlegado && estado.MetrosRestantes <= 200;
 
+    internal static readonly TimeSpan EsperaEntreRecalculos = TimeSpan.FromSeconds(30);
+    internal static bool PuedeRecalcular(EstadoNavegacion estado, bool sinRed, bool simulacion, TimeSpan desdeUltimo) =>
+        estado.HayQueRecalcular && !sinRed && !simulacion && desdeUltimo > EsperaEntreRecalculos;
+
     internal static bool EsNoche(int modo, int hora) => modo == 2 || (modo == 0 && (hora >= 20 || hora < 7));
 
     public static int NivelZoom(double metros, int anterior) => metros switch

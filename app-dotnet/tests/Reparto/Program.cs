@@ -84,6 +84,11 @@ Verificar(Navegacion.Portal("Prado, 12 bis, 3º A") == "12 bis" && Navegacion.Po
     && Navegacion.Portal("Prado, 28014") == null && Navegacion.Portal("Prado s/n") == null, "Portal sin CP ni piso");
 Verificar(Navegacion.EsNoche(0, 20) && Navegacion.EsNoche(0, 6) && !Navegacion.EsNoche(0, 7)
     && !Navegacion.EsNoche(0, 19) && !Navegacion.EsNoche(1, 21) && Navegacion.EsNoche(2, 12), "Tema automático y manual");
+var desvio = nav.Actualizar(40, -3.1) with { HayQueRecalcular = true };
+Verificar(!Navegacion.PuedeRecalcular(desvio, true, false, TimeSpan.MaxValue)
+    && Navegacion.PuedeRecalcular(desvio, false, false, TimeSpan.MaxValue)
+    && !Navegacion.PuedeRecalcular(desvio, false, true, TimeSpan.MaxValue)
+    && !Navegacion.PuedeRecalcular(desvio, false, false, TimeSpan.FromSeconds(10)), "Recálculo condicionado por cobertura y simulación");
 var larga = new Navegacion(new RutaDto { Puntos = Enumerable.Range(0, 2000).Select(i => new[] { 40 + i * .00001, -3 }).ToList() });
 var reloj = Stopwatch.StartNew();
 for (var i = 0; i < 500; i++) larga.Actualizar(40 + i * .00001, -3);
