@@ -12,10 +12,10 @@ namespace AmaSonApi.Controllers;
 [Route("api/entregas")]
 [Authorize(Roles = Roles.Repartidor)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class EntregasController(IRutaRepartoRepository rutas, RepartoFake reparto) : ControllerBase
+public sealed class EntregasController(IRutaRepartoRepository rutas, IRepartoRepository reparto) : ControllerBase
 {
     // POST api/entregas
-    // Confirma la entrega del pedido actual. Cliente: QR del paquete + DNI.
+    // Confirma la entrega del pedido actual. Cliente: QR del paquete + DNI + firma.
     // Punto de recogida: QR del paquete + QR del punto.
     [HttpPost]
     public async Task<ActionResult<EntregaHechaDto>> Confirmar(
@@ -31,10 +31,9 @@ public sealed class EntregasController(IRutaRepartoRepository rutas, RepartoFake
         var ruta = await rutas.BuscarActualAsync(idRepartidor, cancellationToken);
         if (ruta is null)
             return Problem(statusCode: 404, detail: "No tienes una ruta asignada.");
-        if (!ruta.PermiteConfirmar)
-            return Problem(statusCode: 501, detail: "La confirmación está disponible en las rutas de demostración.");
 
-        var (entrega, error) = reparto.Confirmar(idRepartidor, ruta, peticion, new(lat, lon));
+        var (entrega, error) = await reparto.ConfirmarEntregaAsync(
+            idRepartidor, ruta.Id, peticion, new(lat, lon), cancellationToken);
         return entrega is null ? Problem(statusCode: 400, detail: error) : Ok(entrega);
     }
 }

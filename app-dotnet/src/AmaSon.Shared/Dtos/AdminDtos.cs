@@ -41,7 +41,7 @@ public sealed record PosicionFurgonetaDto(
 }
 
 // Lo que manda el móvil del repartidor cada pocos segundos mientras sigue su ruta.
-public sealed record EnviarPosicionRequest(double Latitud, double Longitud, double? Rumbo);
+public sealed record EnviarPosicionRequest(double Latitud, double Longitud, bool Simulada = false);
 
 // Un punto de recogida de la lista del administrador, con cuántos paquetes tiene.
 public sealed record PuntoAdminDto(

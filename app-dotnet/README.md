@@ -166,8 +166,7 @@ dotnet build src/AmaSonReparto -f net10.0-android
 
 Usa User Secrets de `src/AmaSonApi` con las claves siguientes, sin publicar sus valores.
 
-- `ConnectionStrings:AmaSonLectura` contiene la conexión MySQL de clase. Tiene prioridad sobre `AmaSonDb`. Se conserva este nombre por compatibilidad con el esquema del instituto.
-- `Datos:Temporales` debe estar en `false` para leer MySQL. En desarrollo, `true` utiliza usuarios y datos ficticios en memoria.
+- `ConnectionStrings:AmaSonLectura` contiene la conexión MySQL. Es obligatoria: todos los datos salen de la base y, sin ella, la API no arranca. Se llama «Lectura» por compatibilidad con lo ya configurado, pero la API también escribe con ella.
 
 La cuenta MySQL solo tiene permiso sobre su propia base (`1DAM_alumnoXX`). Con otra base el servidor responde `Access denied ... to database`. La dirección del servidor (`HOST`) y el usuario no se escriben aquí porque este repositorio es público: pídelos al grupo.
 
@@ -181,50 +180,38 @@ La contraseña queda entre comillas simples, así que funciona aunque lleve `;`,
 
 La conexión al servidor usa TLS sin validar la identidad del servidor. No requiere configurar una huella ni un archivo PEM.
 
-**Diferencias del esquema del instituto** con el provisional de `bdTest` (la API ya las tiene en cuenta con `AmaSonLectura`):
+**El esquema que espera la API** es el del instituto (v11). El provisional de `bdTest` ya no funciona:
 
-- La columna del punto de recogida en `paquete` es `id_punto` (no `id_punto_recogida`).
+- La columna del punto de recogida en `paquete` es `id_punto`.
 - Los estados de `paquete` son `en_preparacion`, `enviado`, `en_reparto`, `en_punto_recogida`, `entregado`, `cancelado` y `devuelto`.
 - No hay rol `Administrador`: los roles **Ceo** y **Logistica** entran en la app como administradores. `Repartidor` y `PuntoRecogida` entran con su rol; el resto (`Cliente`, `Compras`, `Contabilidad`, `JefeAdministracion`, `JefeLogistica`) no pueden entrar en la app.
 - Las contraseñas están guardadas con **BCrypt**.
 
-Las operaciones disponibles dependen de los permisos de la cuenta MySQL. El login consulta la cuenta y la posición se mantiene en memoria. En desarrollo hay que iniciar sesión de nuevo al reiniciar la API. La cuenta de la aplicación es distinta de la cuenta MySQL.
+Las operaciones disponibles dependen de los permisos de la cuenta MySQL. En desarrollo hay que iniciar sesión de nuevo al reiniciar la API. La cuenta de la aplicación es distinta de la cuenta MySQL.
 
 Desde esta carpeta ejecuta `iniciar.bat` para Windows o `instalar-movil.bat` para Android por USB. Los lanzadores reutilizan la API que esté escuchando en el puerto 5164. Reiníciala si has cambiado el código o la configuración. No ejecutes scripts SQL sobre el servidor compartido.
 
-Para abrir la app de Windows con datos de prueba, haz doble clic en `iniciar-local.bat`. El lanzador abre la API local en el puerto 5165 y dirige la app a ese puerto. Para ver la ruta de Javier López, entra con `javier.lopez@example.com` y la contraseña `1234`. Al terminar, cierra la app y la ventana «amaSon API local».
+> **Ojo: todo lo que hagas en la app se guarda en la base compartida.** Comenzar una ruta, confirmar una entrega, dar de alta a alguien o simular el recorrido escribe datos de verdad. Para hacer pruebas, usa una copia local (ver más abajo).
 
-Para probar la misma ruta en Android, conecta el móvil por USB, acepta la depuración USB y ejecuta `instalar-movil-local.bat`. El lanzador instala y abre la app y conecta el móvil a la API de prueba del PC. Para volver al modo habitual en el móvil, ejecuta `instalar-movil.bat`. El lanzador local compila la app con `-p:ApiLocal=true` para que use la API del PC en vez de la de Render (sección 5.2).
+Esos lanzadores abren una app que usa la API de Render. Para probar cambios de la API antes de publicarlos, usa `iniciar-local.bat` (Windows) o `instalar-movil-local.bat` (Android): arrancan la API de tu PC en el puerto 5165 y la app se conecta a ella. Los datos son los de la conexión que tengas en los user-secrets. Al terminar, cierra la app y la ventana «amaSon API local». Para volver al modo habitual en el móvil, ejecuta `instalar-movil.bat`.
 
 El lanzador de Android usa letras de unidad temporales para acortar las rutas de compilación y evitar el error `APT2265` de AAPT2 cuando hay tildes en la ruta. Las libera al terminar la compilación.
 
-### Base local de pruebas con escritura
+### Base local para hacer pruebas
 
-Reserva `AmaSonDb` para una instancia de pruebas propia con el esquema provisional. No uses aquí las credenciales del instituto.
-
-La cadena de conexión **no se sube a Git** porque lleva la contraseña de MySQL. Cada uno la guarda en su equipo con **user-secrets**:
+Para probar sin tocar la base compartida, carga el esquema v11 (`database/` en `rama-ricardo`) en un MySQL de tu equipo y guarda **esa** conexión en el mismo secreto:
 
 ```powershell
-dotnet user-secrets set "ConnectionStrings:AmaSonDb" "Server=HOST;Port=3306;Database=NOMBRE_BD;User=USUARIO;Password=CLAVE;" --project src/AmaSonApi
+dotnet user-secrets set "ConnectionStrings:AmaSonLectura" "Server=localhost;Port=3306;Database=amason;User=USUARIO;Password=CLAVE;" --project src/AmaSonApi
 ```
 
-`NOMBRE_BD` es el nombre de tu base local. Si la contraseña lleva `;`, `'` o `"`, escríbela entre comillas simples: `Password='mi;clave';` (y una `'` dentro se pone doble: `''`).
+Con `localhost` no se exige TLS. Si la contraseña lleva `;`, `'` o `"`, escríbela entre comillas simples: `Password='mi;clave';` (y una `'` dentro se pone doble: `''`).
 
 Evita imprimir la lista completa de secretos o compartirla en capturas.
 
-### Clave para el login (JWT) — opcional en desarrollo
+### Clave para el login (JWT)
 
-La API firma los tokens de login con una clave secreta. Para que funcione nada más clonar, `appsettings.Development.json` ya trae una **clave de prueba, solo para desarrollo**. No tienes que hacer nada para usar el usuario de prueba.
-
-Si quieres tu propia clave (y es **obligatorio** en el servidor real), genérala con estos dos comandos. La de user-secrets tiene prioridad sobre la de prueba:
-
-```powershell
-$clave = [Convert]::ToBase64String((1..48 | ForEach-Object { Get-Random -Maximum 256 }))
-```
-
-```powershell
-dotnet user-secrets set "Jwt:Key" $clave --project src/AmaSonApi
-```
+La API firma los tokens de login con una clave secreta. En desarrollo no hay que hacer nada: crea una al azar en cada arranque, y por eso hay que volver a iniciar sesión al reiniciarla. En el servidor es obligatoria (`Jwt__Key`, sección 6).
 
 ### Usuarios de la base real (instituto y Render)
 
@@ -240,42 +227,24 @@ Son las cuentas de la base del instituto con un rol que la app acepta. Es la bas
 | `sergio.navarro@amason.com`  | Repartidor     | Repartidor           |
 | 3 cuentas de tiendas (correos externos, no se publican) | PuntoRecogida | Punto de recogida |
 
-**Las contraseñas no se escriben aquí**: en la base solo está su hash BCrypt y este repositorio es público. Pídelas a quien gestiona la base. Las cuentas de la tabla siguiente **no** existen en la base real.
-
-### Usuarios de prueba (solo en memoria)
-
-En desarrollo, sin ninguna de las dos conexiones, la API carga usuarios y rutas de prueba en memoria. Los usuarios cortos solo existen en el modo de prueba en memoria.
-
-Si tienes guardada la conexión a MySQL pero quieres seguir con los datos de prueba (por ejemplo, porque el servidor no está encendido), no hace falta borrarla. Activa este interruptor y reinicia la API:
-
-```powershell
-dotnet user-secrets set "Datos:Temporales" "true" --project src/AmaSonApi
-```
-
-Para volver a usar MySQL: `dotnet user-secrets remove "Datos:Temporales" --project src/AmaSonApi`. Si la API no puede conectar con MySQL, el login lo dice en pantalla ("La API no puede conectar con la base de datos").
-
-El login devuelve el rol de cada cuenta:
-
-| Email                        | Contraseña    | Rol           |
-| ---------------------------- | -------------- | ------------- |
-| `ernesto.cazzo@amason.com` | `amason1234` | Administrador |
-| `ana.lopez@amason.com`     | `amason1234` | Repartidor    |
-| `luis.sanchez@amason.com`  | `amason1234` | Repartidor    |
-| `admin@amason.es`          | `1234`       | Administrador |
-| `repartidor@amason.es`     | `1234`       | Repartidor    |
-| `punto@amason.es`          | `1234`       | Punto de recogida |
+**Las contraseñas no se escriben aquí**: en la base solo está su hash BCrypt y este repositorio es público. Pídelas a quien gestiona la base. Ya no hay usuarios de prueba: solo entran las cuentas de la base.
 
 Para probar el login sin la app, arranca la API y abre `src/AmaSonApi/AmaSonApi.http` en VS Code ("Send Request").
 
-Al usar el SQL de `bdTest`, las contraseñas de prueba con SHA-256 funcionan en el entorno `Development`. Las cuentas de un servidor real deben tener contraseñas guardadas con BCrypt.
-
 ### Furgoneta, entregas y recorrido
 
-Entra con `ana.lopez@amason.com` para ver la furgoneta `1234LMN` y los dos paquetes de la ruta de prueba. Entra con `luis.sanchez@amason.com` para ver la furgoneta `5678KJH` con una ruta planificada sin paquetes. En modo de prueba en memoria, también puedes usar `repartidor@amason.es` con `1234` para probar dos entregas de ejemplo en Málaga.
+Entra con la cuenta de un repartidor. **Inicio** enseña su ruta actual: la que tiene en curso o, si no hay, la siguiente planificada. **Comenzar ruta** la pone en curso en la base de datos (solo si es de hoy y su furgoneta está disponible) y pasa a «en reparto» los paquetes ya cargados.
 
 **Pedidos** muestra la matrícula y los paquetes pendientes del repartidor autenticado. **Mapa** abre la primera parada del recorrido. Toca otra entrega en **Pedidos** para navegar a esa dirección. En Android se usa el GPS para seguir el trayecto y recalcularlo si te desvías. En Windows, usa **Simular** para ver las indicaciones y el avance.
 
-En las rutas de demostración, **Confirmar entrega** comprueba el QR del paquete y el DNI o NIE del receptor. Para un punto de recogida, pide el QR del paquete y el QR del punto. Con `repartidor@amason.es`, el paquete `AMS-DEMO-000007` de la Alameda Principal usa el código de punto `AMS-PR-0001`. Puedes introducir los códigos a mano en Windows. Las confirmaciones de demostración aparecen en el mapa y se pierden al reiniciar la API.
+Con la ruta en curso, **Confirmar entrega** pide el QR del paquete y, según el destino:
+
+- **Cliente**: el DNI o NIE de quien lo recoge y su firma en la pantalla (la base no admite una entrega a domicilio sin ellos). El paquete pasa a `entregado`.
+- **Punto de recogida**: el QR del punto. El paquete pasa a `en_punto_recogida`.
+
+Los códigos se pueden escribir a mano. Cada entrega registra un evento en `evento_seguimiento` con la ubicación y los triggers cambian el estado del paquete. La firma se guarda como un texto corto en `paquete.firma_url` (ver `FirmaCompacta.cs`), no como un archivo: la web todavía no la sabe enseñar. La app no termina la ruta: de momento se hace desde la web.
+
+Mientras se navega, la posición se guarda en `posicion_vehiculo` cada 5 segundos. Las del botón **Simular** se marcan como simuladas.
 
 Para calcular el recorrido, crea una cuenta en [HeiGIT](https://account.heigit.org/), abre **API Key** y pulsa **Copiar** junto a **Basic Key**. El botón de las flechas regenera la clave. Guarda la clave en los secretos locales de la API. Las rutas salen del almacén de Málaga (Avenida de Velázquez 100, polígono de Guadaljaire), que ya viene en `appsettings.json` (también vale para Render). Solo hace falta guardar las coordenadas si el almacén es otro.
 
@@ -290,23 +259,23 @@ Reinicia la API tras configurar los secretos. La clave anterior `Rutas:ApiKey` t
 
 ### Administrador
 
-Entra con `admin@amason.es` (`1234`) o `ernesto.cazzo@amason.com` para ver la barra del administrador:
+Entra con una cuenta con rol Ceo o Logistica para ver la barra del administrador:
 
 - **Rutas**: las rutas actuales de todos los repartidores en un mapa, cada una de un color, con el almacén y las paradas. Toca una tarjeta de abajo para acercarte a esa ruta (y otra vez, o **Ver todas las rutas**, para volver). Si una furgoneta se aleja más de 150 m de su recorrido (se cambia con `Rutas:DesvioMetros`), sale un aviso naranja bajo el resumen con el repartidor, la distancia y desde qué hora; su furgoneta lleva un anillo naranja y su tarjeta se marca. Tocar el aviso acerca el mapa a ella. Necesita el recorrido calculado (clave de OpenRouteService) y no avisa cuando ya ha hecho todas las entregas y vuelve al almacén. Las líneas necesitan la clave de OpenRouteService, igual que el mapa del repartidor.
-- **Repartidores**: la lista con la furgoneta y el progreso de cada uno. **+ Nuevo** da de alta a un repartidor (la contraseña se guarda con BCrypt y debe tener al menos 8 caracteres). **Dar de baja** impide que vuelva a iniciar sesión, pero no borra sus rutas ni sus entregas; **Reactivar** lo deshace.
+- **Repartidores**: la lista con la furgoneta y el progreso de cada uno. **+ Nuevo** da de alta a un repartidor, con su cuenta `nombre@amason.com` y su ficha de empleado (la contraseña se guarda con BCrypt y debe tener al menos 8 caracteres). **Dar de baja** impide que vuelva a iniciar sesión, pero no borra sus rutas ni sus entregas; **Reactivar** lo deshace.
 - **Pedidos**: los pedidos de los clientes, del más reciente al más antiguo, con buscador (cliente o número) y filtro por estado. Al tocar uno se ven sus productos (cantidad, precio e importe), los totales, el cliente, la forma de pago y los paquetes en los que se envía.
 - **Puntos**: los puntos de recogida con su dirección, su QR y cuántos paquetes tienen en el punto y en camino. **+ Nuevo** da de alta una tienda o kiosco: sus datos (nombre comercial, CIF, dirección, horario y teléfono) y el email y la contraseña con los que entrará en la app como punto de recogida.
 
-La API protege todo esto con el rol del token: un repartidor recibe un 403 si llama a `api/admin/...`. En MySQL, los pedidos salen de `pedido`, `linea_pedido`, `producto`, `categoria`, `cliente` y `paquete`; el alta de un punto crea, en una sola transacción, su fila en `usuario` (con el rol de punto de recogida) y la de `punto_colaborador`, ya aprobada. Con los datos de prueba en memoria, las altas y bajas se pierden al reiniciar la API.
+La API protege todo esto con el rol del token: un repartidor recibe un 403 si llama a `api/admin/...`. En MySQL, los pedidos salen de `pedido`, `linea_pedido`, `producto`, `categoria`, `cliente` y `paquete`; el alta de un punto crea, en una sola transacción, su fila en `usuario` (con el rol de punto de recogida) y la de `punto_colaborador`, ya aprobada.
 
 ### Punto de recogida
 
-Entra con `punto@amason.es` (`1234`), el **Kiosco Alameda** de las rutas de demostración:
+Entra con la cuenta de un punto de recogida:
 
 - **Paquetes**: los que ya están en el punto esperando al cliente y los que vienen de camino (con la furgoneta y el repartidor que los trae).
-- **Mi QR**: el código del punto (`AMS-PR-0001`), el que escanea el repartidor al dejar un paquete. Cuando `repartidor@amason.es` confirma `AMS-DEMO-000007` con ese QR, el paquete pasa de "En camino" a "En el punto".
+- **Mi QR**: el código del punto (por ejemplo, `AMS-PR-0016`), el que escanea el repartidor al dejar un paquete. Al confirmarlo, el paquete pasa de "En camino" a "En el punto".
 
-En MySQL, el punto es un usuario con el rol `punto_colaborador` (o `PuntoRecogida`) y su fila en `punto_colaborador`. Su código QR es `AMS-PR-` seguido de su `id_usuario` con 4 cifras (por ejemplo, `AMS-PR-0016`). Los paquetes "en camino" son los suyos en estado `registrado`, `enviado` o `en_reparto`, y los que están "en el punto", los de estado `en_punto` o `en_punto_recogida` (según el esquema).
+En MySQL, el punto es un usuario con el rol `PuntoRecogida` y su fila en `punto_colaborador`. Su código QR es `AMS-PR-` seguido de su `id_usuario` con 4 cifras (por ejemplo, `AMS-PR-0016`). Los paquetes "en camino" son los suyos en estado `en_preparacion`, `enviado` o `en_reparto`, y los que están "en el punto", los de estado `en_punto_recogida`.
 
 ---
 
@@ -450,12 +419,12 @@ dotnet tool install --global dotnet-ef --version 9.0.23
 
 - [X] Solución y proyectos creados (API, app Android y librería compartida)
 - [X] Paquetes NuGet instalados y con versiones fijadas
-- [X] Login de repartidores (JWT) con usuarios de prueba en memoria
-- [X] Login y lectura de la ruta asignada desde MySQL cuando se configura la conexión
+- [X] Login de repartidores (JWT) con las cuentas de la base de datos
+- [X] Todos los datos en MySQL, sin datos de prueba en memoria
 - [ ] Bloquear las demás pantallas de la app si no hay sesión iniciada
 - [X] App: matrícula, paquetes pendientes y navegación paso a paso con GPS o simulador
-- [X] Confirmación de entrega por QR en rutas de demostración
-- [ ] Guardar confirmaciones de entrega en MySQL
+- [X] Comenzar la ruta y confirmar entregas (QR, DNI y firma) guardándolo en MySQL
+- [ ] Terminar la ruta desde la app
 - [X] Administrador: mapa con todas las rutas, lista de repartidores, altas y bajas
 - [X] Punto de recogida: inicio de sesión, paquetes que le llegan y su código QR
 - [X] Administrador: pedidos con sus productos y alta de puntos de recogida

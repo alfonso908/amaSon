@@ -1,12 +1,11 @@
 @echo off
 setlocal
-title amaSon - Datos de prueba
+title amaSon - API de este PC
 cd /d "%~dp0"
 
-set "Datos__Temporales=true"
 set "ASPNETCORE_ENVIRONMENT=Development"
 set "AMASON_API_LOCAL=http://localhost:5165/"
-set "COMPROBAR_API=curl.exe --silent --fail --max-time 2 --output nul %AMASON_API_LOCAL%openapi/v1.json"
+set "COMPROBAR_API=curl.exe --silent --fail --max-time 2 --output nul %AMASON_API_LOCAL%salud"
 
 %COMPROBAR_API%
 if not errorlevel 1 (
@@ -28,7 +27,7 @@ pause
 exit /b 1
 
 :abrir_app
-echo Abriendo amaSon con datos de prueba...
+echo Abriendo amaSon con la API de este PC (datos reales de MySQL)...
 dotnet run --project src\AmaSonReparto -p:EnWindows=true
 if errorlevel 1 (
     echo No se pudo abrir la app. Revisa los mensajes de arriba.

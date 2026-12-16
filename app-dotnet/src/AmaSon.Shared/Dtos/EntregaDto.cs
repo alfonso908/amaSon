@@ -3,7 +3,7 @@ namespace AmaSon.Shared.Dtos;
 // Adónde va el pedido: a casa del cliente o a un punto de recogida (tienda, taquilla...)
 public enum TipoEntrega
 {
-    Cliente = 0,       // Se pide el DNI de quien lo recoge y se escanea el QR del paquete
+    Cliente = 0,       // Se escanea el QR del paquete y se piden el DNI y la firma de quien lo recoge
     PuntoRecogida = 1  // Se escanea el QR del paquete y el QR del punto de recogida
 }
 
@@ -12,6 +12,7 @@ public class ConfirmarEntregaRequest
 {
     public string CodigoPedido { get; set; } = ""; // Leído del QR del paquete
     public string? Dni { get; set; }               // Solo si es un cliente
+    public string? Firma { get; set; }             // Solo si es un cliente (ver FirmaCompacta)
     public string? CodigoPunto { get; set; }       // Solo si es un punto de recogida (QR del punto)
 
     // Dónde estaba el repartidor al entregar: es la marca que se ve en la ruta

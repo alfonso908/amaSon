@@ -9,14 +9,13 @@ internal sealed class RepartidorRepositoryMySql(MySqlDataSource mysql) : IRepart
     {
         const string sql = """
             SELECT u.id_usuario, CONCAT_WS(' ', u.nombre, u.apellidos), u.email, u.password_hash,
-                   CASE WHEN r.nombre IN ('punto_colaborador', 'PuntoRecogida') THEN 'PuntoRecogida'
-                        -- En la base real no hay rol "Administrador": Ceo y Logistica entran como tal.
+                   CASE -- En la base no hay rol "Administrador": Ceo y Logistica entran como tal.
                         WHEN r.nombre IN ('Ceo', 'Logistica') THEN 'Administrador'
                         ELSE r.nombre END
             FROM usuario u
             JOIN rol r ON r.id_rol = u.id_rol
             WHERE u.email = @email AND u.activo = TRUE
-              AND r.nombre IN ('Administrador', 'Ceo', 'Logistica', 'Repartidor', 'PuntoRecogida', 'punto_colaborador')
+              AND r.nombre IN ('Ceo', 'Logistica', 'Repartidor', 'PuntoRecogida')
             """;
         await using var conexion = await mysql.OpenConnectionAsync(cancellationToken);
         await using var comando = new MySqlCommand(sql, conexion);
@@ -66,16 +65,25 @@ internal sealed class RepartidorRepositoryMySql(MySqlDataSource mysql) : IRepart
     public async Task<Repartidor?> CrearRepartidorAsync(
         string nombre, string apellidos, string email, string passwordHash, CancellationToken cancellationToken)
     {
-        // El id del rol se busca por su nombre, así no depende de cómo se numeró en la base de datos.
-        const string sql = """
-            INSERT INTO usuario (email, password_hash, nombre, apellidos, id_rol, activo)
-            SELECT @email, @hash, @nombre, @apellidos, id_rol, TRUE
+        // 1. La cuenta. El id del rol se busca por su nombre, así no depende de cómo se numeró en la base de datos.
+        const string sqlUsuario = """
+            INSERT INTO usuario (email, tipo_email, password_hash, nombre, apellidos, id_rol, activo)
+            SELECT @email, 'corporativo', @hash, @nombre, @apellidos, id_rol, TRUE
             FROM rol
             WHERE nombre = 'Repartidor';
             SELECT LAST_INSERT_ID();
             """;
+        // 2. Su ficha de empleado: sin ella no se le pueden asignar rutas.
+        const string sqlEmpleado = """
+            INSERT INTO empleado (id_usuario, id_departamento, puesto, fecha_contratacion, disponibilidad)
+            SELECT @id, id_departamento, 'Repartidor', CURRENT_DATE, 'disponible'
+            FROM departamento
+            WHERE nombre = 'Reparto'
+            """;
         await using var conexion = await mysql.OpenConnectionAsync(cancellationToken);
-        await using var comando = new MySqlCommand(sql, conexion);
+        // Las dos cosas o ninguna: si falla la ficha, no queda una cuenta suelta
+        await using var transaccion = await conexion.BeginTransactionAsync(cancellationToken);
+        await using var comando = new MySqlCommand(sqlUsuario, conexion, transaccion);
         comando.Parameters.AddWithValue("@email", email);
         comando.Parameters.AddWithValue("@hash", passwordHash);
         comando.Parameters.AddWithValue("@nombre", nombre);
@@ -86,6 +94,12 @@ internal sealed class RepartidorRepositoryMySql(MySqlDataSource mysql) : IRepart
             if (id == 0)
                 throw new InvalidOperationException("No existe el rol 'Repartidor' en la base de datos.");
 
+            await using var ficha = new MySqlCommand(sqlEmpleado, conexion, transaccion);
+            ficha.Parameters.AddWithValue("@id", id);
+            if (await ficha.ExecuteNonQueryAsync(cancellationToken) == 0)
+                throw new InvalidOperationException("No existe el departamento 'Reparto' en la base de datos.");
+            await transaccion.CommitAsync(cancellationToken);
+
             return new Repartidor
             {
                 Id = id,
@@ -95,7 +109,8 @@ internal sealed class RepartidorRepositoryMySql(MySqlDataSource mysql) : IRepart
                 Rol = AmaSon.Shared.Roles.Repartidor
             };
         }
-        catch (MySqlException error) when (error.ErrorCode == MySqlErrorCode.DuplicateKeyEntry)
+        catch (MySqlException error) when (error.ErrorCode == MySqlErrorCode.DuplicateKeyEntry
+            || error.Message == "error.usuario.etiqueta_usada") // El trigger lo comprueba antes que la clave única
         {
             return null; // Ya hay una cuenta con ese email
         }

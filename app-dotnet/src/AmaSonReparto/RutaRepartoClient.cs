@@ -55,21 +55,30 @@ internal static class RutaRepartoClient
         return await respuesta.Content.ReadFromJsonAsync<T>(cancellationToken);
     }
 
-    public static async Task<string?> ConfirmarEntregaAsync(ConfirmarEntregaRequest entrega)
+    public static Task<string?> ConfirmarEntregaAsync(ConfirmarEntregaRequest entrega) =>
+        EnviarAsync("api/entregas", entrega, "No se pudo confirmar la entrega.");
+
+    // La ruta pasa a "en curso" en la base de datos. Devuelve el error, o null si va bien.
+    public static Task<string?> ComenzarRutaAsync(int idRuta) =>
+        EnviarAsync(string.Create(CultureInfo.InvariantCulture, $"api/reparto/rutas/{idRuta}/comenzar"), null,
+            "No se pudo comenzar la ruta.");
+
+    private static async Task<string?> EnviarAsync(string ruta, object? contenido, string errorPorDefecto)
     {
         try
         {
-            using var peticion = await CrearPeticionAsync(HttpMethod.Post, "api/entregas");
-            peticion.Content = JsonContent.Create(entrega);
+            using var peticion = await CrearPeticionAsync(HttpMethod.Post, ruta);
+            if (contenido is not null)
+                peticion.Content = JsonContent.Create(contenido, contenido.GetType());
             using var respuesta = await Api.SendAsync(peticion);
             if (respuesta.IsSuccessStatusCode)
                 return null;
 
             if (respuesta.StatusCode == HttpStatusCode.Unauthorized)
-                return "Vuelve a iniciar sesión para confirmar la entrega.";
+                return "Vuelve a iniciar sesión para continuar.";
 
             var problema = await respuesta.Content.ReadFromJsonAsync<Problema>();
-            return problema?.Detail ?? "No se pudo confirmar la entrega.";
+            return problema?.Detail ?? errorPorDefecto;
         }
         catch (Exception error) when (error is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
         {
@@ -79,12 +88,12 @@ internal static class RutaRepartoClient
 
     // Manda dónde está la furgoneta para que el administrador la vea en su mapa.
     // Si falla (sin cobertura, por ejemplo) no pasa nada: se vuelve a mandar unos segundos después.
-    public static async Task EnviarPosicionAsync(double latitud, double longitud, double? rumbo)
+    public static async Task EnviarPosicionAsync(double latitud, double longitud, bool simulada)
     {
         try
         {
             using var peticion = await CrearPeticionAsync(HttpMethod.Put, "api/reparto/posicion");
-            peticion.Content = JsonContent.Create(new EnviarPosicionRequest(latitud, longitud, rumbo));
+            peticion.Content = JsonContent.Create(new EnviarPosicionRequest(latitud, longitud, simulada));
             using var plazo = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             using var _ = await Api.SendAsync(peticion, plazo.Token);
         }

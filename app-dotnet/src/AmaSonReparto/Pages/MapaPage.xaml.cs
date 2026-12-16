@@ -373,7 +373,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
             return;
 
         _ultimoEnvio = DateTime.UtcNow;
-        _ = RutaRepartoClient.EnviarPosicionAsync(estado.Lat, estado.Lon, estado.Rumbo);
+        _ = RutaRepartoClient.EnviarPosicionAsync(estado.Lat, estado.Lon, _simulando);
     }
 
     private void MostrarIndicacion(EstadoNavegacion estado)
@@ -397,7 +397,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
             InstruccionLabel.Text = _ruta.DireccionDestino;
             LuegoLabel.IsVisible = false;
             RestanteLabel.Text = _ruta.PermiteConfirmar
-                ? _ruta.TipoEntrega == TipoEntrega.Cliente ? "QR del paquete y DNI" : "QR del paquete y del punto"
+                ? _ruta.TipoEntrega == TipoEntrega.Cliente ? "QR del paquete, DNI y firma" : "QR del paquete y del punto"
                 : "Entrega";
             return;
         }

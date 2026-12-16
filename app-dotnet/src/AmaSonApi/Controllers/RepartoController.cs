@@ -13,7 +13,7 @@ namespace AmaSonApi.Controllers;
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [Route("api/reparto")]
 public sealed class RepartoController(
-    IRutaRepartoRepository rutas, PlanificadorRutas planificador, PosicionesFurgonetas posiciones,
+    IRutaRepartoRepository rutas, IRepartoRepository reparto, PlanificadorRutas planificador,
     VigilanciaRutas vigilancia) : ControllerBase
 {
     [HttpGet("devoluciones")]
@@ -50,10 +50,23 @@ public sealed class RepartoController(
         return Ok(planificada);
     }
 
-    // PUT api/reparto/posicion   con un JSON: { "latitud", "longitud", "rumbo" }
+    // POST api/reparto/rutas/7/comenzar
+    // La ruta pasa a "en curso" y sus paquetes cargados, a "en reparto".
+    [HttpPost("rutas/{id:int}/comenzar")]
+    public async Task<IActionResult> Comenzar(int id, CancellationToken cancellationToken)
+    {
+        if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var idRepartidor))
+            return Unauthorized();
+
+        return await reparto.ComenzarRutaAsync(idRepartidor, id, cancellationToken) is { } error
+            ? Problem(statusCode: 409, detail: error)
+            : NoContent();
+    }
+
+    // PUT api/reparto/posicion   con un JSON: { "latitud", "longitud", "simulada" }
     // El móvil del repartidor la manda cada pocos segundos para que el administrador vea la furgoneta en el mapa.
     [HttpPut("posicion")]
-    public IActionResult Posicion(EnviarPosicionRequest peticion)
+    public async Task<IActionResult> Posicion(EnviarPosicionRequest peticion, CancellationToken cancellationToken)
     {
         if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var idRepartidor))
             return Unauthorized();
@@ -61,8 +74,8 @@ public sealed class RepartoController(
         if (!OpenRouteServiceCliente.CoordenadasValidas(peticion.Latitud, peticion.Longitud))
             return Problem(statusCode: 400, detail: "Indica una latitud y una longitud válidas.");
 
-        var rumbo = peticion.Rumbo is double grados && double.IsFinite(grados) ? (grados % 360 + 360) % 360 : (double?)null;
-        posiciones.Guardar(idRepartidor, peticion.Latitud, peticion.Longitud, rumbo);
+        await reparto.GuardarPosicionAsync(
+            idRepartidor, peticion.Latitud, peticion.Longitud, peticion.Simulada, cancellationToken);
         vigilancia.Comprobar(idRepartidor, peticion.Latitud, peticion.Longitud);
         return NoContent();
     }

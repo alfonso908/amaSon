@@ -3,22 +3,25 @@
 
 @api = http://localhost:5164
 
+# Cuentas reales de la base de datos. Escribe aquí la contraseña para probar, pero NO la subas a Git.
+@password = ESCRIBE_LA_CONTRASEÑA
+
 ### Login de administrador → 200 con "rol": "Administrador"
 POST {{api}}/api/auth/login
 Content-Type: application/json
 
 {
-  "email": "admin@amason.es",
-  "password": "1234"
+  "email": "carlos.ruiz@amason.com",
+  "password": "{{password}}"
 }
 
-### Login correcto (repartidor de prueba) → 200 con "rol": "Repartidor"
+### Login correcto (repartidor) → 200 con "rol": "Repartidor"
 POST {{api}}/api/auth/login
 Content-Type: application/json
 
 {
-  "email": "repartidor@amason.es",
-  "password": "1234"
+  "email": "javier.lopez@amason.com",
+  "password": "{{password}}"
 }
 
 ### Login con contraseña incorrecta → 401
@@ -26,7 +29,7 @@ POST {{api}}/api/auth/login
 Content-Type: application/json
 
 {
-  "email": "repartidor@amason.es",
+  "email": "javier.lopez@amason.com",
   "password": "mal"
 }
 
@@ -41,11 +44,11 @@ Authorization: Bearer {{token}}
 GET {{api}}/api/rutas/mia
 Authorization: Bearer {{token}}
 
-### Navegación a un paquete asignado desde una posición GPS (ejemplo con Ana)
+### Navegación a un paquete asignado desde una posición GPS (cambia el 3 por un paquete de tu ruta)
 GET {{api}}/api/rutas/mia?idPaquete=3&lat=36.7213&lon=-4.4214
 Authorization: Bearer {{token}}
 
-# ---- Administrador: haz el login de admin@amason.es y copia su token aquí ----
+# ---- Administrador: haz el login de administrador y copia su token aquí ----
 @tokenAdmin = PEGA_AQUI_EL_TOKEN_DEL_ADMIN
 
 ### Rutas actuales de todos los repartidores (un repartidor recibe 403)
@@ -68,7 +71,7 @@ Content-Type: application/json
   "password": "secreta123"
 }
 
-### Dar de baja a Luis (no podrá iniciar sesión) → 204. Con "activo": true se reactiva
+### Dar de baja a un repartidor (cambia el 7 por su id; no podrá iniciar sesión) → 204. Con "activo": true se reactiva
 PUT {{api}}/api/admin/repartidores/7/activo
 Authorization: Bearer {{tokenAdmin}}
 Content-Type: application/json
@@ -106,7 +109,7 @@ Content-Type: application/json
   "password": "soho12345"
 }
 
-# ---- Punto de recogida: haz el login de punto@amason.es (contraseña 1234) y copia su token aquí ----
+# ---- Punto de recogida: haz el login con la cuenta de un punto y copia su token aquí ----
 @tokenPunto = PEGA_AQUI_EL_TOKEN_DEL_PUNTO
 
 ### Datos del punto, su código QR y sus paquetes (un repartidor o el administrador reciben 403)

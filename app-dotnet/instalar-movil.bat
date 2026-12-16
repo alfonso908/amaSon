@@ -104,7 +104,6 @@ exit /b 0
 call :comprobar_api_local
 if not errorlevel 1 exit /b 0
 
-set "Datos__Temporales=true"
 set "ASPNETCORE_ENVIRONMENT=Development"
 start "amaSon API local" /min cmd /k dotnet run --project src\AmaSonApi --no-launch-profile -- --urls http://localhost:5165
 for /l %%i in (1,1,60) do (
@@ -112,12 +111,12 @@ for /l %%i in (1,1,60) do (
     if not errorlevel 1 exit /b 0
     timeout /t 2 /nobreak >nul
 )
-echo ERROR: la API de prueba no responde en el puerto 5165. Revisa la ventana "amaSon API local".
+echo ERROR: la API local no responde en el puerto 5165. Revisa la ventana "amaSon API local".
 pause
 exit /b 1
 
 :comprobar_api_local
-curl.exe --silent --fail --max-time 2 --output nul --header "Content-Type: application/json" --data "{\"email\":\"javier.lopez@example.com\",\"password\":\"1234\"}" http://localhost:5165/api/auth/login
+curl.exe --silent --fail --max-time 2 --output nul http://localhost:5165/salud
 exit /b %errorlevel%
 
 :compilar_android

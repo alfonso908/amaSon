@@ -17,7 +17,7 @@ namespace AmaSonApi.Controllers;
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class AdminController(
     IRutaRepartoRepository rutas, IRepartidorRepository repartidores, PlanificadorRutas planificador,
-    PosicionesFurgonetas posiciones, VigilanciaRutas vigilancia) : ControllerBase
+    IRepartoRepository reparto, VigilanciaRutas vigilancia) : ControllerBase
 {
     private const int LongitudMinimaPassword = 8;
 
@@ -45,9 +45,10 @@ public sealed class AdminController(
     public async Task<IReadOnlyList<PosicionFurgonetaDto>> Posiciones(CancellationToken cancellationToken)
     {
         var resultado = new List<PosicionFurgonetaDto>();
+        var posiciones = await reparto.PosicionesAsync(cancellationToken);
         foreach (var asignada in await rutas.ListarActualesAsync(cancellationToken))
         {
-            if (posiciones.Buscar(asignada.IdRepartidor) is not { } posicion)
+            if (!posiciones.TryGetValue(asignada.Ruta.Id, out var posicion))
                 continue;
 
             // Con todas las entregas hechas vuelve al almacén por donde quiera: ya no hay ruta que seguir
@@ -98,6 +99,8 @@ public sealed class AdminController(
             return Problem(statusCode: 400, detail: "El nombre o los apellidos son demasiado largos.");
         if (!EmailValido(email))
             return Problem(statusCode: 400, detail: "Escribe un email válido.");
+        if (!email.EndsWith("@amason.com", StringComparison.Ordinal))
+            return Problem(statusCode: 400, detail: "Los repartidores entran con una cuenta de la empresa: nombre@amason.com.");
         if (peticion.Password.Length < LongitudMinimaPassword)
             return Problem(statusCode: 400, detail: $"La contraseña debe tener al menos {LongitudMinimaPassword} caracteres.");
 

@@ -3,12 +3,8 @@ using MySqlConnector;
 
 namespace AmaSonApi.Repositories;
 
-internal sealed class PuntoRecogidaRepositoryMySql(MySqlDataSource mysql, IConfiguration config) : IPuntoRecogidaRepository
+internal sealed class PuntoRecogidaRepositoryMySql(MySqlDataSource mysql) : IPuntoRecogidaRepository
 {
-    // Compatibilidad con el esquema de clase y el esquema provisional.
-    private readonly string _columnaPunto = config.GetConnectionString("AmaSonLectura") is null
-        ? "id_punto_recogida" : "id_punto";
-
     public async Task<PuntoRecogidaDto?> BuscarAsync(int idUsuario, CancellationToken cancellationToken)
     {
         // 1. Datos del punto (la tabla punto_colaborador usa el id del usuario como clave)
@@ -18,14 +14,15 @@ internal sealed class PuntoRecogidaRepositoryMySql(MySqlDataSource mysql, IConfi
             WHERE id_usuario = @id
             """;
         // 2. Sus paquetes: los que van en una ruta hacia él y los que ya ha dejado el repartidor.
-        var sqlPaquetes = $"""
+        const string sqlPaquetes = """
             SELECT p.codigo_qr, p.estado, CONCAT_WS(' ', u.nombre, u.apellidos), v.matricula
             FROM paquete p
             LEFT JOIN ruta r ON r.id_ruta = p.id_ruta
             LEFT JOIN usuario u ON u.id_usuario = r.id_repartidor
             LEFT JOIN vehiculo v ON v.id_vehiculo = r.id_vehiculo
-            WHERE p.{_columnaPunto} = @id AND p.estado IN ('registrado', 'enviado', 'en_reparto', 'en_punto', 'en_punto_recogida')
-            ORDER BY p.estado IN ('en_punto', 'en_punto_recogida'), p.id_paquete
+            WHERE p.id_punto = @id AND p.tipo_entrega = 'punto_recogida'
+              AND p.estado IN ('en_preparacion', 'enviado', 'en_reparto', 'en_punto_recogida')
+            ORDER BY p.estado = 'en_punto_recogida', p.id_paquete
             """;
 
         await using var conexion = await mysql.OpenConnectionAsync(cancellationToken);
@@ -52,7 +49,7 @@ internal sealed class PuntoRecogidaRepositoryMySql(MySqlDataSource mysql, IConfi
             await using var lector = await comando.ExecuteReaderAsync(cancellationToken);
             while (await lector.ReadAsync(cancellationToken))
             {
-                var enPunto = lector.GetString(1) is "en_punto" or "en_punto_recogida";
+                var enPunto = lector.GetString(1) == "en_punto_recogida";
                 paquetes.Add(new PaquetePuntoDto(lector.GetString(0),
                     enPunto ? EstadoPaquetePunto.EnElPunto : EstadoPaquetePunto.EnCamino)
                 {
@@ -68,14 +65,14 @@ internal sealed class PuntoRecogidaRepositoryMySql(MySqlDataSource mysql, IConfi
 
     public async Task<IReadOnlyList<PuntoAdminDto>> ListarAsync(CancellationToken cancellationToken)
     {
-        var sql = $"""
+        const string sql = """
             SELECT pc.id_usuario, pc.nombre_comercial, u.email, pc.direccion, pc.codigo_postal, pc.ciudad,
                    pc.horario, pc.telefono, pc.activo AND u.activo,
-                   COUNT(CASE WHEN p.estado IN ('registrado', 'enviado', 'en_reparto') THEN 1 END),
-                   COUNT(CASE WHEN p.estado IN ('en_punto', 'en_punto_recogida') THEN 1 END)
+                   COUNT(CASE WHEN p.estado IN ('en_preparacion', 'enviado', 'en_reparto') THEN 1 END),
+                   COUNT(CASE WHEN p.estado = 'en_punto_recogida' THEN 1 END)
             FROM punto_colaborador pc
             JOIN usuario u ON u.id_usuario = pc.id_usuario
-            LEFT JOIN paquete p ON p.{_columnaPunto} = pc.id_usuario
+            LEFT JOIN paquete p ON p.id_punto = pc.id_usuario AND p.tipo_entrega = 'punto_recogida'
             GROUP BY pc.id_usuario, pc.nombre_comercial, u.email, pc.direccion, pc.codigo_postal, pc.ciudad,
                      pc.horario, pc.telefono, pc.activo, u.activo
             ORDER BY pc.nombre_comercial
@@ -104,9 +101,7 @@ internal sealed class PuntoRecogidaRepositoryMySql(MySqlDataSource mysql, IConfi
             INSERT INTO usuario (email, tipo_email, password_hash, nombre, telefono, id_rol, activo, validado)
             SELECT @email, 'personal', @hash, @nombre, @telefono, id_rol, TRUE, TRUE
             FROM rol
-            WHERE nombre IN ('PuntoRecogida', 'punto_colaborador')
-            ORDER BY nombre = 'PuntoRecogida' DESC
-            LIMIT 1;
+            WHERE nombre = 'PuntoRecogida';
             SELECT LAST_INSERT_ID();
             """;
         // 2. Los datos del punto. Lo da de alta el administrador, así que queda ya aprobado.

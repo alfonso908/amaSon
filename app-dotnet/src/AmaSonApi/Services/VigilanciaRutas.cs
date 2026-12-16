@@ -10,7 +10,8 @@ namespace AmaSonApi.Services;
 // si pasa de "Rutas:DesvioMetros" (150 m si no se configura), la furgoneta está desviada.
 // Se guardan todos los trazados del día de esa ruta porque, tras cada entrega, el recorrido se vuelve
 // a calcular solo con las paradas que faltan, y la furgoneta sigue estando en el recorrido de antes.
-// Todo en memoria, como las posiciones.
+// Esto no son datos, es un cálculo: se queda en memoria y se rehace solo si la API se reinicia.
+// Las posiciones sí se guardan en MySQL (posicion_vehiculo).
 public sealed class VigilanciaRutas(IConfiguration config)
 {
     private const double RadioTierra = 6_371_000; // metros

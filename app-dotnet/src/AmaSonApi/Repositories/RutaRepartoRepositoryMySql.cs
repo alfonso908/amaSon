@@ -3,17 +3,13 @@ using MySqlConnector;
 
 namespace AmaSonApi.Repositories;
 
-internal sealed class RutaRepartoRepositoryMySql(MySqlDataSource mysql, IConfiguration config) : IRutaRepartoRepository
+internal sealed class RutaRepartoRepositoryMySql(MySqlDataSource mysql) : IRutaRepartoRepository
 {
-    // Compatibilidad con el esquema de clase y el esquema provisional.
-    private readonly string _columnaPunto = config.GetConnectionString("AmaSonLectura") is null
-        ? "id_punto_recogida" : "id_punto";
-
     public async Task<IReadOnlyList<ResumenRutaDto>> HistorialAsync(int idRepartidor, CancellationToken cancellationToken)
     {
         const string sql = """
             SELECT r.id_ruta, r.fecha, v.matricula,
-                   COUNT(CASE WHEN p.estado IN ('entregado', 'en_punto', 'en_punto_recogida') THEN 1 END),
+                   COUNT(CASE WHEN p.estado IN ('entregado', 'en_punto_recogida') THEN 1 END),
                    COUNT(CASE WHEN p.estado = 'cancelado' THEN 1 END)
             FROM ruta r
             JOIN vehiculo v ON v.id_vehiculo = r.id_vehiculo
@@ -37,13 +33,13 @@ internal sealed class RutaRepartoRepositoryMySql(MySqlDataSource mysql, IConfigu
 
     public async Task<RutaRepartoDto?> BuscarActualAsync(int idRepartidor, CancellationToken cancellationToken)
     {
-        var sql = $"""
+        const string sql = """
             SELECT r.id_ruta, r.fecha, r.estado, v.matricula,
                    p.id_paquete, p.id_pedido, p.codigo_qr,
                    COALESCE(pc.direccion, p.direccion_destino),
-                   COALESCE(pc.codigo_postal, p.cp_destino), p.{_columnaPunto}, {(_columnaPunto == "id_punto" ? "p.orden_ruta" : "NULL")},
+                   COALESCE(pc.codigo_postal, p.cp_destino), p.tipo_entrega, p.orden_ruta,
                    (SELECT COUNT(*) FROM paquete e WHERE e.id_ruta=r.id_ruta
-                    AND e.estado IN ('entregado','en_punto','en_punto_recogida')),
+                    AND e.estado IN ('entregado', 'en_punto_recogida')),
                    (SELECT COUNT(*) FROM paquete e WHERE e.id_ruta=r.id_ruta AND e.estado='cancelado')
             FROM (
                 SELECT id_ruta, fecha, estado, id_vehiculo, hora_inicio
@@ -56,8 +52,8 @@ internal sealed class RutaRepartoRepositoryMySql(MySqlDataSource mysql, IConfigu
                 LIMIT 1
             ) r
             JOIN vehiculo v ON v.id_vehiculo = r.id_vehiculo
-            LEFT JOIN paquete p ON p.id_ruta = r.id_ruta AND p.estado IN ('registrado', 'enviado', 'en_reparto')
-            LEFT JOIN punto_colaborador pc ON pc.id_usuario = p.{_columnaPunto}
+            LEFT JOIN paquete p ON p.id_ruta = r.id_ruta AND p.estado IN ('en_preparacion', 'enviado', 'en_reparto')
+            LEFT JOIN punto_colaborador pc ON pc.id_usuario = p.id_punto AND p.tipo_entrega = 'punto_recogida'
             ORDER BY p.id_paquete
             """;
 
@@ -73,7 +69,8 @@ internal sealed class RutaRepartoRepositoryMySql(MySqlDataSource mysql, IConfigu
             lector.GetInt32(0), DateOnly.FromDateTime(lector.GetDateTime(1)),
             lector.GetString(2), lector.GetString(3), entregas)
         {
-            EntregadosPrevios = lector.GetInt32(11), Cancelados = lector.GetInt32(12)
+            EntregadosPrevios = lector.GetInt32(11), Cancelados = lector.GetInt32(12),
+            PermiteConfirmar = lector.GetString(2) == "en_curso"
         };
         do
         {
@@ -82,13 +79,14 @@ internal sealed class RutaRepartoRepositoryMySql(MySqlDataSource mysql, IConfigu
                 entregas.Add(new EntregaDto(
                     lector.GetInt32(4), lector.IsDBNull(5) ? null : lector.GetInt32(5),
                     lector.GetString(6), lector.GetString(7), lector.GetString(8),
-                    lector.IsDBNull(9) ? TipoEntrega.Cliente : TipoEntrega.PuntoRecogida,
+                    Tipo(lector.GetString(9)),
                     lector.IsDBNull(10) ? null : lector.GetInt32(10)));
             }
         } while (await lector.ReadAsync(cancellationToken));
 
-        if (_columnaPunto != "id_punto") return ruta;
         await lector.CloseAsync();
+        ruta = ConEntregasHechas(ruta, await LeerEntregasHechasAsync(conexion, [ruta.Id], cancellationToken));
+
         const string sqlRecogidas = """
             SELECT d.id_devolucion, d.estado,
                    COALESCE(pc.direccion, p.direccion_destino, ''),
@@ -118,7 +116,7 @@ internal sealed class RutaRepartoRepositoryMySql(MySqlDataSource mysql, IConfigu
     {
         // La misma regla que BuscarActualAsync, pero para todos los repartidores a la vez:
         // ROW_NUMBER numera las rutas de cada uno y nos quedamos con la primera (n = 1).
-        var sql = $"""
+        const string sql = """
             WITH actuales AS (
                 SELECT id_ruta, id_repartidor, fecha, estado, id_vehiculo,
                        ROW_NUMBER() OVER (
@@ -131,15 +129,15 @@ internal sealed class RutaRepartoRepositoryMySql(MySqlDataSource mysql, IConfigu
             )
             SELECT a.id_ruta, a.fecha, a.estado, v.matricula,
                    a.id_repartidor, CONCAT_WS(' ', u.nombre, u.apellidos),
-                   (SELECT COUNT(*) FROM paquete e WHERE e.id_ruta = a.id_ruta AND e.estado IN ('entregado', 'en_punto_recogida', 'en_punto')),
+                   (SELECT COUNT(*) FROM paquete e WHERE e.id_ruta = a.id_ruta AND e.estado IN ('entregado', 'en_punto_recogida')),
                    p.id_paquete, p.id_pedido, p.codigo_qr,
                    COALESCE(pc.direccion, p.direccion_destino),
-                   COALESCE(pc.codigo_postal, p.cp_destino)
+                   COALESCE(pc.codigo_postal, p.cp_destino), p.tipo_entrega, p.orden_ruta
             FROM actuales a
             JOIN vehiculo v ON v.id_vehiculo = a.id_vehiculo
             JOIN usuario u ON u.id_usuario = a.id_repartidor
-            LEFT JOIN paquete p ON p.id_ruta = a.id_ruta AND p.estado IN ('registrado', 'enviado', 'en_reparto')
-            LEFT JOIN punto_colaborador pc ON pc.id_usuario = p.{_columnaPunto}
+            LEFT JOIN paquete p ON p.id_ruta = a.id_ruta AND p.estado IN ('en_preparacion', 'enviado', 'en_reparto')
+            LEFT JOIN punto_colaborador pc ON pc.id_usuario = p.id_punto AND p.tipo_entrega = 'punto_recogida'
             WHERE a.n = 1
             ORDER BY u.nombre, u.apellidos, a.id_repartidor, p.id_paquete
             """;
@@ -158,17 +156,73 @@ internal sealed class RutaRepartoRepositoryMySql(MySqlDataSource mysql, IConfigu
                 entregas = [];
                 var ruta = new RutaRepartoDto(
                     lector.GetInt32(0), DateOnly.FromDateTime(lector.GetDateTime(1)),
-                    lector.GetString(2), lector.GetString(3), entregas);
-                rutas.Add(new(idRepartidor, lector.GetString(5), ruta, Convert.ToInt32(lector.GetValue(6))));
+                    lector.GetString(2), lector.GetString(3), entregas)
+                {
+                    EntregadosPrevios = Convert.ToInt32(lector.GetValue(6))
+                };
+                rutas.Add(new(idRepartidor, lector.GetString(5), ruta, ruta.EntregadosPrevios));
             }
 
             if (!lector.IsDBNull(7))
             {
                 entregas!.Add(new EntregaDto(
                     lector.GetInt32(7), lector.IsDBNull(8) ? null : lector.GetInt32(8),
-                    lector.GetString(9), lector.GetString(10), lector.GetString(11)));
+                    lector.GetString(9), lector.GetString(10), lector.GetString(11), Tipo(lector.GetString(12)),
+                    lector.IsDBNull(13) ? null : lector.GetInt32(13)));
             }
         }
-        return rutas;
+        await lector.CloseAsync();
+
+        var hechas = await LeerEntregasHechasAsync(conexion, rutas.Select(ruta => ruta.Ruta.Id).ToArray(), cancellationToken);
+        return rutas.Select(asignada => asignada with { Ruta = ConEntregasHechas(asignada.Ruta, hechas) }).ToArray();
+    }
+
+    private static TipoEntrega Tipo(string tipoEntrega) =>
+        tipoEntrega == "punto_recogida" ? TipoEntrega.PuntoRecogida : TipoEntrega.Cliente;
+
+    // EntregadosPrevios se queda con las que no tienen ubicación: no se pueden marcar en el mapa, pero cuentan.
+    private static RutaRepartoDto ConEntregasHechas(RutaRepartoDto ruta, ILookup<int, EntregaHechaDto> hechas)
+    {
+        var conUbicacion = hechas[ruta.Id].ToArray();
+        return ruta with
+        {
+            EntregasHechas = conUbicacion,
+            EntregadosPrevios = Math.Max(0, ruta.EntregadosPrevios - conUbicacion.Length)
+        };
+    }
+
+    // Dónde y cuándo se entregó cada paquete de esas rutas, por id de ruta
+    private static async Task<ILookup<int, EntregaHechaDto>> LeerEntregasHechasAsync(
+        MySqlConnection conexion, IReadOnlyCollection<int> rutas, CancellationToken cancellationToken)
+    {
+        var lista = new List<(int Ruta, EntregaHechaDto Entrega)>();
+        if (rutas.Count > 0)
+        {
+            // Son números que salen de la base, no texto del usuario: se pueden poner en la consulta
+            var sql = $"""
+                SELECT p.id_ruta, p.codigo_qr, COALESCE(pc.direccion, p.direccion_destino), p.tipo_entrega,
+                       e.latitud, e.longitud, TIMESTAMPDIFF(SECOND, e.fecha, NOW())
+                FROM paquete p
+                JOIN evento_seguimiento e ON e.id_paquete = p.id_paquete
+                 AND e.estado = IF(p.tipo_entrega = 'punto_recogida', 'en_punto_recogida', 'entregado')
+                LEFT JOIN punto_colaborador pc ON pc.id_usuario = p.id_punto AND p.tipo_entrega = 'punto_recogida'
+                WHERE p.id_ruta IN ({string.Join(',', rutas)}) AND p.estado IN ('entregado', 'en_punto_recogida')
+                  AND e.latitud IS NOT NULL AND e.longitud IS NOT NULL
+                ORDER BY e.fecha, e.id_evento
+                """;
+            await using var comando = new MySqlCommand(sql, conexion);
+            await using var lector = await comando.ExecuteReaderAsync(cancellationToken);
+            while (await lector.ReadAsync(cancellationToken))
+                lista.Add((lector.GetInt32(0), new EntregaHechaDto
+                {
+                    CodigoPedido = lector.GetString(1),
+                    Destino = lector.GetString(2),
+                    Tipo = Tipo(lector.GetString(3)),
+                    Lat = (double)lector.GetDecimal(4),
+                    Lon = (double)lector.GetDecimal(5),
+                    Hora = DateTime.UtcNow.AddSeconds(-Convert.ToInt64(lector.GetValue(6)))
+                }));
+        }
+        return lista.ToLookup(fila => fila.Ruta, fila => fila.Entrega);
     }
 }

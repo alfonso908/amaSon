@@ -16,18 +16,27 @@ if (!string.IsNullOrWhiteSpace(puerto))
 }
 
 // Clave secreta para firmar los tokens.
-// - Desarrollo: viene una de prueba en appsettings.Development.json (así funciona nada más clonar).
-// - Producción: hay que darle una clave propia y secreta (user-secrets o variable de entorno Jwt__Key).
+// - Desarrollo: se crea una al azar en cada arranque. Por eso hay que volver a iniciar sesión al reiniciar la API.
+// - Producción: hay que darle una clave propia y secreta (variable de entorno Jwt__Key).
+if (builder.Environment.IsDevelopment())
+{
+    builder.Configuration["Jwt:Key"] = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+}
 var jwtKey = builder.Configuration["Jwt:Key"]
-    ?? throw new Exception("Falta la clave 'Jwt:Key'. Configúrala con user-secrets (README, sección 4).");
+    ?? throw new InvalidOperationException("Falta la clave 'Jwt:Key' (README, sección 6).");
+
+// Todos los datos salen de MySQL: sin conexión, la API no arranca.
+var conexion = builder.Configuration.GetConnectionString("AmaSonLectura");
+if (string.IsNullOrWhiteSpace(conexion))
+{
+    throw new InvalidOperationException("Falta la conexión a MySQL 'ConnectionStrings:AmaSonLectura' (README, sección 4).");
+}
 
 // ---------- Servicios ----------
 
 builder.Services.AddControllers();
 builder.Services.AddMemoryCache();
 builder.Services.AddTransient<PlanificadorRutas>();
-builder.Services.AddSingleton<RepartoFake>();
-builder.Services.AddSingleton<PosicionesFurgonetas>();
 builder.Services.AddSingleton<VigilanciaRutas>();
 builder.Services.AddHttpClient<OpenRouteServiceCliente>(cliente =>
 {
@@ -39,50 +48,18 @@ builder.Services.AddHttpClient<OpenRouteServiceCliente>(cliente =>
         : direccion;
 }).RemoveAllLoggers(); // Las consultas de geocodificación incluyen direcciones de entrega.
 
-var lectura = builder.Configuration.GetConnectionString("AmaSonLectura");
-var conexion = lectura ?? builder.Configuration.GetConnectionString("AmaSonDb");
-
-// Datos:Temporales = true (en tus user-secrets): usar los datos de prueba en memoria aunque
-// tengas guardada la conexión a MySQL. Así no hace falta borrarla. Solo en desarrollo.
-var usarTemporales = builder.Environment.IsDevelopment()
-    && builder.Configuration.GetValue<bool>("Datos:Temporales");
-// Los tokens de demostración no deben dar acceso a datos reales al cambiar de modo.
-if (lectura is not null && !usarTemporales && builder.Environment.IsDevelopment())
+builder.Services.AddSingleton(_ =>
 {
-    jwtKey = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
-    // AuthController firma con la configuración del proceso y JwtBearer valida con jwtKey.
-    builder.Configuration["Jwt:Key"] = jwtKey;
-}
-
-if (!string.IsNullOrWhiteSpace(conexion) && !usarTemporales)
-{
-    builder.Services.AddSingleton(_ =>
-    {
-        if (lectura is null) return new MySqlDataSourceBuilder(conexion).Build();
-        var opciones = new MySqlConnectionStringBuilder(lectura)
-        {
-            SslMode = MySqlSslMode.Required, ConnectionReset = true, AllowLoadLocalInfile = false
-        };
-        return new MySqlDataSourceBuilder(opciones.ConnectionString).Build();
-    });
-    builder.Services.AddSingleton<IRepartidorRepository, RepartidorRepositoryMySql>();
-    builder.Services.AddSingleton<IRutaRepartoRepository, RutaRepartoRepositoryMySql>();
-    builder.Services.AddSingleton<IPuntoRecogidaRepository, PuntoRecogidaRepositoryMySql>();
-    builder.Services.AddSingleton<IPedidoRepository, PedidoRepositoryMySql>();
-}
-else if (builder.Environment.IsDevelopment())
-{
-    // Una sola lista de cuentas en memoria: la usan el login, los repartidores y el alta de puntos
-    builder.Services.AddSingleton<RepartidorRepositoryFake>();
-    builder.Services.AddSingleton<IRepartidorRepository>(servicios => servicios.GetRequiredService<RepartidorRepositoryFake>());
-    builder.Services.AddSingleton<IRutaRepartoRepository, RutaRepartoRepositoryDemo>();
-    builder.Services.AddSingleton<IPuntoRecogidaRepository, PuntoRecogidaRepositoryDemo>();
-    builder.Services.AddSingleton<IPedidoRepository, PedidoRepositoryDemo>();
-}
-else
-{
-    throw new InvalidOperationException("Falta ConnectionStrings:AmaSonDb.");
-}
+    var opciones = new MySqlConnectionStringBuilder(conexion) { ConnectionReset = true, AllowLoadLocalInfile = false };
+    // Cifrado obligatorio, salvo con un MySQL de este mismo equipo (el de XAMPP no trae certificado)
+    opciones.SslMode = opciones.Server is "localhost" or "127.0.0.1" ? MySqlSslMode.Preferred : MySqlSslMode.Required;
+    return new MySqlDataSourceBuilder(opciones.ConnectionString).Build();
+});
+builder.Services.AddSingleton<IRepartidorRepository, RepartidorRepositoryMySql>();
+builder.Services.AddSingleton<IRutaRepartoRepository, RutaRepartoRepositoryMySql>();
+builder.Services.AddSingleton<IRepartoRepository, RepartoRepositoryMySql>();
+builder.Services.AddSingleton<IPuntoRecogidaRepository, PuntoRecogidaRepositoryMySql>();
+builder.Services.AddSingleton<IPedidoRepository, PedidoRepositoryMySql>();
 
 // Para proteger endpoints con [Authorize]: la API comprobará que el token
 // que envía la app está firmado con nuestra clave y no ha caducado.
@@ -127,8 +104,16 @@ app.Use(async (contexto, siguiente) =>
         await Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable,
             title: "Sin base de datos",
             detail: "La API no puede conectar con la base de datos (MySQL). Comprueba que el servidor MySQL "
-                + "está encendido y que ConnectionStrings:AmaSonDb es correcta. Para usar los datos de prueba, "
-                + "quita esa cadena de los secretos (README, sección 4).")
+                + "está encendido y que ConnectionStrings:AmaSonLectura es correcta (README, sección 4).")
+            .ExecuteAsync(contexto);
+    }
+    // Los triggers de la base rechazan lo que no cumple sus reglas con un código como error.paquete.mismo_estado
+    catch (MySqlException error) when (error.SqlState == "45000" && !contexto.Response.HasStarted)
+    {
+        app.Logger.LogWarning("La base de datos ha rechazado el cambio: {Mensaje}", error.Message);
+        contexto.Response.Clear();
+        await Results.Problem(statusCode: StatusCodes.Status409Conflict,
+            title: "Cambio no permitido", detail: $"La base de datos no permite este cambio ({error.Message}).")
             .ExecuteAsync(contexto);
     }
     // Cualquier otro fallo de MySQL (usuario o contraseña incorrectos, base sin permiso, columna

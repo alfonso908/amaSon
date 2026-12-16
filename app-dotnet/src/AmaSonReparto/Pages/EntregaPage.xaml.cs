@@ -6,7 +6,7 @@ using ZXing.Net.Maui.Controls;
 namespace AmaSonReparto.Pages;
 
 // Pasos de la entrega:
-//   Cliente:           1) QR del paquete  2) DNI de quien lo recoge
+//   Cliente:           1) QR del paquete  2) DNI de quien lo recoge  3) Su firma
 //   Punto de recogida: 1) QR del paquete  2) QR del punto de recogida
 // Al confirmar, la API lo comprueba; si está bien, se vuelve al mapa con el siguiente pedido.
 public partial class EntregaPage : ContentPage
@@ -121,7 +121,10 @@ public partial class EntregaPage : ContentPage
     {
         CodigoEntry.Text = "";
         var listo = _codigoPedido != null && _segundo != null;
-        ConfirmarButton.IsEnabled = listo && !_enviando;
+        var firmando = listo && EsCliente;
+        ZonaFirma.IsVisible = firmando;
+        Escribir.IsVisible = !listo;
+        ActualizarConfirmar();
 
         // La cámara se ve mientras haya algo que escanear (el DNI se escribe)
         var escaneando = !listo && (_codigoPedido == null || !EsCliente);
@@ -148,13 +151,26 @@ public partial class EntregaPage : ContentPage
         }
         else
         {
-            PasoLabel.Text = "Todo listo: confirma la entrega";
+            PasoLabel.Text = firmando ? "3. Firma de quien lo recoge" : "Todo listo: confirma la entrega";
         }
+    }
+
+    private void ActualizarConfirmar() =>
+        ConfirmarButton.IsEnabled = !_enviando && _codigoPedido != null && _segundo != null
+            && (!EsCliente || Firma.Leer() != null);
+
+    private void OnFirmaCambiada(object? sender, EventArgs e) => ActualizarConfirmar();
+
+    private void OnBorrarFirmaClicked(object? sender, EventArgs e)
+    {
+        if (!_enviando) Firma.Borrar();
     }
 
     private async void OnConfirmarClicked(object? sender, EventArgs e)
     {
         if (_codigoPedido == null || _segundo == null || _enviando) return;
+        var firma = EsCliente ? Firma.Leer() : null;
+        if (EsCliente && firma == null) return;
         _enviando = true;
         ConfirmarButton.IsEnabled = false;
         ConfirmarButton.Text = "Enviando...";
@@ -163,6 +179,7 @@ public partial class EntregaPage : ContentPage
         {
             CodigoPedido = _codigoPedido,
             Dni = EsCliente ? _segundo : null,
+            Firma = firma,
             CodigoPunto = EsCliente ? null : _segundo
         });
 
@@ -174,9 +191,13 @@ public partial class EntregaPage : ContentPage
             return;
         }
 
-        // Normalmente el DNI mal escrito o el QR del punto equivocado: repetir el segundo paso
-        _segundo = null;
-        SegundoOkLabel.IsVisible = false;
+        // En un punto suele ser el QR equivocado: repetir el segundo paso.
+        // Con un cliente, el DNI ya se ha comprobado: se conservan el DNI y la firma para reintentarlo.
+        if (!EsCliente)
+        {
+            _segundo = null;
+            SegundoOkLabel.IsVisible = false;
+        }
         MostrarPaso();
         MostrarError(error);
     }

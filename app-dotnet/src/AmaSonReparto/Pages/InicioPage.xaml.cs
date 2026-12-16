@@ -14,7 +14,6 @@ public partial class InicioPage : ContentPage
     private CancellationTokenSource? _pantalla;
     private RutaRepartoDto? _ruta;
     private bool _ocupado;
-    private bool _inicioLocal;
 
     public InicioPage()
     {
@@ -48,7 +47,6 @@ public partial class InicioPage : ContentPage
         base.OnAppearing();
         _pantalla = new();
         _ruta = null;
-        _inicioLocal = false;
         Panel.IsVisible = SinRuta.IsVisible = Problema.IsVisible = false;
         SinLeer.IsVisible = Recorrido.IsVisible = false;
         Cerrar(this, EventArgs.Empty);
@@ -115,9 +113,8 @@ public partial class InicioPage : ContentPage
 
     private void Mostrar(RutaRepartoDto r)
     {
-        _inicioLocal = r.Estado == "planificada" && Preferences.Get(ClaveInicio(r), 0L) > 0;
         var visitas = r.Visitas;
-        var planificada = r.Estado == "planificada" && !_inicioLocal;
+        var planificada = r.Estado == "planificada";
         var fin = r.Estado == "finalizada" || (!planificada && visitas.Count == 0);
         var hechos = r.EntregadosPrevios + r.EntregasHechas.Count;
         var quedan = visitas.Count;
@@ -129,7 +126,7 @@ public partial class InicioPage : ContentPage
         Recogidas.Text = recogidas.ToString();
         PorRecoger.Text = pendientes.ToString();
         Numero.Text = $"Ruta #{r.Id:D4}";
-        Estado.Text = planificada ? "Planificada" : fin ? "Sin pendientes" : _inicioLocal ? "En navegación" : "En curso";
+        Estado.Text = planificada ? "Planificada" : fin ? "Sin pendientes" : "En curso";
         Hechos.Text = hechos.ToString();
         Pendientes.Text = r.Entregas.Count.ToString();
         Cancelados.Text = r.Cancelados.ToString();
@@ -173,8 +170,6 @@ public partial class InicioPage : ContentPage
                 $"{hechos} entregados · {recogidas} recogidas";
         }
     }
-
-    private static string ClaveInicio(RutaRepartoDto r) => $"inicio-{ClaveAvisos(r)}";
 
     private static string ClaveAvisos(RutaRepartoDto r) =>
         $"avisos-{Preferences.Get("email", "")}-{r.Id}-{r.Fecha:yyyyMMdd}";
@@ -224,11 +219,18 @@ public partial class InicioPage : ContentPage
             await DisplayAlertAsync($"Ruta #{r.Id:D4}", $"{r.Matricula} · {r.Fecha:dd/MM/yyyy}\n{Progreso.Text}\n{Hechos.Text} entregados · {Cancelados.Text} cancelados · {Recogidas.Text} recogidas", "Cerrar");
             return;
         }
-        // Navegar no modifica el estado de la jornada en el servidor.
+        // La salida queda guardada en la base de datos: logística y el punto de recogida la ven al momento.
+        if (r.Estado == "planificada")
+        {
+            Espera.IsVisible = Espera.IsRunning = true;
+            if (await RutaRepartoClient.ComenzarRutaAsync(r.Id) is { } error)
+            {
+                await DisplayAlertAsync("No se puede comenzar la ruta", error, "Cerrar");
+                return;
+            }
+        }
         token.ThrowIfCancellationRequested();
         await Shell.Current.GoToAsync("//mapa");
-        if (r.Estado == "planificada" && !_inicioLocal)
-            Preferences.Set(ClaveInicio(r), 1L);
     });
 
     private async void VerHistorial(object? sender, EventArgs e) => await Ejecutar(async token =>
