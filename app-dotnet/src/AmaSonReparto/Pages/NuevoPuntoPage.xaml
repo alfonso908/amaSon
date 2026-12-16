@@ -66,8 +66,8 @@
                     <Border Style="{StaticResource Caja}">
                         <Entry x:Name="EmailEntry" Placeholder="Email" Keyboard="Email" MaxLength="150" />
                     </Border>
-                    <Border Style="{StaticResource Caja}">
-                        <Entry x:Name="PasswordEntry" Placeholder="Contraseña (mínimo 8 caracteres)" Keyboard="Default" IsPassword="True" />
+                    <Border Style="{StaticResource Caja}" Padding="20,4,8,4">
+                        <controles:CampoContrasena x:Name="PasswordEntry" Placeholder="Contraseña (mínimo 8 caracteres)" />
                     </Border>
 
                     <!-- Mensaje de error: oculto hasta que algo falle -->
