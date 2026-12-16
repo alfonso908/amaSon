@@ -19,7 +19,7 @@ public partial class InicioPage : ContentPage
     {
         InitializeComponent();
         var fondo = OpenStreetMap.CreateTileLayer("amaSon-Reparto");
-        fondo.Opacity = 0.6f;
+        fondo.Opacity = 0.8f;
         Mapa.Map.Layers.Add(fondo);
         Mapa.Map.Layers.Add(_trazado);
         Mapa.Map.Layers.Add(_recorrido);
@@ -34,8 +34,16 @@ public partial class InicioPage : ContentPage
         await Ejecutar(async token =>
         {
             var anteriores = _ruta?.Visitas;
+            var planAnterior = _ruta?.Plan;
+            var locales = _ruta?.Localizadas;
+            var avisoAnterior = _ruta?.AvisoPlan;
             await Cargar(token, silenciosa: true);
-            if (anteriores != null && _ruta != null && anteriores.SequenceEqual(_ruta.Visitas)) return;
+            if (anteriores != null && _ruta != null && anteriores.SequenceEqual(_ruta.Visitas)
+                && avisoAnterior == _ruta.AvisoPlan
+                && (locales ?? []).SequenceEqual(_ruta.Localizadas)
+                && planAnterior?.Segundos == _ruta.Plan?.Segundos
+                && (planAnterior?.Paradas ?? []).SequenceEqual(_ruta.Plan?.Paradas ?? [])
+                && (planAnterior?.Trazado ?? []).SequenceEqual(_ruta.Plan?.Trazado ?? [])) return;
             if (!Vista.IsVisible) return;
             if (_ruta?.Visitas.Count > 0) VerRecorrido(this, EventArgs.Empty);
             else Cerrar(this, EventArgs.Empty);
@@ -79,7 +87,14 @@ public partial class InicioPage : ContentPage
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
         {
             if (token.IsCancellationRequested) return;
-            Error.Text = RutaRepartoClient.MensajeError(ex);
+            if (ex is HttpRequestException { StatusCode: System.Net.HttpStatusCode.Unauthorized })
+            {
+                Panel.IsVisible = false;
+                _ruta = null;
+                await Shell.Current.GoToAsync("//login");
+                return;
+            }
+            Error.Text = (_ruta == null ? "" : "Datos sin actualizar. ") + RutaRepartoClient.MensajeError(ex);
             Problema.IsVisible = true;
         }
         finally
@@ -130,7 +145,7 @@ public partial class InicioPage : ContentPage
         Hechos.Text = hechos.ToString();
         Pendientes.Text = r.Entregas.Count.ToString();
         Cancelados.Text = r.Cancelados.ToString();
-        Porcentaje.Text = $"{avance * 100:0}%";
+        Porcentaje.Text = $"{avance * 100:0} %";
         Progreso.Text = $"{gestionados} de {total} tareas gestionadas";
         Distancia.Text = r.Plan is { } plan ? $"{plan.Metros / 1000:N1} km {(planificada ? "totales" : "restantes")}" : r.Matricula;
         this.AbortAnimation("avance");
@@ -148,12 +163,16 @@ public partial class InicioPage : ContentPage
         DatosParada.IsVisible = quedan > 0;
         if (visitas.FirstOrDefault() is { } primera)
         {
-            var cantidad = visitas.Count(e => e.Direccion == primera.Direccion && e.CodigoPostal == primera.CodigoPostal);
+            var portal = visitas.Where(e => e.Direccion == primera.Direccion && e.CodigoPostal == primera.CodigoPostal).ToArray();
+            var cantidad = portal.Length;
+            var retiros = portal.Count(e => e.IdPaquete < 0);
             Siguiente.Text = planificada ? "PRIMERA PARADA" : "PRÓXIMA PARADA";
             Direccion.Text = primera.Direccion;
             Detalle.Text = (primera.IdPaquete < 0 ? "Recoger devolución · " : "") + $"{primera.CodigoPostal} · " +
                 (primera.Tipo == TipoEntrega.Cliente ? "Domicilio" : "Punto de recogida");
-            Paquetes.Text = cantidad == 1 ? "1 paquete" : $"{cantidad} paquetes";
+            Paquetes.Text = retiros == cantidad ? (cantidad == 1 ? "1 recogida" : $"{cantidad} recogidas")
+                : retiros > 0 ? $"{cantidad - retiros} ent. · {retiros} rec."
+                : cantidad == 1 ? "1 entrega" : $"{cantidad} entregas";
             GrupoTramo.IsVisible = r.Plan?.MetrosPrimera > 0;
             GrupoMinutos.IsVisible = r.Plan?.SegundosPrimera > 0;
             if (r.Plan is { } p)
@@ -185,7 +204,7 @@ public partial class InicioPage : ContentPage
 
     private static string Pin(int numero, bool recogida)
     {
-        var color = recogida ? "#A3550B" : "#075441";
+        var color = recogida ? "#853A11" : "#075441";
         var tamano = numero < 10 ? 17 : numero < 100 ? 14 : 11;
         return $"""
             <svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36">
@@ -225,12 +244,16 @@ public partial class InicioPage : ContentPage
             Espera.IsVisible = Espera.IsRunning = true;
             if (await RutaRepartoClient.ComenzarRutaAsync(r.Id) is { } error)
             {
+                token.ThrowIfCancellationRequested();
                 await DisplayAlertAsync("No se puede comenzar la ruta", error, "Cerrar");
                 return;
             }
         }
         token.ThrowIfCancellationRequested();
-        await Shell.Current.GoToAsync("//mapa");
+        await Shell.Current.GoToAsync("//mapa", new ShellNavigationQueryParameters
+        {
+            ["paquete"] = r.Visitas[0].IdPaquete
+        });
     });
 
     private async void VerHistorial(object? sender, EventArgs e) => await Ejecutar(async token =>
@@ -314,7 +337,7 @@ public partial class InicioPage : ContentPage
             : "\n" + (r.AvisoPlan ?? "No hay ubicaciones disponibles.");
         else if (r.Devoluciones.Any(d => !d.Recogida)) detalle += "\nVerde · Entrega     Naranja · Recogida";
         Abrir("Recorrido", detalle);
-        var puntos = (r.Plan?.Paradas ?? r.Localizadas).ToDictionary(p => p.IdPaquete);
+        var puntos = (r.Plan?.Paradas ?? r.Localizadas).DistinctBy(p => p.IdPaquete).ToDictionary(p => p.IdPaquete);
         var marcas = new List<IFeature>();
         int numero = 0;
         foreach (var grupo in grupos)

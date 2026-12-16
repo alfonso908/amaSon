@@ -19,10 +19,26 @@ public sealed record RutaRepartoDto(
                 .Select(d => new EntregaDto(-d.Id, null, $"Devolución #{d.Id}", d.Direccion,
                     d.CodigoPostal, d.Tipo, d.Orden))).OrderBy(e => e.Orden ?? int.MaxValue).ToArray();
             if (Plan is null) return pendientes;
-            var posiciones = Plan.Paradas.Select((p, i) => (p.IdPaquete, i)).ToDictionary(x => x.IdPaquete, x => x.i);
+            var posiciones = new Dictionary<int, int>();
+            foreach (var parada in Plan.Paradas)
+                posiciones.TryAdd(parada.IdPaquete, posiciones.Count);
             return pendientes.OrderBy(e => posiciones.GetValueOrDefault(e.IdPaquete, int.MaxValue)).ToArray();
         }
     }
+    // Cada portal cuenta una vez aunque se entreguen varios paquetes y se recoja una devolución.
+    public static Dictionary<int, int> NumerarParadas(IEnumerable<EntregaDto> visitas)
+    {
+        var portales = new Dictionary<(string, string), int>();
+        var numeros = new Dictionary<int, int>();
+        foreach (var visita in visitas)
+        {
+            var clave = (visita.Direccion, visita.CodigoPostal);
+            portales.TryAdd(clave, portales.Count + 1);
+            numeros[visita.IdPaquete] = portales[clave];
+        }
+        return numeros;
+    }
+
     public IReadOnlyList<ParadaDto> Localizadas { get; init; } = [];
     public PlanRutaDto? Plan { get; init; }
     public string? AvisoPlan { get; init; }

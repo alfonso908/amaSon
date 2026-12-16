@@ -96,45 +96,24 @@ app.Use(async (contexto, siguiente) =>
     {
         await siguiente(contexto);
     }
-    catch (MySqlException error) when (error.ErrorCode == MySqlErrorCode.UnableToConnectToHost
-        && !contexto.Response.HasStarted)
-    {
-        app.Logger.LogError("No se puede conectar con la base de datos MySQL: {Mensaje}", error.Message);
-        contexto.Response.Clear();
-        await Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable,
-            title: "Sin base de datos",
-            detail: "La API no puede conectar con la base de datos (MySQL). Comprueba que el servidor MySQL "
-                + "está encendido y que ConnectionStrings:AmaSonLectura es correcta (README, sección 4).")
-            .ExecuteAsync(contexto);
-    }
-    // Los triggers de la base rechazan lo que no cumple sus reglas con un código como error.paquete.mismo_estado
-    catch (MySqlException error) when (error.SqlState == "45000" && !contexto.Response.HasStarted)
-    {
-        app.Logger.LogWarning("La base de datos ha rechazado el cambio: {Mensaje}", error.Message);
-        contexto.Response.Clear();
-        await Results.Problem(statusCode: StatusCodes.Status409Conflict,
-            title: "Cambio no permitido", detail: $"La base de datos no permite este cambio ({error.Message}).")
-            .ExecuteAsync(contexto);
-    }
-    // Cualquier otro fallo de MySQL (usuario o contraseña incorrectos, base sin permiso, columna
-    // que no existe...): se devuelve el mensaje de MySQL, que nunca incluye la contraseña.
     catch (MySqlException error) when (!contexto.Response.HasStarted)
     {
-        app.Logger.LogError("Error de la base de datos MySQL: {Mensaje}", error.Message);
+        var conflicto = error.SqlState == "45000";
+        app.Logger.Log(conflicto ? LogLevel.Warning : LogLevel.Error, "Error MySQL ({Codigo})", error.Number);
         contexto.Response.Clear();
-        await Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable,
-            title: "Error de la base de datos", detail: $"MySQL: {error.Message}")
+        await Results.Problem(statusCode: conflicto ? 409 : 503,
+            title: conflicto ? "Cambio no permitido" : "Servicio no disponible",
+            detail: "No se pudo completar la operación. Comprueba el estado antes de intentarlo de nuevo.")
             .ExecuteAsync(contexto);
     }
-    // La cadena de conexión está mal escrita (por ejemplo, una contraseña con ";" sin comillas).
     catch (ArgumentException error) when (!contexto.Response.HasStarted
         && (error.StackTrace?.Contains("ConnectionString") == true || error.StackTrace?.Contains("DbConnectionOptions") == true))
     {
-        app.Logger.LogError("La cadena de conexión de MySQL no es válida: {Mensaje}", error.Message);
+        app.Logger.LogError("Configuración de MySQL no válida");
         contexto.Response.Clear();
         await Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable,
             title: "Conexión mal configurada",
-            detail: $"La cadena de conexión de MySQL no es válida: {error.Message}")
+            detail: "El servicio no está disponible. Contacta con soporte.")
             .ExecuteAsync(contexto);
     }
 });

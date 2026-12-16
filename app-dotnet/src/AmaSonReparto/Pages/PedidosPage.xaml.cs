@@ -6,6 +6,22 @@ public partial class PedidosPage : ContentPage
 {
     private CancellationTokenSource? _carga;
 
+    private GrupoPedidos[] _grupos = [];
+    private bool _abriendo;
+
+    private void Buscar(object? sender, TextChangedEventArgs e) => Filtrar();
+
+    private void Filtrar()
+    {
+        var texto = Busqueda.Text?.Trim() ?? "";
+        var grupos = texto.Length == 0 ? _grupos : _grupos.Select(g => new GrupoPedidos(g.Titulo,
+            g.Where(f => f.Direccion.Contains(texto, StringComparison.CurrentCultureIgnoreCase)
+                || f.Detalle.Contains(texto, StringComparison.CurrentCultureIgnoreCase))))
+            .Where(g => g.Count != 0).ToArray();
+        SinResultados.IsVisible = grupos.Length == 0 && _grupos.Length > 0;
+        Entregas.ItemsSource = grupos;
+    }
+
     public PedidosPage()
     {
         InitializeComponent();
@@ -14,6 +30,8 @@ public partial class PedidosPage : ContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        _grupos = [];
+        Busqueda.Text = "";
         await CargarAsync();
     }
 
@@ -31,18 +49,21 @@ public partial class PedidosPage : ContentPage
             return;
 
         Entregas.SelectedItem = null;
-        if (!fila.PuedeNavegar)
-            return;
-
-        await Shell.Current.GoToAsync("//mapa", new ShellNavigationQueryParameters
+        if (!fila.PuedeNavegar || _abriendo || _carga != null) return;
+        _abriendo = true;
+        try
         {
-            ["paquete"] = fila.IdPaquete
-        });
+            await Shell.Current.GoToAsync("//mapa", new ShellNavigationQueryParameters
+            {
+                ["paquete"] = fila.IdPaquete
+            });
+        }
+        finally { _abriendo = false; }
     }
 
     internal async Task CargarAsync(bool silenciosa = false)
     {
-        _carga?.Cancel();
+        if (_carga is { IsCancellationRequested: false }) return;
         using var carga = new CancellationTokenSource();
         _carga = carga;
         if (!silenciosa)
@@ -51,6 +72,8 @@ public partial class PedidosPage : ContentPage
             EstadoLabel.Text = "Cargando pedidos y recogidas…";
             Reintentar.IsVisible = false;
             AvisoBorder.IsVisible = false;
+            _grupos = [];
+            Busqueda.IsVisible = SinResultados.IsVisible = false;
             Entregas.ItemsSource = null;
         }
 
@@ -62,6 +85,8 @@ public partial class PedidosPage : ContentPage
             if (ruta is null)
             {
                 MatriculaLabel.Text = "Tu ruta de hoy";
+                _grupos = [];
+                Busqueda.IsVisible = SinResultados.IsVisible = false;
                 Entregas.ItemsSource = null;
                 EstadoLabel.Text = "No tienes una ruta asignada.";
                 return;
@@ -81,13 +106,12 @@ public partial class PedidosPage : ContentPage
             }
 
             Reintentar.IsVisible = ruta.AvisoPlan is not null;
-            var numeros = visitas.Select(v => (v.Direccion, v.CodigoPostal)).Distinct()
-                .Select((clave, i) => (clave, numero: i + 1)).ToDictionary(x => x.clave, x => x.numero);
+            var numeros = RutaRepartoDto.NumerarParadas(visitas);
             var tramitados = ruta.PaquetesNoPendientes;
             GrupoPedidos[] grupos =
             [
                 new("Entregas y recogidas pendientes",
-                    visitas.Select(v => FilaPedido.Crear(v, numeros[(v.Direccion, v.CodigoPostal)]))),
+                    visitas.Select(v => FilaPedido.Crear(v, numeros[v.IdPaquete]))),
                 new("Entregados", tramitados.Where(p => p.Estado is "entregado" or "en_punto_recogida")
                     .Select(p => FilaPedido.Crear(p))),
                 new("Recogidos", ruta.Devoluciones.Where(d => d.Recogida).Select(FilaPedido.CrearRecogida)),
@@ -95,13 +119,22 @@ public partial class PedidosPage : ContentPage
                 new("Otros estados", tramitados.Where(p => p.Estado is not ("entregado" or "en_punto_recogida" or "cancelado"))
                     .Select(p => FilaPedido.Crear(p)))
             ];
-            Entregas.ItemsSource = grupos.Where(grupo => grupo.Count > 0).ToArray();
+            _grupos = grupos.Where(grupo => grupo.Count > 0).ToArray();
+            Busqueda.IsVisible = _grupos.Length > 0;
+            Filtrar();
         }
         catch (Exception error)
         {
             if (!carga.IsCancellationRequested)
             {
-                EstadoLabel.Text = "No se pudo cargar la ruta";
+                if (error is HttpRequestException { StatusCode: System.Net.HttpStatusCode.Unauthorized })
+                {
+                    _grupos = [];
+                    Entregas.ItemsSource = null;
+                    await Shell.Current.GoToAsync("//login");
+                    return;
+                }
+                EstadoLabel.Text = _grupos.Length > 0 ? "Datos sin actualizar" : "No se pudo cargar la ruta";
                 AvisoLabel.Text = RutaRepartoClient.MensajeError(error);
                 AvisoBorder.IsVisible = true;
                 Reintentar.IsVisible = true;
@@ -138,8 +171,8 @@ public sealed class FilaPedido
         Detalle = string.IsNullOrEmpty(entrega.CodigoPostal) ? entrega.Codigo : $"CP {entrega.CodigoPostal} · {entrega.Codigo}",
         Tipo = TextoEstado(entrega) +
             (entrega.Tipo == TipoEntrega.Cliente ? " · Domicilio" : " · Punto"),
-        ColorTipo = Color.FromArgb(entrega.Estado == "cancelado" ? "#FFDCCA"
-            : entrega.IdPaquete < 0 && numero.HasValue ? "#FFE2B8" : "#DBF4D6")
+        ColorTipo = (Color)Application.Current!.Resources[entrega.Estado == "cancelado" ? "CanceladoSuave"
+            : entrega.IdPaquete < 0 && numero.HasValue ? "RecogidaSuave" : "EntregaSuave"]
     };
 
     public static FilaPedido CrearRecogida(DevolucionDto devolucion) =>

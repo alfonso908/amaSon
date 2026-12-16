@@ -18,6 +18,7 @@ public partial class EntregaPage : ContentPage
     private string? _codigoPedido;
     private string? _segundo; // DNI o código del punto
     private bool _enviando;
+    private bool _visible;
 
     private bool EsCliente => _ruta.TipoEntrega == TipoEntrega.Cliente;
 
@@ -36,6 +37,7 @@ public partial class EntregaPage : ContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        _visible = true;
         // La cámara solo en Android (en el PC se escribe el código a mano)
         if (DeviceInfo.Platform != DevicePlatform.Android) return;
         if (_camara is not null)
@@ -49,6 +51,7 @@ public partial class EntregaPage : ContentPage
             return;
         }
 
+        if (!_visible || _camara != null) return;
         _camara = new CameraBarcodeReaderView
         {
             Options = new BarcodeReaderOptions { Formats = BarcodeFormat.QrCode, AutoRotate = true, Multiple = false }
@@ -60,6 +63,7 @@ public partial class EntregaPage : ContentPage
 
     protected override void OnDisappearing()
     {
+        _visible = false;
         base.OnDisappearing();
         if (_camara != null) _camara.IsDetecting = false;
     }
@@ -68,7 +72,11 @@ public partial class EntregaPage : ContentPage
     {
         var texto = e.Results.FirstOrDefault()?.Value;
         if (string.IsNullOrWhiteSpace(texto)) return;
-        MainThread.BeginInvokeOnMainThread(() => Usar(texto));
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            if (_visible && !_enviando && _camara?.IsDetecting == true &&
+                (_codigoPedido == null || !EsCliente && _segundo == null)) Usar(texto);
+        });
     }
 
     private void OnUsarClicked(object? sender, EventArgs e)
@@ -79,6 +87,7 @@ public partial class EntregaPage : ContentPage
     // Lo leído (por la cámara o escrito) se guarda en el paso que toque
     private void Usar(string texto)
     {
+        if (_enviando || _segundo != null) return;
         texto = texto.Trim().ToUpperInvariant();
         ErrorLabel.IsVisible = false;
 
@@ -142,6 +151,7 @@ public partial class EntregaPage : ContentPage
             PasoLabel.Text = "2. Escribe el DNI o NIE de quien lo recoge";
             CodigoEntry.Placeholder = "12345678Z";
             CodigoEntry.Keyboard = Keyboard.Text;
+            CodigoEntry.Focus();
         }
         else if (_segundo == null)
         {
@@ -173,7 +183,8 @@ public partial class EntregaPage : ContentPage
         if (EsCliente && firma == null) return;
         _enviando = true;
         ConfirmarButton.IsEnabled = false;
-        ConfirmarButton.Text = "Enviando...";
+        ConfirmarButton.Text = "Verificando…";
+        ZonaFirma.IsEnabled = false;
 
         var error = await _enviar(new ConfirmarEntregaRequest
         {
@@ -183,6 +194,7 @@ public partial class EntregaPage : ContentPage
             CodigoPunto = EsCliente ? null : _segundo
         });
 
+        ZonaFirma.IsEnabled = true;
         _enviando = false;
         ConfirmarButton.Text = "Confirmar entrega";
         if (error == null)

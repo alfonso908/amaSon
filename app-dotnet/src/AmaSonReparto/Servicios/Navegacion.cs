@@ -79,6 +79,8 @@ public class Navegacion
 
         var maniobra = actual + 1 < _ruta.Pasos.Count ? _ruta.Pasos[actual + 1] : null;
         var luego = actual + 2 < _ruta.Pasos.Count ? _ruta.Pasos[actual + 2] : null;
+        if (maniobra != null && (uint)maniobra.PuntoInicio >= _acumulado.Length)
+            maniobra = luego = null;
         var hastaManiobra = maniobra == null
             ? restantes
             : Math.Max(0, _acumulado[maniobra.PuntoInicio] - recorrido);

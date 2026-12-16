@@ -14,6 +14,11 @@
     <Color x:Key="TextoSuave">#5F6F68</Color>  <!-- Texto secundario (fechas, ayudas) -->
     <Color x:Key="Borde">#E3E8DE</Color>       <!-- Bordes finos de las tarjetas -->
 
+    <Color x:Key="AlertaOscura">#853A11</Color>
+    <Color x:Key="RecogidaSuave">#FFE2B8</Color>
+    <Color x:Key="CanceladoSuave">#FFDCCA</Color>
+    <Color x:Key="EntregaSuave">#DBF4D6</Color>
+
     <!-- Nombres que usa la plantilla de MAUI en Styles.xaml, apuntando a nuestra paleta -->
     <Color x:Key="Primary">#0F3D2E</Color>
     <Color x:Key="PrimaryDark">#C8F04B</Color>

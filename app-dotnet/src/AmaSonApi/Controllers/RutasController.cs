@@ -31,32 +31,45 @@ public sealed class RutasController(
         if (asignada is null)
             return Problem(statusCode: 404, detail: "No tienes una ruta asignada.");
 
-        if (idPaquete.HasValue && !asignada.Visitas.Any(entrega => entrega.IdPaquete == idPaquete))
+        var visitas = asignada.Visitas;
+        if (idPaquete.HasValue && !visitas.Any(entrega => entrega.IdPaquete == idPaquete))
             return Problem(statusCode: 404, detail: "El paquete no está pendiente en tu ruta.");
 
         var estado = new RutaDto
         {
             Matricula = asignada.Matricula,
-            TotalParadas = asignada.Visitas.Count,
             EntregasHechas = asignada.EntregasHechas
         };
-        if (asignada.Visitas.Count == 0)
+        if (visitas.Count == 0)
             return estado with { Aviso = "Sin paradas pendientes." };
 
         var origen = lat is double latGps && lon is double lonGps
             ? new CoordenadaDto(latGps, lonGps)
             : planificador.LeerSalida();
-        if (!ors.TieneClave)
-            return estado with { Aviso = "Falta la clave de OpenRouteService en la API." };
-        if (origen is null)
-            return estado with { Aviso = "Configura la ubicación del almacén o activa el GPS." };
-
-        var planificada = await planificador.PlanificarAsync(asignada, cancellationToken);
+        var planificada = ors.TieneClave && origen != null
+            ? await planificador.PlanificarAsync(asignada, cancellationToken) : asignada;
         var entregas = planificada.Visitas.ToList();
         var indice = idPaquete is int id ? entregas.FindIndex(entrega => entrega.IdPaquete == id) : 0;
         var entrega = entregas[indice];
         var parada = planificada.Plan?.Paradas.FirstOrDefault(punto => punto.IdPaquete == entrega.IdPaquete);
-        estado = estado with { Plan = planificada.Plan };
+        var numeros = RutaRepartoDto.NumerarParadas(entregas);
+        RutaDto Para(EntregaDto tarea) => estado with
+        {
+            Plan = planificada.Plan,
+            IdPaquete = tarea.IdPaquete,
+            TotalParadas = numeros.Values.Max(),
+            NumeroParada = numeros[tarea.IdPaquete],
+            Destino = tarea.Codigo,
+            CodigoPedido = tarea.Codigo,
+            TipoEntrega = tarea.Tipo,
+            PermiteConfirmar = tarea.IdPaquete > 0 && asignada.PermiteConfirmar,
+            DireccionDestino = (tarea.IdPaquete < 0 ? "Recogida · " : "") + $"{tarea.Direccion}, {tarea.CodigoPostal}"
+        };
+        estado = Para(entrega);
+        if (!ors.TieneClave)
+            return estado with { Aviso = "Navegación interna no disponible. Usa Navegar para abrir el destino." };
+        if (origen is null)
+            return estado with { Aviso = "Falta el origen. Puedes abrir el destino en otra aplicación." };
 
         using var plazo = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         plazo.CancelAfter(TimeSpan.FromSeconds(8));
@@ -76,21 +89,11 @@ public sealed class RutasController(
                         continue;
 
                     entrega = alternativa;
-                    indice = siguiente;
                     break;
                 }
             }
 
-            estado = estado with
-            {
-                IdPaquete = entrega.IdPaquete,
-                NumeroParada = indice + 1,
-                Destino = entrega.Codigo,
-                CodigoPedido = entrega.Codigo,
-                TipoEntrega = entrega.Tipo,
-                PermiteConfirmar = entrega.IdPaquete > 0 && asignada.PermiteConfirmar,
-                DireccionDestino = (entrega.IdPaquete < 0 ? "Recogida · " : "") + $"{entrega.Direccion}, {entrega.CodigoPostal}"
-            };
+            estado = Para(entrega);
             if (destino is null)
                 return estado with { Aviso = "Revisa la dirección de esta entrega para poder navegar." };
 

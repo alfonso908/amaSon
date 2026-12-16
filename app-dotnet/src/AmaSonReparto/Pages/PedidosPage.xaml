@@ -15,12 +15,14 @@
         </CollectionView.ItemsLayout>
 
         <CollectionView.Header>
-            <VerticalStackLayout Padding="16,44,16,8" Spacing="16">
+            <VerticalStackLayout Padding="16,16,16,4" Spacing="10">
                 <!-- Título con el botón para volver atrás -->
-                <HorizontalStackLayout Spacing="12" Margin="4,0,0,0">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
                     <controles:BotonVolver />
-                    <Label Text="Mis pedidos" Style="{StaticResource Titulo}" VerticalOptions="Center" />
-                </HorizontalStackLayout>
+                    <Label Grid.Column="1" Text="Pedidos" Style="{StaticResource Titulo}" VerticalOptions="Center" />
+                    <Button Grid.Column="2" Text="Actualizar" Style="{StaticResource AccionRuta}"
+                            Clicked="OnReintentarClicked" SemanticProperties.Description="Actualizar pedidos" />
+                </Grid>
 
                 <!-- Cabecera verde: furgoneta y cuántas entregas quedan -->
                 <Border Style="{StaticResource TarjetaMarca}">
@@ -31,13 +33,18 @@
                         </Border>
                         <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
                             <Label x:Name="MatriculaLabel" Text="Tu ruta de hoy"
-                                   FontSize="22" FontFamily="BricolageBold" TextColor="{StaticResource Base}" />
+                                   FontSize="19" FontFamily="BricolageBold" TextColor="{StaticResource Base}" />
                             <Label x:Name="EstadoLabel" FontSize="14" FontFamily="BricolageSemiBold"
                                    TextColor="{StaticResource Boton}" />
                         </VerticalStackLayout>
                     </Grid>
                 </Border>
 
+                <SearchBar x:Name="Busqueda" Placeholder="Dirección, CP o código" HeightRequest="48"
+                           TextChanged="Buscar" IsVisible="False" TextColor="{StaticResource Marca}"
+                           PlaceholderColor="{StaticResource TextoSuave}" SemanticProperties.Description="Buscar pedidos"/>
+                <Label x:Name="SinResultados" Text="Sin coincidencias. Prueba otro código o dirección."
+                       Style="{StaticResource Subtitulo}" IsVisible="False" />
                 <!-- Avisos del recorrido (por ejemplo, una dirección que no se encuentra) -->
                 <Border x:Name="AvisoBorder" IsVisible="False" BackgroundColor="{StaticResource Aviso}"
                         StrokeThickness="0" StrokeShape="RoundRectangle 16" Padding="16,12">
@@ -70,10 +77,10 @@
                             </Border>
                             <VerticalStackLayout Grid.Column="1" Spacing="4">
                                 <Label Text="{Binding Direccion}" FontSize="16" FontFamily="BricolageBold" />
-                                <Label Text="{Binding Detalle}" Style="{StaticResource Subtitulo}" FontSize="13" />
+                                <Label Text="{Binding Detalle}" Style="{StaticResource Subtitulo}" FontSize="14" />
                                 <Border Style="{StaticResource Chip}" Margin="0,4,0,0"
                                         BackgroundColor="{Binding ColorTipo}">
-                                    <Label Text="{Binding Tipo}" Style="{StaticResource TextoChip}" />
+                                    <Label Text="{Binding Tipo}" Style="{StaticResource TextoChip}" FontSize="13" />
                                 </Border>
                             </VerticalStackLayout>
                             <Label Grid.Column="2" Text="→" FontSize="20" FontFamily="BricolageBold"

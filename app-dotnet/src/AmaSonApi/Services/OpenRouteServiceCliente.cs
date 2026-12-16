@@ -14,10 +14,21 @@ public sealed class OpenRouteServiceCliente(HttpClient http, IConfiguration conf
     // Los simuladores con una URL propia pueden seguir usando las rutas de la API anterior.
     private bool UsaHeiGit => http.BaseAddress?.Host == "api.heigit.org";
 
+    // «Prado, 12, 3º A» y «Prado 12, 3º A» conservan el portal y omiten el piso.
+    public static string CalleYPortal(string direccion)
+    {
+        var partes = direccion.Split(',', 3, StringSplitOptions.TrimEntries);
+        if (partes.Length < 2 || System.Text.RegularExpressions.Regex.IsMatch(partes[0], @"\d+\s*[a-zA-Z]?$"))
+            return partes[0];
+        return System.Text.RegularExpressions.Regex.IsMatch(partes[1], @"^\d{1,5}(?:\s*[a-zA-Z]| bis)?$")
+            ? $"{partes[0]} {partes[1]}" : partes[0];
+    }
+
     public async Task<DestinoGeocodificado?> BuscarEntregaAsync(EntregaDto entrega, CancellationToken token)
     {
         // El piso o la puerta no cambian la parada. Solo se envían la calle y el código postal.
-        var calle = entrega.Direccion.Split(',', 2)[0].Trim();
+        var calle = CalleYPortal(entrega.Direccion);
+        if (calle.Length == 0) return null;
         var claveCache = ("geocodigo", calle, entrega.CodigoPostal);
         if (cache.TryGetValue<DestinoGeocodificado>(claveCache, out var guardado))
             return guardado;

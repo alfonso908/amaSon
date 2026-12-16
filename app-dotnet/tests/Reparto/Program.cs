@@ -1,0 +1,83 @@
+using System.Diagnostics;
+using System.Security.Claims;
+using AmaSon.Shared;
+using AmaSon.Shared.Dtos;
+using AmaSonApi.Controllers;
+using AmaSonApi.Repositories;
+using AmaSonApi.Services;
+using AmaSonReparto.Servicios;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
+
+var total = 0;
+void Verificar(bool ok, string nombre)
+{
+    if (!ok) throw new InvalidOperationException(nombre);
+    Console.WriteLine($"OK {++total} {nombre}");
+}
+
+var ahora = DateTimeOffset.UtcNow;
+Verificar(CalidadGps.Fiable(40, -3, 30, ahora.AddSeconds(-20), ahora), "GPS límite");
+foreach (var precision in new double?[] { null, 0, -1, 31, double.NaN })
+    Verificar(!CalidadGps.Fiable(40, -3, precision, ahora, ahora), $"GPS rechazado ({precision})");
+Verificar(!CalidadGps.Reciente(ahora.AddSeconds(-21), ahora), "Lectura caducada");
+Verificar(!CalidadGps.Reciente(ahora.AddSeconds(3), ahora), "Reloj adelantado");
+Verificar(!CalidadGps.Coordenadas(91, 0) && !CalidadGps.Coordenadas(0, double.NaN), "Coordenadas inválidas");
+Verificar(OpenRouteServiceCliente.CalleYPortal("Prado, 12, 3º A") == "Prado 12", "Conservar portal");
+Verificar(OpenRouteServiceCliente.CalleYPortal("Prado 12, 3 A") == "Prado 12", "Omitir piso");
+Verificar(OpenRouteServiceCliente.CalleYPortal("Prado, 14") != OpenRouteServiceCliente.CalleYPortal("Prado, 12"), "Caché separada");
+Verificar(ValidadorDni.Error("12345678Z") == null && ValidadorDni.Error("12345678A") != null, "Control DNI");
+Verificar(FirmaCompacta.EsValida(FirmaCompacta.Crear([[(0, 0), (1, 1)]])) && !FirmaCompacta.EsValida("firma:"), "Firma");
+
+var ruta = new RutaRepartoDto(1, new DateOnly(2026, 12, 16), "en_curso", "QA",
+    [new(1, 1, "A", "Prado 1", "28014"), new(2, 2, "B", "Prado 1", "28014"),
+     new(3, 3, "C", "Prado 1", "28015")])
+{
+    Devoluciones = [new(4, false, "Prado 1", "28014", TipoEntrega.Cliente, null),
+                    new(5, true, "Prado 2", "28014", TipoEntrega.Cliente, null)],
+    PermiteConfirmar = true
+};
+var numeros = RutaRepartoDto.NumerarParadas(ruta.Visitas);
+Verificar(numeros.Count == 4 && numeros[1] == numeros[2] && numeros[1] == numeros[-4] && numeros[3] == 2, "Portal mixto y otro CP");
+using var cache = new MemoryCache(new MemoryCacheOptions());
+using var http = new HttpClient();
+var config = new ConfigurationBuilder().Build();
+var ors = new OpenRouteServiceCliente(http, config, cache);
+var repo = new RutasPrueba(ruta);
+var api = new RutasController(repo, new PlanificadorRutas(ors, config, cache, NullLogger<PlanificadorRutas>.Instance), ors)
+{
+    ControllerContext = new() { HttpContext = new DefaultHttpContext() }
+};
+Verificar((await api.Mia(null, null, 1, default)).Result is UnauthorizedResult, "Sin identidad");
+api.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, "7")]));
+async Task<int?> Estado(int id, double? lat = null) =>
+    ((await api.Mia(lat, null, id, default)).Result as ObjectResult)?.StatusCode;
+Verificar(await Estado(1, 40) == 400, "Origen incompleto");
+Verificar(await Estado(7) == 404, "Cancelado o ajeno");
+var entrega = (await api.Mia(null, null, 2, default)).Value;
+Verificar(entrega is { TotalParadas: 2, NumeroParada: 1, CodigoPedido: "B", PermiteConfirmar: true, Aviso: not null }, "Sin proveedor se conserva la tarea");
+Verificar((await api.Mia(null, null, -4, default)).Value is { PermiteConfirmar: false, NumeroParada: 1 }, "No entregar devolución");
+repo.Ruta = ruta with { Entregas = [new(8, 8, "D", "Plaza", "28014")] };
+Verificar(await Estado(2) == 404 && (await api.Mia(null, null, 8, default)).Value?.CodigoPedido == "D", "Reasignación");
+repo.Ruta = null;
+Verificar(await Estado(8) == 404, "Sin ruta");
+var nav = new Navegacion(new RutaDto { Puntos = [[40, -3], [40.01, -3]], DuracionSegundos = 180 });
+Verificar(!nav.Actualizar(40, -3).HaLlegado, "Salida");
+Verificar(!nav.Actualizar(40, -3.1).HayQueRecalcular && !nav.Actualizar(40, -3.1).HayQueRecalcular
+    && nav.Actualizar(40, -3.1).HayQueRecalcular, "Tres desvíos");
+Verificar(nav.Actualizar(40.01, -3).HaLlegado, "Llegada");
+var larga = new Navegacion(new RutaDto { Puntos = Enumerable.Range(0, 2000).Select(i => new[] { 40 + i * .00001, -3 }).ToList() });
+var reloj = Stopwatch.StartNew();
+for (var i = 0; i < 500; i++) larga.Actualizar(40 + i * .00001, -3);
+Console.WriteLine($"500 lecturas × 2000 puntos en {reloj.ElapsedMilliseconds} ms");
+
+sealed class RutasPrueba(RutaRepartoDto inicial) : IRutaRepartoRepository
+{
+    public RutaRepartoDto? Ruta { get; set; } = inicial;
+    public Task<RutaRepartoDto?> BuscarActualAsync(int id, CancellationToken token) => Task.FromResult(Ruta);
+    public Task<IReadOnlyList<ResumenRutaDto>> HistorialAsync(int id, CancellationToken token) => throw new NotSupportedException();
+    public Task<IReadOnlyList<RutaAsignada>> ListarActualesAsync(CancellationToken token) => throw new NotSupportedException();
+}

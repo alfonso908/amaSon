@@ -34,7 +34,7 @@
                         </VerticalStackLayout>
                         <Grid Grid.Column="1" VerticalOptions="Center">
                             <Button x:Name="Campana" ImageSource="inicio_campana.png" SemanticProperties.Description="Avisos"
-                                    WidthRequest="46" HeightRequest="46" Padding="0" CornerRadius="23"
+                                    WidthRequest="48" HeightRequest="48" Padding="0" CornerRadius="23"
                                     Style="{StaticResource BotonSecundario}" Clicked="VerAvisos"/>
                             <Ellipse x:Name="SinLeer" InputTransparent="True" IsVisible="False" Fill="{StaticResource Aviso}"
                                      Stroke="White" StrokeThickness="1" HeightRequest="10" WidthRequest="10"
@@ -100,7 +100,7 @@
                                         <Label x:Name="Numero" Style="{StaticResource Seccion}" FontSize="18"/>
                                         <Label x:Name="Progreso" Style="{StaticResource Subtitulo}" FontSize="13"/>
                                     </VerticalStackLayout>
-                                    <Label x:Name="Porcentaje" Grid.Column="1" Style="{StaticResource Dato}" VerticalOptions="Center" FontSize="25"/>
+                                    <Label x:Name="Porcentaje" Grid.Column="1" MinimumWidthRequest="76" Style="{StaticResource Dato}" VerticalOptions="Center" FontSize="25"/>
                                 </Grid>
                                 <ProgressBar x:Name="Barra" Style="{StaticResource Progreso}" HeightRequest="9" BackgroundColor="{StaticResource Borde}"/>
                                 <Grid ColumnDefinitions="*,1,*,1,*" RowDefinitions="Auto,Auto">
@@ -151,7 +151,7 @@
                         <VerticalStackLayout Spacing="12">
                             <Label x:Name="Descripcion" Style="{StaticResource Subtitulo}"/>
                             <Border x:Name="Vista" Style="{StaticResource Tarjeta}" Padding="0" IsVisible="False">
-                                <mapsui:MapControl x:Name="Mapa" HeightRequest="310"/>
+                                <mapsui:MapControl x:Name="Mapa" HeightRequest="220"/>
                             </Border>
                             <VerticalStackLayout x:Name="Filas" Spacing="10"/>
                         </VerticalStackLayout>

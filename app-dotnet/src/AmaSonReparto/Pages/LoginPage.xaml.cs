@@ -8,7 +8,7 @@ namespace AmaSonReparto.Pages;
 public partial class LoginPage : ContentPage
 {
     // Un único HttpClient para toda la pantalla, apuntando a nuestra API.
-    private static readonly HttpClient _http = new() { BaseAddress = new Uri(Constantes.UrlApi) };
+    private static readonly HttpClient _http = new() { BaseAddress = new Uri(Constantes.UrlApi), Timeout = TimeSpan.FromSeconds(35) };
 
     public LoginPage()
     {
@@ -18,6 +18,7 @@ public partial class LoginPage : ContentPage
     // Se ejecuta al pulsar el botón "Entrar" (Clicked="OnEntrarClicked" en el XAML).
     private async void OnEntrarClicked(object? sender, EventArgs e)
     {
+        if (!EntrarButton.IsEnabled) return;
         ErrorBorder.IsVisible = false;
 
         // 1. Comprobar que ha escrito algo
@@ -39,7 +40,7 @@ public partial class LoginPage : ContentPage
                 Email = EmailEntry.Text.Trim(),
                 Password = PasswordEntry.Text
             };
-            var respuesta = await _http.PostAsJsonAsync("api/auth/login", peticion);
+            using var respuesta = await _http.PostAsJsonAsync("api/auth/login", peticion);
 
             // 4. Si la API dice 401, los datos están mal
             if (respuesta.StatusCode == HttpStatusCode.Unauthorized)
@@ -57,7 +58,13 @@ public partial class LoginPage : ContentPage
 
             // 5. Login correcto: leer la respuesta y guardar el token en el almacén seguro del móvil
             var datos = await respuesta.Content.ReadFromJsonAsync<LoginResponse>();
-            await SecureStorage.SetAsync("token", datos!.Token);
+            if (datos is null || string.IsNullOrWhiteSpace(datos.Token) ||
+                datos.Rol is not (Roles.Administrador or Roles.PuntoRecogida or Roles.Repartidor))
+            {
+                MostrarError("Sesión no válida. Vuelve a intentarlo.");
+                return;
+            }
+            await SecureStorage.SetAsync("token", datos.Token);
             Preferences.Set("nombre", datos.Nombre);
             Preferences.Set("rol", datos.Rol); // "Administrador" o "Repartidor"
             Preferences.Set("email", peticion.Email); // Para enseñarlo en el Perfil
@@ -73,15 +80,13 @@ public partial class LoginPage : ContentPage
                 _ => "//inicio"
             });
         }
-        catch (HttpRequestException)
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
         {
-            // Sin conexión, API apagada, URL mal puesta...
-            MostrarError("No se puede conectar con el servidor. ¿Está la API arrancada?");
+            MostrarError("No hay respuesta del servidor. Comprueba tu conexión y vuelve a intentarlo.");
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            // Cualquier otro fallo: enseñamos el mensaje real para poder arreglarlo.
-            MostrarError($"Error inesperado: {ex.Message}");
+            MostrarError("No se pudo iniciar la sesión. Inténtalo de nuevo.");
         }
         finally
         {
