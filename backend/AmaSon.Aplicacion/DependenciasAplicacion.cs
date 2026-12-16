@@ -51,6 +51,7 @@ public static class DependenciasAplicacion
         servicios.AddScoped<Administracion.ServicioPanel>();
         servicios.AddScoped<Administracion.ServicioPedidosAdmin>();
         servicios.AddScoped<Administracion.ServicioFacturas>();
+        servicios.AddScoped<Administracion.ServicioComisiones>();
         servicios.AddScoped<Administracion.ServicioFichas>();
         servicios.AddScoped<Administracion.ServicioProductosAdmin>();
         return servicios;

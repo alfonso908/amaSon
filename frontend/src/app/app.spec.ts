@@ -130,6 +130,8 @@ describe('Categorías del área de empleado', () => {
     expect(categorias[0].secciones.map((s) => s.ruta)).toEqual(['/admin/pedidos', '/admin/clientes']);
     expect(categorias[1].secciones.map((s) => s.ruta)).toEqual(['/admin/solicitudes']);
     expect(de('correo', 'documentos', 'panel')).toEqual([]);
+    // Con el permiso de pagos, contabilidad también paga las comisiones de los puntos
+    expect(de('pagos')[0].secciones.map((s) => s.ruta)).toEqual(['/admin/pagos', '/admin/comisiones']);
   });
 
   it('cada pantalla cae en su categoría y su sección, también las fichas y con filtros', () => {

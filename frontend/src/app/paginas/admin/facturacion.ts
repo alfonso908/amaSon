@@ -1,6 +1,6 @@
 import { CurrencyPipe, DatePipe, DecimalPipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, effect, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DEFAULT_CURRENCY_CODE, LOCALE_ID, effect, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -514,6 +514,182 @@ export class Pagos extends PantallaOficina<PaginaDe<PagoAdmin>> {
       titulo: t('admin.pago.marcar_cobrado'), mensaje: t('admin.pago.marcar_cobrado.mensaje', { importe: p.importe.toFixed(2) }), confirmar: t('admin.pago.marcar_cobrado'),
     });
     if (ok) await this.accion(() => firstValueFrom(this.http.post(`/api/admin/pagos/${p.id}/cobrado`, {})), t('admin.pago.cobrado'));
+  }
+}
+
+interface ComisionAdmin {
+  id: number;
+  fecha: string;
+  idPunto: number;
+  punto: string;
+  paquete: string;
+  importe: number;
+  pagada: boolean;
+}
+
+interface ComisionesDePunto {
+  idPunto: number;
+  punto: string;
+  porcentaje: number | null;
+  pendientes: number;
+  importePendiente: number;
+  importePagado: number;
+}
+
+interface ComisionesAdmin {
+  puntos: ComisionesDePunto[];
+  totalPendiente: number;
+  lista: PaginaDe<ComisionAdmin>;
+}
+
+/**
+ * Comisiones de los puntos de recogida: nacen solas con cada entrega y devolución en un punto colaborador.
+ * Arriba, lo que se debe a cada punto (se paga de una vez); abajo, una a una.
+ */
+@Component({
+  selector: 'app-comisiones',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [CurrencyPipe, DatePipe, FormsModule, T, Aviso, EstadoVista, EtiquetaEstado, Paginador],
+  template: `
+    <h1>{{ 'comisiones.titulo' | t }}</h1>
+    <p class="intro secundario">{{ 'comisiones.entrada' | t }}</p>
+    @if (hecho(); as h) {<app-aviso tipo="exito" [titulo]="h" />}
+    @if (errorAccion(); as e) {<app-aviso tipo="error" [titulo]="'comun.no_se_ha_podido' | t">{{ e }}</app-aviso>}
+    <app-estado-vista [cargando]="cargando() && !datos()" [error]="error()" [vacio]="false" (reintentar)="cargar()">
+      @if (datos(); as d) {
+        <section class="panel" aria-labelledby="com-puntos">
+          <h2 id="com-puntos">{{ 'comisiones.por_punto' | t }}</h2>
+          <p>{{ 'comisiones.total_pendiente' | t: { importe: (d.totalPendiente | currency) } }}</p>
+          @if (d.puntos.length) {
+            <div class="tabla-contenedor">
+              <table class="tabla">
+                <caption class="solo-lectores">{{ 'comisiones.por_punto' | t }}</caption>
+                <thead><tr><th scope="col">{{ 'comisiones.col.punto' | t }}</th><th scope="col" class="num">{{ 'comisiones.col.porcentaje' | t }}</th>
+                  <th scope="col" class="num">{{ 'comisiones.col.pendientes' | t }}</th><th scope="col" class="num">{{ 'comisiones.col.por_pagar' | t }}</th>
+                  <th scope="col" class="num">{{ 'comisiones.col.pagado' | t }}</th><th scope="col"><span class="solo-lectores">{{ 'admin.col.acciones' | t }}</span></th></tr></thead>
+                <tbody>
+                  @for (p of d.puntos; track p.idPunto) {
+                    <tr>
+                      <td>{{ p.punto }}</td>
+                      <td class="num">{{ p.porcentaje === null ? '—' : ('comisiones.porcentaje' | t: { n: p.porcentaje }) }}</td>
+                      <td class="num">{{ p.pendientes }}</td>
+                      <td class="num">{{ p.importePendiente | currency }}</td>
+                      <td class="num">{{ p.importePagado | currency }}</td>
+                      <td class="acciones-fila">
+                        <button type="button" class="boton" (click)="verPunto(p.idPunto)">{{ 'comisiones.ver' | t }}<span class="solo-lectores">: {{ p.punto }}</span></button>
+                        @if (p.pendientes && puedeEditar) {
+                          <button type="button" class="boton boton--oscuro" [disabled]="ocupado()" (click)="pagarPunto(p)">{{ 'comisiones.pagar_punto' | t }}<span class="solo-lectores">: {{ p.punto }}</span></button>
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          } @else {<p class="secundario">{{ 'comisiones.sin_puntos' | t }}</p>}
+        </section>
+
+        <section class="panel" aria-labelledby="com-lista">
+          <h2 id="com-lista">{{ 'comisiones.detalle' | t }}</h2>
+          <div class="barra">
+            <div><label for="f-punto">{{ 'comisiones.col.punto' | t }}</label>
+              <select id="f-punto" [(ngModel)]="fPunto" (ngModelChange)="pagina.set(1); cargar()">
+                <option value="">{{ 'admin.todos' | t }}</option>
+                @for (p of d.puntos; track p.idPunto) {<option [value]="'' + p.idPunto">{{ p.punto }}</option>}
+              </select></div>
+            <div><label for="f-estado-com">{{ 'admin.estado' | t }}</label>
+              <select id="f-estado-com" [(ngModel)]="fEstado" (ngModelChange)="pagina.set(1); cargar()">
+                <option value="">{{ 'admin.todos' | t }}</option>
+                <option value="pendiente">{{ 'estado.pendiente' | t }}</option>
+                <option value="pagada">{{ 'estado.pagada' | t }}</option>
+              </select></div>
+          </div>
+          @if (d.lista.elementos.length) {
+            <div class="tabla-contenedor">
+              <table class="tabla">
+                <caption class="solo-lectores">{{ 'comisiones.detalle' | t }}</caption>
+                <thead><tr><th scope="col">{{ 'admin.col.fecha' | t }}</th><th scope="col">{{ 'comisiones.col.punto' | t }}</th>
+                  <th scope="col">{{ 'comisiones.col.paquete' | t }}</th><th scope="col">{{ 'admin.estado' | t }}</th>
+                  <th scope="col" class="num">{{ 'mis_pedidos.importe' | t }}</th><th scope="col"><span class="solo-lectores">{{ 'admin.col.acciones' | t }}</span></th></tr></thead>
+                <tbody>
+                  @for (c of d.lista.elementos; track c.id) {
+                    <tr>
+                      <td>{{ c.fecha | date: ('formato.fecha' | t) }}</td>
+                      <td>{{ c.punto }}</td>
+                      <td>{{ c.paquete }}</td>
+                      <td><app-etiqueta-estado [estado]="c.pagada ? 'pagada' : 'pendiente'" /></td>
+                      <td class="num">{{ c.importe | currency }}</td>
+                      <td>@if (!c.pagada && puedeEditar) {
+                        <button type="button" class="boton" [disabled]="ocupado()" (click)="marcarPagada(c)">{{ 'comisiones.marcar_pagada' | t }}<span class="solo-lectores">: {{ c.paquete }}</span></button>}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            <app-paginador [pagina]="d.lista.pagina" [paginas]="d.lista.paginas" (cambiar)="pagina.set($event); cargar()" />
+          } @else {<p class="secundario">{{ 'comisiones.vacio' | t }}</p>}
+        </section>
+      }
+    </app-estado-vista>
+  `,
+  styles: [
+    ESTILOS_OFICINA,
+    `
+      .tabla td { vertical-align: middle; }
+      .tabla .boton { white-space: nowrap; }
+      .acciones-fila { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: flex-end; }
+    `,
+  ],
+})
+export class Comisiones extends PantallaOficina<ComisionesAdmin> {
+  private readonly confirmacion = inject(Confirmacion);
+  private readonly moneda = new CurrencyPipe(inject(LOCALE_ID), inject(DEFAULT_CURRENCY_CODE));
+  protected readonly puedeEditar = inject(SesionServicio).tienePermiso('pagos', 'editar');
+  protected readonly pagina = signal(1);
+  protected fPunto = '';
+  protected fEstado = 'pendiente';
+
+  constructor() {
+    super();
+    void this.cargar();
+  }
+
+  protected url(): string {
+    return '/api/admin/comisiones';
+  }
+
+  protected override parametros() {
+    return { punto: this.fPunto, estado: this.fEstado, pagina: this.pagina() };
+  }
+
+  protected verPunto(idPunto: number): void {
+    this.fPunto = String(idPunto);
+    this.fEstado = '';
+    this.pagina.set(1);
+    void this.cargar();
+  }
+
+  protected async pagarPunto(p: ComisionesDePunto): Promise<void> {
+    const importe = this.euros(p.importePendiente);
+    const ok = await this.confirmacion.preguntar({
+      titulo: t('comisiones.pagar_punto'), mensaje: t('comisiones.pagar_punto.mensaje', { n: p.pendientes, punto: p.punto, importe }), confirmar: t('comisiones.pagar_punto'),
+    });
+    if (ok) {
+      await this.accion(() => firstValueFrom(this.http.post(`/api/admin/comisiones/puntos/${p.idPunto}/pagar`, {})),
+        t('comisiones.pagadas', { n: p.pendientes, punto: p.punto, importe }));
+    }
+  }
+
+  protected async marcarPagada(c: ComisionAdmin): Promise<void> {
+    const ok = await this.confirmacion.preguntar({
+      titulo: t('comisiones.marcar_pagada'), mensaje: t('comisiones.marcar_pagada.mensaje', { paquete: c.paquete, punto: c.punto, importe: this.euros(c.importe) }),
+      confirmar: t('comisiones.marcar_pagada'),
+    });
+    if (ok) await this.accion(() => firstValueFrom(this.http.post(`/api/admin/comisiones/${c.id}/pagada`, {})), t('comisiones.pagada'));
+  }
+
+  private euros(n: number): string {
+    return this.moneda.transform(n) ?? String(n);
   }
 }
 

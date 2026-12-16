@@ -41,10 +41,10 @@ public sealed class AdminController(ServicioPanel panel) : ControllerBase
     }
 }
 
-/// <summary>Pedidos, albaranes, facturas y pagos.</summary>
+/// <summary>Pedidos, albaranes, facturas, pagos y comisiones de los puntos.</summary>
 [ApiController]
 [Route("api/admin")]
-public sealed class AdminVentasController(ServicioPedidosAdmin pedidos, ServicioFacturas facturas, AmaSon.Aplicacion.Reclamaciones.ServicioReclamaciones reclamaciones) : ControllerBase
+public sealed class AdminVentasController(ServicioPedidosAdmin pedidos, ServicioFacturas facturas, ServicioComisiones comisiones, AmaSon.Aplicacion.Reclamaciones.ServicioReclamaciones reclamaciones) : ControllerBase
 {
     private int Yo => User.IdUsuario()!.Value;
 
@@ -185,6 +185,25 @@ public sealed class AdminVentasController(ServicioPedidosAdmin pedidos, Servicio
         await facturas.MarcarCobradoAsync(id, ct);
         return NoContent();
     }
+
+    // Comisiones de los puntos de recogida: las paga contabilidad, con el mismo permiso que los pagos
+    [HttpGet("comisiones")]
+    [Permiso("pagos")]
+    public Task<ComisionesAdmin> Comisiones([FromQuery] FiltroComisiones f, CancellationToken ct) => comisiones.ListarAsync(f, ct);
+
+    [HttpPost("comisiones/{id:int}/pagada")]
+    [Permiso("pagos", NivelPermiso.Editar)]
+    [Accion("pagar_comision", "comision")]
+    public async Task<IActionResult> ComisionPagada(int id, CancellationToken ct)
+    {
+        await comisiones.MarcarPagadaAsync(id, ct);
+        return NoContent();
+    }
+
+    [HttpPost("comisiones/puntos/{id:int}/pagar")]
+    [Permiso("pagos", NivelPermiso.Editar)]
+    [Accion("pagar_comisiones_punto", "punto_colaborador")]
+    public Task<ComisionesPagadas> PagarPunto(int id, CancellationToken ct) => comisiones.PagarPuntoAsync(id, ct);
 }
 
 /// <summary>Fichas: clientes, empresas, productos (con categorías y stock), proveedores y compras.</summary>

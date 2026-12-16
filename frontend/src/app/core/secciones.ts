@@ -43,6 +43,7 @@ export const CATEGORIAS: Categoria[] = [
       { ruta: '/admin/albaranes', texto: 'admin.albaranes.titulo', descripcion: 'seccion.albaranes.texto', permiso: 'albaranes' },
       { ruta: '/admin/facturas', texto: 'admin.facturas.titulo', descripcion: 'seccion.facturas.texto', permiso: 'facturas' },
       { ruta: '/admin/pagos', texto: 'admin.pagos.titulo', descripcion: 'seccion.pagos.texto', permiso: 'pagos' },
+      { ruta: '/admin/comisiones', texto: 'comisiones.titulo', descripcion: 'seccion.comisiones.texto', permiso: 'pagos' },
       { ruta: '/admin/informes', texto: 'oficina.informes.titulo', descripcion: 'seccion.informes.texto', permiso: 'informes' },
     ],
   },

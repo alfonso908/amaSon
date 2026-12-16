@@ -140,3 +140,64 @@ public class AdminTests(ApiAmason api) : IClassFixture<ApiAmason>
             r => Assert.Contains(r.GetProperty("estado").GetString(), new[] { "entregado", "sin_entregar" }));
     }
 }
+
+/// <summary>Contabilidad ve lo que se debe a cada punto de recogida y lo paga, una a una o todo lo de un punto.</summary>
+public class ComisionesTests(ApiAmason api) : IClassFixture<ApiAmason>
+{
+    private const int KioscoSol = 16;
+    private const int EstancoPlaza = 17;
+
+    [FactBd]
+    public async Task Contabilidad_ve_lo_que_se_debe_a_cada_punto_y_lo_paga()
+    {
+        using var ambito = api.Services.CreateScope();
+        var s = ambito.ServiceProvider;
+        var bd = s.GetRequiredService<AmasonContext>();
+        var comisiones = s.GetRequiredService<ServicioComisiones>();
+        await using var t = await bd.Database.BeginTransactionAsync();
+
+        // El resumen de cada punto cuadra con sus comisiones
+        var debe = await bd.Comision.Where(c => c.IdPunto == KioscoSol && !c.Pagada).Select(c => c.Importe).ToListAsync();
+        var lista = await comisiones.ListarAsync(new FiltroComisiones(null, null));
+        var kiosco = Assert.Single(lista.Puntos, p => p.IdPunto == KioscoSol);
+        Assert.Equal((debe.Count, debe.Sum()), (kiosco.Pendientes, kiosco.ImportePendiente));
+        Assert.Equal(lista.Puntos.Sum(p => p.ImportePendiente), lista.TotalPendiente);
+
+        // Los filtros: solo las pendientes del kiosco
+        var suyas = await comisiones.ListarAsync(new FiltroComisiones(KioscoSol, "pendiente"));
+        Assert.Equal(debe.Count, suyas.Lista.Total);
+        Assert.All(suyas.Lista.Elementos, c => Assert.Equal((KioscoSol, false), (c.IdPunto, c.Pagada)));
+
+        // Una a una: no se paga dos veces
+        var una = suyas.Lista.Elementos[0];
+        await comisiones.MarcarPagadaAsync(una.Id);
+        Assert.True(await bd.Comision.Where(c => c.IdComision == una.Id).Select(c => c.Pagada).SingleAsync());
+        Assert.Equal(409, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => comisiones.MarcarPagadaAsync(una.Id))).Estado);
+        Assert.Equal(404, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => comisiones.MarcarPagadaAsync(999_999))).Estado);
+
+        // Todo lo de un punto de una vez
+        var debeEstanco = await bd.Comision.Where(c => c.IdPunto == EstancoPlaza && !c.Pagada).Select(c => c.Importe).ToListAsync();
+        Assert.NotEmpty(debeEstanco);
+        var pagadas = await comisiones.PagarPuntoAsync(EstancoPlaza);
+        Assert.Equal((debeEstanco.Count, debeEstanco.Sum()), (pagadas.Comisiones, pagadas.Importe));
+        Assert.False(await bd.Comision.AnyAsync(c => c.IdPunto == EstancoPlaza && !c.Pagada));
+        Assert.Equal(409, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => comisiones.PagarPuntoAsync(EstancoPlaza))).Estado);
+        Assert.Equal(404, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => comisiones.PagarPuntoAsync(999_999))).Estado);
+    }
+
+    [FactBd]
+    public async Task Solo_quien_lleva_los_pagos_ve_y_paga_las_comisiones()
+    {
+        var contable = await api.ClienteDeAsync("javier");
+        var ventas = await api.ClienteDeAsync("carlos");
+        var punto = await api.ClienteDeAsync("kiosco.sol@gmail.com");
+
+        Assert.Equal(HttpStatusCode.OK, (await contable.GetAsync("/api/admin/comisiones?estado=pendiente")).StatusCode);
+        foreach (var cliente in new[] { ventas, punto })
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, (await cliente.GetAsync("/api/admin/comisiones")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await cliente.PostAsync("/api/admin/comisiones/1/pagada", null)).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await cliente.PostAsync($"/api/admin/comisiones/puntos/{KioscoSol}/pagar", null)).StatusCode);
+        }
+    }
+}

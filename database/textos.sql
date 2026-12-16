@@ -1962,6 +1962,31 @@ INSERT INTO t_texto VALUES
     ('panel.areas',                      'admin_panel', 'titulo',  'Tus áreas', 'Your areas'),
     ('panel.abrir',                      'area',        'enlace',  'Abrir', 'Open');
 
+-- Comisiones de los puntos de recogida (contabilidad)
+INSERT INTO t_texto VALUES
+    ('seccion.comisiones.texto',         'area', 'parrafo', 'Lo que se debe a cada punto de recogida y su pago.', 'What each pick-up point is owed, and paying it.'),
+    ('comisiones.titulo',                'admin_facturacion', 'titulo',   'Comisiones de los puntos', 'Pick-up point commissions'),
+    ('comisiones.entrada',               'admin_facturacion', 'parrafo',  'Cada punto de recogida colaborador cobra un porcentaje de la tarifa por cada entrega y cada devolución que pasa por él. Aquí ves lo que se le debe a cada uno y lo marcas como pagado.', 'Each partner pick-up point earns a percentage of the rate for every handover and every return that goes through it. Here you see what each one is owed and mark it as paid.'),
+    ('comisiones.por_punto',             'admin_facturacion', 'titulo',   'Por punto', 'By point'),
+    ('comisiones.total_pendiente',       'admin_facturacion', 'parrafo',  'Pendiente de pagar en total: {importe}.', 'Total still to pay: {importe}.'),
+    ('comisiones.sin_puntos',            'admin_facturacion', 'mensaje',  'Ningún punto tiene comisiones todavía.', 'No point has any commissions yet.'),
+    ('comisiones.detalle',               'admin_facturacion', 'titulo',   'Una a una', 'One by one'),
+    ('comisiones.col.punto',             'admin_facturacion', 'etiqueta', 'Punto', 'Point'),
+    ('comisiones.col.porcentaje',        'admin_facturacion', 'etiqueta', 'Comisión', 'Rate'),
+    ('comisiones.col.pendientes',        'admin_facturacion', 'etiqueta', 'Pendientes', 'Pending'),
+    ('comisiones.col.por_pagar',         'admin_facturacion', 'etiqueta', 'Por pagar', 'To pay'),
+    ('comisiones.col.pagado',            'admin_facturacion', 'etiqueta', 'Pagado', 'Paid'),
+    ('comisiones.col.paquete',           'admin_facturacion', 'etiqueta', 'Paquete', 'Parcel'),
+    ('comisiones.porcentaje',            'admin_facturacion', 'etiqueta', '{n} %', '{n} %'),
+    ('comisiones.ver',                   'admin_facturacion', 'boton',    'Ver las suyas', 'Show theirs'),
+    ('comisiones.pagar_punto',           'admin_facturacion', 'boton',    'Pagar lo pendiente', 'Pay what is owed'),
+    ('comisiones.pagar_punto.mensaje',   'admin_facturacion', 'mensaje',  'Se marcarán como pagadas las {n} comisiones pendientes de {punto}: {importe} en total.', 'The {n} pending commissions of {punto} will be marked as paid: {importe} in total.'),
+    ('comisiones.pagadas',               'admin_facturacion', 'mensaje',  'Pagadas las {n} comisiones de {punto}: {importe}.', 'Paid the {n} commissions of {punto}: {importe}.'),
+    ('comisiones.marcar_pagada',         'admin_facturacion', 'boton',    'Marcar como pagada', 'Mark as paid'),
+    ('comisiones.marcar_pagada.mensaje', 'admin_facturacion', 'mensaje',  'La comisión del paquete {paquete} para {punto} ({importe}) se marcará como pagada.', 'The commission for parcel {paquete} to {punto} ({importe}) will be marked as paid.'),
+    ('comisiones.pagada',                'admin_facturacion', 'mensaje',  'Comisión marcada como pagada.', 'Commission marked as paid.'),
+    ('comisiones.vacio',                 'admin_facturacion', 'mensaje',  'No hay comisiones con estos filtros.', 'There are no commissions with these filters.');
+
 -- Se pasa todo a las tablas de textos
 INSERT IGNORE INTO texto (clave, id_pantalla, tipo)
 SELECT t.clave, p.id_pantalla, t.tipo FROM t_texto t LEFT JOIN pantalla p ON p.codigo = t.pantalla;

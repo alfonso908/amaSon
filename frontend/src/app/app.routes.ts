@@ -84,6 +84,7 @@ export const routes: Routes = [
       { path: 'admin/facturas/nueva', title: 'factura_manual.titulo', canActivate: [conPermiso('facturas', 'editar')], loadComponent: () => facturacion().then((m) => m.FacturaManual) },
       { path: 'admin/facturas/:id', title: 'admin.facturas.titulo', canActivate: [conPermiso('facturas')], loadComponent: () => facturacion().then((m) => m.FacturaFicha) },
       { path: 'admin/pagos', title: 'admin.pagos.titulo', canActivate: [conPermiso('pagos')], loadComponent: () => facturacion().then((m) => m.Pagos) },
+      { path: 'admin/comisiones', title: 'comisiones.titulo', canActivate: [conPermiso('pagos')], loadComponent: () => facturacion().then((m) => m.Comisiones) },
       ficha('admin/clientes', 'clientes'),
       ficha('admin/empresas', 'empresas'),
       ficha('admin/categorias', 'productos'),
