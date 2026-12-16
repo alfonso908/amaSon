@@ -11,6 +11,29 @@
         <!-- Reservar el área visible evita que la ficha tape la posición o la atribución. -->
         <mapsui:MapControl Grid.Row="1" x:Name="Mapa" />
 
+        <!-- Las herramientas de desarrollo no ocupan espacio en la ficha de reparto. -->
+        <Button Grid.Row="1" x:Name="DevButton" IsVisible="False" Text="DEV" Margin="10"
+                HorizontalOptions="End" VerticalOptions="Start" Style="{StaticResource BotonMarca}"
+                TextColor="{StaticResource Boton}" WidthRequest="46" HeightRequest="46" CornerRadius="23"
+                FontSize="12" Padding="0" Clicked="AlternarDemo" SemanticProperties.Description="Mostrar u ocultar simulación" />
+        <Border Grid.Row="1" x:Name="PanelDemo" IsVisible="False" Margin="8,10,64,10" Padding="10"
+                VerticalOptions="Start" HorizontalOptions="End" BackgroundColor="{StaticResource Marca}"
+                StrokeThickness="0" StrokeShape="RoundRectangle 18">
+            <ScrollView>
+                <VerticalStackLayout Spacing="6">
+                    <Label Text="Simulación" FontFamily="BricolageBold" FontSize="15" HorizontalOptions="Center"
+                           TextColor="{StaticResource Boton}" />
+                    <Button x:Name="SimularButton" Text="Simular" Clicked="OnSimularClicked" Style="{StaticResource BotonPrincipal}" />
+                    <Button x:Name="ReiniciarButton" Text="Reiniciar" Style="{StaticResource AccionRuta}"
+                            Clicked="OnReiniciarClicked" IsVisible="False" />
+                    <Button x:Name="DesviarButton" Text="Desviar" Style="{StaticResource AccionRuta}"
+                            Clicked="OnDesviarClicked" IsVisible="False" />
+                    <Button x:Name="SalirDemoButton" Text="Salir de la demo" Style="{StaticResource AccionRuta}"
+                            Clicked="SalirDemo" IsVisible="False" />
+                </VerticalStackLayout>
+            </ScrollView>
+        </Border>
+
         <!-- Panel de arriba: la siguiente indicación ("En 100 m, gire a la derecha...") -->
         <Border x:Name="PanelIndicacion"
                 VerticalOptions="Start"
@@ -93,16 +116,11 @@
                             <Button Grid.Column="1" Text="Navegar" Style="{StaticResource AccionRuta}" Clicked="Navegar"
                                     SemanticProperties.Description="Abrir en mapas del dispositivo"/>
                             <Button Grid.Column="2" x:Name="Mas" Text="Más" Style="{StaticResource AccionRuta}"
-                                    Clicked="VerOpciones" SemanticProperties.Description="Opciones de GPS y simulación"/>
+                                    Clicked="VerOpciones" SemanticProperties.Description="Opciones de GPS y tema del mapa"/>
                         </Grid>
-                        <Grid x:Name="Opciones" IsVisible="False" ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto" RowSpacing="6" ColumnSpacing="4">
-                            <Button x:Name="TemaMapa" Grid.Row="1" Grid.ColumnSpan="3" Style="{StaticResource AccionRuta}"
+                        <Grid x:Name="Opciones" IsVisible="False">
+                            <Button x:Name="TemaMapa" Style="{StaticResource AccionRuta}"
                                     Clicked="CambiarTema" Text="Mapa automático" />
-                            <Button x:Name="SimularButton" Text="Simular" Clicked="OnSimularClicked" Style="{StaticResource AccionRuta}" />
-                            <Button Grid.Column="1" x:Name="ReiniciarButton" Text="Reiniciar" Style="{StaticResource AccionRuta}"
-                                    Clicked="OnReiniciarClicked" IsVisible="False" />
-                            <Button Grid.Column="2" x:Name="DesviarButton" Text="Desviar" Style="{StaticResource AccionRuta}"
-                                    Clicked="OnDesviarClicked" IsVisible="False" />
                         </Grid>
                         <Button x:Name="ReintentarButton" Text="Reintentar" Style="{StaticResource BotonMarca}"
                                 Clicked="OnReintentarClicked" IsVisible="False" IsEnabled="False"/>

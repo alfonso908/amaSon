@@ -201,6 +201,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     protected override void OnDisappearing()
     {
         Connectivity.Current.ConnectivityChanged -= CambioConexion;
+        PanelDemo.IsVisible = false;
         _relojTema.Stop();
         _pantalla?.Cancel();
         _pantalla?.Dispose();
@@ -531,12 +532,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     private async void VerOpciones(object? sender, EventArgs e)
     {
         if (_cargando) return;
-        if (_simulacion != EstadoSimulacion.Inactiva)
-        {
-            LimpiarRuta();
-            await CargarRutaAsync();
-            return;
-        }
+        PanelDemo.IsVisible = false;
         Opciones.IsVisible = !Opciones.IsVisible;
         ActualizarControlesSimulacion();
         if (Opciones.IsVisible && !_gpsActivo && _pantalla != null)
@@ -809,6 +805,22 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     // ---- Simulador: mueve la furgoneta por la ruta (para probar en el PC, sin GPS) ----
     // Imita al GPS: la posición "baila" unos metros, como en la realidad, para ver que se ajusta a la carretera.
 
+    private void AlternarDemo(object? sender, EventArgs e)
+    {
+        if (_cargando || !DevButton.IsVisible) return;
+        Opciones.IsVisible = false;
+        PanelDemo.IsVisible = !PanelDemo.IsVisible;
+        ActualizarControlesSimulacion();
+    }
+
+    private async void SalirDemo(object? sender, EventArgs e)
+    {
+        if (_cargando) return;
+        PanelDemo.IsVisible = false;
+        LimpiarRuta();
+        await CargarRutaAsync();
+    }
+
     private void OnSimularClicked(object? sender, EventArgs e)
     {
         if (_navegacion is null || _cargando || _simulacion == EstadoSimulacion.Finalizada)
@@ -927,7 +939,15 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         var disponible = _navegacion is not null && !ReintentarButton.IsVisible;
         EntregarButton.IsEnabled = _simulacion == EstadoSimulacion.Inactiva && !_abriendoEntrega
             && (!ReintentarButton.IsVisible || _ruta is { Puntos.Count: < 2 });
-        Mas.Text = _simulacion == EstadoSimulacion.Inactiva ? (Opciones.IsVisible ? "Menos" : "Más") : "Salir demo";
+        Mas.Text = Opciones.IsVisible ? "Menos" : "Más";
+#if DEBUG
+        DevButton.IsVisible = disponible && AccionesParada.IsVisible;
+#else
+        DevButton.IsVisible = false;
+#endif
+        if (!DevButton.IsVisible) PanelDemo.IsVisible = false;
+        DevButton.Text = PanelDemo.IsVisible ? "✕" : "DEV";
+        SalirDemoButton.IsVisible = _simulacion != EstadoSimulacion.Inactiva;
         SimularButton.IsVisible = disponible && _simulacion != EstadoSimulacion.Finalizada;
         SimularButton.IsEnabled = disponible;
         SimularButton.Text = _simulacion switch
@@ -1013,6 +1033,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
 
     private void AjustarAcciones(Microsoft.Maui.Devices.Sensors.Location lectura)
     {
+        var visibles = AccionesParada.IsVisible;
         var velocidad = lectura.Speed;
         if (velocidad is not >= 0 && _posicionGps is { } previa && lectura.Timestamp > _ultimaLectura)
             velocidad = Microsoft.Maui.Devices.Sensors.Location.CalculateDistance(
@@ -1031,6 +1052,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
                 AccionesParada.IsVisible = true;
         }
         else _detenidoDesde = null;
+        if (visibles != AccionesParada.IsVisible) ActualizarControlesSimulacion();
     }
 
     private void PararGps()
@@ -1038,6 +1060,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         _vigilarGps.Stop();
         _detenidoDesde = null;
         AccionesParada.IsVisible = true;
+        ActualizarControlesSimulacion();
         if (!_gpsActivo) return;
         Geolocation.LocationChanged -= OnUbicacionCambiada;
         Geolocation.StopListeningForeground();
