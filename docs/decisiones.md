@@ -213,3 +213,10 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **Lima, solo para lo principal.** Seguir un envío en la portada y añadir al carrito en la ficha. En las tarjetas el botón va con borde.
 - **Filtro por valoración.** Media mínima de las reseñas; un producto sin reseñas no entra.
 - **Parecidos.** Se marcan y se añaden varios de una vez, una unidad de cada uno.
+
+## El QR acompaña al pedido
+
+- **Uno por pedido.** Al hacer el pedido se crea su paquete con un código único que se guarda en `paquete.codigo_qr`. Es el mismo de principio a fin: no se genera otro.
+- **Recorrido.** El cliente lo ve en Mis pedidos (recién hecho el pedido sale ya abierto); la oficina imprime la etiqueta desde la ficha del pedido; el repartidor lo escanea al cargar y al dejarlo en un punto; el punto, al entregarlo; y vuelve a servir para la devolución. Cada cambio queda en `evento_seguimiento`.
+- **Seguimiento.** `/seguimiento` acepta el número o el QR leído con la cámara. Da lo mismo que el número: sin sesión, solo la ciudad.
+- **Qué lleva dentro.** Solo el código, no una dirección web, porque la aplicación móvil lo busca tal cual. Por eso la cámara normal del teléfono no abre el seguimiento: hay que escanearlo desde la web.

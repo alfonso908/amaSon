@@ -38,7 +38,7 @@ public sealed record DevolucionVista(string Estado, DateTime Fecha, string? Moti
 public sealed record PeticionDevolucion(string? NumeroSeguimiento, string? Motivo);
 
 /// <param name="Devolver">Cómo se puede devolver, si se puede: "domicilio" (lo recoge un repartidor) o "punto_recogida" (lo lleva el cliente).</param>
-/// <param name="CodigoQr">El QR del paquete, que sirve también para devolverlo. Solo mientras hace falta enseñarlo.</param>
+/// <param name="CodigoQr">El QR que nace con el pedido y lo acompaña hasta la entrega (y la devolución). Null si está cancelado o ya devuelto.</param>
 public sealed record PaqueteVista(
     string NumeroSeguimiento, string Estado, string TipoEntrega, string Destino, string? CodigoRecogida, DateTime? FechaEstimada,
     DevolucionVista? Devolucion = null, string? Devolver = null, string? CodigoQr = null);
@@ -261,7 +261,7 @@ public sealed class ServicioPedidos(
                     x.IdPuntoNavigation is { } pt ? $"{pt.NombreComercial}, {pt.Direccion}, {pt.Ciudad}" : $"{x.DireccionDestino} ({x.CpDestino})",
                     x.Estado is "entregado" or "cancelado" or "devuelto" ? null : x.CodigoRecogida, x.FechaEstimada,
                     devolucion is null ? null : new DevolucionVista(devolucion.Estado, devolucion.FechaSolicitud, devolucion.Motivo, devolucion.IdPuntoNavigation?.NombreComercial),
-                    devolver, devolver is not null || devolucion?.Estado == "pendiente" ? x.CodigoQr : null);
+                    devolver, x.Estado is "cancelado" or "devuelto" ? null : x.CodigoQr);
             }).ToList(),
             pedido.Pago.OrderBy(x => x.NumeroPlazo ?? 0).ThenBy(x => x.IdPago)
                 .Select(x => new PagoVista(x.IdPago, x.Importe, x.Metodo, x.Estado, x.NumeroPlazo, x.FechaPrevista, x.Fecha)).ToList(),

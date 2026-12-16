@@ -15,6 +15,8 @@ let siguienteId = 0;
  * Lee el QR de un paquete con la cámara o deja escribir su número de seguimiento. Emite lo leído.
  *
  *   <app-escaner [ocupado]="ocupado()" (leido)="escanear($event)" />
+ *
+ * Con [soloCamara]="true" no sale el campo del número (para pantallas que ya tienen el suyo).
  */
 @Component({
   selector: 'app-escaner',
@@ -28,6 +30,7 @@ let siguienteId = 0;
       <button type="button" class="boton boton--principal boton--ancho grande" [disabled]="ocupado()" (click)="abrir()">{{ 'reparto.camara.abrir' | t }}</button>
     }
     @if (error()) { <app-aviso tipo="error">{{ error() }}</app-aviso> }
+    @if (!soloCamara()) {
     <form class="en-linea" (ngSubmit)="enviar()">
       <div class="campo">
         <label [for]="id">{{ etiqueta() || ('reparto.codigo_manual' | t) }}</label>
@@ -35,6 +38,7 @@ let siguienteId = 0;
       </div>
       <button type="submit" class="boton" [disabled]="ocupado() || !codigo.trim()">{{ boton() || ('reparto.registrar' | t) }}</button>
     </form>
+    }
   `,
   styles: `
     :host { display: grid; gap: 0.75rem; }
@@ -49,6 +53,7 @@ export class Escaner {
   readonly ocupado = input(false);
   readonly etiqueta = input('');
   readonly boton = input('');
+  readonly soloCamara = input(false);
   readonly leido = output<string>();
 
   protected readonly id = `escaner-${++siguienteId}`;

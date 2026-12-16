@@ -18,6 +18,7 @@ import { passwordSegura } from './paginas/acceso/recuperar';
 import { CarritoServicio } from './core/carrito';
 import { Cuenta } from './paginas/cuenta';
 import { Reclamaciones } from './paginas/reclamaciones';
+import { Seguimiento } from './paginas/publico/seguimiento';
 import { MisPedidos } from './paginas/tienda/compra';
 import { FichaProducto } from './paginas/tienda/tienda';
 import { ilustracionDe } from './ui/ilustracion-producto';
@@ -415,5 +416,42 @@ describe('Escaparate', () => {
 
     expect(JSON.parse(localStorage.getItem('amason.carrito')!).map((l: { idProducto: number; cantidad: number }) => [l.idProducto, l.cantidad])).toEqual([[2, 1], [4, 1]]);
     expect(pagina.querySelector('.varios a')).not.toBeNull();
+  });
+});
+
+describe('El QR del pedido', () => {
+  it('sale abierto al hacer el pedido', async () => {
+    configurar(perfil({ rol: 'cliente', esEmpleado: false, idCliente: 1, permisos: [] }));
+    const control = TestBed.inject(HttpTestingController);
+    const f = TestBed.createComponent(MisPedidos);
+    f.componentRef.setInput('id', '9');
+    f.componentRef.setInput('nuevo', '1');
+    f.detectChanges();
+    control.expectOne('/api/tienda/pedidos').flush([]);
+    control.expectOne('/api/tienda/pedidos/9').flush({
+      resumen: { id: 9, fecha: '2026-12-16T10:00:00', tipo: 'compra', estado: 'pendiente', formaPago: 'efectivo', total: 10, articulos: 1, estadoPago: 'pendiente', puedeCancelar: true, puedePagar: false },
+      subtotal: 5, costeEnvio: 3, impuestos: 2, lineas: [], pagos: [], importeAPagar: null,
+      paquetes: [{ numeroSeguimiento: 'AMS000000050', estado: 'en_preparacion', tipoEntrega: 'domicilio', destino: 'Calle 1', codigoRecogida: '1234', fechaEstimada: null, codigoQr: 'QR-50', devolver: null, devolucion: null }],
+    });
+    await f.whenStable();
+    f.detectChanges();
+    expect((f.nativeElement as HTMLElement).querySelector('app-etiqueta-qr')).not.toBeNull();
+  });
+
+  it('en Seguimiento se busca tal cual y se enseña el número del envío', async () => {
+    configurar(null);
+    const control = TestBed.inject(HttpTestingController);
+    const f = TestBed.createComponent(Seguimiento);
+    const qr = 'e14c0976-aaaa-bbbb-cccc-1234567890ab';
+    f.componentRef.setInput('numero', qr);
+    f.detectChanges();
+    control.expectOne(`/api/seguimiento/${qr}`).flush({
+      numeroSeguimiento: 'AMS000000050', estado: 'en_preparacion', acceso: 'publico', tipoEntrega: 'domicilio', fechaEstimada: null, horaEstimada: null, fechaEntrega: null,
+      entregadoEn: null, ciudadActual: null, latitud: null, longitud: null, codigoRecogida: null, nombreDestinatario: null, direccionDestino: null, punto: null, eventos: [],
+    });
+    await f.whenStable();
+    f.detectChanges();
+    await f.whenStable();
+    expect((f.nativeElement as HTMLElement).querySelector<HTMLInputElement>('#numero-seguimiento')!.value).toBe('AMS000000050');
   });
 });

@@ -1131,7 +1131,8 @@ INSERT INTO t_texto VALUES
     ('mis_pedidos.devolucion.motivo','mis_pedidos', 'etiqueta', 'Motivo', 'Reason'),
     ('mis_pedidos.devolucion.pendiente','mis_pedidos','parrafo','Un repartidor pasará a recogerlo. Enséñale el código QR del paquete.', 'A driver will come to collect it. Show them the parcel''s QR code.'),
     ('mis_pedidos.devolucion.en_punto','mis_pedidos','parrafo', 'Está en {punto}. Un repartidor lo recogerá allí.', 'It is at {punto}. A driver will collect it there.'),
-    ('mis_pedidos.devolucion.qr',    'mis_pedidos', 'boton',    'Ver el código QR', 'Show the QR code');
+    ('mis_pedidos.devolucion.qr',    'mis_pedidos', 'boton',    'Ver el código QR', 'Show the QR code'),
+    ('mis_pedidos.qr.texto',         'mis_pedidos', 'ayuda',    'Este código acompaña a tu pedido hasta que lo recibes. Escanéalo en Seguimiento para ver dónde está.', 'This code stays with your order until you receive it. Scan it in Tracking to see where it is.');
 
 -- Fase 6: administración (oficina)
 INSERT IGNORE INTO pantalla (codigo, nombre, area, plataforma, ruta, orden) VALUES

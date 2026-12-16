@@ -199,10 +199,10 @@ public sealed class ServicioPedidosAdmin(AmasonContext bd, ServicioPedidos pedid
 
     internal static string? Nombre(Usuario? u) => u is null ? null : $"{u.Nombre} {u.Apellidos}".Trim();
 
-    /// <summary>La entrega del paquete, sin el código de recogida (la oficina no lo necesita).</summary>
+    /// <summary>La entrega del paquete, con el QR de su etiqueta y sin el código de recogida (la oficina no lo necesita).</summary>
     internal static PaqueteVista Entrega(Paquete p) => new(p.NumeroSeguimiento, p.Estado, p.TipoEntrega,
         p.IdPuntoNavigation is { } pt ? $"{pt.NombreComercial}, {pt.Direccion}, {pt.Ciudad}" : $"{p.NombreDestinatario}, {p.DireccionDestino} ({p.CpDestino})",
-        null, p.FechaEstimada);
+        null, p.FechaEstimada, CodigoQr: p.Estado is "cancelado" or "devuelto" ? null : p.CodigoQr);
 
     private IQueryable<Pedido> Consulta() =>
         pedidos.Pedidos().AsNoTracking().Include(p => p.IdClienteNavigation).Include(p => p.Albaran).ThenInclude(a => a.Factura).AsSplitQuery();

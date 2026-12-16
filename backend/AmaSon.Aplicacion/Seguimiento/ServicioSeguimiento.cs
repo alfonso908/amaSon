@@ -44,16 +44,18 @@ public sealed record PaqueteResumen(string NumeroSeguimiento, string Estado, Dat
 
 public sealed class ServicioSeguimiento(AmasonContext bd, ServicioPermisos permisos)
 {
-    public async Task<SeguimientoVista> ConsultarAsync(string numero, int? idUsuario, CancellationToken ct = default)
+    /// <param name="codigo">El número de seguimiento o lo que lleva el QR del paquete. Con los dos se ve lo mismo: el QR no da más acceso.</param>
+    public async Task<SeguimientoVista> ConsultarAsync(string codigo, int? idUsuario, CancellationToken ct = default)
     {
-        var limpio = numero?.Trim().ToUpperInvariant() ?? "";
+        var texto = codigo?.Trim() ?? "";
+        var numero = texto.ToUpperInvariant();
         var p = await bd.Paquete.AsNoTracking()
             .Include(x => x.IdPedidoNavigation)
             .Include(x => x.IdEmpresaNavigation)
             .Include(x => x.IdPuntoNavigation)
             .Include(x => x.IdRutaNavigation)
             .Include(x => x.EventoSeguimiento)
-            .FirstOrDefaultAsync(x => x.NumeroSeguimiento == limpio, ct)
+            .FirstOrDefaultAsync(x => x.NumeroSeguimiento == numero || x.CodigoQr == texto, ct)
             ?? throw new ExcepcionNegocio(404, "No encontramos ningún envío con ese número. Revisa que esté bien escrito.");
 
         var acceso = await AccesoAsync(p.IdPedidoNavigation?.IdCliente, p.IdCliente, p.IdEmpresaNavigation.IdCliente, idUsuario, ct);

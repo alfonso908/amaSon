@@ -530,9 +530,10 @@ export class ResultadoPago {
                             </div>
                           </form>
                         }
-                        @if (p.codigoQr && !dvEnPunto(p) && (p.devolucion || p.devolver === 'punto_recogida')) {
+                        @if (p.codigoQr) {
                           @if (conQr() === p.numeroSeguimiento) {
-                            <app-etiqueta-qr [datos]="{ codigoQr: p.codigoQr, numero: p.numeroSeguimiento, lineas: ['mis_pedidos.devolucion' | t] }" (cerrar)="conQr.set(null)" />
+                            <p class="pequeno">{{ 'mis_pedidos.qr.texto' | t }}</p>
+                            <app-etiqueta-qr [datos]="{ codigoQr: p.codigoQr, numero: p.numeroSeguimiento, lineas: [(p.devolucion ? 'mis_pedidos.devolucion' : 'mis_pedidos.numero') | t: { n: r.id }] }" (cerrar)="conQr.set(null)" />
                           } @else {
                             <div><button type="button" class="boton" (click)="conQr.set(p.numeroSeguimiento)">{{ 'mis_pedidos.devolucion.qr' | t }}</button></div>
                           }
@@ -653,7 +654,10 @@ export class MisPedidos {
     this.cargandoDetalle.set(true);
     this.errorDetalle.set(null);
     try {
-      this.detalle.set(await firstValueFrom(this.http.get<PedidoDetalle>(`/api/tienda/pedidos/${id}`)));
+      const d = await firstValueFrom(this.http.get<PedidoDetalle>(`/api/tienda/pedidos/${id}`));
+      this.detalle.set(d);
+      // Recién hecho el pedido, su QR sale ya abierto
+      if (this.nuevo()) this.conQr.set(d.paquetes[0]?.numeroSeguimiento ?? null);
     } catch (e) {
       this.errorDetalle.set(mensajeDeError(e));
     } finally {
@@ -663,11 +667,6 @@ export class MisPedidos {
 
   protected async pagar(r: PedidoResumen): Promise<void> {
     await this.accion(async () => enviarARedsys(await firstValueFrom(this.http.post<FormularioRedsys>(`/api/tienda/pedidos/${r.id}/pagar`, {}))));
-  }
-
-  /** El paquete ya está en el punto: el cliente no tiene que enseñar nada más. */
-  protected dvEnPunto(p: PaquetePedido): boolean {
-    return !!p.devolucion?.punto;
   }
 
   protected abrirDevolucion(p: PaquetePedido): void {

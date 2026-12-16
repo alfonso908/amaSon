@@ -11,6 +11,7 @@ import { Aviso } from '../../ui/aviso';
 import { Confirmacion } from '../../ui/confirmacion';
 import { EstadoVista } from '../../ui/estado-vista';
 import { EtiquetaEstado } from '../../ui/etiqueta-estado';
+import { EtiquetaQr } from '../../ui/etiqueta-qr';
 import { Creado, ESTILOS_OFICINA, PaginaDe, Paginador, PantallaOficina } from './comun';
 import { ClienteFicha } from './fichas';
 
@@ -147,7 +148,7 @@ export class PedidosAdmin extends PantallaOficina<PaginaDe<PedidoAdmin>> {
 @Component({
   selector: 'app-pedido-admin',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CurrencyPipe, DatePipe, FormsModule, RouterLink, T, Aviso, EstadoVista, EtiquetaEstado],
+  imports: [CurrencyPipe, DatePipe, FormsModule, RouterLink, T, Aviso, EstadoVista, EtiquetaEstado, EtiquetaQr],
   template: `
     <a routerLink="/admin/pedidos" class="volver">{{ 'admin.pedidos.volver' | t }}</a>
     @if (hecho(); as h) {<app-aviso tipo="exito" [titulo]="h" />}
@@ -230,8 +231,15 @@ export class PedidosAdmin extends PantallaOficina<PaginaDe<PedidoAdmin>> {
         <section class="panel" aria-labelledby="t-envio">
           <h2 id="t-envio">{{ 'mis_pedidos.envio' | t }}</h2>
           @for (p of d.paquetes; track p.numeroSeguimiento) {
-            <p><strong>{{ p.numeroSeguimiento }}</strong> <app-etiqueta-estado [estado]="p.estado" /><br />
+            <p><a [routerLink]="['/seguimiento', p.numeroSeguimiento]"><strong>{{ p.numeroSeguimiento }}</strong></a> <app-etiqueta-estado [estado]="p.estado" /><br />
               {{ 'admin.entrega.' + p.tipoEntrega | t }}: {{ p.destino }}</p>
+            @if (p.codigoQr) {
+              @if (etiqueta() === p.numeroSeguimiento) {
+                <app-etiqueta-qr [datos]="{ codigoQr: p.codigoQr, numero: p.numeroSeguimiento, lineas: [('mis_pedidos.numero' | t: { n: d.resumen.id }), p.destino] }" (cerrar)="etiqueta.set(null)" />
+              } @else {
+                <button type="button" class="boton" (click)="etiqueta.set(p.numeroSeguimiento)">{{ 'punto.etiqueta' | t }}</button>
+              }
+            }
           } @empty {<p class="secundario">{{ 'admin.pedido.sin_paquetes' | t }}</p>}
         </section>
 
@@ -272,6 +280,8 @@ export class PedidoAdminFicha extends PantallaOficina<PedidoAdminDetalle> {
   protected readonly puedePagos = this.sesion.tienePermiso('pagos', 'editar');
   protected readonly puedeAlbaranes = this.sesion.tienePermiso('albaranes', 'editar');
   protected observaciones = '';
+  /** Número del paquete con la etiqueta del QR a la vista. */
+  protected readonly etiqueta = signal<string | null>(null);
 
   constructor() {
     super();

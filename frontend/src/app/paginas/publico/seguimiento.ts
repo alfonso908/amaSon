@@ -10,6 +10,7 @@ import { BarraFases } from '../../ui/barra-fases';
 import { EtiquetaEstado } from '../../ui/etiqueta-estado';
 import { EstadoVista } from '../../ui/estado-vista';
 import { Aviso } from '../../ui/aviso';
+import { Escaner } from '../../ui/escaner';
 import { Mapa, Marcador } from '../../ui/mapa';
 import { T, t } from '../../core/textos';
 
@@ -17,7 +18,7 @@ import { T, t } from '../../core/textos';
 @Component({
   selector: 'app-seguimiento',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, DatePipe, BarraFases, EtiquetaEstado, EstadoVista, Aviso, Mapa, T],
+  imports: [FormsModule, RouterLink, DatePipe, BarraFases, EtiquetaEstado, EstadoVista, Aviso, Escaner, Mapa, T],
   template: `
     <div class="contenedor pagina">
       <h1>{{ 'seguimiento.titulo' | t }}</h1>
@@ -29,6 +30,7 @@ import { T, t } from '../../core/textos';
           <button type="submit" class="boton boton--principal">{{ 'inicio.seguir' | t }}</button>
         </div>
       </form>
+      <app-escaner class="camara" [soloCamara]="true" (leido)="escaneado($event)" />
 
       @if (numero()) {
         <app-estado-vista [cargando]="cargando()" [error]="error()" [textoCargando]="'seguimiento.buscando' | t" (reintentar)="cargar()">
@@ -119,6 +121,8 @@ import { T, t } from '../../core/textos';
     .buscador label { font-weight: 500; }
     .buscador__fila { display: flex; gap: 0.5rem; }
     .buscador__fila .boton { flex: none; }
+    .camara { max-width: 34rem; }
+    .camara:empty { display: none; }
     .envio { display: grid; gap: 1.5rem; }
     .envio__cabecera { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 0.75rem; }
     .envio__cabecera h2 { margin: 0; }
@@ -139,7 +143,7 @@ import { T, t } from '../../core/textos';
   `,
 })
 export class Seguimiento {
-  /** Desde la ruta /seguimiento/:numero. */
+  /** Desde la ruta /seguimiento/:numero. También vale lo que lleva el QR del paquete. */
   readonly numero = input<string>();
 
   protected readonly sesion = inject(SesionServicio);
@@ -190,6 +194,11 @@ export class Seguimiento {
     if (n) void this.router.navigate(['/seguimiento', n]);
   }
 
+  /** El QR se busca tal cual: no es un número de seguimiento, y la API entiende los dos. */
+  protected escaneado(codigo: string): void {
+    void this.router.navigate(['/seguimiento', codigo.trim()]);
+  }
+
   protected cargar(): void {
     const n = this.numero();
     if (!n) return;
@@ -199,6 +208,7 @@ export class Seguimiento {
     this.http.get<Vista>(`/api/seguimiento/${encodeURIComponent(n)}`).subscribe({
       next: (v) => {
         this.vista.set(v);
+        this.texto = v.numeroSeguimiento;   // si ha llegado con el QR, se enseña el número
         this.cargando.set(false);
       },
       error: (e) => {
