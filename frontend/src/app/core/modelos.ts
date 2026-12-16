@@ -403,13 +403,26 @@ export interface PedidoResumen {
   puedePagar: boolean;
 }
 
+export interface PaquetePedido {
+  numeroSeguimiento: string;
+  estado: string;
+  tipoEntrega: TipoEntrega;
+  destino: string;
+  codigoRecogida: string | null;
+  fechaEstimada: string | null;
+  devolucion: { estado: string; fecha: string; motivo: string | null; punto: string | null } | null;
+  /** Cómo se puede devolver: lo recogen en casa o lo lleva el cliente a un punto. Null si no se puede. */
+  devolver: TipoEntrega | null;
+  codigoQr: string | null;
+}
+
 export interface PedidoDetalle {
   resumen: PedidoResumen;
   subtotal: number;
   costeEnvio: number;
   impuestos: number;
   lineas: { idProducto: number; nombre: string; cantidad: number; precioConIva: number; importeConIva: number }[];
-  paquetes: { numeroSeguimiento: string; estado: string; tipoEntrega: TipoEntrega; destino: string; codigoRecogida: string | null; fechaEstimada: string | null }[];
+  paquetes: PaquetePedido[];
   pagos: { id: number; importe: number; metodo: string; estado: string; numeroPlazo: number | null; fechaPrevista: string | null; fecha: string }[];
   importeAPagar: number | null;
 }

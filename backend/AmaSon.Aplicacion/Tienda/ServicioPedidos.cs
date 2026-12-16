@@ -33,7 +33,15 @@ public sealed record PedidoResumen(
 
 public sealed record LineaPedidoVista(int IdProducto, string Nombre, int Cantidad, decimal PrecioConIva, decimal ImporteConIva);
 
-public sealed record PaqueteVista(string NumeroSeguimiento, string Estado, string TipoEntrega, string Destino, string? CodigoRecogida, DateTime? FechaEstimada);
+public sealed record DevolucionVista(string Estado, DateTime Fecha, string? Motivo, string? Punto);
+
+public sealed record PeticionDevolucion(string? NumeroSeguimiento, string? Motivo);
+
+/// <param name="Devolver">Cómo se puede devolver, si se puede: "domicilio" (lo recoge un repartidor) o "punto_recogida" (lo lleva el cliente).</param>
+/// <param name="CodigoQr">El QR del paquete, que sirve también para devolverlo. Solo mientras hace falta enseñarlo.</param>
+public sealed record PaqueteVista(
+    string NumeroSeguimiento, string Estado, string TipoEntrega, string Destino, string? CodigoRecogida, DateTime? FechaEstimada,
+    DevolucionVista? Devolucion = null, string? Devolver = null, string? CodigoQr = null);
 
 public sealed record PagoVista(int Id, decimal Importe, string Metodo, string Estado, int? NumeroPlazo, DateOnly? FechaPrevista, DateTime Fecha);
 
@@ -237,20 +245,56 @@ public sealed class ServicioPedidos(
     public async Task<PedidoDetalle> DetalleAsync(int idUsuario, int idPedido, CancellationToken ct = default)
     {
         var pedido = await MiPedidoAsync(idUsuario, idPedido, ct);
-        var paquetes = await bd.Paquete.AsNoTracking().Where(x => x.IdPedido == idPedido).Include(x => x.IdPuntoNavigation).ToListAsync(ct);
+        var paquetes = await bd.Paquete.AsNoTracking().Where(x => x.IdPedido == idPedido).Include(x => x.IdPuntoNavigation)
+            .Include(x => x.Devolucion).ThenInclude(d => d.IdPuntoNavigation).ToListAsync(ct);
         return new PedidoDetalle(Resumen(pedido), pedido.Subtotal, pedido.CosteEnvio, pedido.Impuestos,
             pedido.LineaPedido.Select(l =>
             {
                 var precio = ServicioCatalogo.ConIva(l.PrecioUnitario, l.IdProductoNavigation.IvaPorcentaje);
                 return new LineaPedidoVista(l.IdProducto, l.IdProductoNavigation.Nombre, l.Cantidad, precio, precio * l.Cantidad);
             }).ToList(),
-            paquetes.Select(x => new PaqueteVista(x.NumeroSeguimiento, x.Estado, x.TipoEntrega,
-                x.IdPuntoNavigation is { } pt ? $"{pt.NombreComercial}, {pt.Direccion}, {pt.Ciudad}" : $"{x.DireccionDestino} ({x.CpDestino})",
-                x.Estado is "entregado" or "cancelado" or "devuelto" ? null : x.CodigoRecogida, x.FechaEstimada)).ToList(),
+            paquetes.Select(x =>
+            {
+                var devolucion = x.Devolucion.MaxBy(d => d.IdDevolucion);
+                var devolver = ComoDevolver(pedido, x, devolucion);
+                return new PaqueteVista(x.NumeroSeguimiento, x.Estado, x.TipoEntrega,
+                    x.IdPuntoNavigation is { } pt ? $"{pt.NombreComercial}, {pt.Direccion}, {pt.Ciudad}" : $"{x.DireccionDestino} ({x.CpDestino})",
+                    x.Estado is "entregado" or "cancelado" or "devuelto" ? null : x.CodigoRecogida, x.FechaEstimada,
+                    devolucion is null ? null : new DevolucionVista(devolucion.Estado, devolucion.FechaSolicitud, devolucion.Motivo, devolucion.IdPuntoNavigation?.NombreComercial),
+                    devolver, devolver is not null || devolucion?.Estado == "pendiente" ? x.CodigoQr : null);
+            }).ToList(),
             pedido.Pago.OrderBy(x => x.NumeroPlazo ?? 0).ThenBy(x => x.IdPago)
                 .Select(x => new PagoVista(x.IdPago, x.Importe, x.Metodo, x.Estado, x.NumeroPlazo, x.FechaPrevista, x.Fecha)).ToList(),
             pedido.Estado == "cancelado" ? null : PagoQueToca(pedido.Pago)?.Importe);
     }
+
+    /// <summary>
+    /// El cliente pide devolver un paquete que recibió en casa: queda pendiente y logística la mete en una ruta, que pasa a
+    /// recogerla por la misma dirección. El paquete conserva su QR. Si lo recogió en un punto, se devuelve llevándolo a un punto.
+    /// </summary>
+    public async Task<int> SolicitarDevolucionAsync(int idUsuario, int idPedido, PeticionDevolucion p, CancellationToken ct = default)
+    {
+        var pedido = await MiPedidoAsync(idUsuario, idPedido, ct);
+        var paquete = await bd.Paquete.AsNoTracking().Include(x => x.Devolucion)
+                          .FirstOrDefaultAsync(x => x.IdPedido == idPedido && x.NumeroSeguimiento == p.NumeroSeguimiento, ct)
+                      ?? throw new ExcepcionNegocio(404, "Ese paquete no es de este pedido.");
+        if (paquete.Devolucion.Count > 0) throw new ExcepcionNegocio(409, "Este paquete ya tiene una devolución.");
+        var como = ComoDevolver(pedido, paquete, null)
+                   ?? throw new ExcepcionNegocio(409, "Solo se pueden devolver compras que ya has recibido.");
+        if (como == "punto_recogida")
+            throw new ExcepcionNegocio(409, "Este paquete lo recogiste en un punto. Para devolverlo, llévalo a un punto de recogida con su código QR.");
+        var motivo = Validaciones.Limpio(p.Motivo) ?? throw new ExcepcionNegocio(400, "Escribe el motivo de la devolución.");
+        if (motivo.Length > 255) throw new ExcepcionNegocio(400, "El motivo puede tener como mucho 255 caracteres.");
+
+        var devolucion = new Devolucion { IdPaquete = paquete.IdPaquete, Motivo = motivo, Estado = "pendiente", FechaSolicitud = DateTime.Now };
+        bd.Devolucion.Add(devolucion);
+        await bd.SaveChangesAsync(ct);
+        return devolucion.IdDevolucion;
+    }
+
+    /// <summary>Se devuelve por donde se recibió. Null si no se puede: no está entregado, no es una compra o ya tiene devolución.</summary>
+    private static string? ComoDevolver(Pedido pedido, Paquete paquete, Devolucion? devolucion) =>
+        pedido.Tipo != "compra" || paquete.Estado != "entregado" || devolucion is not null ? null : paquete.EntregadoEn ?? paquete.TipoEntrega;
 
     /// <summary>
     /// El cliente cancela un pedido que todavía no se ha preparado. Lo pagado con tarjeta se devuelve por REDSYS;

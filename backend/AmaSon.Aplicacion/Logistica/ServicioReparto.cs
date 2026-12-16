@@ -115,6 +115,14 @@ public sealed class ServicioReparto(AmasonContext bd, ServicioMapa mapa, Almacen
         var paquete = await bd.Paquete.AsNoTracking().Include(x => x.IdRutaNavigation)
                           .FirstOrDefaultAsync(x => x.CodigoQr == codigo || x.NumeroSeguimiento == numero, ct)
                       ?? throw new ExcepcionNegocio(404, "Ese código no es de ningún paquete.");
+        // El QR de un paquete ya entregado es el de su devolución: escanearlo es recogerla
+        if (paquete.Estado == "entregado" && await bd.Devolucion.AsNoTracking()
+                .Where(d => d.IdPaquete == paquete.IdPaquete && d.Estado == "pendiente" && d.IdRuta != null)
+                .Select(d => (int?)d.IdDevolucion).FirstOrDefaultAsync(ct) is { } idDevolucion)
+        {
+            await RecogerAsync(idDevolucion, yo, ct);
+            return new ResultadoEscaneo(paquete.IdPaquete, paquete.NumeroSeguimiento, "pendiente", "recogida");
+        }
         if (paquete.IdRutaNavigation is not { } ruta || ruta.IdRepartidor != yo || ruta.Fecha != hoy)
             throw new ExcepcionNegocio(409, $"El paquete {paquete.NumeroSeguimiento} no está en tu ruta de hoy.");
         if (paquete.Estado == "cancelado")

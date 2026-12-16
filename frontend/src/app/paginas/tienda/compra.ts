@@ -7,13 +7,14 @@ import { firstValueFrom } from 'rxjs';
 import { CarritoServicio } from '../../core/carrito';
 import { mensajeDeError } from '../../core/errores';
 import {
-  FormularioRedsys, OpcionesCompra, PedidoCreado, PedidoDetalle, PedidoResumen, PuntoRecogida, ResultadoPago as Resultado, TipoEntrega,
+  FormularioRedsys, OpcionesCompra, PaquetePedido, PedidoCreado, PedidoDetalle, PedidoResumen, PuntoRecogida, ResultadoPago as Resultado, TipoEntrega,
 } from '../../core/modelos';
 import { T, t } from '../../core/textos';
 import { Aviso } from '../../ui/aviso';
 import { Confirmacion } from '../../ui/confirmacion';
 import { EstadoVista } from '../../ui/estado-vista';
 import { EtiquetaEstado } from '../../ui/etiqueta-estado';
+import { EtiquetaQr } from '../../ui/etiqueta-qr';
 import { Mapa, Marcador } from '../../ui/mapa';
 
 /** Formas de pago que cobran algo con tarjeta en el momento de hacer el pedido. */
@@ -422,7 +423,7 @@ export class ResultadoPago {
 @Component({
   selector: 'app-mis-pedidos',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, CurrencyPipe, DatePipe, T, Aviso, EstadoVista, EtiquetaEstado],
+  imports: [RouterLink, FormsModule, CurrencyPipe, DatePipe, T, Aviso, EstadoVista, EtiquetaEstado, EtiquetaQr],
   template: `
     <div class="contenedor pagina">
       <h1>{{ 'mis_pedidos.titulo' | t }}</h1>
@@ -504,6 +505,38 @@ export class ResultadoPago {
                         <p class="pequeno">{{ 'carrito.entrega.' + p.tipoEntrega | t }}: {{ p.destino }}</p>
                         @if (p.fechaEstimada) {<p class="pequeno">{{ 'cuenta.prevista' | t: { fecha: (p.fechaEstimada | date: ('formato.fecha' | t)) } }}</p>}
                         @if (p.codigoRecogida) {<p class="pequeno">{{ 'mis_pedidos.codigo' | t }} <strong class="codigo">{{ p.codigoRecogida }}</strong></p>}
+
+                        @if (p.devolucion; as dv) {
+                          <p>{{ 'mis_pedidos.devolucion' | t }} <app-etiqueta-estado [estado]="dv.estado" /></p>
+                          <p class="pequeno secundario">{{ 'mis_pedidos.devolucion.pedida' | t: { fecha: (dv.fecha | date: ('formato.fecha' | t)) } }}@if (dv.motivo) { {{ 'mis_pedidos.devolucion.motivo' | t }}: {{ dv.motivo }}}</p>
+                          @if (dv.estado === 'pendiente') {
+                            <p class="pequeno">{{ (dv.punto ? 'mis_pedidos.devolucion.en_punto' : 'mis_pedidos.devolucion.pendiente') | t: { punto: dv.punto } }}</p>
+                          }
+                        }
+                        @if (p.devolver === 'punto_recogida') {
+                          <p class="pequeno">{{ 'mis_pedidos.devolver.punto' | t }} <a routerLink="/puntos">{{ 'mis_pedidos.devolver.ver_puntos' | t }}</a></p>
+                        }
+                        @if (p.devolver === 'domicilio' && devolviendo() !== p.numeroSeguimiento) {
+                          <div><button type="button" class="boton" (click)="abrirDevolucion(p)">{{ 'mis_pedidos.devolver' | t }}</button></div>
+                        }
+                        @if (p.devolver === 'domicilio' && devolviendo() === p.numeroSeguimiento) {
+                          <form class="devolver" (ngSubmit)="devolver(r, p)">
+                            <p class="pequeno">{{ 'mis_pedidos.devolver.texto' | t: { direccion: p.destino } }}</p>
+                            <label for="motivo-devolucion">{{ 'mis_pedidos.devolver.motivo' | t }}</label>
+                            <input id="motivo-devolucion" name="motivo" maxlength="255" required autocomplete="off" [(ngModel)]="motivo" />
+                            <div class="acciones">
+                              <button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">{{ 'mis_pedidos.devolver.enviar' | t }}</button>
+                              <button type="button" class="boton boton--texto" (click)="devolviendo.set(null)">{{ 'mis_pedidos.devolver.no' | t }}</button>
+                            </div>
+                          </form>
+                        }
+                        @if (p.codigoQr && !dvEnPunto(p) && (p.devolucion || p.devolver === 'punto_recogida')) {
+                          @if (conQr() === p.numeroSeguimiento) {
+                            <app-etiqueta-qr [datos]="{ codigoQr: p.codigoQr, numero: p.numeroSeguimiento, lineas: ['mis_pedidos.devolucion' | t] }" (cerrar)="conQr.set(null)" />
+                          } @else {
+                            <div><button type="button" class="boton" (click)="conQr.set(p.numeroSeguimiento)">{{ 'mis_pedidos.devolucion.qr' | t }}</button></div>
+                          }
+                        }
                       </div>
                     }
                   }
@@ -558,7 +591,9 @@ export class ResultadoPago {
     .importes div { display: flex; justify-content: space-between; gap: 1rem; }
     .importes dd { margin: 0; }
     .importes .total { font-weight: 700; font-size: var(--t-l); }
-    .paquete { display: grid; gap: 0.25rem; }
+    .paquete { display: grid; gap: 0.375rem; }
+    .devolver { display: grid; gap: 0.5rem; padding: 1rem; border-radius: var(--radio-control); background: var(--verde-claro); }
+    .devolver label { font-weight: 500; }
     .codigo { font-size: var(--t-l); letter-spacing: 0.15em; }
     .volver { display: none; }
     .nada { padding: 2rem 1rem; border: 1px dashed var(--borde); border-radius: var(--radio-panel); text-align: center; }
@@ -584,6 +619,10 @@ export class MisPedidos {
   protected readonly ocupado = signal(false);
   protected readonly hecho = signal<string | null>(null);
   protected readonly errorAccion = signal<string | null>(null);
+  /** Número del paquete con el formulario de devolución abierto, y del que enseña su QR. */
+  protected readonly devolviendo = signal<string | null>(null);
+  protected readonly conQr = signal<string | null>(null);
+  protected motivo = '';
 
   constructor() {
     void this.cargar();
@@ -607,6 +646,8 @@ export class MisPedidos {
 
   protected async abrir(): Promise<void> {
     this.detalle.set(null);
+    this.devolviendo.set(null);
+    this.conQr.set(null);
     const id = this.id();
     if (!id) return;
     this.cargandoDetalle.set(true);
@@ -622,6 +663,26 @@ export class MisPedidos {
 
   protected async pagar(r: PedidoResumen): Promise<void> {
     await this.accion(async () => enviarARedsys(await firstValueFrom(this.http.post<FormularioRedsys>(`/api/tienda/pedidos/${r.id}/pagar`, {}))));
+  }
+
+  /** El paquete ya está en el punto: el cliente no tiene que enseñar nada más. */
+  protected dvEnPunto(p: PaquetePedido): boolean {
+    return !!p.devolucion?.punto;
+  }
+
+  protected abrirDevolucion(p: PaquetePedido): void {
+    this.motivo = '';
+    this.devolviendo.set(p.numeroSeguimiento);
+    setTimeout(() => document.getElementById('motivo-devolucion')?.focus());
+  }
+
+  protected async devolver(r: PedidoResumen, p: PaquetePedido): Promise<void> {
+    if (!this.motivo.trim()) return this.errorAccion.set(t('mis_pedidos.devolver.falta'));
+    await this.accion(async () => {
+      await firstValueFrom(this.http.post(`/api/tienda/pedidos/${r.id}/devolucion`, { numeroSeguimiento: p.numeroSeguimiento, motivo: this.motivo }));
+      this.hecho.set(t('mis_pedidos.devolver.hecha', { numero: p.numeroSeguimiento }));
+      await this.abrir();
+    });
   }
 
   protected async cancelar(r: PedidoResumen): Promise<void> {

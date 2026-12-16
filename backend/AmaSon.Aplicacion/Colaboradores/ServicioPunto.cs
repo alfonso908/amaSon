@@ -107,21 +107,26 @@ public sealed class ServicioPunto(AmasonContext bd, AlmacenAdjuntos almacen)
 
     /// <summary>
     /// El cliente deja en el punto un paquete que ya recibió para devolverlo: nace la devolución, pendiente de que
-    /// la recoja un repartidor. Una devolución por paquete.
+    /// la recoja un repartidor. Una devolución por paquete. Si ya la había pedido para que fueran a su casa y todavía
+    /// no está en ninguna ruta, pasa a ser de este punto.
     /// </summary>
     public async Task<int> RecibirDevolucionAsync(int yo, PeticionDevolucionPunto p, CancellationToken ct = default)
     {
         var punto = await PuntoAsync(yo, ct);
         var paquete = await PaqueteAsync(p.Codigo, ct);
         if (paquete.Estado != "entregado") throw new ExcepcionNegocio(409, "Solo se pueden devolver paquetes ya entregados.");
-        if (await bd.Devolucion.AnyAsync(d => d.IdPaquete == paquete.IdPaquete, ct))
+        var devolucion = await bd.Devolucion.FirstOrDefaultAsync(d => d.IdPaquete == paquete.IdPaquete, ct);
+        if (devolucion is { IdPunto: null, IdRuta: not null, Estado: "pendiente" })
+            throw new ExcepcionNegocio(409, "Un repartidor ya tiene previsto recoger este paquete en casa del cliente.");
+        if (devolucion is not (null or { IdPunto: null, Estado: "pendiente" }))
             throw new ExcepcionNegocio(409, "Este paquete ya tiene una devolución.");
         var motivo = Validaciones.Limpio(p.Motivo) ?? throw new ExcepcionNegocio(400, "Escribe el motivo de la devolución.");
         if (motivo.Length > 255) throw new ExcepcionNegocio(400, "El motivo puede tener como mucho 255 caracteres.");
 
         await using var transaccion = bd.Database.CurrentTransaction is null ? await bd.Database.BeginTransactionAsync(ct) : null;
-        var devolucion = new Devolucion { IdPaquete = paquete.IdPaquete, IdPunto = yo, Motivo = motivo, Estado = "pendiente", FechaSolicitud = DateTime.Now };
-        bd.Devolucion.Add(devolucion);
+        if (devolucion is null)
+            bd.Devolucion.Add(devolucion = new Devolucion { IdPaquete = paquete.IdPaquete, Motivo = motivo, Estado = "pendiente", FechaSolicitud = DateTime.Now });
+        devolucion.IdPunto = yo;
         await bd.SaveChangesAsync(ct);
         await ComisionAsync(punto, paquete, ct);
         if (transaccion is not null) await transaccion.CommitAsync(ct);

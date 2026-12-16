@@ -66,7 +66,8 @@ public sealed class ApiEnMemoria : WebApplicationFactory<Program>
         {
             s.RemoveAll<DbContextOptions<AmasonContext>>();
             s.RemoveAll<IDbContextOptionsConfiguration<AmasonContext>>();
-            s.AddDbContext<AmasonContext>(o => o.UseInMemoryDatabase(nombre));
+            s.AddDbContext<AmasonContext>(o => o.UseInMemoryDatabase(nombre)
+                .ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.InMemoryEventId.TransactionIgnoredWarning)));
         });
     }
 

@@ -87,7 +87,7 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **Número de pedido para REDSYS.** `ds_order` lleva la fecha (AAMMDD) y 5 cifras del id de la transacción: 11 caracteres, para que la devolución quepa en la misma columna (única) con una "D" al final.
 - **Respuesta de REDSYS.** En local REDSYS no puede avisar a la API, así que vale la vuelta del navegador (`/pedido/resultado`), que también va firmada. Si llega dos veces, la segunda no cambia nada.
 - **Cancelar.** El cliente solo cancela pedidos `pendiente`. Lo pagado con tarjeta se devuelve por REDSYS; si REDSYS no lo devuelve, el pedido no se cancela. Los pagos que nunca pasaron por REDSYS se borran; los que fallaron se quedan como fallidos. El paquete se cancela con un evento manual.
-- **Devoluciones** (de productos recibidos) quedan para la fase 8.
+- **Devoluciones** (de productos recibidos): ver "Solicitud de devolución del cliente".
 - **Pantallas.** `/productos` (filtros en la dirección, para poder compartirla), `/productos/:id`, `/carrito`, `/pedido`, `/pedido/resultado` y `/cuenta/pedidos`. Para tramitar el pedido hay que iniciar sesión con una cuenta de cliente; se vuelve a `/pedido` con el carrito ya sumado. Si REDSYS no está configurado, la tarjeta (y las formas que cobran con tarjeta al pedir) salen desactivadas con un aviso.
 - **Productos sin foto.** Se muestra un hueco con la inicial del producto; si la foto no carga, también.
 - **Corrección.** `GET /api/tienda/categorias` daba 500: EF no traducía el filtro hecho sobre el record. Se filtra antes de crearlo y hay una prueba.
@@ -197,3 +197,11 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - Sin servidor FTP configurado (las pruebas automáticas), los ficheros van a una carpeta local, como antes.
 - La API descarga el fichero entero en memoria antes de mandarlo; el más grande permitido es de 20 MB (un correo).
 - `subir-ficheros-ftp` sube solo adjuntos, documentos y firmas: en la misma carpeta están las claves de cifrado, que no salen del ordenador.
+
+## Solicitud de devolución del cliente (RF-44)
+
+- **El mismo camino, al revés.** Lo entregado en casa lo recoge un repartidor en la misma dirección: el cliente lo pide en Mis pedidos, queda `pendiente` sin punto y entra en las rutas como las demás. Lo recogido en un punto se lleva a cualquier punto; ahí no hay solicitud previa, porque una devolución con punto y pendiente significa que el paquete ya está allí.
+- **El mismo QR.** Se usa siempre `paquete.codigo_qr`: lo enseña el cliente, lo escanea el punto y lo escanea el repartidor, que así la marca como recogida.
+- **Cambio de idea.** Si pidió la recogida en casa y lo lleva a un punto, la devolución pasa al punto, salvo que ya esté en una ruta.
+- **Qué se devuelve.** El paquete entero de una compra ya entregada, una vez. No hay plazo límite, igual que en los puntos.
+- **Pendiente.** El reembolso (`reembolsada`, `importe_reembolso`) no está hecho: la devolución acaba en `recibida`.

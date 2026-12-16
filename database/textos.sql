@@ -1103,7 +1103,22 @@ INSERT INTO t_texto VALUES
     ('mis_pedidos.metodo.tarjeta',   'mis_pedidos', 'etiqueta', 'Tarjeta', 'Card'),
     ('mis_pedidos.metodo.efectivo',  'mis_pedidos', 'etiqueta', 'Efectivo', 'Cash'),
     ('mis_pedidos.metodo.transferencia','mis_pedidos','etiqueta','Transferencia', 'Bank transfer'),
-    ('mis_pedidos.plazo',            'mis_pedidos', 'etiqueta', 'plazo {n}', 'instalment {n}');
+    ('mis_pedidos.plazo',            'mis_pedidos', 'etiqueta', 'plazo {n}', 'instalment {n}'),
+    ('mis_pedidos.devolver',         'mis_pedidos', 'boton',    'Devolver este paquete', 'Return this parcel'),
+    ('mis_pedidos.devolver.texto',   'mis_pedidos', 'parrafo',  'Un repartidor pasará a recogerlo por {direccion}. Guarda el paquete con su etiqueta: se usa el mismo código QR.', 'A driver will collect it from {direccion}. Keep the parcel with its label: the same QR code is used.'),
+    ('mis_pedidos.devolver.motivo',  'mis_pedidos', 'etiqueta', 'Motivo de la devolución', 'Reason for the return'),
+    ('mis_pedidos.devolver.enviar',  'mis_pedidos', 'boton',    'Solicitar la devolución', 'Request the return'),
+    ('mis_pedidos.devolver.no',      'mis_pedidos', 'boton',    'No devolver', 'Do not return'),
+    ('mis_pedidos.devolver.falta',   'mis_pedidos', 'error',    'Escribe el motivo de la devolución.', 'Enter the reason for the return.'),
+    ('mis_pedidos.devolver.hecha',   'mis_pedidos', 'mensaje',  'Devolución de {numero} solicitada.', 'Return of {numero} requested.'),
+    ('mis_pedidos.devolver.punto',   'mis_pedidos', 'parrafo',  '¿Quieres devolverlo? Llévalo a cualquier punto de recogida y enseña su código QR.', 'Want to return it? Take it to any pickup point and show its QR code.'),
+    ('mis_pedidos.devolver.ver_puntos','mis_pedidos','enlace',  'Ver los puntos de recogida', 'See the pickup points'),
+    ('mis_pedidos.devolucion',       'mis_pedidos', 'etiqueta', 'Devolución', 'Return'),
+    ('mis_pedidos.devolucion.pedida','mis_pedidos', 'etiqueta', 'Solicitada el {fecha}.', 'Requested on {fecha}.'),
+    ('mis_pedidos.devolucion.motivo','mis_pedidos', 'etiqueta', 'Motivo', 'Reason'),
+    ('mis_pedidos.devolucion.pendiente','mis_pedidos','parrafo','Un repartidor pasará a recogerlo. Enséñale el código QR del paquete.', 'A driver will come to collect it. Show them the parcel''s QR code.'),
+    ('mis_pedidos.devolucion.en_punto','mis_pedidos','parrafo', 'Está en {punto}. Un repartidor lo recogerá allí.', 'It is at {punto}. A driver will collect it there.'),
+    ('mis_pedidos.devolucion.qr',    'mis_pedidos', 'boton',    'Ver el código QR', 'Show the QR code');
 
 -- Fase 6: administración (oficina)
 INSERT IGNORE INTO pantalla (codigo, nombre, area, plataforma, ruta, orden) VALUES

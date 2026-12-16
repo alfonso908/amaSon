@@ -104,6 +104,16 @@ public sealed class TiendaController(ServicioCatalogo catalogo, ServicioCarrito 
         return NoContent();
     }
 
+    [HttpPost("pedidos/{id:int}/devolucion")]
+    [Authorize]
+    [Accion("solicitar_devolucion", "devolucion")]
+    public async Task<IActionResult> Devolver(int id, PeticionDevolucion p, CancellationToken ct)
+    {
+        var idDevolucion = await pedidos.SolicitarDevolucionAsync(Yo, id, p, ct);
+        HttpContext.Items[ClavesContexto.IdAfectado] = (long)idDevolucion;
+        return StatusCode(201, new { id = idDevolucion });
+    }
+
     /// <summary>
     /// Vuelta del navegador desde REDSYS. Sin sesión obligatoria (puede caducar mientras se paga): lo que vale es la firma.
     /// </summary>

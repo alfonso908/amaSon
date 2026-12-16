@@ -17,6 +17,7 @@ import { passwordSegura } from './paginas/acceso/recuperar';
 import { CarritoServicio } from './core/carrito';
 import { Cuenta } from './paginas/cuenta';
 import { Reclamaciones } from './paginas/reclamaciones';
+import { MisPedidos } from './paginas/tienda/compra';
 import { tamano } from './paginas/correo/correo-comun';
 import { rellenar, t, TextosServicio } from './core/textos';
 
@@ -292,5 +293,50 @@ describe('Reclamaciones', () => {
     control.expectOne('/api/reclamaciones').flush([]);
     await pintar();
     expect(pagina.textContent).toContain('Reclamación REC-2026-0004 registrada');
+  });
+});
+
+describe('Devolución desde Mis pedidos', () => {
+  it('pide el motivo, la solicita con el número del paquete y después enseña su QR', async () => {
+    configurar(perfil({ rol: 'cliente', esEmpleado: false, idCliente: 1, permisos: [] }));
+    const control = TestBed.inject(HttpTestingController);
+    const f = TestBed.createComponent(MisPedidos);
+    const pagina = f.nativeElement as HTMLElement;
+    f.componentRef.setInput('id', '9');
+    const pintar = async () => {
+      await f.whenStable();
+      f.detectChanges();
+    };
+    const pulsar = (clave: string) => [...pagina.querySelectorAll('button')].find((b) => b.textContent!.trim() === clave)!.click();
+    const pedido = (paquete: object) => ({
+      resumen: { id: 9, fecha: '2026-12-10T10:00:00', tipo: 'compra', estado: 'entregado', formaPago: 'tarjeta', total: 10, articulos: 1, estadoPago: 'pagado', puedeCancelar: false, puedePagar: false },
+      subtotal: 5, costeEnvio: 3, impuestos: 2, lineas: [], pagos: [], importeAPagar: null,
+      paquetes: [{ numeroSeguimiento: 'AMS000000050', estado: 'entregado', tipoEntrega: 'domicilio', destino: 'Calle 1', codigoRecogida: null, fechaEstimada: null, codigoQr: 'QR-50', ...paquete }],
+    });
+    f.detectChanges();
+    control.expectOne('/api/tienda/pedidos').flush([]);
+    control.expectOne('/api/tienda/pedidos/9').flush(pedido({ devolver: 'domicilio', devolucion: null }));
+    await pintar();
+
+    pulsar('mis_pedidos.devolver');
+    await pintar();
+    pulsar('mis_pedidos.devolver.enviar');
+    control.expectNone({ method: 'POST' });
+    const motivo = pagina.querySelector<HTMLInputElement>('#motivo-devolucion')!;
+    motivo.value = 'No es mi talla';
+    motivo.dispatchEvent(new Event('input'));
+    pulsar('mis_pedidos.devolver.enviar');
+    const envio = control.expectOne('/api/tienda/pedidos/9/devolucion');
+    expect(envio.request.body).toEqual({ numeroSeguimiento: 'AMS000000050', motivo: 'No es mi talla' });
+    envio.flush({ id: 1 });
+    await new Promise((r) => setTimeout(r));
+    control.expectOne('/api/tienda/pedidos/9')
+      .flush(pedido({ devolver: null, devolucion: { estado: 'pendiente', fecha: '2026-12-16T10:00:00', motivo: 'No es mi talla', punto: null } }));
+    await pintar();
+
+    expect(pagina.textContent).toContain('mis_pedidos.devolucion.pendiente');
+    pulsar('mis_pedidos.devolucion.qr');
+    f.detectChanges();
+    expect(pagina.querySelector('app-etiqueta-qr')).not.toBeNull();
   });
 });
