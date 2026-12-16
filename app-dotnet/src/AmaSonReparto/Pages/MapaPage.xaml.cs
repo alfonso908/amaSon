@@ -16,7 +16,6 @@ public partial class MapaPage : ContentPage, IQueryAttributable
 {
     // Colores del diseño amaSón (los mismos que Resources/Styles/Colors.xaml)
     private static readonly Color Marca = Color.FromString("#0F3D2E");
-    private static readonly Color TextoSuave = Color.FromString("#5F6F68");
 
     // Simulador: cada cuánto se mueve la furgoneta y cuántos metros avanza cada vez.
     // (Va más rápido que un coche de verdad para poder ver la ruta entera en un minuto)
@@ -274,9 +273,9 @@ public partial class MapaPage : ContentPage, IQueryAttributable
             _capaEntregas = new MemoryLayer("Entregas confirmadas")
             {
                 Style = null,
-                Features = ruta.EntregasHechas.Select(entrega => (IFeature)Marcador(
-                    APunto(entrega.Lat, entrega.Lon), SvgEntregado, entrega.CodigoPedido,
-                    $"Entregado · {entrega.Hora.ToLocalTime():HH:mm}")).ToArray()
+                // Solo la marca, sin texto, para no tapar el mapa
+                Features = ruta.EntregasHechas.Select(entrega =>
+                    (IFeature)Marcador(APunto(entrega.Lat, entrega.Lon), SvgEntregado)).ToArray()
             };
             Mapa.Map.Layers.Add(_capaEntregas);
         }
@@ -289,7 +288,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         var elementos = new List<IFeature>
         {
             Linea(puntos),
-            Marcador(destino, SvgPunto, ruta.Destino, ruta.DireccionDestino)
+            Marcador(destino, SvgPunto, SinCodigoPostal(ruta.DireccionDestino))
         };
         if (!destino.Equals(puntos[^1]))
             elementos.Insert(1, Linea([puntos[^1], destino], punteada: true));
@@ -666,39 +665,36 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         return linea;
     }
 
-    internal static PointFeature Marcador(MPoint punto, string svg, string? titulo = null, string? subtitulo = null)
+    // "Calle Argéntea 10, 29010" → "Calle Argéntea 10" (la dirección completa está en la tarjeta de abajo)
+    private static string SinCodigoPostal(string direccion)
+    {
+        var coma = direccion.LastIndexOf(", ", StringComparison.Ordinal);
+        return coma > 0 ? direccion[..coma] : direccion;
+    }
+
+    internal static PointFeature Marcador(MPoint punto, string svg, string? texto = null)
     {
         var marcador = new PointFeature(punto);
 
         // El icono (círculo o paquete) dibujado con SVG
         marcador.Styles.Add(new ImageStyle { Image = "svg-content://" + svg });
-        if (titulo == null) return marcador; // Sin etiqueta
-
-        // La etiqueta blanca con título y subtítulo, debajo del icono
-        marcador.Styles.Add(new CalloutStyle
-        {
-            Type = CalloutType.Detail,
-            Title = titulo,
-            TitleFontColor = Marca,
-            TitleFont = new Mapsui.Styles.Font { Size = 13, Bold = true },
-            Subtitle = subtitulo,
-            SubtitleFontColor = TextoSuave,
-            SubtitleFont = new Mapsui.Styles.Font { Size = 12 },
-            MaxWidth = 220, // Ancho máximo del texto (sin esto, sale una letra por línea)
-            BalloonDefinition = new CalloutBalloonDefinition
-            {
-                BackgroundColor = Color.White,
-                Color = Color.FromString("#E3E8DE"),
-                StrokeWidth = 1,
-                RectRadius = 10,
-                Padding = new MRect(12, 8, 12, 8),
-                TailHeight = 0,
-                ShadowWidth = 0
-            },
-            Offset = new Offset(0, -66) // Debajo del icono (en Mapsui, Y positivo = hacia arriba)
-        });
+        if (!string.IsNullOrWhiteSpace(texto))
+            marcador.Styles.Add(Etiqueta(texto));
         return marcador;
     }
+
+    // Etiqueta pequeña, de una línea, debajo del icono: que tape lo menos posible la ruta
+    private static LabelStyle Etiqueta(string texto) => new()
+    {
+        Text = texto.Length > 32 ? texto[..31].TrimEnd() + "…" : texto,
+        Font = new Mapsui.Styles.Font { Size = 12, Bold = true },
+        ForeColor = Marca,
+        BackColor = new Mapsui.Styles.Brush(Color.White),
+        BorderColor = Color.FromString("#E3E8DE"),
+        BorderThickness = 1,
+        CornerRounding = 6,
+        Offset = new Offset(0, 24)
+    };
 
     // La furgoneta: flecha que apunta hacia donde va (rumbo en grados, 0 = norte)
     private static PointFeature MarcadorFurgoneta(MPoint punto, double rumbo)
