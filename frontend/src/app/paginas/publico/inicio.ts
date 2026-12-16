@@ -10,8 +10,8 @@ import { ilustracionDe } from '../../ui/ilustracion-producto';
 import { TarjetaProducto } from '../tienda/tienda';
 
 /**
- * Portada. A un lado, lo que más se busca en una paquetería: dónde está mi paquete. Al otro, el escaparate:
- * la ruta en S del logo, convertida en la estantería de los productos.
+ * Portada. Arriba, en una franja corta, lo que más se busca en una paquetería: dónde está mi paquete.
+ * Justo debajo, lo más vendido, que se ve sin bajar la página.
  */
 @Component({
   selector: 'app-inicio',
@@ -19,23 +19,36 @@ import { TarjetaProducto } from '../tienda/tienda';
   imports: [RouterLink, FormsModule, EstadoVista, TarjetaProducto, T],
   template: `
     <section class="portada">
-      <div class="seguir">
-        <h1>{{ "inicio.titulo" | t }}</h1>
-        <p class="entrada">{{ "inicio.entrada" | t }}</p>
+      <div class="contenedor portada__dentro">
+        <div class="seguir">
+          <h1>{{ "inicio.titulo" | t }}</h1>
+          <p class="entrada">{{ "inicio.entrada" | t }}</p>
+        </div>
         <form class="buscador" (ngSubmit)="seguir()" role="search">
           <label for="numero-portada">{{ "inicio.numero" | t }}</label>
           <input id="numero-portada" name="numero" [(ngModel)]="numero" placeholder="AMS000000001"
                  autocapitalize="characters" spellcheck="false" autocomplete="off" />
           <button type="submit" class="boton boton--principal">{{ "inicio.seguir" | t }}</button>
+          @if (aviso()) {
+            <p class="aviso-campo" role="alert">{{ aviso() }}</p>
+          }
         </form>
-        @if (aviso()) {
-          <p class="aviso-campo" role="alert">{{ aviso() }}</p>
-        }
       </div>
-      <div class="escaparate">
-        <img src="/ilustraciones/escaparate.svg" width="620" height="600" [alt]="'inicio.escaparate' | t" />
-        <a routerLink="/productos" class="boton boton--oscuro">{{ "inicio.tienda.titulo" | t }}</a>
+    </section>
+
+    <section class="contenedor bloque bloque--primero" aria-labelledby="titulo-destacados">
+      <div class="bloque__cabecera">
+        <h2 id="titulo-destacados">{{ "inicio.destacados" | t }}</h2>
+        <a routerLink="/productos">{{ "inicio.ver_productos" | t }}</a>
       </div>
+      <app-estado-vista [cargando]="cargando()" [error]="error()" [vacio]="productos().length === 0"
+                        [textoVacio]="'inicio.sin_productos' | t" (reintentar)="cargar()">
+        <ul class="productos">
+          @for (p of productos(); track p.id) {
+            <li><app-tarjeta-producto [producto]="p" /></li>
+          }
+        </ul>
+      </app-estado-vista>
     </section>
 
     <section class="contenedor accesos" aria-labelledby="titulo-accesos">
@@ -52,21 +65,6 @@ import { TarjetaProducto } from '../tienda/tienda';
         <span class="acceso__titulo">{{ "inicio.empresas.titulo" | t }}</span>
         <span class="acceso__texto">{{ "inicio.empresas.texto" | t }}</span>
       </a>
-    </section>
-
-    <section class="contenedor bloque" aria-labelledby="titulo-destacados">
-      <div class="bloque__cabecera">
-        <h2 id="titulo-destacados">{{ "inicio.destacados" | t }}</h2>
-        <a routerLink="/productos">{{ "inicio.ver_productos" | t }}</a>
-      </div>
-      <app-estado-vista [cargando]="cargando()" [error]="error()" [vacio]="productos().length === 0"
-                        [textoVacio]="'inicio.sin_productos' | t" (reintentar)="cargar()">
-        <ul class="productos">
-          @for (p of productos(); track p.id) {
-            <li><app-tarjeta-producto [producto]="p" /></li>
-          }
-        </ul>
-      </app-estado-vista>
     </section>
 
     @if (categorias().length) {
@@ -87,31 +85,28 @@ import { TarjetaProducto } from '../tienda/tienda';
     }
   `,
   styles: `
-    .portada { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-    .seguir {
-      display: flex; flex-direction: column; justify-content: center; gap: 1.5rem; background: var(--verde-oscuro); color: var(--blanco);
-      /* El texto empieza donde el resto de la página, aunque el fondo llegue al borde */
-      padding: 5rem 3rem 5rem max(1.25rem, calc((100vw - var(--ancho-max)) / 2 + 1.25rem));
-    }
+    /* Franja corta: el seguimiento a mano y los productos visibles sin bajar */
+    .portada { background: var(--verde-oscuro); color: var(--blanco); }
+    .portada__dentro { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 1.25rem 2.5rem; padding-block: 2rem; }
+    .seguir { flex: 1 1 22rem; }
     .seguir > * { margin: 0; }
-    h1 { font-size: clamp(2.75rem, 5.4vw, 4.5rem); letter-spacing: -0.035em; line-height: 1; }
-    .entrada { font-size: var(--t-l); color: var(--verde-claro); max-width: 32ch; }
-    .buscador { display: flex; flex-wrap: wrap; gap: 0.625rem; max-width: 34rem; }
+    h1 { font-size: clamp(2rem, 3.6vw, 2.75rem); letter-spacing: -0.03em; line-height: 1.05; color: var(--blanco); }
+    .entrada { margin-top: 0.5rem; color: var(--verde-claro); max-width: 46ch; }
+    .buscador { flex: 1 1 24rem; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.5rem 0.75rem; }
     .buscador label { flex: 1 1 100%; font-weight: 500; color: var(--verde-claro); }
-    .buscador input { flex: 1 1 13rem; width: auto; min-width: 0; min-height: 3.5rem; border: 0; font-size: var(--t-l); font-weight: 500; letter-spacing: 0.04em; }
-    .buscador .boton { flex: none; min-height: 3.5rem; }
-    .seguir :focus-visible { outline-color: var(--lima); }
-    .aviso-campo { color: var(--melocoton); font-weight: 700; }
-    .escaparate { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.25rem; padding: 3rem 2.5rem 2.5rem; background: var(--verde-claro); }
-    .escaparate img { width: 100%; max-width: 32rem; height: auto; }
+    .buscador input { flex: 1 1 13rem; width: auto; min-width: 0; min-height: 3rem; border: 0; font-size: var(--t-l); font-weight: 500; letter-spacing: 0.04em; }
+    .buscador .boton { flex: none; min-height: 3rem; }
+    .portada :focus-visible { outline-color: var(--lima); }
+    .aviso-campo { flex: 1 1 100%; margin: 0; color: var(--melocoton); font-weight: 700; }
 
-    .accesos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 2.5rem; margin-top: 1.5rem; }
+    .accesos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 2.5rem; margin-top: 3.5rem; }
     .acceso { display: grid; gap: 0.375rem; align-content: start; padding: 1.625rem 0; border-bottom: 2px solid var(--verde-oscuro); color: var(--texto); text-decoration: none; }
     .acceso:hover .acceso__titulo { text-decoration: underline; }
     .acceso__titulo { font-size: var(--t-xl); font-weight: 700; color: var(--verde-oscuro); }
     .acceso__texto { color: var(--texto-secundario); }
 
-    .bloque { margin-top: 5rem; }
+    .bloque { margin-top: 3.5rem; }
+    .bloque--primero { margin-top: 1.75rem; }
     .bloque__cabecera { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.5rem 1.5rem; margin-bottom: 1.5rem; }
     .bloque h2 { margin: 0; font-size: clamp(1.625rem, 3vw, 2.125rem); letter-spacing: -0.02em; color: var(--verde-oscuro); }
     .productos, .categorias { list-style: none; padding: 0; margin: 0; display: grid; gap: 2rem 1.5rem; grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -126,11 +121,8 @@ import { TarjetaProducto } from '../tienda/tienda';
       .productos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     @media (max-width: 48rem) {
-      .portada { grid-template-columns: minmax(0, 1fr); }
-      .seguir { padding: 2.75rem 1.25rem 3rem; gap: 1.25rem; }
+      .portada__dentro { padding-block: 1.5rem; }
       .buscador .boton { flex: 1 1 100%; }
-      .escaparate { padding: 2.25rem 1.25rem 1.75rem; }
-      .escaparate img { max-width: 22rem; }
       .accesos { grid-template-columns: minmax(0, 1fr); margin-top: 0.5rem; }
       .acceso { padding: 1.125rem 0; }
       .bloque { margin-top: 3.25rem; }
