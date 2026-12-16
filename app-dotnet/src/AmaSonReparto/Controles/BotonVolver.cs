@@ -8,11 +8,10 @@ public sealed class BotonVolver : Button
 
     public BotonVolver()
     {
-        Text = "←";
+        ImageSource = "icono_volver.png";
         SemanticProperties.SetDescription(this, "Volver atrás");
         if (Application.Current?.Resources.TryGetValue("BotonSecundario", out var estilo) == true)
             Style = (Style)estilo;
-        FontSize = 22;
         WidthRequest = 44;
         HeightRequest = 44;
         MinimumWidthRequest = 44;
