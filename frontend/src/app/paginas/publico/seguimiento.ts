@@ -134,7 +134,7 @@ import { T, t } from '../../core/textos';
     .codigo { background: var(--verde-oscuro); color: var(--blanco); padding: 1.25rem; border-radius: var(--radio-panel); justify-self: start; }
     .codigo p { margin: 0; }
     .codigo__valor { font-size: var(--t-4xl); font-weight: 700; letter-spacing: 0.2em; color: var(--lima); }
-    .punto { border-left: 4px solid var(--lima); padding-left: 1rem; }
+    .punto { margin-top: 0.5rem; }
     .punto h3, .punto p { margin: 0 0 0.25rem; }
     .historial { list-style: none; margin: 0; padding: 0; }
     .historial li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding: 0.625rem 0; border-bottom: 1px solid var(--borde); }

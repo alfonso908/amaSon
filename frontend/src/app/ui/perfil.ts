@@ -42,7 +42,7 @@ export function textoRol(rol: string): string {
   styles: `
     h2 { font-size: var(--t-l); }
     .datos { display: grid; gap: 1rem 1.5rem; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); margin: 0; }
-    .datos div { border-left: 4px solid var(--lima); padding-left: 0.75rem; min-width: 0; }
+    .datos div { min-width: 0; }
     .datos dt { font-size: var(--t-s); color: var(--texto-secundario); }
     .datos dd { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
   `,
