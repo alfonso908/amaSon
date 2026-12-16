@@ -99,13 +99,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         _vigilarGps.Interval = TimeSpan.FromSeconds(5);
         _vigilarGps.Tick += (_, _) =>
         {
-            if (_gpsActivo && !GpsReciente)
-            {
-                Proximidad.IsVisible = false;
-                RestanteLabel.Text = "Esperando GPS";
-                GpsLabel.Text = "Sin señal GPS reciente · Posición sin actualizar";
-                GpsLabel.IsVisible = true;
-            }
+            if (_gpsActivo && !GpsReciente) PausarGuiaGps();
         };
         _temporizador = Dispatcher.CreateTimer();
         _temporizador.Interval = PasoSimulacion;
@@ -644,6 +638,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     {
         if (_capaFurgoneta is null) return;
 
+        _capaFurgoneta.Enabled = true;
         _ultimaVista = estado;
         ActualizarPantalla();
         Camara.IsVisible = true;
@@ -1050,6 +1045,20 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         ActualizarPantalla();
     }
 
+    private void PausarGuiaGps()
+    {
+        if (_simulacion != EstadoSimulacion.Inactiva || _navegacion == null || ReintentarButton.IsVisible) return;
+        _ultimaVista = null;
+        _detenidoDesde = null;
+        Camara.IsVisible = false;
+        if (_capaFurgoneta != null) _capaFurgoneta.Enabled = false;
+        Mapa.Map.RefreshGraphics();
+        RestanteLabel.Text = "Esperando GPS";
+        MostrarAviso("Guía en pausa", "Se reanudará al recuperar la ubicación.");
+        GpsLabel.Text = "Sin señal GPS reciente";
+        GpsLabel.IsVisible = true;
+    }
+
     private void OnUbicacionCambiada(object? sender, GeolocationLocationChangedEventArgs e)
     {
         var ubicacion = e.Location;
@@ -1058,7 +1067,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
 
     private void UsarUbicacion(Microsoft.Maui.Devices.Sensors.Location ubicacion)
     {
-        if (_simulacion != EstadoSimulacion.Inactiva || !_gpsActivo || _pantalla is null || ubicacion.Timestamp < _ultimaLectura) return;
+        if (_simulacion != EstadoSimulacion.Inactiva || !_gpsActivo || _pantalla is null || ubicacion.Timestamp <= _ultimaLectura) return;
 
         // Precisión: cuántos metros puede estar equivocado el GPS.
         // Si es mala (por ejemplo, con la "ubicación aproximada" de Android) no se usa para guiar.
@@ -1069,12 +1078,23 @@ public partial class MapaPage : ContentPage, IQueryAttributable
             GpsLabel.IsVisible = true;
             return;
         }
+        if (GpsReciente && _posicionGps is { } anterior)
+        {
+            var metros = Microsoft.Maui.Devices.Sensors.Location.CalculateDistance(
+                anterior.Latitud, anterior.Longitud, ubicacion.Latitude, ubicacion.Longitude, DistanceUnits.Kilometers) * 1000;
+            if (!CalidadGps.DesplazamientoPlausible(metros, ubicacion.Timestamp - _ultimaLectura))
+            {
+                GpsLabel.Text = "Salto de GPS · Esperando otra lectura";
+                GpsLabel.IsVisible = true;
+                return;
+            }
+        }
         GpsLabel.IsVisible = false;
         if (_posicionGps is null) Seguir(true);
         AjustarAcciones(ubicacion);
         _ultimaLectura = ubicacion.Timestamp;
         _posicionGps = (ubicacion.Latitude, ubicacion.Longitude);
-        ProcesarPosicion(ubicacion.Latitude, ubicacion.Longitude, ubicacion.Course, ubicacion.Speed);
+        ProcesarPosicion(ubicacion.Latitude, ubicacion.Longitude, ubicacion.Course is >= 0 and < 360 ? ubicacion.Course : null, ubicacion.Speed);
     }
 
     // ---- Ayudas para dibujar ----

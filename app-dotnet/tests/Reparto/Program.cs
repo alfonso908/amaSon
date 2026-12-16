@@ -89,6 +89,10 @@ Verificar(!Navegacion.PuedeRecalcular(desvio, true, false, TimeSpan.MaxValue)
     && Navegacion.PuedeRecalcular(desvio, false, false, TimeSpan.MaxValue)
     && !Navegacion.PuedeRecalcular(desvio, false, true, TimeSpan.MaxValue)
     && !Navegacion.PuedeRecalcular(desvio, false, false, TimeSpan.FromSeconds(10)), "Recálculo condicionado por cobertura y simulación");
+Verificar(CalidadGps.DesplazamientoPlausible(75, TimeSpan.FromSeconds(1))
+    && !CalidadGps.DesplazamientoPlausible(350, TimeSpan.FromSeconds(1))
+    && CalidadGps.DesplazamientoPlausible(350, TimeSpan.FromSeconds(10))
+    && !CalidadGps.DesplazamientoPlausible(0, TimeSpan.Zero), "Descartar saltos y duplicados GPS");
 var larga = new Navegacion(new RutaDto { Puntos = Enumerable.Range(0, 2000).Select(i => new[] { 40 + i * .00001, -3 }).ToList() });
 var reloj = Stopwatch.StartNew();
 for (var i = 0; i < 500; i++) larga.Actualizar(40 + i * .00001, -3);
