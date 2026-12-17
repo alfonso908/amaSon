@@ -161,6 +161,10 @@ export function errorCarpeta(nombre: string): string | null {
       <div class="acciones crear">
         <button type="button" class="boton boton--oscuro" [attr.aria-expanded]="panel() === 'subir'" (click)="alternar('subir')">{{ 'oficina.documentos.subir' | t }}</button>
         <button type="button" class="boton" [attr.aria-expanded]="panel() === 'carpeta'" (click)="alternar('carpeta')">{{ 'oficina.documentos.carpeta.nueva' | t }}</button>
+        @if (panel()) {
+          <button type="button" class="cerrar-panel" [disabled]="ocupado()" (click)="cerrarPanel()"
+                  [attr.aria-label]="'oficina.documentos.cerrar_panel' | t" [attr.title]="'oficina.documentos.cerrar_panel' | t"><span aria-hidden="true">&times;</span></button>
+        }
       </div>
 
       @if (panel() === 'subir') {
@@ -362,6 +366,15 @@ export function errorCarpeta(nombre: string): string | null {
     .ruta li + li::before { content: '/'; margin: 0 0.375rem; color: var(--texto-secundario); }
     .ruta [aria-current] { font-weight: 700; text-decoration: none; color: var(--texto); }
     .crear { margin-bottom: 1rem; }
+    /* El recuadro se ve pequeño, pero se puede pulsar en 44 px */
+    .cerrar-panel { margin-left: auto; width: var(--alto-control); height: var(--alto-control); padding: 0; display: grid; place-items: center;
+                    background: none; border: 0; color: var(--verde-oscuro); cursor: pointer; }
+    .cerrar-panel span { width: 1.75rem; height: 1.75rem; display: grid; place-items: center; border-radius: 6px;
+                         background: rgba(255, 154, 118, 0.35); border: 1px solid rgba(255, 154, 118, 0.6);
+                         font-size: 1.25rem; font-weight: 700; line-height: 1; }
+    .cerrar-panel:hover span { background: rgba(255, 154, 118, 0.6); }
+    .cerrar-panel:focus-visible { outline: 3px solid var(--verde-oscuro); outline-offset: 2px; border-radius: var(--radio-control); }
+    .cerrar-panel:disabled { opacity: 0.6; cursor: default; }
     .nombre-carpeta { font-weight: 700; }
     .en-linea { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
     .en-linea input, .en-linea select { width: auto; flex: 1 1 10rem; }
@@ -495,6 +508,14 @@ export class Documentos extends PantallaOficina<DocumentosDe> {
     if (!this.puedeSoltar(e)) return;
     e.preventDefault();
     this.anadir(Array.from(e.dataTransfer!.files));
+  }
+
+  /** Cierra el panel abierto (subir o carpeta nueva) y olvida los archivos que no se llegaron a subir. */
+  protected cerrarPanel(): void {
+    this.errores = {};
+    this.nombreCarpeta = '';
+    this.pendientes.set([]);
+    this.panel.set(null);
   }
 
   protected elegidos(campo: HTMLInputElement): void {

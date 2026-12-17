@@ -1823,6 +1823,7 @@ INSERT INTO t_texto (clave, pantalla, tipo, es, en) VALUES
     ('oficina.documentos.quitar',       'oficina_documentos', 'boton',    'Quitar', 'Remove'),
     ('oficina.documentos.quitar_de',    'oficina_documentos', 'boton',    'Quitar {nombre}', 'Remove {nombre}'),
     ('oficina.documentos.quitar_todos', 'oficina_documentos', 'boton',    'Quitar todos', 'Remove all'),
+    ('oficina.documentos.cerrar_panel', 'oficina_documentos', 'boton',    'Cerrar', 'Close'),
     ('oficina.documentos.subir_n',      'oficina_documentos', 'boton',    'Subir {n} archivos', 'Upload {n} files'),
     ('oficina.documentos.subidos_ok',   'oficina_documentos', 'mensaje',  'Se han subido {n} archivos.', '{n} files uploaded.'),
     ('oficina.documentos.no_subidos',   'oficina_documentos', 'error',    'No se han podido subir {n}. El motivo está debajo de cada uno.', '{n} could not be uploaded. The reason is shown under each one.'),
