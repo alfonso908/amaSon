@@ -54,7 +54,10 @@ import { T, t } from '../core/textos';
             {{ sesion.perfil()?.nombre }}
             @if (sesion.perfil()?.departamento; as d) { <span class="departamento">{{ d }}</span> }
           </a>
-          <button type="button" class="boton boton-salir" (click)="salir()">{{ 'comun.cerrar_sesion' | t }}</button>
+          <button type="button" class="boton boton-salir" (click)="salir()">
+            <svg class="salir__icono" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
+            <span class="salir__texto">{{ 'comun.cerrar_sesion' | t }}</span>
+          </button>
         </div>
       </div>
       @if (categorias().length) {
@@ -138,6 +141,18 @@ import { T, t } from '../core/textos';
       .lateral a { white-space: nowrap; background: var(--blanco); border: 1px solid var(--borde); }
     }
     @media (max-width: 30rem) { .nombre { display: none; } }
+    .salir__icono { display: none; }
+    /* Móvil: arriba el logo y salir; debajo los accesos, en una sola fila */
+    @media (max-width: 40rem) {
+      .barra { gap: 0.25rem; padding-block: 0.375rem; }
+      .usuario { display: contents; }
+      .marca { flex: 1 1 calc(100% - 3.5rem); order: 0; }
+      .boton-salir { order: 1; width: 44px; min-width: 44px; padding: 0; justify-content: center; }
+      .salir__icono { display: block; }
+      .salir__texto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+      .icono, .nombre, app-selector-idioma { order: 2; }
+      app-selector-idioma { margin-left: auto; }
+    }
   `,
 })
 export class LayoutEmpleado {

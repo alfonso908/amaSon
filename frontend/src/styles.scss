@@ -156,6 +156,15 @@ legend { font-weight: 700; margin-bottom: 0.5rem; padding: 0; }
 .tabla th { text-align: left; font-weight: 700; color: var(--texto-secundario); padding: 0.625rem 0.75rem; border-bottom: 2px solid var(--borde); }
 .tabla td { padding: 0.75rem; border-bottom: 1px solid var(--borde); vertical-align: top; }
 .tabla-contenedor { overflow-x: auto; }
+@media (max-width: 40rem) {
+  .tabla--tarjetas thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .tabla--tarjetas, .tabla--tarjetas tbody, .tabla--tarjetas tr, .tabla--tarjetas td { display: block; width: 100%; box-sizing: border-box; }
+  .tabla--tarjetas tr { padding: 0.75rem 0; border-bottom: 1px solid var(--borde); }
+  .tabla--tarjetas td, .tabla--tarjetas td.num { border: 0; padding: 0.25rem 0; text-align: left; }
+  .tabla--tarjetas td:first-child { font-weight: 700; font-size: var(--t-m, 1rem); }
+  .tabla--tarjetas td:empty { display: none; }
+  .tabla--tarjetas td[data-etiqueta]::before { content: attr(data-etiqueta) ": "; font-weight: 700; color: var(--texto-secundario); }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }

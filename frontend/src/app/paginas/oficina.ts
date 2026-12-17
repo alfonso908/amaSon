@@ -239,7 +239,7 @@ export function errorCarpeta(nombre: string): string | null {
     <app-estado-vista [cargando]="cargando()" [error]="error()" [vacio]="subcarpetas().length === 0 && (datos()?.documentos?.length ?? 0) === 0"
                       [textoVacio]="(buscando() ? 'oficina.documentos.vacio' : 'oficina.documentos.carpeta_vacia') | t" (reintentar)="cargar()">
       <div class="tabla-contenedor">
-        <table class="tabla">
+        <table class="tabla tabla--tarjetas">
           <caption class="solo-lectores">{{ carpeta() || nombreDepartamento() }}</caption>
           <thead>
             <tr>
@@ -283,13 +283,13 @@ export function errorCarpeta(nombre: string): string | null {
                   {{ d.nombre }} <span class="pequeno secundario">{{ d.extension.toUpperCase() }}</span>
                   @if (d.eliminado) { <app-etiqueta-estado estado="eliminado" /> }
                 </td>
-                <td>{{ 'oficina.documentos.tipo.' + d.tipo | t }}</td>
+                <td [attr.data-etiqueta]="'oficina.documentos.tipo' | t">{{ 'oficina.documentos.tipo.' + d.tipo | t }}</td>
                 @if (buscando()) {
                   <td><button type="button" class="boton boton--texto" (click)="irA(d)">{{ d.departamento }}{{ d.carpeta ? ' / ' + d.carpeta : '' }}</button></td>
                 } @else {
-                  <td class="num">{{ d.version }}</td>
+                  <td class="num" [attr.data-etiqueta]="'oficina.documentos.version' | t">{{ d.version }}</td>
                 }
-                <td>{{ d.subidoPor }}, {{ d.fecha | date: 'dd/MM/yyyy HH:mm' }}</td>
+                <td [attr.data-etiqueta]="'oficina.documentos.subido' | t">{{ d.subidoPor }}, {{ d.fecha | date: 'dd/MM/yyyy HH:mm' }}</td>
                 <td>
                   <div class="acciones">
                     <button type="button" class="boton" (click)="bajar(d)">{{ 'oficina.descargar' | t }}</button>
