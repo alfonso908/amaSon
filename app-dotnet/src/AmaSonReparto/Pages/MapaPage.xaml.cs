@@ -32,7 +32,6 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     private readonly IDispatcherTimer _vigilarGps;
     private readonly IDispatcherTimer _relojTema;
     private readonly Mapsui.Tiling.Layers.TileLayer _callejero;
-    private int _modoTema = Preferences.Get("mapa.tema", 0);
     private bool? _noche;
     private bool _abriendoEntrega;
     private bool GpsReciente => _posicionGps.HasValue && CalidadGps.Reciente(_ultimaLectura, DateTimeOffset.UtcNow);
@@ -139,21 +138,10 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         SoloMapaButton.Text = mostrar ? "Solo mapa" : "Mostrar paneles";
     }
 
-    private void CambiarTema(object? sender, EventArgs e)
-    {
-        _modoTema = (_modoTema + 1) % 3;
-        Preferences.Set("mapa.tema", _modoTema);
-        AplicarTema();
-    }
-
+    // Día, noche o automático se elige en Mi cuenta
     private void AplicarTema()
     {
-        var noche = Navegacion.EsNoche(_modoTema, DateTime.Now.Hour);
-        TemaMapa.Text = _modoTema switch
-        {
-            1 => "Mapa · Día", 2 => "Mapa · Noche",
-            _ => "Mapa · Automático (20:00 a 07:00)"
-        };
+        var noche = Navegacion.EsNoche(Preferences.Get("mapa.tema", 0), DateTime.Now.Hour);
         if (_noche == noche) return;
         _noche = noche;
         var recursos = Application.Current!.Resources;
@@ -163,7 +151,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         RestanteLabel.TextColor = noche ? Tinta("Boton") : Tinta("Marca");
         FurgonetaLabel.TextColor = noche ? Tinta("FondoSuave") : Tinta("TextoSuave");
         RedLabel.TextColor = GpsLabel.TextColor = noche ? Tinta("Aviso") : Tinta("Error");
-        foreach (var boton in Atajos.Children.Concat(Opciones.Children).OfType<Button>().Append(Camara))
+        foreach (var boton in new[] { NavegarButton, Camara, SoloMapaButton })
         {
             boton.BackgroundColor = noche ? Tinta("Marca") : Tinta("Base");
             boton.TextColor = noche ? Tinta("FondoSuave") : Tinta("Marca");
@@ -325,9 +313,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
                 if (recogidas > 0) tareas.Add(recogidas == 1 ? "1 recogida" : $"{recogidas} recogidas");
                 FurgonetaLabel.Text = $"Parada {ruta.NumeroParada}/{ruta.TotalParadas} · {string.Join(" · ", tareas)}";
             }
-            Atajos.IsVisible = !string.IsNullOrWhiteSpace(ruta.DireccionDestino);
-            Mas.IsVisible = ruta.Puntos.Count >= 2;
-            if (!Mas.IsVisible) Opciones.IsVisible = false;
+            NavegarButton.IsVisible = !string.IsNullOrWhiteSpace(ruta.DireccionDestino);
             DestinoLabel.Text = ruta.IdPaquete is null ? "" : $"Parada {ruta.NumeroParada}/{ruta.TotalParadas} · {ruta.DireccionDestino}";
             RestanteLabel.Text = "";
             DibujarRuta();
@@ -375,11 +361,6 @@ public partial class MapaPage : ContentPage, IQueryAttributable
                 var previa = _navegacion.Actualizar(inicio[0], inicio[1]);
                 MostrarIndicacion(previa with { HaLlegado = false });
                 Camara.IsVisible = false;
-                if (DeviceInfo.Platform == DevicePlatform.WinUI)
-                {
-                    GpsLabel.Text = "Vista previa · Sin seguimiento GPS";
-                    GpsLabel.IsVisible = true;
-                }
                 // Permite que la primera posición fiable recalcule el trayecto desde la calle.
                 _ultimoCalculo = DateTime.MinValue;
             }
@@ -426,8 +407,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     {
         PararGps();
         Seguir(false);
-        Atajos.IsVisible = Opciones.IsVisible = Camara.IsVisible = false;
-        Mas.Text = "Más";
+        NavegarButton.IsVisible = Camara.IsVisible = false;
         Proximidad.IsVisible = false;
         _ultimaVista = null;
         _ruta = null;
@@ -539,13 +519,10 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         if (_siguiendo && _ultimaVista is { } vista) DibujarPosicion(vista);
     }
 
-    private async void VerOpciones(object? sender, EventArgs e)
+    // Al tocar el aviso del GPS
+    private async void ReintentarGps(object? sender, EventArgs e)
     {
-        if (_cargando) return;
-        PanelDemo.IsVisible = false;
-        Opciones.IsVisible = !Opciones.IsVisible;
-        ActualizarControlesSimulacion();
-        if (Opciones.IsVisible && !_gpsActivo && _pantalla != null)
+        if (!_cargando && !_gpsActivo && _pantalla != null)
             await IniciarGpsAsync(_pantalla.Token);
     }
 
@@ -553,16 +530,18 @@ public partial class MapaPage : ContentPage, IQueryAttributable
 
     private async void Copiar(object? sender, EventArgs e)
     {
+        const string copiada = "Dirección copiada";
+        // Sin acciones a la vista, la furgoneta está en marcha
+        if (Direccion == "" || !AccionesParada.IsVisible || DestinoLabel.Text == copiada) return;
         try
         {
             await Clipboard.Default.SetTextAsync(Direccion);
-            if (sender is Button boton)
-            {
-                boton.Text = "Copiada";
-                SemanticScreenReader.Default.Announce("Dirección copiada");
-                await Task.Delay(1500);
-                boton.Text = "Copiar";
-            }
+            SemanticScreenReader.Default.Announce(copiada);
+            var direccion = DestinoLabel.Text;
+            DestinoLabel.Text = copiada;
+            await Task.Delay(1500);
+            // Si mientras tanto ha cambiado la parada, ya está puesta la nueva
+            if (DestinoLabel.Text == copiada) DestinoLabel.Text = direccion;
         }
         catch (Exception) { await DisplayAlertAsync("No se pudo copiar", Direccion, "Cerrar"); }
     }
@@ -828,7 +807,6 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     private void AlternarDemo(object? sender, EventArgs e)
     {
         if (_cargando || !DevButton.IsVisible) return;
-        Opciones.IsVisible = false;
         PanelDemo.IsVisible = !PanelDemo.IsVisible;
         ActualizarControlesSimulacion();
     }
@@ -959,7 +937,6 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         var disponible = _navegacion is not null && !ReintentarButton.IsVisible;
         EntregarButton.IsEnabled = _simulacion == EstadoSimulacion.Inactiva && !_abriendoEntrega
             && (!ReintentarButton.IsVisible || _ruta is { Puntos.Count: < 2 });
-        Mas.Text = Opciones.IsVisible ? "Menos" : "Más";
 #if DEBUG
         DevButton.IsVisible = disponible && AccionesParada.IsVisible;
 #else
@@ -1000,7 +977,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
                 token.ThrowIfCancellationRequested();
                 if (permiso != PermissionStatus.Granted)
                 {
-                    GpsLabel.Text = "Sin permiso de ubicación: actívalo en los ajustes de la app";
+                    GpsLabel.Text = "Sin permiso de ubicación: actívalo en los ajustes del móvil y toca aquí";
                     GpsLabel.IsVisible = true;
                     return;
                 }
@@ -1023,7 +1000,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
                 }
                 else if (!_gpsActivo)
                 {
-                    GpsLabel.Text = "GPS no disponible. Reintenta desde Más.";
+                    GpsLabel.Text = "GPS no disponible. Toca aquí para reintentar.";
                     GpsLabel.IsVisible = true;
                 }
             }
@@ -1042,7 +1019,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
             if (!token.IsCancellationRequested)
             {
                 GpsLabel.Text = error is FeatureNotEnabledException
-                    ? "El GPS está apagado: actívalo para seguir la ruta"
+                    ? "El GPS está apagado: actívalo y toca aquí"
                     : "No se puede utilizar el GPS en este dispositivo";
                 GpsLabel.IsVisible = true;
             }
@@ -1061,10 +1038,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
                 DistanceUnits.Kilometers) * 1000 / (lectura.Timestamp - _ultimaLectura).TotalSeconds;
 
         if (velocidad >= 2)
-        {
-            AccionesParada.IsVisible = Opciones.IsVisible = false;
-            Mas.Text = "Más";
-        }
+            AccionesParada.IsVisible = false;
         if (velocidad is >= 0 and < 1)
         {
             _detenidoDesde ??= lectura.Timestamp;

@@ -105,27 +105,28 @@
                                TextColor="{StaticResource Boton}" />
                     </Border>
                     <Label x:Name="DestinoLabel" FontSize="15" MaxLines="2" LineBreakMode="TailTruncation" FontFamily="RedHatMedium"
-                           TextColor="{StaticResource Marca}" />
+                           TextColor="{StaticResource Marca}" SemanticProperties.Hint="Toca para copiar la dirección">
+                        <Label.GestureRecognizers>
+                            <TapGestureRecognizer Tapped="Copiar" />
+                        </Label.GestureRecognizers>
+                    </Label>
                     <Label x:Name="RedLabel" FontSize="14" FontFamily="RedHatMedium" IsVisible="False"
                            TextColor="{StaticResource Error}" />
-                    <Label x:Name="GpsLabel" FontSize="14" TextColor="{StaticResource Error}" IsVisible="False"/>
+                    <Label x:Name="GpsLabel" FontSize="14" TextColor="{StaticResource Error}" IsVisible="False" Padding="0,6">
+                        <Label.GestureRecognizers>
+                            <TapGestureRecognizer Tapped="ReintentarGps" />
+                        </Label.GestureRecognizers>
+                    </Label>
                     <VerticalStackLayout x:Name="AccionesParada" Spacing="6">
-                        <Grid x:Name="Atajos" ColumnDefinitions="*,*,*" ColumnSpacing="6" IsVisible="False">
-                            <Button Text="Copiar" Style="{StaticResource AccionRuta}" MinimumHeightRequest="40" Clicked="Copiar"
-                                    SemanticProperties.Description="Copiar dirección de la parada"/>
-                            <Button Grid.Column="1" Text="Navegar" Style="{StaticResource AccionRuta}" MinimumHeightRequest="40" Clicked="Navegar"
-                                    SemanticProperties.Description="Abrir en mapas del dispositivo"/>
-                            <Button Grid.Column="2" x:Name="Mas" Text="Más" Style="{StaticResource AccionRuta}" MinimumHeightRequest="40"
-                                    Clicked="VerOpciones" SemanticProperties.Description="Opciones de GPS y tema del mapa"/>
-                        </Grid>
-                        <Grid x:Name="Opciones" IsVisible="False">
-                            <Button x:Name="TemaMapa" Style="{StaticResource AccionRuta}" MinimumHeightRequest="40"
-                                    Clicked="CambiarTema" Text="Mapa automático" />
-                        </Grid>
                         <Button x:Name="ReintentarButton" Text="Reintentar" Style="{StaticResource BotonMarca}"
                                 Clicked="OnReintentarClicked" IsVisible="False" IsEnabled="False"/>
-                        <Button x:Name="EntregarButton" Text="Verificar entrega" Style="{StaticResource BotonPrincipal}"
-                                Clicked="OnEntregarClicked" IsVisible="False" />
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                            <Button x:Name="NavegarButton" Text="Navegar" Style="{StaticResource AccionRuta}" Padding="16,4"
+                                    Clicked="Navegar" IsVisible="False"
+                                    SemanticProperties.Description="Abrir en mapas del dispositivo"/>
+                            <Button Grid.Column="1" x:Name="EntregarButton" Text="Verificar entrega" Style="{StaticResource BotonPrincipal}"
+                                    Clicked="OnEntregarClicked" IsVisible="False" />
+                        </Grid>
                     </VerticalStackLayout>
                 </VerticalStackLayout>
             </ScrollView>

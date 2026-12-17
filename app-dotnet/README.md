@@ -195,7 +195,7 @@ Desde esta carpeta ejecuta `iniciar.bat` para Windows o `instalar-movil.bat` par
 
 Para probar cambios de la API antes de publicarlos, usa `iniciar-local.bat` (Windows) o `instalar-movil-local.bat` (Android): arrancan la API de tu PC en el puerto 5165 y la app se conecta a ella. Los datos son los de la conexión que tengas en los user-secrets. Al terminar, cierra la app y la ventana «amaSon API local». Para volver al modo habitual en el móvil, ejecuta `instalar-movil.bat`.
 
-Para programar, usa `iniciar-dev.bat` (Windows). Abre la API de tu PC y la app, y las deja vigilando `src` con `dotnet watch`: al guardar un cambio se vuelve a compilar y se abre de nuevo lo que haya cambiado. Si el código tiene un error, sale en la ventana y se espera a que lo corrijas. Compila en `%TEMP%\amaSon-dev`, aparte de los demás lanzadores, y usa el puerto 5165, así que no puede estar abierto a la vez que `iniciar-local.bat`. Para terminar, cierra su ventana y la de «amaSon API dev».
+Para programar, usa `iniciar-dev.bat` (Windows). Abre la API de tu PC y la app, y las deja vigilando `src` con `dotnet watch`: al guardar un cambio se vuelve a compilar y se abre de nuevo lo que haya cambiado. Si el código tiene un error, sale en la ventana y se espera a que lo corrijas. Compila en `%TEMP%\amaSon-dev`, aparte de los demás lanzadores, y usa el puerto 5165, así que no puede estar abierto a la vez que `iniciar-local.bat`. Para terminar, cierra su ventana y la de «amaSon API dev». Si no has guardado la conexión a MySQL en este PC, no arranca la API: abre solo la app, con la API de Render, y los cambios de la API no se ven.
 
 El lanzador de Android usa letras de unidad temporales para acortar las rutas de compilación y evitar el error `APT2265` de AAPT2 cuando hay tildes en la ruta. Las libera al terminar la compilación.
 
@@ -268,6 +268,8 @@ Reinicia la API tras configurar los secretos. La clave anterior `Rutas:ApiKey` t
 ### Mapa del repartidor
 
 **Solo mapa** esconde la indicación y la ficha de la parada para ver el mapa entero; **Mostrar paneles** los devuelve. Vuelven solos al desviarse, al llegar, al perder la señal GPS o si hay un error.
+
+La ficha solo tiene **Navegar** (abre la parada en el navegador del móvil) y **Verificar entrega**. Al tocar la dirección, se copia. El mapa de día, de noche o automático se elige en **Mi cuenta**.
 
 ### Si el cliente no está en casa
 
