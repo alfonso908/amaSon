@@ -36,7 +36,7 @@ public static class GeneradorModelo3d
         // Sin foto de arriba ni de abajo no se sabe el fondo del producto: se simula con su silueta de frente
         var delante = siluetas[Delante];
         var forma = siluetas.ContainsKey(Arriba) || siluetas.ContainsKey(Abajo) || delante.Lleno > 0.9 ? Forma.Caja
-            : Math.Abs(ancho - largo) <= 0.15 * Math.Max(ancho, largo) ? Forma.Torno
+            : Math.Abs(ancho - largo) <= 0.15 * Math.Max(ancho, largo) && delante.Simetria > 0.9 ? Forma.Torno
             : Forma.Inflado;
 
         var celda = Math.Max(ancho, Math.Max(alto, largo)) / Resolucion;
@@ -75,7 +75,7 @@ public static class GeneradorModelo3d
 
     /// <summary>
     /// Cómo se da fondo a un producto del que solo se ve el frente. Caja: la silueta llena su rectángulo (cajas, sobres, libros)
-    /// y se estira tal cual. Torno: es redondo (ancho y fondo parecidos, como una lámpara o una botella) y cada fila de la
+    /// y se estira tal cual. Torno: es redondo (ancho y fondo parecidos y simétrico, como una lámpara o una botella) y cada fila de la
     /// silueta se gira sobre su centro. Inflado: lo demás; es más grueso en el centro de la silueta y se afina hacia el borde.
     /// </summary>
     private enum Forma { Caja, Torno, Inflado }
@@ -170,7 +170,7 @@ public static class GeneradorModelo3d
     private static string Base64<T>(T[] datos) where T : unmanaged =>
         Convert.ToBase64String(System.Runtime.InteropServices.MemoryMarshal.AsBytes(datos.AsSpan()));
 
-    /// <summary>La forma del producto en una foto: lo que no es fondo, con los huecos de dentro rellenos.</summary>
+    /// <summary>La forma del producto en una foto: lo que no es fondo.</summary>
     private sealed class Silueta
     {
         private readonly bool[,] mascara;
@@ -189,7 +189,13 @@ public static class GeneradorModelo3d
             var llenos = 0;
             for (var y = y0; y <= y1; y++) for (var x = x0; x <= x1; x++) if (mascara[x, y]) llenos++;
             Lleno = (double)llenos / ((x1 - x0 + 1) * (y1 - y0 + 1));
+            var espejo = 0;
+            for (var y = y0; y <= y1; y++) for (var x = x0; x <= x1; x++) if (mascara[x, y] && mascara[x0 + x1 - x, y]) espejo++;
+            Simetria = llenos == 0 ? 0 : (double)espejo / llenos;
         }
+
+        /// <summary>Parte del producto que coincide con su reflejo izquierda-derecha: cerca de 1 en una lámpara o una botella.</summary>
+        public double Simetria { get; }
 
         /// <summary>Dónde empieza y acaba el producto en la fila v (en fracciones del recorte); null si en esa fila no hay.</summary>
         public (double L, double R)? Fila(double v)
@@ -287,8 +293,8 @@ public static class FotosProducto
     }
 
     /// <summary>
-    /// Qué píxeles son del producto: todo lo que no es el fondo que se alcanza desde el borde (los huecos de dentro cuentan
-    /// como producto). Null si el fondo no es liso (menos del 80 % del borde es de un color) o si casi no queda producto.
+    /// Qué píxeles son del producto: todo lo que no es el fondo, que se sigue desde el borde aunque vaya en degradado (los huecos
+    /// grandes del color del fondo también son fondo). Null si el fondo no es liso (menos del 80 % del borde es de un color) o si casi no queda producto.
     /// </summary>
     public static bool[,]? Producto(SKBitmap img)
     {
@@ -309,17 +315,43 @@ public static class FotosProducto
         }
         if (borde.Count(EsFondo) < borde.Count * 0.8) return null;
 
-        var fuera = new bool[w, h];
-        var pila = new Stack<(int X, int Y)>();
-        for (var x = 0; x < w; x++) { pila.Push((x, 0)); pila.Push((x, h - 1)); }
-        for (var y = 0; y < h; y++) { pila.Push((0, y)); pila.Push((w - 1, y)); }
-        while (pila.Count > 0)
+        // Se avanza de vecino en vecino mientras el color cambie poco: así un fondo en degradado o una sombra suave
+        // también son fondo, sin alejarse demasiado del color del borde
+        bool Sigue(SKColor p, SKColor antes)
         {
-            var (x, y) = pila.Pop();
-            if (x < 0 || y < 0 || x >= w || y >= h || fuera[x, y] || !EsFondo(px[y * w + x])) continue;
-            fuera[x, y] = true;
-            pila.Push((x + 1, y)); pila.Push((x - 1, y)); pila.Push((x, y + 1)); pila.Push((x, y - 1));
+            if (EsFondo(p)) return true;
+            int dr = p.Red - antes.Red, dg = p.Green - antes.Green, db = p.Blue - antes.Blue;
+            int lr = p.Red - fr, lg = p.Green - fg, lb = p.Blue - fb;
+            return dr * dr + dg * dg + db * db < 5 * 5 && lr * lr + lg * lg + lb * lb < 100 * 100;
         }
+        var fondo = new SKColor((byte)fr, (byte)fg, (byte)fb); // se entra solo por lo que ya es fondo
+        List<int> Rellenar(IEnumerable<(int X, int Y)> semillas, bool[,] visto)
+        {
+            var hecho = new List<int>();
+            var pila = new Stack<(int X, int Y, SKColor Antes)>(semillas.Select(s => (s.X, s.Y, fondo)));
+            while (pila.Count > 0)
+            {
+                var (x, y, antes) = pila.Pop();
+                if (x < 0 || y < 0 || x >= w || y >= h || visto[x, y]) continue;
+                var p = px[y * w + x];
+                if (!Sigue(p, antes)) continue;
+                visto[x, y] = true;
+                hecho.Add(y * w + x);
+                pila.Push((x + 1, y, p)); pila.Push((x - 1, y, p)); pila.Push((x, y + 1, p)); pila.Push((x, y - 1, p));
+            }
+            return hecho;
+        }
+        var fuera = new bool[w, h];
+        Rellenar(Enumerable.Range(0, w).SelectMany(x => new[] { (x, 0), (x, h - 1) })
+            .Concat(Enumerable.Range(0, h).SelectMany(y => new[] { (0, y), (w - 1, y) })), fuera);
+
+        // Un hueco del color del fondo (dentro de un asa o una diadema) también es fondo si es grande; los brillos y
+        // las letras claras, que son pequeños, siguen siendo producto
+        var visto = (bool[,])fuera.Clone();
+        for (var y = 0; y < h; y++)
+        for (var x = 0; x < w; x++)
+            if (!visto[x, y] && EsFondo(px[y * w + x]) && Rellenar([(x, y)], visto) is { } hueco && hueco.Count >= w * h / 200)
+                foreach (var i in hueco) fuera[i % w, i / w] = true;
 
         var producto = new bool[w, h];
         var total = 0;

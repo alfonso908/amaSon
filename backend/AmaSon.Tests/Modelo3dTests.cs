@@ -63,6 +63,32 @@ public class Modelo3dTests
     }
 
     [Fact]
+    public void Un_fondo_en_degradado_que_oscurece_hacia_el_producto_tambien_se_quita()
+    {
+        // Como las fotos de estudio con viñeta: blanco en las esquinas y gris alrededor del producto
+        using var img = new SKBitmap(200, 200);
+        for (var y = 0; y < 200; y++)
+        for (var x = 0; x < 200; x++)
+        {
+            var r = Math.Sqrt(Math.Pow(x / 199.0 - 0.5, 2) + Math.Pow(y / 199.0 - 0.5, 2));
+            var gris = (byte)(245 - 70 * Math.Max(0, 1 - r / 0.7));
+            img.SetPixel(x, y, r < 0.2 ? new SKColor(40, 45, 50) : new SKColor(gris, gris, gris));
+        }
+        using var foto = SKImage.FromBitmap(img).Encode(SKEncodedImageFormat.Png, 100);
+        using var png = SKBitmap.Decode(FotosProducto.SinFondo(foto.ToArray()));
+        Assert.Equal((0, 0, 255), (png.GetPixel(0, 0).Alpha, png.GetPixel(100, 150).Alpha, png.GetPixel(100, 100).Alpha));
+    }
+
+    [Fact]
+    public void El_hueco_grande_de_un_asa_se_quita_y_un_brillo_pequeno_se_queda()
+    {
+        static double R(double x, double y) => Math.Sqrt(Math.Pow(x - 0.5, 2) + Math.Pow(y - 0.5, 2));
+        using var aro = SKBitmap.Decode(FotosProducto.SinFondo(Foto((x, y) => R(x, y) is > 0.15 and < 0.3)));
+        using var brillo = SKBitmap.Decode(FotosProducto.SinFondo(Foto((x, y) => R(x, y) is > 0.02 and < 0.3)));
+        Assert.Equal((0, 255), (aro.GetPixel(100, 100).Alpha, brillo.GetPixel(100, 100).Alpha));
+    }
+
+    [Fact]
     public void Un_altavoz_redondo_visto_de_frente_y_desde_arriba_sale_como_un_cilindro_cerrado_y_de_su_tamano()
     {
         // 10 cm de ancho y de fondo, 20 de alto: de frente es un rectángulo y desde arriba un círculo
