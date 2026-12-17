@@ -7,7 +7,7 @@ namespace AmaSon.Tests;
 public class Modelo3dTests
 {
     /// <summary>Foto de prueba: fondo blanco y el producto en gris oscuro donde diga «dentro» (x, y de 0 a 1).</summary>
-    private static byte[] Foto(Func<double, double, bool> dentro)
+    public static byte[] Foto(Func<double, double, bool> dentro)
     {
         using var img = new SKBitmap(200, 200);
         for (var y = 0; y < 200; y++)
@@ -31,6 +31,24 @@ public class Modelo3dTests
                   + p[a + 2] * (p[b] * p[d + 1] - p[b + 1] * p[d])) / 6;
         }
         return v;
+    }
+
+    [Fact]
+    public void Con_solo_la_foto_de_delante_y_con_escena_sale_una_caja_de_sus_medidas()
+    {
+        var escena = Foto((x, y) => (int)(x * 20 + y * 7) % 3 == 0);
+        var (pos, caras) = Malla(GeneradorModelo3d.Generar(10, 20, 4, new Dictionary<string, byte[]> { [GeneradorModelo3d.Delante] = escena }));
+        Assert.InRange(Volumen(pos, caras), 800 * 0.85, 800 * 1.05);
+    }
+
+    [Fact]
+    public void Al_quitar_el_fondo_liso_queda_un_png_transparente_alrededor_del_producto()
+    {
+        var foto = Foto((x, y) => Math.Pow(x - 0.5, 2) + Math.Pow(y - 0.5, 2) < 0.09);
+        using var png = SKBitmap.Decode(FotosProducto.SinFondo(foto));
+        Assert.Equal((0, 0, 255), (png.GetPixel(0, 0).Alpha, png.GetPixel(199, 199).Alpha, png.GetPixel(100, 100).Alpha));
+        Assert.Equal(new SKColor(40, 45, 50), png.GetPixel(100, 100));
+        Assert.Throws<ArgumentException>(() => FotosProducto.SinFondo(Foto((x, y) => (int)(x * 20 + y * 7) % 3 == 0)));
     }
 
     [Fact]

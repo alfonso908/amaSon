@@ -16,7 +16,7 @@ namespace AmaSon.Tests;
 public sealed class MarketplaceTests : IDisposable
 {
     private const int Vendedora = 50, OtraVendedora = 51, Oficina = ApiEnMemoria.UsuarioEmpleado;
-    private static readonly byte[] Png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==");
+    private static readonly byte[] Png = Modelo3dTests.Foto((x, y) => x is > 0.3 and < 0.7 && y is > 0.2 and < 0.8);
     private readonly ApiEnMemoria api = new ApiEnMemoria().Sembrar();
     private readonly AmasonContext bd;
 
@@ -118,7 +118,11 @@ public sealed class MarketplaceTests : IDisposable
         var web = api.CreateClient();
         var r = await web.GetAsync(una.Url);
         Assert.Equal((HttpStatusCode.OK, "image/png"), (r.StatusCode, r.Content.Headers.ContentType!.MediaType));
-        Assert.Equal(Png, await r.Content.ReadAsByteArrayAsync());
+        // Se guarda sin el fondo: la esquina, transparente; el producto, igual
+        using (var guardada = SkiaSharp.SKBitmap.Decode(await r.Content.ReadAsByteArrayAsync()))
+            Assert.Equal((0, 255), (guardada.GetPixel(0, 0).Alpha, guardada.GetPixel(100, 100).Alpha));
+        var conEscena = Modelo3dTests.Foto((x, y) => (int)(x * 20 + y * 7) % 3 == 0);
+        Assert.Equal(400, await Estado(() => Productos.SubirFotoAsync(Vendedora, id, "escena.png", conEscena.Length, new MemoryStream(conEscena))));
         Assert.Equal(HttpStatusCode.NotFound, (await web.GetAsync("/api/tienda/fotos/..%2F..%2Fclaves.png")).StatusCode);
 
         await Productos.BorrarFotoAsync(Vendedora, id, una.Id);

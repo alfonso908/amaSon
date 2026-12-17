@@ -99,7 +99,19 @@ public sealed class ServicioProductosVendedor(AmasonContext bd, AlmacenAdjuntos 
         if (!ExtensionesFoto.Contains(extension) || !Ficheros.EsLoQueDice(extension, contenido))
             throw new ExcepcionNegocio(400, "Las fotos tienen que ser JPG, PNG o WebP.");
 
-        var ruta = await almacen.GuardarAsync(contenido, nombre, ct, CarpetaFotos);
+        // Se guarda en PNG sin el fondo, para que el producto se vea limpio en la tienda y en el 3D
+        var original = new MemoryStream();
+        await contenido.CopyToAsync(original, ct);
+        byte[] recortada;
+        try
+        {
+            recortada = await Task.Run(() => FotosProducto.SinFondo(original.ToArray()), ct);
+        }
+        catch (ArgumentException e)
+        {
+            throw new ExcepcionNegocio(400, e.Message);
+        }
+        var ruta = await almacen.GuardarAsync(new MemoryStream(recortada), Path.ChangeExtension(nombre, ".png"), ct, CarpetaFotos);
         try
         {
             // Las vistas van en el orden 1 a 4; las demás fotos, detrás

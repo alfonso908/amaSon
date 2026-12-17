@@ -331,3 +331,9 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - Las categorías llevan la foto de uno de sus productos (`imagenUrl` en `/api/tienda/categorias`, el primero que tenga foto). En pantallas anchas forman un acordeón: se abre la que se señala con el ratón o el teclado. Los paneles se solapan y solo se mueven con `transform`, así no se recalcula la página en cada fotograma.
 - Con más de seis categorías no caben las tiras cerradas, así que se muestran en cuadrícula. En móvil también van en cuadrícula, con el nombre debajo de la foto.
 - No se usa ninguna librería: son unas líneas de CSS y un `requestAnimationFrame`.
+
+## Fotos sin fondo y 3D con una sola foto (17/12)
+
+- Al subir una foto (JPG, PNG o WebP), el backend quita el fondo y la guarda en PNG con el fondo transparente (como mucho 1600 px de lado). JPG no admite transparencia, por eso se guardan en PNG.
+- El fondo se quita sin librerías nuevas: es el color que más se repite en el borde de la foto, y se borra lo que se alcanza desde el borde con ese color. Si menos del 80 % del borde es de ese color (una foto con escena), la API rechaza la foto con un 400 que pide hacerla sobre un fondo liso. Se descartó un modelo de recorte (U²-Net en ONNX) por el tamaño y la dependencia.
+- Si un producto solo tiene foto de delante, el 3D extruye esa foto con sus medidas. Los productos de amaSón que solo tienen su foto de catálogo (`/img/productos`) la usan como foto de delante; el backend la lee de `Tienda:CarpetaWeb`, que por defecto es `frontend/public` del repositorio. Como son fotos con escena, su 3D es una caja de sus medidas con la foto delante.

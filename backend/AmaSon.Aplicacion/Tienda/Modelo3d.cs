@@ -174,56 +174,105 @@ public static class GeneradorModelo3d
 
         public static Silueta De(byte[] bytes)
         {
-            using var original = SKBitmap.Decode(bytes) ?? throw new ArgumentException("Una de las fotos no es una imagen.");
-            var escala = Math.Min(1.0, (double)LadoAnalisis / Math.Max(original.Width, original.Height));
-            int w = Math.Max(1, (int)Math.Round(original.Width * escala)), h = Math.Max(1, (int)Math.Round(original.Height * escala));
-            using var img = new SKBitmap(new SKImageInfo(w, h, SKColorType.Rgba8888, SKAlphaType.Unpremul));
-            if (!original.ScalePixels(img, new SKSamplingOptions(SKFilterMode.Linear))) throw new ArgumentException("Una de las fotos no es una imagen.");
-            var px = img.Pixels;
-
-            // El fondo: el color más repetido del borde (mediana por canal)
-            var borde = new List<SKColor>();
-            for (var x = 0; x < w; x++) { borde.Add(px[x]); borde.Add(px[(h - 1) * w + x]); }
-            for (var y = 0; y < h; y++) { borde.Add(px[y * w]); borde.Add(px[y * w + w - 1]); }
-            byte Mediana(Func<SKColor, byte> canal) => borde.Select(canal).Order().ElementAt(borde.Count / 2);
-            int fr = Mediana(p => p.Red), fg = Mediana(p => p.Green), fb = Mediana(p => p.Blue);
-            bool EsFondo(SKColor p)
-            {
-                if (p.Alpha < 128) return true;
-                int dr = p.Red - fr, dg = p.Green - fg, db = p.Blue - fb;
-                return dr * dr + dg * dg + db * db < 40 * 40;
-            }
-
-            // Fuera es el fondo que se alcanza desde el borde; lo demás es el producto (con sus huecos rellenos)
-            var fuera = new bool[w, h];
-            var pila = new Stack<(int X, int Y)>();
-            for (var x = 0; x < w; x++) { pila.Push((x, 0)); pila.Push((x, h - 1)); }
-            for (var y = 0; y < h; y++) { pila.Push((0, y)); pila.Push((w - 1, y)); }
-            while (pila.Count > 0)
-            {
-                var (x, y) = pila.Pop();
-                if (x < 0 || y < 0 || x >= w || y >= h || fuera[x, y] || !EsFondo(px[y * w + x])) continue;
-                fuera[x, y] = true;
-                pila.Push((x + 1, y)); pila.Push((x - 1, y)); pila.Push((x, y + 1)); pila.Push((x, y - 1));
-            }
-
-            var mascara = new bool[w, h];
-            int mx0 = w, my0 = h, mx1 = -1, my1 = -1, total = 0;
+            using var img = FotosProducto.Abrir(bytes, LadoAnalisis);
+            int w = img.Width, h = img.Height;
+            // Sin un fondo liso que quitar, la foto entera es el producto (así sale el 3D de una foto con escena)
+            var mascara = FotosProducto.Producto(img) ?? Todo(w, h);
+            int mx0 = w, my0 = h, mx1 = -1, my1 = -1;
             for (var y = 0; y < h; y++)
             for (var x = 0; x < w; x++)
-            {
-                if (fuera[x, y]) continue;
-                mascara[x, y] = true;
-                total++;
-                mx0 = Math.Min(mx0, x); my0 = Math.Min(my0, y); mx1 = Math.Max(mx1, x); my1 = Math.Max(my1, y);
-            }
-            // Sin fondo que quitar (o casi nada de producto), la foto entera es el producto
-            if (total == 0 || total < w * h / 100)
-            {
-                for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) mascara[x, y] = true;
-                (mx0, my0, mx1, my1) = (0, 0, w - 1, h - 1);
-            }
+                if (mascara[x, y]) { mx0 = Math.Min(mx0, x); my0 = Math.Min(my0, y); mx1 = Math.Max(mx1, x); my1 = Math.Max(my1, y); }
             return new Silueta(mascara, mx0, my0, mx1, my1, w, h);
         }
+
+        private static bool[,] Todo(int w, int h)
+        {
+            var m = new bool[w, h];
+            for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) m[x, y] = true;
+            return m;
+        }
+    }
+}
+
+/// <summary>Fotos de producto: abrirlas con un tamaño máximo y separar el producto del fondo liso.</summary>
+public static class FotosProducto
+{
+    /// <summary>Lado máximo de las fotos ya recortadas: de sobra para la ficha y el 3D.</summary>
+    public const int LadoMaximo = 1600;
+    private const long PixelesMaximos = 50_000_000;   // una foto de 5 MB no tiene más; evita que un PNG enorme llene la memoria
+
+    /// <summary>La foto en RGBA, reducida si pasa de <paramref name="lado"/> píxeles por lado.</summary>
+    public static SKBitmap Abrir(byte[] bytes, int lado)
+    {
+        using var codec = SKCodec.Create(new MemoryStream(bytes)) ?? throw new ArgumentException("Una de las fotos no es una imagen.");
+        if ((long)codec.Info.Width * codec.Info.Height > PixelesMaximos) throw new ArgumentException("La foto es demasiado grande.");
+        using var original = SKBitmap.Decode(codec) ?? throw new ArgumentException("Una de las fotos no es una imagen.");
+        var escala = Math.Min(1.0, (double)lado / Math.Max(original.Width, original.Height));
+        int w = Math.Max(1, (int)Math.Round(original.Width * escala)), h = Math.Max(1, (int)Math.Round(original.Height * escala));
+        var img = new SKBitmap(new SKImageInfo(w, h, SKColorType.Rgba8888, SKAlphaType.Unpremul));
+        if (!original.ScalePixels(img, new SKSamplingOptions(SKFilterMode.Linear)))
+        {
+            img.Dispose();
+            throw new ArgumentException("Una de las fotos no es una imagen.");
+        }
+        return img;
+    }
+
+    /// <summary>
+    /// Qué píxeles son del producto: todo lo que no es el fondo que se alcanza desde el borde (los huecos de dentro cuentan
+    /// como producto). Null si el fondo no es liso (menos del 80 % del borde es de un color) o si casi no queda producto.
+    /// </summary>
+    public static bool[,]? Producto(SKBitmap img)
+    {
+        int w = img.Width, h = img.Height;
+        var px = img.Pixels;
+
+        // El fondo: el color más repetido del borde (mediana por canal); lo transparente también es fondo
+        var borde = new List<SKColor>();
+        for (var x = 0; x < w; x++) { borde.Add(px[x]); borde.Add(px[(h - 1) * w + x]); }
+        for (var y = 0; y < h; y++) { borde.Add(px[y * w]); borde.Add(px[y * w + w - 1]); }
+        byte Mediana(Func<SKColor, byte> canal) => borde.Select(canal).Order().ElementAt(borde.Count / 2);
+        int fr = Mediana(p => p.Red), fg = Mediana(p => p.Green), fb = Mediana(p => p.Blue);
+        bool EsFondo(SKColor p)
+        {
+            if (p.Alpha < 128) return true;
+            int dr = p.Red - fr, dg = p.Green - fg, db = p.Blue - fb;
+            return dr * dr + dg * dg + db * db < 40 * 40;
+        }
+        if (borde.Count(EsFondo) < borde.Count * 0.8) return null;
+
+        var fuera = new bool[w, h];
+        var pila = new Stack<(int X, int Y)>();
+        for (var x = 0; x < w; x++) { pila.Push((x, 0)); pila.Push((x, h - 1)); }
+        for (var y = 0; y < h; y++) { pila.Push((0, y)); pila.Push((w - 1, y)); }
+        while (pila.Count > 0)
+        {
+            var (x, y) = pila.Pop();
+            if (x < 0 || y < 0 || x >= w || y >= h || fuera[x, y] || !EsFondo(px[y * w + x])) continue;
+            fuera[x, y] = true;
+            pila.Push((x + 1, y)); pila.Push((x - 1, y)); pila.Push((x, y + 1)); pila.Push((x, y - 1));
+        }
+
+        var producto = new bool[w, h];
+        var total = 0;
+        for (var y = 0; y < h; y++)
+        for (var x = 0; x < w; x++)
+            if (!fuera[x, y]) { producto[x, y] = true; total++; }
+        return total < w * h / 100 ? null : producto;
+    }
+
+    /// <summary>La foto en PNG con el fondo transparente, para que el producto se vea igual sobre cualquier color.</summary>
+    /// <exception cref="ArgumentException">Si no es una imagen o no tiene un fondo liso que quitar.</exception>
+    public static byte[] SinFondo(byte[] bytes)
+    {
+        using var img = Abrir(bytes, LadoMaximo);
+        var producto = Producto(img) ?? throw new ArgumentException("No se distingue el producto del fondo. Haz la foto sobre un fondo liso (blanco o de un solo color).");
+        var px = img.Pixels;
+        for (var y = 0; y < img.Height; y++)
+        for (var x = 0; x < img.Width; x++)
+            if (!producto[x, y]) px[y * img.Width + x] = SKColors.Transparent;
+        img.Pixels = px;
+        using var datos = img.Encode(SKEncodedImageFormat.Png, 100);
+        return datos.ToArray();
     }
 }
