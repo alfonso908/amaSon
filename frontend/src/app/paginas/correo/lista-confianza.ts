@@ -51,6 +51,7 @@ type Filtro = 'pendiente' | 'aprobado' | 'rechazado' | 'revocado' | '';
       <form class="panel-alta" (ngSubmit)="anadir()" novalidate aria-labelledby="titulo-nuevo">
         <h2 id="titulo-nuevo">{{ 'lista_confianza.nueva' | t }}</h2>
         <p class="secundario">{{ 'lista_confianza.alta.intro_rol' | t }}</p>
+        <p class="secundario">{{ 'lista_confianza.alta.ya_en_lista' | t }}</p>
         <div class="campos">
           <div>
             <label for="nuevo-email">{{ 'perfil.correo' | t }}</label>
@@ -383,8 +384,9 @@ export class ListaConfianza {
     }
     const cuerpo = { email: n.email.trim(), nombre: n.nombre.trim() || null, ...cuerpoAlta(n) };
     await this.accion(async () => {
-      await firstValueFrom(this.http.post('/api/lista-confianza', cuerpo));
-      this.hecho.set(textoAltaHecha(n));
+      // Si ya estaba en la lista (pidió contacto o se quitó), queda aprobado; si ya tenía cuenta, con el rol que tenía
+      const r = await firstValueFrom(this.http.post<{ conSuRol: boolean }>('/api/lista-confianza', cuerpo));
+      this.hecho.set(r.conSuRol ? t('lista_confianza.aprobado.hecho', { email: n.email.trim() }) : textoAltaHecha(n));
       this.nuevo = fichaVacia();
       this.errores.set({});
     });

@@ -959,6 +959,7 @@ INSERT INTO t_texto VALUES
     ('lista_confianza.alta.crear',       'lista_confianza', 'boton',    'Dar de alta y aprobar el correo', 'Register and approve the address'),
     ('lista_confianza.alta.revisa',      'lista_confianza', 'error',    'Revisa los campos marcados.', 'Check the highlighted fields.'),
     ('lista_confianza.alta.intro_rol',   'lista_confianza', 'parrafo',  'Para añadirlo tienes que darle un rol, y se le crea su cuenta a la vez que se aprueba su correo: como cliente entra con este correo; como empleado, con su cuenta @amason.com.', 'To add them you have to give them a role, and their account is created as their address is approved: as a customer they sign in with this address; as an employee, with their @amason.com account.'),
+    ('lista_confianza.alta.ya_en_lista', 'lista_confianza', 'parrafo',  'Vale también para quien ya está en la lista porque pidió contacto o se le quitó: queda aprobado y su solicitud deja de estar pendiente.', 'It also works for someone already on the list because they asked to be added or were removed: they are approved and their request is no longer pending.'),
     ('lista_confianza.alta.elige_rol',   'lista_confianza', 'etiqueta', 'Elige un rol…', 'Choose a role…'),
     ('lista_confianza.alta.e.rol',       'lista_confianza', 'error',    'Elige el rol que tendrá: sin rol no se aprueba.', 'Choose the role they will have: without a role they are not approved.'),
     ('lista_confianza.aprobar.titulo',   'lista_confianza', 'titulo',   'Aprobar {email}', 'Approve {email}'),

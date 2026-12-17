@@ -295,3 +295,9 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - La API lleva dentro una copia de `database/textos.sql`. Si una clave no está en la base (se añadió al archivo y aún no se ha cargado), se responde con el texto del archivo. Lo de la base manda siempre: la copia solo rellena huecos y no escribe nada en la base.
 - La web guarda en el navegador los últimos textos recibidos. Al abrir los enseña al momento y, si la API tarda o no responde, se sigue viendo con textos.
 - Cargar `textos.sql` en la base sigue siendo lo correcto para tenerlos ahí y poder editarlos.
+
+## Alta desde arriba para quien ya está en la lista de confianza (17/12)
+
+- El formulario «Añadir una dirección» acepta también correos que ya están en la lista. Si están pendientes (pidieron contacto), rechazados o revocados, darles de alta los aprueba con el rol elegido y su solicitud deja de estar pendiente.
+- Si ya tenían cuenta en amaSón, se aprueban con el rol que tenían y el elegido no se usa; la web lo dice al terminar.
+- Si ya están aprobados sin cuenta, se les da el rol. Solo se avisa (409) si ya están aprobados y con su rol.

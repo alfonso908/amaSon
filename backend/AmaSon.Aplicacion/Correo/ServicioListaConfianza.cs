@@ -32,6 +32,9 @@ public sealed record AltaContacto(string? Alta, PeticionRegistroCliente? Cliente
 /// <param name="Alta">Igual que en <see cref="AltaContacto"/>. Es obligatorio salvo que el correo ya sea de una cuenta de amaSón.</param>
 public sealed record PeticionContacto(string? Email, string? Nombre, string? Alta = null, PeticionRegistroCliente? Cliente = null, PeticionEmpleado? Empleado = null);
 
+/// <param name="ConSuRol">Ya tenía cuenta en amaSón: se ha aprobado con el rol que tenía y no se ha dado de alta a nadie.</param>
+public sealed record ContactoAnadido(int Id, bool ConSuRol);
+
 public sealed record PeticionSolicitudContacto(string? Email, string? Nombre, string? Motivo);
 
 /// <summary>Un contacto que ha pedido un trabajador, con lo que ha decidido administración.</summary>
@@ -153,14 +156,24 @@ public sealed class ServicioListaConfianza(AmasonContext bd, ServicioDestinatari
     /// <summary>
     /// Añade a mano un contacto y lo deja aprobado. Igual que al aprobar, tiene que tener un rol: si el correo aún no es
     /// de ninguna cuenta, se le da de alta como cliente (su cuenta es ese correo) o como empleado (cuenta nombre@amason.com).
-    /// Todo o nada: si falla el alta, no se añade el contacto.
+    /// Vale también para quien ya está en la lista (pendiente, rechazado o revocado): queda aprobado. Si ya tenía cuenta,
+    /// se aprueba con su rol y el que se haya elegido no se usa. Todo o nada: si falla el alta, no cambia nada.
     /// </summary>
-    public async Task<int> AnadirAsync(PeticionContacto p, int yo, CancellationToken ct = default)
+    public async Task<ContactoAnadido> AnadirAsync(PeticionContacto p, int yo, CancellationToken ct = default)
     {
         var email = await EmailContactoAsync(p.Email, ct);
-        if (await bd.ContactoExterno.AnyAsync(c => c.EmailBase == email, ct))
-            throw new ExcepcionNegocio(409, "Ese correo ya está en la lista de confianza: búscalo en la lista para aprobarlo o, si ya está aprobado y no tiene rol, darle uno.");
         var conAlta = Validaciones.Limpio(p.Alta) is not null;
+        // Ya está en la lista (pidió contacto, se rechazó o se revocó): darle de alta aquí es lo mismo que aprobarlo con
+        // ese rol, y su solicitud deja de estar pendiente. Si ya está aprobado sin cuenta, se le da el rol.
+        if (await bd.ContactoExterno.AsNoTracking().FirstOrDefaultAsync(c => c.EmailBase == email, ct) is { } ya)
+        {
+            var tieneCuenta = ya.IdUsuario is not null || ya.IdCliente is not null || await CuentaDeAsync(email, ct) is not null;
+            var conRol = new AltaContacto(p.Alta, p.Cliente, p.Empleado);
+            if (ya.Estado != "aprobado") await CambiarEstadoAsync(ya.IdContactoExterno, "aprobado", yo, ct, tieneCuenta ? null : conRol);
+            else if (!tieneCuenta) await DarRolAsync(ya.IdContactoExterno, conRol, yo, ct);
+            else throw new ExcepcionNegocio(409, "Ese correo ya está aprobado en la lista de confianza y tiene su rol.");
+            return new ContactoAnadido(ya.IdContactoExterno, tieneCuenta);
+        }
         if (!conAlta && await CuentaDeAsync(email, ct) is null)
             throw new ExcepcionNegocio(400, "Elige el rol que tendrá esta persona: sin rol no se añade.");
         await using var transaccion = bd.Database.CurrentTransaction is null ? await bd.Database.BeginTransactionAsync(ct) : null;
@@ -178,7 +191,7 @@ public sealed class ServicioListaConfianza(AmasonContext bd, ServicioDestinatari
         contacto.RevisadoPor = yo;
         await bd.SaveChangesAsync(ct);
         if (transaccion is not null) await transaccion.CommitAsync(ct);
-        return contacto.IdContactoExterno;
+        return new ContactoAnadido(contacto.IdContactoExterno, !conAlta);
     }
 
     /// <summary>

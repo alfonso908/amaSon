@@ -191,7 +191,7 @@ public sealed class ListaConfianzaController(ServicioListaConfianza lista) : Con
     [Accion("anadir_contacto", "contacto_externo")]
     [Permiso("lista_confianza", NivelPermiso.Editar)]
     public async Task<IActionResult> Anadir(PeticionContacto p, CancellationToken ct) =>
-        Ok(new { id = await lista.AnadirAsync(p, User.IdUsuario()!.Value, ct) });
+        Ok(await lista.AnadirAsync(p, User.IdUsuario()!.Value, ct));
 
     [HttpGet("roles")]
     [Permiso("lista_confianza", NivelPermiso.Editar)]
