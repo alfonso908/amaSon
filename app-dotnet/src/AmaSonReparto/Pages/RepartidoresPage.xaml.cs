@@ -60,13 +60,13 @@ public partial class RepartidoresPage : ContentPage
         MostrarCifra(Filtro.DeBaja, BajaBorder, BajaLabel, BajaTexto);
 
         var filas = _repartidores.Where(repartidor => Entra(repartidor, _filtro)).Select(FilaRepartidor.Crear).ToList();
-        (SeccionLabel.Text, VacioLabel.Text) = _filtro switch
+        (SeccionLabel.Text, VacioAviso.Texto) = _filtro switch
         {
             Filtro.ConRuta => ("Con ruta hoy", "Ningún repartidor tiene ruta hoy."),
             Filtro.DeBaja => ("De baja", "No hay repartidores de baja."),
             _ => ("Repartidores activos", "No hay repartidores activos.")
         };
-        VacioLabel.IsVisible = _repartidores.Count > 0 && filas.Count == 0;
+        VacioAviso.IsVisible = _repartidores.Count > 0 && filas.Count == 0;
         Lista.ItemsSource = filas;
     }
 
@@ -172,7 +172,6 @@ public sealed class FilaRepartidor
 {
     public int Id { get; init; }
     public string Nombre { get; init; } = "";
-    public string Iniciales { get; init; } = "";
     public string Email { get; init; } = "";
     public bool Activo { get; init; }
     public string Ruta { get; init; } = "";
@@ -181,13 +180,10 @@ public sealed class FilaRepartidor
     public string Progreso { get; init; } = "";
     public double Avance { get; init; }   // De 0 a 1, para la barra
     public string TextoEstado => Activo ? "Activo" : "De baja";
-    public Color ColorEstado => Color.FromArgb(Activo ? "#C8F04B" : "#FF9A76");
-    public Color ColorAvatar => Color.FromArgb(Activo ? "#0F3D2E" : "#E3E8DE");
-    public Color ColorTextoAvatar => Color.FromArgb(Activo ? "#C8F04B" : "#5F6F68");
+    public string Tono => Activo ? "activo" : "baja";   // El estado que da color a la etiqueta
     public string TextoBoton => Activo ? "Dar de baja" : "Reactivar";
-    // Dar de baja en gris (discreto); Reactivar en verde de marca, que es lo que se busca en un repartidor de baja
-    public Color ColorBoton => Color.FromArgb(Activo ? "#5F6F68" : "#0F3D2E");
-    public double Opacidad => Activo ? 1 : 0.75;
+    // Dar de baja en el color de error, como las acciones de borrar de la web; Reactivar, como un enlace
+    public Color ColorBoton => (Color)Application.Current!.Resources[Activo ? "Error" : "Enlace"];
 
     public static FilaRepartidor Crear(RepartidorDto repartidor)
     {
@@ -200,7 +196,6 @@ public sealed class FilaRepartidor
         {
             Id = repartidor.Id,
             Nombre = repartidor.Nombre,
-            Iniciales = PerfilPage.Iniciales(repartidor.Nombre),
             Email = repartidor.Email,
             Activo = repartidor.Activo,
             Ruta = ruta,

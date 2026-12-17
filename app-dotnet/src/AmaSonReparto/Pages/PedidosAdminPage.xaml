@@ -6,15 +6,15 @@
              xmlns:controles="clr-namespace:AmaSonReparto.Controles"
              xmlns:pages="clr-namespace:AmaSonReparto.Pages"
              x:Class="AmaSonReparto.Pages.PedidosAdminPage"
-             Shell.NavBarIsVisible="False"
+             ControlTemplate="{StaticResource MarcoEmpleado}"
              Title="Pedidos">
 
     <RefreshView x:Name="Refresco" Refreshing="OnRefrescando" RefreshColor="{StaticResource Marca}">
         <CollectionView x:Name="Lista" SelectionMode="Single" SelectionChanged="OnPedidoSeleccionado">
             <CollectionView.Header>
-                <VerticalStackLayout Padding="16,24,16,8" Spacing="14">
-                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" Margin="4,0,0,0">
-                        <controles:BotonVolver />
+                <VerticalStackLayout Padding="16,24,16,8" Spacing="16">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                        <controles:BotonVolver VerticalOptions="Start" />
                         <VerticalStackLayout Grid.Column="1" Spacing="2">
                             <Label Text="Pedidos" Style="{StaticResource Titulo}" />
                             <Label x:Name="EstadoLabel" Text="Cargando…" Style="{StaticResource Subtitulo}" />
@@ -22,17 +22,10 @@
                     </Grid>
 
                     <!-- Buscador: por cliente o por número de pedido -->
-                    <Border Style="{StaticResource Tarjeta}" Padding="18,2" StrokeShape="RoundRectangle 24">
-                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
-                            <Label Text="⌕" FontSize="22" TextColor="{StaticResource TextoSuave}" VerticalOptions="Center" />
-                            <Entry x:Name="BuscarEntry" Grid.Column="1"
-                                   Placeholder="Buscar cliente o nº de pedido"
-                                   TextColor="{StaticResource Marca}"
-                                   PlaceholderColor="{StaticResource TextoSuave}"
-                                   ClearButtonVisibility="WhileEditing"
-                                   TextChanged="OnBuscarCambiado" />
-                        </Grid>
-                    </Border>
+                    <controles:Campo Etiqueta="Buscar">
+                        <Entry x:Name="BuscarEntry" Placeholder="Cliente o n.º de pedido"
+                               ClearButtonVisibility="WhileEditing" TextChanged="OnBuscarCambiado" />
+                    </controles:Campo>
 
                     <!-- Filtro por estado (se marca el elegido desde el código) -->
                     <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Never">
@@ -45,31 +38,22 @@
                         </HorizontalStackLayout>
                     </ScrollView>
 
-                    <Border x:Name="AvisoBorder" IsVisible="False" Style="{StaticResource Tarjeta}">
-                        <Label x:Name="AvisoLabel" Style="{StaticResource Subtitulo}" />
-                    </Border>
+                    <controles:Aviso x:Name="AvisoLista" IsVisible="False" />
                     <Button x:Name="ReintentarButton" Text="Volver a cargar" IsVisible="False"
-                            Style="{StaticResource BotonMarca}" HorizontalOptions="Start"
+                            Style="{StaticResource BotonSecundario}" HorizontalOptions="Start"
                             Clicked="OnReintentarClicked" />
                 </VerticalStackLayout>
             </CollectionView.Header>
 
             <CollectionView.ItemTemplate>
                 <DataTemplate x:DataType="pages:FilaPedidoAdmin">
-                    <Grid Padding="16,4,16,10">
-                        <Border Style="{StaticResource Tarjeta}" Padding="16,14">
-                            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="4">
-                                <Label Text="{Binding Numero}" FontSize="17" FontFamily="BricolageBold" />
-                                <Border Grid.Column="1" Style="{StaticResource Chip}" BackgroundColor="{Binding ColorEstado}">
-                                    <Label Text="{Binding Estado}" Style="{StaticResource TextoChip}"
-                                           TextColor="{Binding ColorTextoEstado}" />
-                                </Border>
-                                <Label Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding Cliente}"
-                                       FontSize="15" FontFamily="BricolageSemiBold" LineBreakMode="TailTruncation" />
-                                <Label Grid.Row="2" Text="{Binding Detalle}" Style="{StaticResource Subtitulo}" FontSize="13"
-                                       VerticalOptions="Center" />
-                                <Label Grid.Row="2" Grid.Column="1" Text="{Binding Total}"
-                                       FontSize="16" FontFamily="BricolageBold" HorizontalOptions="End" />
+                    <Grid Padding="16,6">
+                        <Border Style="{StaticResource Tarjeta}">
+                            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="6">
+                                <Label Text="{Binding Numero}" FontFamily="RedHatBold" VerticalOptions="Center" />
+                                <controles:EtiquetaEstado Grid.Column="1" Estado="{Binding Tono}" Texto="{Binding Estado}" />
+                                <Label Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding Cliente}" LineBreakMode="TailTruncation" />
+                                <Label Grid.Row="2" Grid.ColumnSpan="2" Text="{Binding Detalle}" Style="{StaticResource Subtitulo}" />
                             </Grid>
                         </Border>
                     </Grid>

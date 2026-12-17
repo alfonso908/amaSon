@@ -59,12 +59,13 @@ public partial class PedidosPage : ContentPage, IQueryAttributable
                 "porRecoger" => f.IdPaquete < 0 && f.PuedeNavegar,
                 _ => true
             }).Where(f => texto.Length == 0 || f.Direccion.Contains(texto, StringComparison.CurrentCultureIgnoreCase)
+                || f.Codigo.Contains(texto, StringComparison.CurrentCultureIgnoreCase)
                 || f.Detalle.Contains(texto, StringComparison.CurrentCultureIgnoreCase))))
             .Where(g => g.Count != 0).ToArray();
         QuitarFiltro.IsVisible = _filtro != null;
         if (_resumen != null)
             EstadoLabel.Text = _filtro == null ? _resumen : $"{TituloFiltro} · {grupos.Sum(g => g.Count)}";
-        SinResultados.Text = texto.Length > 0 ? "Sin coincidencias. Prueba otro código o dirección."
+        SinResultados.Texto = texto.Length > 0 ? "Sin coincidencias. Prueba otro código o dirección."
             : $"Sin resultados para «{TituloFiltro}».";
         SinResultados.IsVisible = grupos.Length == 0 && (_grupos.Length > 0 || _filtro != null);
         Entregas.ItemsSource = grupos;
@@ -123,9 +124,9 @@ public partial class PedidosPage : ContentPage, IQueryAttributable
             MatriculaLabel.Text = "Tu ruta de hoy";
             EstadoLabel.Text = "Cargando pedidos y recogidas…";
             Reintentar.IsVisible = false;
-            AvisoBorder.IsVisible = false;
+            AvisoRuta.IsVisible = false;
             _grupos = [];
-            Busqueda.IsVisible = SinResultados.IsVisible = false;
+            CampoBusqueda.IsVisible = SinResultados.IsVisible = false;
             Entregas.ItemsSource = null;
         }
 
@@ -133,18 +134,18 @@ public partial class PedidosPage : ContentPage, IQueryAttributable
         {
             var ruta = await RutaRepartoClient.ObtenerRutaActualAsync(carga.Token);
             carga.Token.ThrowIfCancellationRequested();
-            AvisoBorder.IsVisible = Reintentar.IsVisible = false;
+            AvisoRuta.IsVisible = Reintentar.IsVisible = false;
             if (ruta is null)
             {
                 MatriculaLabel.Text = "Tu ruta de hoy";
                 _grupos = [];
-                Busqueda.IsVisible = SinResultados.IsVisible = false;
+                CampoBusqueda.IsVisible = SinResultados.IsVisible = false;
                 Entregas.ItemsSource = null;
                 EstadoLabel.Text = "No tienes una ruta asignada.";
                 return;
             }
 
-            MatriculaLabel.Text = $"Furgoneta {ruta.Matricula}";
+            MatriculaLabel.Text = $"Vehículo {ruta.Matricula}.";
             var visitas = ruta.Visitas;
             var entregas = ruta.Entregas.Count;
             var recogidas = visitas.Count - entregas;
@@ -153,8 +154,9 @@ public partial class PedidosPage : ContentPage, IQueryAttributable
                 (recogidas == 1 ? "1 recogida" : $"{recogidas} recogidas");
             if (ruta.AvisoPlan is not null)
             {
-                AvisoLabel.Text = ruta.AvisoPlan;
-                AvisoBorder.IsVisible = true;
+                AvisoRuta.Tipo = Controles.TipoAviso.Alerta;
+                AvisoRuta.Texto = ruta.AvisoPlan;
+                AvisoRuta.IsVisible = true;
             }
 
             Reintentar.IsVisible = ruta.AvisoPlan is not null;
@@ -163,7 +165,7 @@ public partial class PedidosPage : ContentPage, IQueryAttributable
             GrupoPedidos[] grupos =
             [
                 new("Entregas y recogidas pendientes",
-                    visitas.Select(v => FilaPedido.Crear(v, numeros[v.IdPaquete]))),
+                    visitas.Select(v => FilaPedido.Crear(v, numeros[v.IdPaquete], ruta.Atrasada))),
                 new("Entregados", tramitados.Where(p => p.Estado is "entregado" or "en_punto_recogida")
                     .Select(p => FilaPedido.Crear(p))),
                 new("Recogidos", ruta.Devoluciones.Where(d => d.Recogida).Select(FilaPedido.CrearRecogida)),
@@ -172,7 +174,7 @@ public partial class PedidosPage : ContentPage, IQueryAttributable
                     .Select(p => FilaPedido.Crear(p)))
             ];
             _grupos = grupos.Where(grupo => grupo.Count > 0).ToArray();
-            Busqueda.IsVisible = _grupos.Length > 0;
+            CampoBusqueda.IsVisible = _grupos.Length > 0;
             Filtrar();
         }
         catch (Exception error)
@@ -187,8 +189,9 @@ public partial class PedidosPage : ContentPage, IQueryAttributable
                     return;
                 }
                 EstadoLabel.Text = _grupos.Length > 0 ? "Datos sin actualizar" : "No se pudo cargar la ruta";
-                AvisoLabel.Text = RutaRepartoClient.MensajeError(error);
-                AvisoBorder.IsVisible = true;
+                AvisoRuta.Tipo = Controles.TipoAviso.Error;
+                AvisoRuta.Texto = RutaRepartoClient.MensajeError(error);
+                AvisoRuta.IsVisible = true;
                 Reintentar.IsVisible = true;
             }
         }
@@ -214,19 +217,23 @@ public sealed class FilaPedido
     public string Direccion { get; init; } = "";
     public string Detalle { get; init; } = "";
     public string Tipo { get; init; } = "";
-    public Color ColorTipo { get; init; } = Colors.Transparent;
+    public string Codigo { get; init; } = "";
+    public string Tono { get; init; } = "";   // El estado que da color a la etiqueta
+    public Color ColorFranja { get; init; } = Colors.Transparent;
 
-    public static FilaPedido Crear(EntregaDto entrega, int? numero = null) => new()
+    public static FilaPedido Crear(EntregaDto entrega, int? numero = null, bool atrasado = false) => new()
     {
         Estado = entrega.Estado,
         IdPaquete = entrega.IdPaquete,
         Numero = numero,
         Direccion = string.IsNullOrWhiteSpace(entrega.Direccion) ? "Dirección sin indicar" : entrega.Direccion,
-        Detalle = string.IsNullOrEmpty(entrega.CodigoPostal) ? entrega.Codigo : $"CP {entrega.CodigoPostal} · {entrega.Codigo}",
-        Tipo = TextoEstado(entrega) +
-            (entrega.Tipo == TipoEntrega.Cliente ? " · Domicilio" : " · Punto"),
-        ColorTipo = (Color)Application.Current!.Resources[entrega.Estado == "cancelado" ? "CanceladoSuave"
-            : entrega.IdPaquete < 0 && numero.HasValue ? "RecogidaSuave" : "EntregaSuave"]
+        Codigo = entrega.Codigo,
+        Detalle = (string.IsNullOrEmpty(entrega.CodigoPostal) ? "" : $"CP {entrega.CodigoPostal} · ") +
+            (entrega.Tipo == TipoEntrega.Cliente ? "Domicilio" : "Punto de recogida"),
+        Tipo = atrasado ? "Atrasado" : TextoEstado(entrega),
+        Tono = atrasado ? "atrasado" : entrega.Estado ?? "pendiente",
+        // Como en la web: verde lo que falta por hacer, melocotón lo cancelado y apagado lo ya hecho
+        ColorFranja = (Color)Application.Current!.Resources[entrega.Estado == "cancelado" ? "Aviso" : numero.HasValue ? "Marca" : "Borde"]
     };
 
     public static FilaPedido CrearRecogida(DevolucionDto devolucion) =>

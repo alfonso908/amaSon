@@ -32,7 +32,7 @@ public partial class QrPuntoPage : ContentPage
         _carga?.Cancel();
         using var carga = new CancellationTokenSource();
         _carga = carga;
-        ErrorLabel.IsVisible = ReintentarButton.IsVisible = false;
+        ErrorAviso.IsVisible = ReintentarButton.IsVisible = false;
         Cargando.IsRunning = ContenedorQr.Content is null;
 
         try
@@ -66,8 +66,8 @@ public partial class QrPuntoPage : ContentPage
         {
             if (!carga.IsCancellationRequested)
             {
-                ErrorLabel.Text = PuntoClient.MensajeError(error);
-                ErrorLabel.IsVisible = ReintentarButton.IsVisible = true;
+                ErrorAviso.Texto = PuntoClient.MensajeError(error);
+                ErrorAviso.IsVisible = ReintentarButton.IsVisible = true;
             }
         }
         finally

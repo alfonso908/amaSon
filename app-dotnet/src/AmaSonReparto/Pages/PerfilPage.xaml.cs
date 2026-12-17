@@ -16,7 +16,7 @@ public partial class PerfilPage : ContentPage
         var nombre = Preferences.Get("nombre", "");
         var rol = Preferences.Get("rol", "");
         NombreLabel.Text = nombre;
-        InicialesLabel.Text = Iniciales(nombre);
+        SaludoLabel.Text = nombre == "" ? "Mi cuenta" : $"Hola, {nombre.Split(' ')[0]}";
         var email = Preferences.Get("email", "");
         EmailLabel.Text = email == "" ? "—" : email;
         RolLabel.Text = rol == Roles.PuntoRecogida ? "Punto de recogida" : rol;
@@ -28,20 +28,5 @@ public partial class PerfilPage : ContentPage
         };
     }
 
-    // "Ana López Castro" → "AL"
-    public static string Iniciales(string nombre)
-    {
-        var partes = nombre.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        return string.Concat(partes.Take(2).Select(parte => char.ToUpperInvariant(parte[0])));
-    }
-
-    private async void OnCerrarSesionClicked(object? sender, EventArgs e)
-    {
-        // Borrar el token y los datos guardados, y volver al login
-        SecureStorage.Remove("token");
-        Preferences.Remove("nombre");
-        Preferences.Remove("rol");
-        Preferences.Remove("email");
-        await Shell.Current.GoToAsync("//login");
-    }
+    private async void OnCerrarSesionClicked(object? sender, EventArgs e) => await Sesion.CerrarAsync();
 }

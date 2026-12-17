@@ -61,6 +61,28 @@ public sealed class AdminController(
         return resultado;
     }
 
+    // GET api/admin/rutas/dia?fecha=2026-12-15
+    // Todas las rutas de ese día, estén como estén. Hoy, también las atrasadas.
+    [HttpGet("rutas/dia")]
+    public async Task<IReadOnlyList<RutaAdminDto>> RutasDelDia(
+        [FromQuery, Microsoft.AspNetCore.Mvc.ModelBinding.BindRequired] DateOnly fecha, CancellationToken cancellationToken)
+    {
+        var resultado = new List<RutaAdminDto>();
+        var sinUbicar = new Dictionary<int, IReadOnlyList<EntregaHechaDto>>();
+        foreach (var asignada in await rutas.ListarDelDiaAsync(fecha, cancellationToken))
+        {
+            var ruta = asignada.Ruta;
+            if (ruta.Estado != "finalizada")
+                ruta = await planificador.PlanificarAsync(ruta, cancellationToken, permitirParcial: true);
+            if (asignada.EsActual)
+                vigilancia.Registrar(asignada.IdRepartidor, ruta);
+            resultado.Add(new(asignada.IdRepartidor, asignada.Repartidor, ruta, asignada.Entregadas));
+            sinUbicar[ruta.Id] = asignada.SinUbicar;
+        }
+        await CompletarHechasAsync(resultado, sinUbicar, cancellationToken);
+        return resultado;
+    }
+
     private async Task CompletarHechasAsync(List<RutaAdminDto> resultado,
         Dictionary<int, IReadOnlyList<EntregaHechaDto>> sinUbicar, CancellationToken cancellationToken)
     {

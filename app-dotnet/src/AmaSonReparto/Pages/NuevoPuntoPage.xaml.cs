@@ -20,7 +20,7 @@ public partial class NuevoPuntoPage : ContentPage
         if (_enviando)
             return;
 
-        ErrorBorder.IsVisible = false;
+        ErrorAviso.IsVisible = false;
         var nuevo = new NuevoPuntoRequest
         {
             Nombre = Texto(NombreEntry),
@@ -87,7 +87,7 @@ public partial class NuevoPuntoPage : ContentPage
 
     private void MostrarError(string mensaje)
     {
-        ErrorLabel.Text = mensaje;
-        ErrorBorder.IsVisible = true;
+        ErrorAviso.Texto = mensaje;
+        ErrorAviso.IsVisible = true;
     }
 }

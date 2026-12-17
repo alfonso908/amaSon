@@ -105,4 +105,5 @@ sealed class RutasPrueba(RutaRepartoDto inicial) : IRutaRepartoRepository
     public Task<IReadOnlyList<ResumenRutaDto>> HistorialAsync(int id, CancellationToken token) => throw new NotSupportedException();
     public Task<IReadOnlyList<RutaAsignada>> ListarActualesAsync(CancellationToken token) => throw new NotSupportedException();
     public Task<IReadOnlyList<RutaAsignada>> ListarOtrasAsync(CancellationToken token) => throw new NotSupportedException();
+    public Task<IReadOnlyList<RutaAsignada>> ListarDelDiaAsync(DateOnly fecha, CancellationToken token) => throw new NotSupportedException();
 }

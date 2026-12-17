@@ -17,11 +17,11 @@ public static class MauiProgram
 			.UseBarcodeReader()
 			.ConfigureFonts(fonts =>
 			{
-				// Fuente del diseño amaSón (Bricolage Grotesque, licencia OFL en Licencias/).
-				// El segundo texto es el nombre que usamos en XAML: FontFamily="BricolageBold"
-				fonts.AddFont("BricolageGrotesque-Regular.ttf", "BricolageRegular");
-				fonts.AddFont("BricolageGrotesque-SemiBold.ttf", "BricolageSemiBold");
-				fonts.AddFont("BricolageGrotesque-Bold.ttf", "BricolageBold");
+				// La misma fuente que la web (Red Hat Display, licencia OFL en Licencias/).
+				// El segundo texto es el nombre que usamos en XAML: FontFamily="RedHatBold"
+				fonts.AddFont("RedHatDisplay-Regular.ttf", "RedHatRegular");
+				fonts.AddFont("RedHatDisplay-Medium.ttf", "RedHatMedium");
+				fonts.AddFont("RedHatDisplay-Bold.ttf", "RedHatBold");
 			});
 
 #if DEBUG

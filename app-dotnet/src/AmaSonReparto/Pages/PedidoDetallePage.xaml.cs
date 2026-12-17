@@ -29,7 +29,7 @@ public partial class PedidoDetallePage : ContentPage
     private async Task CargarAsync()
     {
         Estado.IsVisible = Cargando.IsRunning = true;
-        ErrorLabel.IsVisible = ReintentarButton.IsVisible = false;
+        ErrorAviso.IsVisible = ReintentarButton.IsVisible = false;
         try
         {
             Mostrar(await AdminClient.ObtenerPedidoAsync(_idPedido, CancellationToken.None));
@@ -43,8 +43,8 @@ public partial class PedidoDetallePage : ContentPage
         }
         catch (Exception error)
         {
-            ErrorLabel.Text = AdminClient.MensajeError(error);
-            ErrorLabel.IsVisible = ReintentarButton.IsVisible = true;
+            ErrorAviso.Texto = AdminClient.MensajeError(error);
+            ErrorAviso.IsVisible = ReintentarButton.IsVisible = true;
         }
         finally
         {
@@ -55,30 +55,18 @@ public partial class PedidoDetallePage : ContentPage
     private void Mostrar(PedidoDetalleDto pedido)
     {
         // Cabecera
-        NumeroLabel.Text = FilaPedidoAdmin.NumeroPedido(pedido.Id);
         FechaLabel.Text = pedido.Fecha.ToString("dddd d 'de' MMMM, HH:mm", Espanol);
-        var (texto, fondo, letra) = FilaPedidoAdmin.EstiloEstado(pedido.Estado);
-        EstadoLabel.Text = texto;
-        EstadoLabel.TextColor = letra;
-        // Sobre la cabecera verde, "En curso" (verde) no se vería: se pone en lima
-        EstadoChip.BackgroundColor = pedido.Estado == "en_curso" ? Color.FromArgb("#C8F04B") : fondo;
-        if (pedido.Estado == "en_curso")
-            EstadoLabel.TextColor = Color.FromArgb("#0F3D2E");
-        TotalCabeceraLabel.Text = Euros(pedido.Total);
+        EstadoPedido.Estado = pedido.Estado;
+        EstadoPedido.Texto = FilaPedidoAdmin.TextoEstado(pedido.Estado);
 
-        // Productos y totales
+        // Productos
         var unidades = pedido.Lineas.Sum(linea => linea.Cantidad);
         ProductosTitulo.Text = unidades == 1 ? "Productos · 1 artículo" : $"Productos · {unidades} artículos";
         BindableLayout.SetItemsSource(Lineas, pedido.Lineas.Select(FilaLineaPedido.Crear).ToList());
-        SubtotalLabel.Text = Euros(pedido.Subtotal);
-        EnvioLabel.Text = pedido.CosteEnvio == 0 ? "Gratis" : Euros(pedido.CosteEnvio);
-        ImpuestosLabel.Text = Euros(pedido.Impuestos);
-        TotalLabel.Text = Euros(pedido.Total);
 
         // Cliente
         var cliente = pedido.Cliente;
         ClienteLabel.Text = cliente.Nombre;
-        InicialesLabel.Text = PerfilPage.Iniciales(cliente.Nombre);
         ContactoLabel.Text = string.Join(" · ", new[] { cliente.Email, cliente.Telefono }.Where(dato => !string.IsNullOrEmpty(dato)));
         ContactoLabel.IsVisible = ContactoLabel.Text != "";
         var direccion = string.Join(", ", new[] { cliente.Direccion, $"{cliente.CodigoPostal} {cliente.Ciudad}".Trim() }
@@ -91,8 +79,6 @@ public partial class PedidoDetallePage : ContentPage
         BindableLayout.SetItemsSource(Paquetes, pedido.Paquetes.Select(FilaPaquetePedido.Crear).ToList());
         SinPaquetesLabel.IsVisible = pedido.Paquetes.Count == 0;
     }
-
-    private static string Euros(decimal importe) => FilaPedidoAdmin.Euros(importe);
 
     private static string Canal(string canal) => canal switch
     {
@@ -118,18 +104,12 @@ public sealed class FilaLineaPedido
     public string Cantidad { get; init; } = "";
     public string Producto { get; init; } = "";
     public string Detalle { get; init; } = "";
-    public string Importe { get; init; } = "";
 
     public static FilaLineaPedido Crear(LineaPedidoDto linea) => new()
     {
         Cantidad = $"×{linea.Cantidad}",
         Producto = linea.Producto,
-        Detalle = string.Join(" · ", new[]
-        {
-            linea.Categoria, linea.Sku,
-            linea.Cantidad > 1 ? $"{FilaPedidoAdmin.Euros(linea.PrecioUnitario)} / ud." : null
-        }.Where(dato => !string.IsNullOrEmpty(dato))),
-        Importe = FilaPedidoAdmin.Euros(linea.Importe)
+        Detalle = string.Join(" · ", new[] { linea.Categoria, linea.Sku }.Where(dato => !string.IsNullOrEmpty(dato)))
     };
 }
 
@@ -138,16 +118,18 @@ public sealed class FilaPaquetePedido
 {
     public string Codigo { get; init; } = "";
     public string Estado { get; init; } = "";
+    public string Tono { get; init; } = "";   // El estado que da color a la etiqueta
 
     public static FilaPaquetePedido Crear(PaquetePedidoDto paquete) => new()
     {
         Codigo = paquete.Codigo,
-        Estado = paquete.Estado switch
+        Tono = paquete.Atrasado ? "atrasado" : paquete.Estado,
+        Estado = paquete.Atrasado ? "Atrasado" : paquete.Estado switch
         {
             "registrado" or "en_preparacion" => "En preparación",
             "enviado" => "Enviado",
             "en_reparto" => "En reparto",
-            "en_punto" => "En el punto",
+            "en_punto" or "en_punto_recogida" => "En el punto",
             "entregado" => "Entregado",
             "devuelto" => "Devuelto",
             "cancelado" => "Cancelado",

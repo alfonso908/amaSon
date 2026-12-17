@@ -20,6 +20,15 @@ public partial class AppShell : Shell
     public AppShell()
     {
         InitializeComponent();
+#if ANDROID
+        // Hora y batería en claro sobre la cabecera verde, y en oscuro sobre la blanca del acceso
+        Navigated += (_, _) =>
+        {
+            if (Platform.CurrentActivity?.Window is { } ventana)
+                AndroidX.Core.View.WindowCompat.GetInsetsController(ventana, ventana.DecorView)!
+                    .AppearanceLightStatusBars = CurrentItem?.CurrentItem?.CurrentItem?.Route == "login";
+        };
+#endif
         // Se apunta cada pestaña visitada, para poder volver a la anterior (ver Volver)
         Navigated += (_, _) => Volver.Registrar(this);
         _consulta = Dispatcher.CreateTimer();

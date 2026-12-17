@@ -149,15 +149,15 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         var recursos = Application.Current!.Resources;
         Microsoft.Maui.Graphics.Color Tinta(string clave) => (Microsoft.Maui.Graphics.Color)recursos[clave];
         Ficha.BackgroundColor = noche ? Microsoft.Maui.Graphics.Color.FromArgb("#0B261F") : Tinta("Base");
-        DestinoLabel.TextColor = noche ? Tinta("FondoSuave") : Tinta("Marca");
+        DestinoLabel.TextColor = noche ? Tinta("FondoSuave") : Tinta("Texto");
         RestanteLabel.TextColor = noche ? Tinta("Boton") : Tinta("Marca");
         FurgonetaLabel.TextColor = noche ? Tinta("FondoSuave") : Tinta("TextoSuave");
-        RedLabel.TextColor = GpsLabel.TextColor = noche ? Tinta("Aviso") : Tinta("AlertaOscura");
+        RedLabel.TextColor = GpsLabel.TextColor = noche ? Tinta("Aviso") : Tinta("Error");
         foreach (var boton in Atajos.Children.Concat(Opciones.Children).OfType<Button>().Append(Camara))
         {
             boton.BackgroundColor = noche ? Tinta("Marca") : Tinta("Base");
             boton.TextColor = noche ? Tinta("FondoSuave") : Tinta("Marca");
-            boton.BorderColor = noche ? Tinta("TextoSuave") : Tinta("Borde");
+            boton.BorderColor = noche ? Tinta("TextoSuave") : Tinta("Marca");
         }
         Mapa.Map.BackColor = Color.FromString(noche ? "#061C17" : "#F3F6EF");
         _callejero.Opacity = noche ? .36f : .78f;
@@ -584,32 +584,37 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         _origenTrasEntrega = GpsReciente && _posicionGps is { } gps ? new(gps.Latitud, gps.Longitud) : null;
         var pagina = new EntregaPage(ruta, async entrega =>
         {
-            var posicion = _origenTrasEntrega;
-            if (posicion is null || !CalidadGps.Reciente(_ultimaLectura, DateTimeOffset.UtcNow))
-            {
-                try
-                {
-                    var lectura = await Geolocation.Default.GetLocationAsync(
-                        new GeolocationRequest(GeolocationAccuracy.High, TimeSpan.FromSeconds(10)));
-                    if (lectura == null || !CalidadGps.Fiable(lectura.Latitude, lectura.Longitude,
-                            lectura.Accuracy, lectura.Timestamp, DateTimeOffset.UtcNow))
-                        return "Falta una posición GPS precisa. Comprueba la señal y vuelve a confirmar.";
-                    posicion = new(lectura.Latitude, lectura.Longitude);
-                    _ultimaLectura = lectura.Timestamp;
-                    _origenTrasEntrega = posicion;
-                }
-                catch (Exception)
-                {
-                    return "No se pudo obtener tu ubicación. Revisa el GPS y el permiso antes de reintentar.";
-                }
-            }
+            var (posicion, problema) = await UbicarEntregaAsync();
+            if (posicion is null) return problema;
             entrega.Lat = posicion.Latitud;
             entrega.Lon = posicion.Longitud;
             var error = await RutaRepartoClient.ConfirmarEntregaAsync(entrega);
             if (error is null) _paqueteSeleccionado = null;
             return error;
-        });
+        }, UbicarEntregaAsync); // Si el cliente no está, se sigue con el mismo paquete hacia el punto de recogida
         await Navigation.PushModalAsync(pagina);
+    }
+
+    // Dónde está el repartidor al entregar: la última posición si es reciente o, si no, una nueva
+    private async Task<(CoordenadaDto? Posicion, string? Error)> UbicarEntregaAsync()
+    {
+        if (_origenTrasEntrega is { } reciente && CalidadGps.Reciente(_ultimaLectura, DateTimeOffset.UtcNow))
+            return (reciente, null);
+
+        try
+        {
+            var lectura = await Geolocation.Default.GetLocationAsync(
+                new GeolocationRequest(GeolocationAccuracy.High, TimeSpan.FromSeconds(10)));
+            if (lectura == null || !CalidadGps.Fiable(lectura.Latitude, lectura.Longitude,
+                    lectura.Accuracy, lectura.Timestamp, DateTimeOffset.UtcNow))
+                return (null, "Falta una posición GPS precisa. Comprueba la señal y vuelve a confirmar.");
+            _ultimaLectura = lectura.Timestamp;
+            return (_origenTrasEntrega = new(lectura.Latitude, lectura.Longitude), null);
+        }
+        catch (Exception)
+        {
+            return (null, "No se pudo obtener tu ubicación. Revisa el GPS y el permiso antes de reintentar.");
+        }
     }
 
     // 3. Cada vez que llega una posición (GPS o simulador): ajustarla a la carretera,
@@ -751,7 +756,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     private void MostrarAviso(string titulo, string mensaje)
     {
         Proximidad.IsVisible = false;
-        PanelIndicacion.BackgroundColor = (Microsoft.Maui.Graphics.Color)Application.Current!.Resources["AlertaOscura"];
+        PanelIndicacion.BackgroundColor = (Microsoft.Maui.Graphics.Color)Application.Current!.Resources["Error"];
         FlechaLabel.Text = "!";
         SalidaLabel.IsVisible = false;
         DistanciaManiobraLabel.Text = titulo;
@@ -1188,7 +1193,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         Font = new Mapsui.Styles.Font { Size = 12, Bold = true },
         ForeColor = Marca,
         BackColor = new Mapsui.Styles.Brush(Color.White),
-        BorderColor = Color.FromString("#E3E8DE"),
+        BorderColor = Color.FromString("#E2E8DE"),
         BorderThickness = 1,
         CornerRounding = 6,
         Offset = new Offset(0, 24)

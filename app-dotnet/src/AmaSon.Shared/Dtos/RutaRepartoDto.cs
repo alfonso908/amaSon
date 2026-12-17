@@ -3,6 +3,11 @@ namespace AmaSon.Shared.Dtos;
 public sealed record RutaRepartoDto(
     int Id, DateOnly Fecha, string Estado, string Matricula, IReadOnlyList<EntregaDto> Entregas)
 {
+    // De un día anterior y con algo sin hacer
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Atrasada => Estado != "finalizada" && Fecha < DateOnly.FromDateTime(DateTime.Today)
+        && (Entregas.Count > 0 || Devoluciones.Any(devolucion => !devolucion.Recogida));
+
     public int EntregadosPrevios { get; init; }
     public int Cancelados { get; init; }
     public int Total => EntregadosPrevios + EntregasHechas.Count + Cancelados + Entregas.Count;
