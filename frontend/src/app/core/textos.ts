@@ -15,7 +15,8 @@ export type CodigoIdioma = (typeof IDIOMAS)[number];
 
 /**
  * Textos de las pantallas. Están en la base de datos (tabla texto, en español e inglés) y se piden todos
- * de una vez al abrir la web y al cambiar de idioma. Si falta una clave se ve la propia clave, para encontrarla.
+ * de una vez al abrir la web y al cambiar de idioma. La última copia se guarda en el navegador: al abrir se
+ * enseña al momento y, si la API tarda o no responde, la web se sigue viendo con textos y no con claves.
  */
 @Injectable({ providedIn: 'root' })
 export class TextosServicio {
@@ -24,11 +25,23 @@ export class TextosServicio {
 
   private reintento?: ReturnType<typeof setTimeout>;
 
+  /** Al abrir: con copia guardada no se espera a la API (se actualiza por detrás). */
+  iniciar(): Promise<void> | void {
+    const copia = copiaGuardada(this.idioma());
+    if (!copia) return this.cargar();
+    textosCargados.set(copia);
+    void this.cargar();
+  }
+
   async cargar(idioma: CodigoIdioma = this.idioma()): Promise<void> {
     clearTimeout(this.reintento);
     try {
-      textosCargados.set(await firstValueFrom(this.http.get<Record<string, string>>('/api/textos', { params: { idioma } })));
+      const textos = await firstValueFrom(this.http.get<Record<string, string>>('/api/textos', { params: { idioma } }));
+      textosCargados.set(textos);
+      localStorage.setItem(CLAVE_COPIA + idioma, JSON.stringify(textos));
     } catch {
+      const copia = copiaGuardada(idioma);
+      if (copia) textosCargados.set(copia);
       // Sin textos la web se ve con las claves (mejor eso que no abrir), y se vuelve a pedir cada 5 segundos:
       // en cuanto la API responde, los textos aparecen sin recargar la página
       this.reintento = setTimeout(() => void this.cargar(this.idioma()), 5000);
@@ -47,6 +60,16 @@ export function t(clave: string, parametros?: Parametros): string {
 
 export function rellenar(texto: string, parametros: Parametros): string {
   return texto.replace(/\{(\w+)\}/g, (marca, nombre: string) => (nombre in parametros ? String(parametros[nombre] ?? '') : marca));
+}
+
+const CLAVE_COPIA = 'amason.textos.';
+
+function copiaGuardada(idioma: CodigoIdioma): Record<string, string> | null {
+  try {
+    return JSON.parse(localStorage.getItem(CLAVE_COPIA + idioma) ?? 'null');
+  } catch {
+    return null;
+  }
 }
 
 function idiomaGuardado(): CodigoIdioma {

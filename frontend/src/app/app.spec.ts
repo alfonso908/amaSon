@@ -656,3 +656,26 @@ describe('interceptorCache', () => {
     red.verify();
   });
 });
+
+describe('TextosServicio', () => {
+  afterEach(() => localStorage.removeItem('amason.textos.es'));
+
+  it('con la API caída usa la última copia y nunca enseña la clave', async () => {
+    localStorage.setItem('amason.textos.es', JSON.stringify({ 'prueba.copia': 'Desde la copia' }));
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const textos = TestBed.inject(TextosServicio);
+    const red = TestBed.inject(HttpTestingController);
+
+    textos.iniciar();
+    expect(t('prueba.copia')).toBe('Desde la copia');
+    red.expectOne((r) => r.url === '/api/textos').flush('caída', { status: 503, statusText: 'Service Unavailable' });
+    await Promise.resolve();
+    expect(t('prueba.copia')).toBe('Desde la copia');
+
+    const nueva = textos.cargar('es');
+    red.expectOne((r) => r.url === '/api/textos').flush({ 'prueba.copia': 'De la API' });
+    await nueva;
+    expect(t('prueba.copia')).toBe('De la API');
+    expect(JSON.parse(localStorage.getItem('amason.textos.es')!)['prueba.copia']).toBe('De la API');
+  });
+});

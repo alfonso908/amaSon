@@ -289,3 +289,9 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - Medido contra el servidor: crear una carpeta pasa de 5,7 s a 0,2 s, listar de 3 s a 0,2 s y subir un archivo tarda 0,5 s.
 - El correo externo sigue saliendo por Gmail en el momento: así, si Gmail lo rechaza, no sale a nadie y queda en Borradores. Mandarlo en segundo plano rompería esa garantía.
 - En la web, cualquier cambio que tarde más de 0,3 s enseña «Guardando…» abajo; si pasa de 8 s, explica que sigue en marcha.
+
+## Textos que nunca salen como clave (17/12)
+
+- La API lleva dentro una copia de `database/textos.sql`. Si una clave no está en la base (se añadió al archivo y aún no se ha cargado), se responde con el texto del archivo. Lo de la base manda siempre: la copia solo rellena huecos y no escribe nada en la base.
+- La web guarda en el navegador los últimos textos recibidos. Al abrir los enseña al momento y, si la API tarda o no responde, se sigue viendo con textos.
+- Cargar `textos.sql` en la base sigue siendo lo correcto para tenerlos ahí y poder editarlos.

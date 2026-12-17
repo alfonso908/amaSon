@@ -24,6 +24,6 @@ export const appConfig: ApplicationConfig = {
     { provide: LOCALE_ID, useFactory: () => inject(TextosServicio).idioma() },
     { provide: DEFAULT_CURRENCY_CODE, useValue: 'EUR' },
     // Los textos de las pantallas vienen de la base de datos: se cargan antes de enseñar nada
-    provideAppInitializer(() => inject(TextosServicio).cargar()),
+    provideAppInitializer(() => inject(TextosServicio).iniciar()),
   ],
 };
