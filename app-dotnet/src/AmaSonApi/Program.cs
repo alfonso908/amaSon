@@ -16,9 +16,10 @@ if (!string.IsNullOrWhiteSpace(puerto))
 }
 
 // Clave secreta para firmar los tokens.
-// - Desarrollo: se crea una al azar en cada arranque. Por eso hay que volver a iniciar sesión al reiniciar la API.
+// - Desarrollo: si no hay ninguna, se crea una al azar en cada arranque. Por eso hay que volver a iniciar sesión al
+//   reiniciar la API (iniciar-dev.bat le da una para toda la sesión).
 // - Producción: hay que darle una clave propia y secreta (variable de entorno Jwt__Key).
-if (builder.Environment.IsDevelopment())
+if (builder.Environment.IsDevelopment() && string.IsNullOrEmpty(builder.Configuration["Jwt:Key"]))
 {
     builder.Configuration["Jwt:Key"] = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
 }
