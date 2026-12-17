@@ -71,6 +71,21 @@ export function errorFichero(f: File | undefined): string | null {
   return null;
 }
 
+/** Un archivo elegido para subir, con el nombre y el tipo que tendrá el documento. */
+interface Pendiente {
+  id: number;
+  fichero: File;
+  nombre: string;
+  tipo: string;
+  error: string | null;
+  estado: 'pendiente' | 'subiendo' | 'error';
+}
+
+/** Para no añadir dos veces el mismo archivo. */
+function clave(f: File): string {
+  return `${f.name}|${f.size}|${f.lastModified}`;
+}
+
 /** Qué falla en el nombre de una carpeta, o null. */
 export function errorCarpeta(nombre: string): string | null {
   const n = nombre.trim();
@@ -86,6 +101,8 @@ export function errorCarpeta(nombre: string): string | null {
   selector: 'app-documentos',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, DatePipe, Aviso, EstadoVista, EtiquetaEstado, T],
+  // Se pueden soltar archivos en cualquier parte de la pantalla: abre el panel de subir con ellos
+  host: { '(dragover)': 'encima($event)', '(dragleave)': 'fuera($event)', '(drop)': 'soltar($event)' },
   template: `
     <h1>{{ 'oficina.documentos.titulo' | t }}</h1>
     <p class="intro">{{ (datos()?.veTodos ? 'oficina.documentos.intro_todos' : 'oficina.documentos.intro') | t }}</p>
@@ -147,27 +164,54 @@ export function errorCarpeta(nombre: string): string | null {
       </div>
 
       @if (panel() === 'subir') {
-        <form class="panel" (ngSubmit)="subir(ficheroNuevo)" novalidate>
+        <form class="panel" (ngSubmit)="subir()" novalidate>
           <h2>{{ 'oficina.documentos.subir_en' | t: { carpeta: carpeta() || nombreDepartamento() } }}</h2>
-          <div class="barra">
-            <div class="crece">
-              <label for="doc-fichero">{{ 'oficina.documentos.fichero' | t }}</label>
-              <input #ficheroNuevo id="doc-fichero" type="file" [attr.accept]="aceptar" (change)="elegido(ficheroNuevo)"
-                     [attr.aria-invalid]="errores.fichero ? true : null" [attr.aria-describedby]="errores.fichero ? 'err-fichero' : 'ayuda-fichero'" />
-              @if (errores.fichero) { <p id="err-fichero" class="error-campo">{{ errores.fichero }}</p> }
-              @else { <p id="ayuda-fichero" class="pequeno secundario">{{ 'oficina.documentos.fichero.ayuda' | t }}</p> }
-            </div>
-            <div class="crece">
-              <label for="doc-nombre">{{ 'oficina.documentos.nombre' | t }} <span class="secundario">{{ 'comun.campo.opcional' | t }}</span></label>
-              <input id="doc-nombre" name="nombre" [(ngModel)]="nuevo.nombre" maxlength="150" />
-            </div>
-            <div>
-              <label for="doc-tipo">{{ 'oficina.documentos.tipo' | t }}</label>
-              <select id="doc-tipo" name="tipo" [(ngModel)]="nuevo.tipo">
-                @for (tp of tipos; track tp) { <option [value]="tp">{{ 'oficina.documentos.tipo.' + tp | t }}</option> }
-              </select>
-            </div>
-            <button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">{{ (ocupado() ? 'comun.enviando' : 'oficina.documentos.subir') | t }}</button>
+          <div class="soltar" [class.soltar--encima]="arrastrando()">
+            <p>{{ 'oficina.documentos.soltar' | t }}</p>
+            <label class="boton boton--fichero">
+              {{ 'oficina.documentos.elegir' | t }}
+              <input #ficheroNuevo id="doc-fichero" type="file" multiple class="solo-lectores" [attr.accept]="aceptar"
+                     (change)="elegidos(ficheroNuevo)" aria-describedby="ayuda-fichero" />
+            </label>
+            <p id="ayuda-fichero" class="pequeno secundario">{{ 'oficina.documentos.fichero.ayuda_varios' | t }}</p>
+          </div>
+
+          @if (pendientes().length > 0) {
+            <ul class="pendientes" [attr.aria-label]="'oficina.documentos.elegidos' | t: { n: pendientes().length }">
+              @for (p of pendientes(); track p.id) {
+                <li [class.pendiente--error]="p.error">
+                  <p class="pendiente-fichero">
+                    <strong>{{ p.fichero.name }}</strong> <span class="pequeno secundario">{{ tamano(p.fichero.size) }}</span>
+                    @if (p.estado === 'subiendo') { <span class="pequeno" role="status">{{ 'comun.enviando' | t }}</span> }
+                  </p>
+                  <div class="barra">
+                    <div class="crece">
+                      <label [for]="'doc-nombre-' + p.id">{{ 'oficina.documentos.nombre' | t }}</label>
+                      <input [id]="'doc-nombre-' + p.id" [name]="'nombre-' + p.id" [(ngModel)]="p.nombre" maxlength="150" [disabled]="ocupado()"
+                             [attr.placeholder]="sinExtension(p.fichero.name)" [attr.aria-describedby]="p.error ? 'err-doc-' + p.id : null" />
+                    </div>
+                    <div>
+                      <label [for]="'doc-tipo-' + p.id">{{ 'oficina.documentos.tipo' | t }}</label>
+                      <select [id]="'doc-tipo-' + p.id" [name]="'tipo-' + p.id" [(ngModel)]="p.tipo" [disabled]="ocupado()">
+                        @for (tp of tipos; track tp) { <option [value]="tp">{{ 'oficina.documentos.tipo.' + tp | t }}</option> }
+                      </select>
+                    </div>
+                    <button type="button" class="boton" [disabled]="ocupado()" (click)="quitar(p)"
+                            [attr.aria-label]="'oficina.documentos.quitar_de' | t: { nombre: p.fichero.name }">{{ 'oficina.documentos.quitar' | t }}</button>
+                  </div>
+                  @if (p.error) { <p [id]="'err-doc-' + p.id" class="error-campo">{{ p.error }}</p> }
+                </li>
+              }
+            </ul>
+          }
+
+          <div class="acciones">
+            <button type="submit" class="boton boton--oscuro" [disabled]="ocupado() || pendientes().length === 0">
+              {{ (ocupado() ? 'comun.enviando' : pendientes().length > 1 ? 'oficina.documentos.subir_n' : 'oficina.documentos.subir') | t: { n: pendientes().length } }}
+            </button>
+            @if (pendientes().length > 1) {
+              <button type="button" class="boton" [disabled]="ocupado()" (click)="pendientes.set([])">{{ 'oficina.documentos.quitar_todos' | t }}</button>
+            }
           </div>
         </form>
       }
@@ -328,6 +372,15 @@ export function errorCarpeta(nombre: string): string | null {
     .historial { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem; }
     .historial h3 { font-size: var(--t-m); margin: 0 0 0.5rem; }
     .historial ul { margin: 0; padding-left: 1.25rem; display: grid; gap: 0.25rem; }
+    .soltar { display: grid; justify-items: center; gap: 0.5rem; padding: 1.5rem 1rem; margin-bottom: 1rem; text-align: center;
+              border: 2px dashed var(--borde); border-radius: var(--radio-panel); }
+    .soltar p { margin: 0; }
+    .soltar--encima { border-color: var(--verde-oscuro); background: var(--verde-claro); }
+    .pendientes { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: 0.75rem; }
+    .pendientes li { padding: 0.75rem; border: 1px solid var(--borde); border-radius: var(--radio-control); display: grid; gap: 0.5rem; }
+    .pendientes .barra { margin: 0; align-items: end; }
+    .pendiente--error { border-color: var(--error) !important; }
+    .pendiente-fichero { margin: 0; display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; align-items: baseline; overflow-wrap: anywhere; }
   `,
 })
 export class Documentos extends PantallaOficina<DocumentosDe> {
@@ -342,7 +395,10 @@ export class Documentos extends PantallaOficina<DocumentosDe> {
   protected readonly moviendo = signal<number | null>(null);
   protected readonly ultimaBusqueda = signal('');
   protected filtro = { departamento: null as number | null, carpeta: '', buscar: '', tipo: '', orden: 'fecha', eliminados: false };
-  protected nuevo = { nombre: '', tipo: 'otro' };
+  /** Los archivos elegidos o soltados, cada uno con su nombre y su tipo, hasta que se suben. */
+  protected readonly pendientes = signal<Pendiente[]>([]);
+  protected readonly arrastrando = signal(false);
+  private siguientePendiente = 1;
   protected nombreCarpeta = '';
   protected destino = '';
   protected errores: { fichero?: string | null; carpeta?: string | null } = {};
@@ -417,29 +473,109 @@ export class Documentos extends PantallaOficina<DocumentosDe> {
     this.panel.set(this.panel() === p ? null : p);
   }
 
-  protected elegido(campo: HTMLInputElement): void {
-    const f = campo.files?.[0];
-    this.errores = { fichero: errorFichero(f) };
+  /** Se suelta en la carpeta abierta: solo quien puede subir y no en una búsqueda. */
+  private puedeSoltar(e: DragEvent): boolean {
+    return this.puede('editar') && !this.buscando() && !!e.dataTransfer?.types.includes('Files');
   }
 
-  protected async subir(campo: HTMLInputElement): Promise<void> {
-    const fichero = campo.files?.[0];
-    this.errores = { fichero: errorFichero(fichero) };
-    if (this.errores.fichero || !fichero) return;
-    // Sin nombre, la API usa el del fichero
-    const nombre = this.nuevo.nombre.trim();
-    const datos = new FormData();
-    if (nombre) datos.set('nombre', nombre);
-    datos.set('tipo', this.nuevo.tipo);
-    datos.set('departamento', String(this.datos()?.departamento ?? ''));
-    datos.set('carpeta', this.carpeta());
-    datos.set('fichero', fichero);
-    const texto = t('oficina.documentos.subido_ok', { nombre: nombre || fichero.name });
-    if (await this.accion(() => firstValueFrom(this.http.post<Creado>('/api/documentos', datos)), texto)) {
-      this.nuevo = { nombre: '', tipo: 'otro' };
-      campo.value = '';
-      this.panel.set(null);
+  protected encima(e: DragEvent): void {
+    if (!this.puedeSoltar(e)) return;
+    e.preventDefault();
+    e.dataTransfer!.dropEffect = 'copy';
+    this.arrastrando.set(true);
+  }
+
+  protected fuera(e: DragEvent): void {
+    // Solo cuando sale de la pantalla, no al pasar de un elemento a otro dentro de ella
+    if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) this.arrastrando.set(false);
+  }
+
+  protected soltar(e: DragEvent): void {
+    this.arrastrando.set(false);
+    if (!this.puedeSoltar(e)) return;
+    e.preventDefault();
+    this.anadir(Array.from(e.dataTransfer!.files));
+  }
+
+  protected elegidos(campo: HTMLInputElement): void {
+    this.anadir(Array.from(campo.files ?? []));
+    campo.value = '';   // así se puede volver a elegir el mismo
+  }
+
+  /** Añade a la lista los que no estaban ya. Cada uno empieza con el nombre de su fichero, que se puede cambiar. */
+  private anadir(ficheros: File[]): void {
+    const ya = new Set(this.pendientes().map((p) => clave(p.fichero)));
+    const nuevos = ficheros.filter((f) => !ya.has(clave(f))).map((f): Pendiente => ({
+      id: this.siguientePendiente++, fichero: f, nombre: this.sinExtension(f.name), tipo: 'otro', error: errorFichero(f), estado: 'pendiente',
+    }));
+    if (nuevos.length === 0) return;
+    this.hecho.set(null);
+    this.errorAccion.set(null);
+    this.panel.set('subir');
+    this.pendientes.update((l) => [...l, ...nuevos]);
+  }
+
+  protected quitar(p: Pendiente): void {
+    this.pendientes.update((l) => l.filter((x) => x !== p));
+  }
+
+  protected sinExtension(nombre: string): string {
+    const punto = nombre.lastIndexOf('.');
+    return (punto > 0 ? nombre.slice(0, punto) : nombre).slice(0, 150);
+  }
+
+  protected tamano(bytes: number): string {
+    return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1).replace('.', ',')} MB`;
+  }
+
+  /**
+   * Sube los archivos de uno en uno, cada uno con su nombre y su tipo. Los que fallan se quedan en la lista con su
+   * error, para corregirlos o quitarlos; los que suben, salen de ella.
+   */
+  protected async subir(): Promise<void> {
+    const lista = this.pendientes();
+    if (lista.length === 0) return;
+    for (const p of lista) p.error = errorFichero(p.fichero);
+    if (lista.some((p) => p.error)) {
+      this.pendientes.set([...lista]);
+      this.errorAccion.set(t('oficina.documentos.revisa_archivos'));
+      return;
     }
+    this.ocupado.set(true);
+    this.hecho.set(null);
+    this.errorAccion.set(null);
+    const subidos: string[] = [];
+    for (const p of lista) {
+      p.estado = 'subiendo';
+      this.pendientes.set([...this.pendientes()]);
+      // Sin nombre, la API usa el del fichero
+      const nombre = p.nombre.trim();
+      const datos = new FormData();
+      if (nombre) datos.set('nombre', nombre);
+      datos.set('tipo', p.tipo);
+      datos.set('departamento', String(this.datos()?.departamento ?? ''));
+      datos.set('carpeta', this.carpeta());
+      datos.set('fichero', p.fichero);
+      try {
+        await firstValueFrom(this.http.post<Creado>('/api/documentos', datos));
+        subidos.push(nombre || p.fichero.name);
+        this.pendientes.update((l) => l.filter((x) => x !== p));
+      } catch (e) {
+        p.estado = 'error';
+        p.error = mensajeDeError(e);
+        this.pendientes.set([...this.pendientes()]);
+      }
+    }
+    this.ocupado.set(false);
+    const fallidos = this.pendientes().length;
+    if (subidos.length > 0) {
+      this.hecho.set(subidos.length === 1
+        ? t('oficina.documentos.subido_ok', { nombre: subidos[0] })
+        : t('oficina.documentos.subidos_ok', { n: subidos.length }));
+      await this.cargar();
+    }
+    if (fallidos > 0) this.errorAccion.set(t('oficina.documentos.no_subidos', { n: fallidos }));
+    else this.panel.set(null);
   }
 
   protected async crearCarpeta(): Promise<void> {
