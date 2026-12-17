@@ -250,3 +250,11 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - Desde la ficha de una factura, o al crear una factura manual, se guarda su PDF en Archivos, en el departamento y la carpeta que se elijan. Hace falta ver facturas y editar documentos; lo comprueba la API.
 - Si ya hay un documento con ese nombre en esa carpeta, se guarda como versión nueva en vez de duplicarlo.
 - Si la factura manual se crea pero no se puede guardar en Archivos, la factura no se deshace: se avisa en su ficha y se puede guardar desde allí.
+
+## Fluidez de archivos y correo (17/12)
+
+- El FTP es remoto y cifrado: abrir una conexión (TLS y login) tardaba unos 3 s, y cada operación abría una nueva. Ahora se reutilizan hasta 4 conexiones abiertas (se comprueban con un NOOP antes de usarlas) y la API deja una abierta al arrancar.
+- La lista de carpetas se guarda en memoria 1 minuto y se actualiza al crear o borrar desde la aplicación. Lo que se cambie desde FileZilla tarda hasta ese minuto en verse.
+- Medido contra el servidor: crear una carpeta pasa de 5,7 s a 0,2 s, listar de 3 s a 0,2 s y subir un archivo tarda 0,5 s.
+- El correo externo sigue saliendo por Gmail en el momento: así, si Gmail lo rechaza, no sale a nadie y queda en Borradores. Mandarlo en segundo plano rompería esa garantía.
+- En la web, cualquier cambio que tarde más de 0,3 s enseña «Guardando…» abajo; si pasa de 8 s, explica que sigue en marcha.

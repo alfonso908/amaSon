@@ -58,6 +58,8 @@ if (args is ["subir-ficheros-ftp"])
 
 // Falla al arrancar, y no en el primer login, si falta el secreto de JWT
 app.Services.GetRequiredService<IOptions<OpcionesJwt>>().Value.ClaveFirma();
+// Deja abierta una conexión con el FTP para que la primera pantalla de archivos no espere a conectarse
+_ = app.Services.GetRequiredService<AmaSon.Infraestructura.Correo.AlmacenAdjuntos>().CalentarAsync();
 
 app.UseMiddleware<CajaNegraMiddleware>();
 app.UseMiddleware<ErroresMiddleware>();

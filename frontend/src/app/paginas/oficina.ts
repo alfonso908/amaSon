@@ -180,7 +180,7 @@ export function errorCarpeta(nombre: string): string | null {
                      [attr.aria-invalid]="errores.carpeta ? true : null" [attr.aria-describedby]="errores.carpeta ? 'err-carpeta' : null" />
               @if (errores.carpeta) { <p id="err-carpeta" class="error-campo">{{ errores.carpeta }}</p> }
             </div>
-            <button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">{{ 'oficina.documentos.carpeta.crear' | t }}</button>
+            <button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">{{ (ocupado() ? 'comun.guardando' : 'oficina.documentos.carpeta.crear') | t }}</button>
           </div>
         </form>
       }
@@ -207,7 +207,7 @@ export function errorCarpeta(nombre: string): string | null {
                       <label [for]="'ren-' + $index" class="solo-lectores">{{ 'oficina.documentos.carpeta.nombre' | t }}</label>
                       <input [id]="'ren-' + $index" name="nombre" [(ngModel)]="nombreCarpeta" maxlength="60"
                              [attr.aria-invalid]="errores.carpeta ? true : null" [attr.aria-describedby]="errores.carpeta ? 'err-ren' : null" />
-                      <button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">{{ 'oficina.documentos.carpeta.guardar' | t }}</button>
+                      <button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">{{ (ocupado() ? 'comun.guardando' : 'oficina.documentos.carpeta.guardar') | t }}</button>
                       <button type="button" class="boton" (click)="renombrando.set(null)">{{ 'oficina.documentos.cancelar' | t }}</button>
                       @if (errores.carpeta) { <p id="err-ren" class="error-campo">{{ errores.carpeta }}</p> }
                     </form>
@@ -264,7 +264,7 @@ export function errorCarpeta(nombre: string): string | null {
                         <option value="">{{ d.departamento }}</option>
                         @for (c of datos()?.carpetas ?? []; track c) { <option [value]="c">{{ c }}</option> }
                       </select>
-                      <button type="submit" class="boton boton--oscuro" [disabled]="ocupado() || destino === d.carpeta">{{ 'oficina.documentos.mover' | t }}</button>
+                      <button type="submit" class="boton boton--oscuro" [disabled]="ocupado() || destino === d.carpeta">{{ (ocupado() ? 'comun.guardando' : 'oficina.documentos.mover') | t }}</button>
                       <button type="button" class="boton" (click)="moviendo.set(null)">{{ 'oficina.documentos.cancelar' | t }}</button>
                     </form>
                   }

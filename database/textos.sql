@@ -658,6 +658,8 @@ INSERT INTO t_texto VALUES
 -- Iniciar sesión y recuperar la contraseña
 INSERT INTO t_texto VALUES
     ('comun.enviando',               'comun',  'mensaje',  'Enviando…', 'Sending…'),
+    ('comun.actividad.guardando',    'comun',  'mensaje',  'Guardando…', 'Saving…'),
+    ('comun.actividad.lento',        'comun',  'mensaje',  'Sigue en marcha: el servidor está tardando más de lo normal. No cierres la página.', 'Still working: the server is taking longer than usual. Do not close the page.'),
     ('comun.guardando',              'comun',  'mensaje',  'Guardando…', 'Saving…'),
     ('acceso.titulo',                'acceso', 'titulo',   'Iniciar sesión', 'Sign in'),
     ('acceso.entrada',               'acceso', 'parrafo',  'Con tu correo o tu nombre de usuario. Al entrar irás a tu área según el tipo de cuenta.', 'With your email or username. After signing in you will go to your area, depending on your account type.'),
