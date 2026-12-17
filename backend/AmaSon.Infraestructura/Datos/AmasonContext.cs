@@ -158,6 +158,8 @@ public partial class AmasonContext : DbContext
 
     public virtual DbSet<Vehiculo> Vehiculo { get; set; }
 
+    public virtual DbSet<Vendedor> Vendedor { get; set; }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder
@@ -1505,6 +1507,11 @@ public partial class AmasonContext : DbContext
             entity.Property(e => e.PrecioUnitario)
                 .HasPrecision(10, 2)
                 .HasColumnName("precio_unitario");
+            entity.Property(e => e.IdPaquete).HasColumnName("id_paquete");
+
+            entity.HasOne(d => d.IdPaqueteNavigation).WithMany(p => p.LineaPedido)
+                .HasForeignKey(d => d.IdPaquete)
+                .HasConstraintName("fk_linea_paquete");
 
             entity.HasOne(d => d.IdPedidoNavigation).WithMany(p => p.LineaPedido)
                 .HasForeignKey(d => d.IdPedido)
@@ -2073,6 +2080,13 @@ public partial class AmasonContext : DbContext
             entity.Property(e => e.CpDestino)
                 .HasMaxLength(5)
                 .HasColumnName("cp_destino");
+            entity.Property(e => e.CpOrigen)
+                .HasMaxLength(5)
+                .HasColumnName("cp_origen");
+            entity.Property(e => e.DireccionOrigen)
+                .HasMaxLength(255)
+                .HasColumnName("direccion_origen");
+            entity.Property(e => e.OrdenRecogida).HasColumnName("orden_recogida");
             entity.Property(e => e.DireccionDestino)
                 .HasMaxLength(255)
                 .HasColumnName("direccion_destino");
@@ -2323,6 +2337,10 @@ public partial class AmasonContext : DbContext
             entity.Property(e => e.Sku)
                 .HasMaxLength(50)
                 .HasColumnName("sku");
+            entity.Property(e => e.OrigenEnvio)
+                .HasDefaultValueSql("'amason'")
+                .HasColumnType("enum('amason','vendedor')")
+                .HasColumnName("origen_envio");
             entity.Property(e => e.Stock).HasColumnName("stock");
             entity.Property(e => e.StockMinimo).HasColumnName("stock_minimo");
 
@@ -2338,6 +2356,33 @@ public partial class AmasonContext : DbContext
             entity.HasOne(d => d.IdProveedorNavigation).WithMany(p => p.Producto)
                 .HasForeignKey(d => d.IdProveedor)
                 .HasConstraintName("fk_producto_proveedor");
+        });
+
+        modelBuilder.Entity<Vendedor>(entity =>
+        {
+            entity.HasKey(e => e.IdCliente).HasName("PRIMARY");
+
+            entity.ToTable("vendedor");
+
+            entity.Property(e => e.IdCliente).ValueGeneratedNever().HasColumnName("id_cliente");
+            entity.Property(e => e.Descripcion).HasMaxLength(1000).HasColumnName("descripcion");
+            entity.Property(e => e.DireccionAlmacen).HasMaxLength(255).HasColumnName("direccion_almacen");
+            entity.Property(e => e.CiudadAlmacen).HasMaxLength(100).HasColumnName("ciudad_almacen");
+            entity.Property(e => e.CpAlmacen).HasMaxLength(5).HasColumnName("cp_almacen");
+            entity.Property(e => e.Estado).HasColumnType("enum('pendiente','aprobada','rechazada')").HasColumnName("estado");
+            entity.Property(e => e.MotivoRechazo).HasMaxLength(255).HasColumnName("motivo_rechazo");
+            entity.Property(e => e.FechaSolicitud).HasColumnType("datetime").HasColumnName("fecha_solicitud");
+            entity.Property(e => e.FechaRevision).HasColumnType("datetime").HasColumnName("fecha_revision");
+            entity.Property(e => e.RevisadoPor).HasColumnName("revisado_por");
+
+            entity.HasOne(d => d.IdClienteNavigation).WithOne(p => p.Vendedor)
+                .HasForeignKey<Vendedor>(d => d.IdCliente)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("fk_vendedor_cliente");
+
+            entity.HasOne(d => d.RevisadoPorNavigation).WithMany()
+                .HasForeignKey(d => d.RevisadoPor)
+                .HasConstraintName("fk_vendedor_revisado");
         });
 
         modelBuilder.Entity<Proveedor>(entity =>

@@ -40,6 +40,7 @@ export const routes: Routes = [
 
       { path: 'cuenta', title: 'titulo.cuenta', canActivate: [conRol('cliente', 'puntorecogida')], loadComponent: () => import('./paginas/cuenta').then((m) => m.Cuenta) },
       { path: 'cuenta/empresa', title: 'empresa.titulo', canActivate: [conRol('cliente')], loadComponent: () => import('./paginas/colaboradores').then((m) => m.EmpresaFacturas) },
+      { path: 'cuenta/vender', title: 'vender.titulo', canActivate: [conRol('cliente')], loadComponent: () => import('./paginas/vendedor').then((m) => m.Vender) },
       { path: 'punto', title: 'punto.titulo', canActivate: [conRol('puntorecogida')], loadComponent: () => import('./paginas/punto/punto').then((m) => m.Punto) },
       { path: 'cuenta/pedidos', title: 'titulo.mis_pedidos', canActivate: [conRol('cliente')], loadComponent: () => compra().then((m) => m.MisPedidos) },
       { path: 'cuenta/pedidos/:id', title: 'titulo.mis_pedidos', canActivate: [conRol('cliente')], loadComponent: () => compra().then((m) => m.MisPedidos) },
@@ -87,6 +88,7 @@ export const routes: Routes = [
       { path: 'admin/comisiones', title: 'comisiones.titulo', canActivate: [conPermiso('pagos')], loadComponent: () => facturacion().then((m) => m.Comisiones) },
       ficha('admin/clientes', 'clientes'),
       ficha('admin/empresas', 'empresas'),
+      { path: 'admin/vendedores', title: 'vendedores.titulo', canActivate: [conPermiso('empresas')], loadComponent: () => import('./paginas/admin/vendedores').then((m) => m.Vendedores) },
       ficha('admin/categorias', 'productos'),
       ficha('admin/proveedores', 'proveedores'),
       ficha('admin/productos', 'productos'),

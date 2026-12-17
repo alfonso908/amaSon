@@ -325,6 +325,8 @@ export interface FichaProducto {
   puedoValorar: boolean;
   /** Costes con IVA. */
   envio: { domicilio: number; puntoRecogida: number; dias: number };
+  /** La empresa que lo vende, o null si es de amaSón. */
+  vendedor: string | null;
 }
 
 export type TipoEntrega = 'domicilio' | 'punto_recogida';
@@ -471,7 +473,8 @@ export interface Reclamacion {
 
 // Fase 7: rutas del día y reparto
 
-export type TipoParada = 'paquete' | 'devolucion';
+/** recogida: pasar por el almacén de un vendedor a por un paquete antes de entregarlo. */
+export type TipoParada = 'paquete' | 'devolucion' | 'recogida';
 
 export interface ParadaPlan {
   tipo: TipoParada;
@@ -511,6 +514,8 @@ export interface PendientePlan {
   destinatario: string;
   direccion: string;
   pesoKg: number;
+  /** Almacén del vendedor donde hay que recogerlo, si no está en el de amaSón. */
+  origen: string | null;
 }
 
 export interface RepartidorPlan {

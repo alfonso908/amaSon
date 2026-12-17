@@ -148,10 +148,7 @@ public sealed class ServicioPedidos(
         var importes = await carrito.ImportesAsync(
             seleccion.Select(l => (productos[l.IdProducto].Precio!.Value, productos[l.IdProducto].IvaPorcentaje, l.Cantidad)).ToList(),
             destino.TipoEntrega, ct);
-        var peso = seleccion.Sum(l => productos[l.IdProducto].PesoKg * l.Cantidad);
-        var tarifa = await bd.Tarifa.Where(t => t.TipoEnvio == "paquete" && t.Activa != false && t.PesoMaxKg >= peso)
-                         .OrderBy(t => t.PesoMaxKg).Select(t => (int?)t.IdTarifa).FirstOrDefaultAsync(ct)
-                     ?? throw new ExcepcionNegocio(409, $"El pedido pesa {peso:0.##} kg y no cabe en un paquete. Divídelo en varios pedidos.");
+        var envios = await EnviosAsync(seleccion, productos, ct);
 
         if (destino.Guardar is not null) bd.Direccion.Add(destino.Guardar);
 
@@ -167,28 +164,63 @@ public sealed class ServicioPedidos(
         await bd.SaveChangesAsync(ct);
 
         var diasEntrega = int.TryParse(await bd.Configuracion.Where(c => c.Clave == "dias_entrega").Select(c => c.Valor).FirstOrDefaultAsync(ct), out var d) ? d : 3;
-        bd.Paquete.Add(new Paquete
+        foreach (var e in envios)
         {
-            NumeroSeguimiento = await NuevoNumeroSeguimientoAsync(ct),
-            CodigoQr = Guid.NewGuid().ToString(),
-            CodigoRecogida = RandomNumberGenerator.GetInt32(0, 10000).ToString("D4"),
-            IdEmpresa = await bd.Empresa.Where(e => e.Tipo == "propia").Select(e => e.IdEmpresa).FirstAsync(ct),
-            IdPedido = pedido.IdPedido,
-            IdTarifa = tarifa,
-            TipoEntrega = destino.TipoEntrega,
-            IdPunto = destino.IdPunto,
-            NombreDestinatario = destino.Nombre,
-            DireccionDestino = destino.Direccion,
-            CpDestino = destino.CodigoPostal,
-            TelefonoDestino = destino.Telefono,
-            PesoKg = Math.Max(0.01m, peso),
-            Estado = "en_preparacion",
-            FechaEstimada = DateTime.Today.AddDays(diasEntrega),
-        });
+            var paquete = new Paquete
+            {
+                NumeroSeguimiento = await NuevoNumeroSeguimientoAsync(ct),
+                CodigoQr = Guid.NewGuid().ToString(),
+                CodigoRecogida = RandomNumberGenerator.GetInt32(0, 10000).ToString("D4"),
+                IdEmpresa = e.IdEmpresa,
+                IdPedido = pedido.IdPedido,
+                IdTarifa = e.IdTarifa,
+                TipoEntrega = destino.TipoEntrega,
+                IdPunto = destino.IdPunto,
+                NombreDestinatario = destino.Nombre,
+                DireccionDestino = destino.Direccion,
+                CpDestino = destino.CodigoPostal,
+                TelefonoDestino = destino.Telefono,
+                DireccionOrigen = e.DireccionOrigen,
+                CpOrigen = e.CpOrigen,
+                PesoKg = Math.Max(0.01m, e.PesoKg),
+                Estado = "en_preparacion",
+                FechaEstimada = DateTime.Today.AddDays(diasEntrega),
+            };
+            foreach (var l in pedido.LineaPedido.Where(l => e.Productos.Contains(l.IdProducto))) l.IdPaqueteNavigation = paquete;
+            bd.Paquete.Add(paquete);
+            await bd.SaveChangesAsync(ct);   // el siguiente número de seguimiento sale del último guardado
+        }
 
         var pagoAhora = CrearPagos(pedido, forma, p.Plazos, p.FechaPago, hoy);
         await bd.SaveChangesAsync(ct);
         return (pedido, pagoAhora);
+    }
+
+    private sealed record Envio(int IdEmpresa, int IdTarifa, decimal PesoKg, string? DireccionOrigen, string? CpOrigen, HashSet<int> Productos);
+
+    /// <summary>
+    /// Los paquetes del pedido, según de dónde sale cada producto: uno con todo lo que está en el almacén de amaSón (también
+    /// lo de los vendedores que lo guardan allí) y uno por cada vendedor que lo tiene en el suyo, que lleva su dirección.
+    /// </summary>
+    private async Task<List<Envio>> EnviosAsync(IReadOnlyList<(int IdProducto, int Cantidad)> seleccion, Dictionary<int, Producto> productos, CancellationToken ct)
+    {
+        var propia = await bd.Empresa.Where(e => e.Tipo == "propia").Select(e => e.IdEmpresa).FirstAsync(ct);
+        var envios = new List<Envio>();
+        foreach (var grupo in seleccion.GroupBy(l => productos[l.IdProducto].OrigenEnvio == "vendedor" ? productos[l.IdProducto].IdEmpresa : propia)
+                     .OrderBy(g => g.Key == propia ? 0 : 1).ThenBy(g => g.Key))
+        {
+            var peso = grupo.Sum(l => productos[l.IdProducto].PesoKg * l.Cantidad);
+            var tarifa = await bd.Tarifa.Where(t => t.TipoEnvio == "paquete" && t.Activa != false && t.PesoMaxKg >= peso)
+                             .OrderBy(t => t.PesoMaxKg).Select(t => (int?)t.IdTarifa).FirstOrDefaultAsync(ct)
+                         ?? throw new ExcepcionNegocio(409, $"El pedido pesa {peso:0.##} kg y no cabe en un paquete. Divídelo en varios pedidos.");
+            var almacen = grupo.Key == propia ? null
+                : await bd.Empresa.Where(e => e.IdEmpresa == grupo.Key).Select(e => e.IdClienteNavigation!.Vendedor).FirstOrDefaultAsync(ct)
+                  ?? throw new ExcepcionNegocio(409, "Un producto del pedido ya no se vende. Quítalo y vuelve a intentarlo.");
+            var direccion = almacen is null ? null : $"{almacen.DireccionAlmacen}, {almacen.CiudadAlmacen}";
+            envios.Add(new Envio(grupo.Key, tarifa, peso, direccion?.Length > 255 ? direccion[..255] : direccion, almacen?.CpAlmacen,
+                grupo.Select(l => l.IdProducto).ToHashSet()));
+        }
+        return envios;
     }
 
     /// <summary>Vuelve a intentar el pago con tarjeta pendiente que toca (el que falló o el plazo que ya vence).</summary>

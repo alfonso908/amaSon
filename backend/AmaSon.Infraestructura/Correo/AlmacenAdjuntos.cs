@@ -133,7 +133,7 @@ public sealed class AlmacenAdjuntos(IConfiguration config)
         await using var ftp = await ConectarAsync(ct);
         var subidos = 0;
         // Solo las carpetas de ficheros: en la misma carpeta están las claves de cifrado, que no salen de este ordenador
-        foreach (var fichero in new[] { "adjuntos", "documentos", "firmas" }.Select(c => Path.Combine(Base, c)).Where(Directory.Exists)
+        foreach (var fichero in new[] { "adjuntos", "documentos", "firmas", "productos" }.Select(c => Path.Combine(Base, c)).Where(Directory.Exists)
                      .SelectMany(c => Directory.EnumerateFiles(c, "*", SearchOption.AllDirectories)))
         {
             var ruta = Path.GetRelativePath(Base, fichero).Replace(Path.DirectorySeparatorChar, '/');

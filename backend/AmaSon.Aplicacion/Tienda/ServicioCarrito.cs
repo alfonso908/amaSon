@@ -97,7 +97,7 @@ public sealed class ServicioCarrito(AmasonContext bd, ServicioCatalogo catalogo)
             .Select(p => new
             {
                 p.IdProducto, p.Nombre, p.ImagenUrl, p.Precio, p.IvaPorcentaje, Stock = p.Stock ?? 0,
-                EnTienda = p.IdEmpresaNavigation.Tipo == "propia" && p.Activo != false && p.Precio != null,
+                EnTienda = p.IdEmpresaNavigation.Activa != false && p.Activo != false && p.Precio != null,
             })
             .ToDictionaryAsync(p => p.IdProducto, ct);
 

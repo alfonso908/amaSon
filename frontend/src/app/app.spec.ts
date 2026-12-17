@@ -27,6 +27,7 @@ import { rellenar, t, TextosServicio } from './core/textos';
 import { cif, codigoPostal, correo, dia, dni, fecha, maximo, numero, obligatorio, periodo, revisar, telefono } from './core/validar';
 import { Informes, reglasAjuste } from './paginas/oficina';
 import { errorAdjuntos } from './paginas/correo/escribir';
+import { errorFotos, Vender } from './paginas/vendedor';
 
 /** Los textos de verdad están en database/textos.sql; aquí solo los que usan estas pruebas. */
 const TEXTOS: Record<string, string> = {
@@ -546,5 +547,49 @@ describe('Validaciones de los formularios', () => {
     await f.whenStable();
     expect(hasta.hasAttribute('aria-invalid')).toBeFalse();
     expect(hasta.nextElementSibling).toBeNull();
+  });
+});
+
+describe('Vender en amaSón', () => {
+  const abrir = async (solicitud: object) => {
+    configurar(perfil({ rol: 'cliente', esEmpleado: false, esEmpresa: true, idCliente: 4, permisos: [] }));
+    const control = TestBed.inject(HttpTestingController);
+    const f = TestBed.createComponent(Vender);
+    f.detectChanges();
+    control.expectOne('/api/vendedor/solicitud').flush({ descripcion: null, direccion: 'Calle 1', ciudad: 'Madrid', codigoPostal: '28013', fecha: null, motivoRechazo: null, activa: true, ...solicitud });
+    return { f, control, html: f.nativeElement as HTMLElement };
+  };
+
+  it('sin aprobar no pide ni enseña productos', async () => {
+    const { f, control, html } = await abrir({ estado: 'pendiente', fecha: '2026-12-17T10:00:00' });
+    await f.whenStable();
+    f.detectChanges();
+    control.expectNone('/api/vendedor/productos');
+    expect(html.querySelector('form')).toBeNull();
+    expect(html.querySelector('.pestanas')).toBeNull();
+  });
+
+  it('un producto no se publica sin decir en qué almacén está', async () => {
+    const { f, control, html } = await abrir({ estado: 'aprobada' });
+    await new Promise((r) => setTimeout(r));
+    control.expectOne('/api/vendedor/productos').flush([]);
+    control.expectOne('/api/vendedor/pedidos').flush([]);
+    await new Promise((r) => setTimeout(r));
+    f.detectChanges();
+    html.querySelector<HTMLButtonElement>('.boton--principal')!.click();
+    f.detectChanges();
+    control.expectOne('/api/tienda/categorias').flush([]);
+    html.querySelector('form')!.dispatchEvent(new Event('submit'));
+    await f.whenStable();
+    f.detectChanges();
+    control.expectNone((r) => r.method === 'POST');
+    expect(html.querySelector('fieldset .error-campo')!.textContent).toBe('vender.origen.falta');
+  });
+
+  it('las fotos tienen su formato, su tamaño y su máximo', () => {
+    expect(errorFotos([{ name: 'a.JPG', size: 10 }, { name: 'b.webp', size: 10 }])).toBeNull();
+    expect(errorFotos([{ name: 'a.gif', size: 10 }])).toBe('vender.fotos.no_vale');
+    expect(errorFotos([{ name: 'a.png', size: 6 * 1024 * 1024 }])).toBe('vender.fotos.no_vale');
+    expect(errorFotos([{ name: 'a.png', size: 10 }], 6)).toBe('vender.fotos.muchas');
   });
 });

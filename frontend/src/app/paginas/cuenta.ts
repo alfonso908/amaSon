@@ -32,6 +32,7 @@ import { T, t } from '../core/textos';
             <a routerLink="/productos" class="boton">{{ 'cuenta.ir_tienda' | t }}</a>
             @if (p.esEmpresa) {
               <a routerLink="/cuenta/empresa" class="boton">{{ 'empresa.titulo' | t }}</a>
+              <a routerLink="/cuenta/vender" class="boton">{{ 'vender.titulo' | t }}</a>
             }
           </nav>
         }

@@ -57,6 +57,13 @@ public partial class Paquete
 
     public string? FirmaUrl { get; set; }
 
+    /// <summary>Almacén del vendedor donde se recoge. Vacío: sale del almacén de amaSón.</summary>
+    public string? DireccionOrigen { get; set; }
+
+    public string? CpOrigen { get; set; }
+
+    public short? OrdenRecogida { get; set; }
+
     public virtual ICollection<Alerta> Alerta { get; set; } = new List<Alerta>();
 
     public virtual ICollection<Comision> Comision { get; set; } = new List<Comision>();
@@ -78,6 +85,8 @@ public partial class Paquete
     public virtual Tarifa IdTarifaNavigation { get; set; } = null!;
 
     public virtual ICollection<IncidenciaPaquete> IncidenciaPaquete { get; set; } = new List<IncidenciaPaquete>();
+
+    public virtual ICollection<LineaPedido> LineaPedido { get; set; } = new List<LineaPedido>();
 
     public virtual ICollection<NotificacionEmail> NotificacionEmail { get; set; } = new List<NotificacionEmail>();
 

@@ -362,6 +362,7 @@ export class Productos {
 
             <div class="datos">
               <h1>{{ p.nombre }}</h1>
+              @if (f.vendedor) {<p class="secundario">{{ 'producto.vendido_por' | t: { empresa: f.vendedor } }}</p>}
               @if (f.descripcion) {<p class="descripcion">{{ f.descripcion }}</p>}
               <p class="valoracion secundario">
                 @if (p.valoracion !== null) {

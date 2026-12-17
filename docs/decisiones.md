@@ -253,3 +253,14 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **Factura en PDF.** No se genera si falta el CIF de la empresa propia, el NIF del cliente o las líneas, o si la base, el IVA y el total no cuadran. El mensaje dice qué hay que arreglar.
 - **Informes.** No se guardan vacíos ni con días por llegar: el informe se queda como estaba al generarlo y estaría incompleto.
 - **Reglas comunes.** Teléfono de 9 a 15 cifras, código postal de una provincia que existe (01 a 52) y DNI o NIE con su letra. Del CIF solo se mira la forma: casi todos los de los datos de prueba tienen mal el carácter de control, y exigirlo impediría guardar esas fichas.
+
+## Marketplace: empresas que venden en la tienda (PB-64, PB-65, PB-66 y PB-71) (17/12)
+
+- **Alta.** La pide una cuenta de empresa en Mi cuenta > Vender en amaSón. La oficina (permiso `empresas`, editar) la aprueba o la rechaza con un motivo; rechazada, se puede corregir y volver a enviar. Se guarda en `vendedor`.
+- **Solo las aprobadas.** Lo comprueban la API y la base de datos: el trigger no deja poner precio a un producto de una empresa sin aprobar. Para que una deje de vender se da de baja en Empresas: sus productos salen de la tienda y pierde el panel.
+- **Al aprobar** se une la cuenta con su empresa colaboradora, o se da de alta. Si ya repartíamos paquetes con ese CIF, la pantalla avisa: la cuenta verá todos sus envíos.
+- **Productos.** Nombre, fotos, precio sin IVA, IVA, stock, peso y en qué almacén está. Retirar es dar de baja, no borrar. Al editar el stock se aplica la diferencia con lo que el vendedor veía, para no pisar lo vendido entretanto. Las fotos van al FTP (`productos/`) y las sirve `/api/tienda/fotos/{nombre}`.
+- **Origen del envío.** `producto.origen_envio` dice si está en un almacén de amaSón o en el del vendedor. Al hacer el pedido sale un paquete con todo lo que está en amaSón y otro por cada vendedor que envía desde el suyo, con su dirección en `paquete.direccion_origen`. Se copia en el paquete: cambiar después el producto no cambia los pedidos hechos. El cliente paga un solo envío.
+- **Rutas.** Un paquete que está en el almacén de un vendedor añade una parada de recogida (`paquete.orden_recogida`) siempre antes de su entrega. El repartidor la completa escaneando el QR, que el vendedor imprime desde sus pedidos. Se quita con su paquete.
+- **Pedidos del vendedor.** Ve qué se ha vendido, el importe y el estado del envío, sin los datos del comprador. De lo que sale de su almacén, el seguimiento sí muestra el destino, como el de cualquier empresa colaboradora.
+- **Qué falta.** No hay liquidación: el cliente paga a amaSón y no se calcula lo que se debe a cada vendedor ni una comisión por venta.

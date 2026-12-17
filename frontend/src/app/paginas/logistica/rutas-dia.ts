@@ -5,7 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { mensajeDeError } from '../../core/errores';
 import {
-  PendientePlan, Planificacion, PruebaEntrega, RepartidorPlan, ResultadoPropuesta, RutaPlan, VehiculoPlan,
+  PendientePlan, Planificacion, PruebaEntrega, RepartidorPlan, ResultadoPropuesta, RutaPlan, TipoParada, VehiculoPlan,
 } from '../../core/modelos';
 import { SesionServicio } from '../../core/sesion';
 import { T, t } from '../../core/textos';
@@ -110,12 +110,12 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
                         <app-etiqueta-estado [estado]="p.estado" />
                         <span>{{ p.destinatario }}, {{ p.direccion }}</span>
                         <span class="pequeno secundario">
-                          {{ (p.tipo === 'devolucion' ? 'rutas.recoger' : 'rutas.entregar') | t }}.
+                          {{ quePasa(p.tipo) | t }}.
                           @if (p.horaEstimada) { {{ 'mapa_logistica.llegada' | t: { hora: p.horaEstimada.slice(0, 5) } }}. }
                           {{ p.pesoKg | number: '1.0-2' }} kg
                         </span>
                       </div>
-                      @if (editable(r)) {
+                      @if (editable(r) && p.tipo !== 'recogida') {
                         <button type="button" class="boton boton--texto" [disabled]="ocupado()" (click)="quitar(r, p.tipo, p.id)">
                           {{ 'rutas.quitar' | t }}<span class="solo-lectores"> {{ p.numero }}</span>
                         </button>
@@ -185,7 +185,7 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
                   @for (p of d.sinRuta; track p.tipo + p.id) {
                     <tr>
                       <td>{{ p.numero }}</td>
-                      <td>{{ (p.tipo === 'devolucion' ? 'rutas.recoger' : 'rutas.entregar') | t }}</td>
+                      <td>{{ quePasa(p.tipo) | t }}@if (p.origen) {<br /><span class="pequeno">{{ 'rutas.sale_de' | t: { origen: p.origen } }}</span>}</td>
                       <td>{{ p.destinatario }}, {{ p.direccion }}</td>
                       <td>{{ p.pesoKg | number: '1.0-2' }} kg</td>
                       @if (planificadas().length && puede('rutas')) {
@@ -353,6 +353,10 @@ export class RutasDia {
   protected readonly propuesta = signal<ResultadoPropuesta | null>(null);
   /** Repartidor y vehículo elegidos en cada ruta y aún sin guardar. */
   protected readonly cambios = signal<Record<number, { rep?: number; veh?: number }>>({});
+
+  protected quePasa(tipo: TipoParada): string {
+    return { paquete: 'rutas.entregar', devolucion: 'rutas.recoger', recogida: 'rutas.recoger_vendedor' }[tipo];
+  }
 
   protected readonly pestanas = ['rutas', 'sin_ruta', 'flota'] as const;
   protected readonly pestana = signal<(typeof this.pestanas)[number]>('rutas');
