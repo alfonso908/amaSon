@@ -1,0 +1,323 @@
+# Decisiones
+
+Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos. El esquema (`amason_esquema_v10.sql`) no se modifica.
+
+## Aprobadas
+
+1. **.NET 10 en lugar de .NET 8.** El equipo de desarrollo tiene instalado el runtime de ASP.NET Core 10 (LTS). La arquitectura es la misma.
+2. **Refresh token y recuperación de contraseña sin tabla.** Se usan tokens firmados con caducidad corta. El refresh token lleva un sello derivado del `password_hash`: si cambia la contraseña, deja de valer. El enlace de recuperación hace lo mismo y caduca a los 30 minutos.
+3. **Coordenadas del destino.** `paquete` no tiene latitud ni longitud. Al proponer las rutas se geocodifica la dirección con Nominatim (OpenStreetMap) y el recorrido se guarda como línea entre paradas en `ruta.recorrido_previsto`.
+4. **Enlaces de pago.** Se crea un `pago` en estado `pendiente` con su `referencia_redsys`; el enlace lleva a la pasarela REDSYS para ese pago.
+5. **Códigos de permiso.** El esquema solo trae `correo_externo` y `lista_confianza`. El resto se cargan como datos en `database/datos_prueba.sql` (ver la tabla de permisos más abajo).
+6. **Correo interno recibido por IMAP.** Un `mensaje` entrante exige un contacto externo, y un empleado no puede serlo. El correo entre empleados ya se guarda como saliente con sus destinatarios, así que el servicio IMAP lo salta por `message_id` o porque el remitente es un empleado.
+
+7. **Correo real, sin Mailpit.** El correo se envía por SMTP (`smtp.gmail.com:587`) y se recibe por IMAP (`imap.gmail.com:993`) con la contraseña de aplicación de cada cuenta de Gmail. Los correos de la aplicación (recuperar contraseña) salen de la cuenta del sistema, configurada en `Correo:CuentaSistema` (por defecto, `amason.empresa@gmail.com`).
+8. **Paquete esperando en un punto y paquete recogido.** Resuelto en el esquema v9 con el estado `en_punto_recogida` (antes de `entregado`).
+9. **EF Core 9 sobre .NET 10.** Pomelo (el proveedor de MySQL) solo tiene versión estable para EF Core 9, que funciona sobre .NET 10.
+10. **Capas.** Api → Aplicación → Infraestructura → Dominio. El dominio tiene las entidades generadas desde la base de datos; Infraestructura, el `DbContext`, el correo y el cifrado; Aplicación, los casos de uso.
+
+## Menores
+
+- **Carrito sin sesión.** `carrito.id_cliente` es obligatorio, así que sin sesión el carrito vive en el navegador (`localStorage`) y se pasa a la base de datos al iniciar sesión.
+- **Contraseñas de la aplicación.** Se guardan con el hasher de ASP.NET Identity (PBKDF2).
+- **Contraseñas de aplicación de Gmail.** Se cifran con ASP.NET Data Protection; las claves se guardan fuera del repositorio.
+- **Caja negra.** Cada petición que modifica datos (POST, PUT, PATCH, DELETE) y cada acceso a un documento se guarda en `registro_actividad` con su resultado.
+- **Recuperar contraseña.** Solo clientes, empresas y puntos. Los trabajadores no leen su Gmail fuera de la aplicación, así que su contraseña la cambia el administrador.
+- **Inicio de sesión.** El mismo mensaje si el usuario no existe, la contraseña es incorrecta o la cuenta está desactivada. Máximo 10 intentos por minuto y dirección IP en login y recuperación (`Limites:SesionPorMinuto`; las pruebas lo suben). Tras `intentos_login_maximos` contraseñas mal seguidas, la cuenta se bloquea `minutos_bloqueo_login` minutos (429 con la hora a la que se puede volver a probar), aunque luego se escriba la buena.
+- **Permisos.** Se comprueban en cada petición contra `usuario_permiso`; un usuario desactivado pierde todos sus permisos al momento, aunque su token no haya caducado.
+- **Errores.** Todas las respuestas de error tienen el mismo formato (`ProblemDetails`, con el mensaje para el usuario en `title`).
+- **Rol "empresa colaboradora".** Es un usuario con rol `empresa` cuyo `cliente` está enlazado desde `empresa.id_cliente`.
+- **Seguimiento.** Sin sesión solo se ve la ciudad. El cliente del pedido o el que hizo el envío ve la ubicación exacta (la furgoneta si va en reparto) y el código de recogida. La empresa colaboradora ve sus envíos con ubicación exacta, pero sin el código, que es solo del destinatario. Los trabajadores con el permiso `paquetes` ven la ubicación sin el código.
+- **Contable sin el permiso `paquetes`.** La plantilla de contabilidad no lo incluye en los datos de prueba: contabilidad no necesita saber dónde está un paquete.
+- **Sesión en Angular.** Los tokens se guardan en `localStorage` y el de acceso se renueva solo al caducar. Si más adelante se quiere más protección frente a XSS, el de refresco puede pasar a una cookie `httpOnly`.
+- **Fuente y mapas.** Red Hat Display se sirve desde la propia aplicación (`@fontsource`), sin pedirla a Google. Los mapas usan las teselas públicas de OpenStreetMap.
+- **Contacto.** La página muestra los datos de `configuracion` (`email_contacto`, `telefono_contacto`, `direccion_empresa`), sin formulario: el correo se hace en la fase del webmail.
+- **Un solo inicio de sesión.** No hay un acceso aparte para empleados: todos entran por la misma pantalla y la aplicación los lleva a su área según el rol que devuelve la API. El perfil muestra el tipo de cuenta, el rol y el departamento.
+- **Sin "Enviar un paquete".** Al principio los clientes no enviaban paquetes desde la web. Cambió con PB-74: ver "Envíos de particulares y recogida a domicilio".
+
+## Fase 3: simulador y mapa de logística
+
+- **Simulador.** Un servicio en segundo plano de la API mueve cada pocos segundos las furgonetas de las rutas de hoy en curso por su recorrido previsto y guarda cada posición con `simulada = TRUE`. Se pone en marcha o se para desde el mapa de logística (clave `simulador_activo`). Velocidad, intervalo y aceleración están en `configuracion`, así que se cambian sin tocar código.
+- **Mismo camino que un dispositivo real.** Las posiciones simuladas pasan por el mismo servicio que usarán los móviles de los repartidores: aviso de desvío y hora estimada funcionan igual con datos reales.
+- **Desvío.** Se mide la distancia de la furgoneta a su `recorrido_previsto` (línea recta entre paradas). Si pasa de `desvio_max_km` (2 km por defecto: "un par de calles o km no es problema"), se crea una alerta `desvio_ruta` para el departamento de `departamento_alertas_reparto` (Logística), como pide la v9; la ven todos sus miembros. Se avisa una vez por desvío; si vuelve a la ruta y se sale otra vez, se vuelve a avisar.
+- **Hora estimada.** Con cada posición se recalcula `paquete.hora_estimada` de los paquetes en reparto: km que faltan hasta su parada a `velocidad_media_kmh`, más `minutos_por_parada` por cada entrega anterior. La parada de un paquete es el punto `orden_ruta` del recorrido. El cliente la ve en el seguimiento, con o sin sesión (no revela la ubicación).
+- **Iniciar ruta.** Logística puede dar salida a una ruta planificada de hoy si su vehículo está disponible y el repartidor no está de baja ni de vacaciones. Cambiar los paquetes a "en reparto" y entregarlos es de la fase de reparto.
+- **Tiempo real.** El mapa pide las posiciones cada 5 segundos. Es suficiente para esta escala y evita añadir SignalR.
+- **El mapa, como el de la app móvil.** Un color por ruta; las finalizadas, en tonos claros y línea discontinua. Al elegir una ruta (en su tarjeta o en el mapa) se acerca a ella y las demás se apagan. Las entregas hechas, las paradas y los puntos de recogida enseñan sus datos en un globo al tocarlos. Las furgonetas solo salen si el día es hoy y hoy han enviado su posición. Los dibujos y colores están en `frontend/src/app/ui/mapa-iconos.ts`.
+- **Rutas atrasadas.** El mapa de un día enseña solo las rutas de ese día; el de hoy, también las de días anteriores que tienen algo por entregar o recoger.
+
+## Fase 4: correo de la empresa
+
+- **Cada trabajador, su buzón.** La API solo devuelve los correos en los que el usuario es remitente o destinatario. Entre trabajadores el correo no sale de la base de datos; a fuera se envía por SMTP de Gmail con la cuenta del trabajador.
+- **Etiquetas de destinatario.** Pertenece (trabajador activo con cuenta de correo activa), En la lista (dirección de fuera aprobada en la lista de confianza; hace falta el permiso `correo_externo`) y No pertenece (no se puede enviar). Las decide la API; Angular solo las muestra.
+- **Direcciones parecidas.** Si una dirección de fuera se parece a la de un trabajador (por ejemplo `rn` por `m`, `0` por `o`, o una o dos letras cambiadas en el mismo dominio), se avisa al leer el correo, al escribirle y en la lista de confianza.
+- **Correo de remitentes no aprobados.** Se queda retenido en "Pendientes" de quien lo recibió, sin poder responder. Al aprobar la dirección pasa a su Entrada; al rechazarla se descarta, también lo que envíe después. Una dirección aprobada no se puede pasar a rechazada: se revoca.
+- **Confirmar antes de enviar fuera.** Siempre que algún destinatario es de fuera. El aviso es más fuerte si lleva adjuntos, mezcla gente de dentro y de fuera o es una respuesta a todos.
+- **Si Gmail falla.** No se pierde nada: el correo queda en Borradores y se avisa al usuario.
+- **Adjuntos.** Hasta 10 MB por fichero y 20 MB por correo. Se guardan en disco fuera del repositorio y se descargan siempre como fichero (`application/octet-stream`), nunca se abren en el navegador.
+- **Correo de fuera como texto.** Se guarda el texto del correo (si solo trae HTML, se le quitan las etiquetas) y se muestra con interpolación.
+- **Revisión del correo.** Cada `minutos_revision_imap` minutos, y a mano con "Revisar correo nuevo". La primera vez de una cuenta se leen los correos de los dos últimos días.
+- **Sin aviso al salir de un correo a medias.** Si se sale de "Escribir" sin guardar, se pierde lo escrito. Se puede añadir más adelante.
+
+## Base de datos v9
+
+- **Carga del esquema.** El esquema no lleva `SET NAMES` y el cliente de MySQL del contenedor lo leía como latin1, rompiendo las tildes de los datos que inserta (configuración, permisos). Docker lo carga ahora con `database/01_esquema.sh`, que usa `--default-character-set=utf8mb4`. El esquema no se toca.
+- **Paquetes en los datos de prueba.** Desde la v9 un paquete nace "en preparación" y su estado solo cambia con eventos de seguimiento. Los datos de prueba lo hacen así: insertan el paquete y después, en orden, sus eventos.
+- **Punto de recogida.** El paquete pasa por "en el punto de recogida" antes de "entregado". El seguimiento lo muestra como una fase más, solo en los envíos a un punto.
+- **Tokens.** Cada token de refresco y de recuperación se guarda en `token_usuario` como hash SHA-256, nunca el token. El de refresco sirve una sola vez (se cambia por uno nuevo), deja de valer al cerrar sesión y al cambiar la contraseña. El de recuperación se marca como usado.
+- **Privacidad.** Al registrarse hay que marcar la casilla de la política de privacidad; se guarda la fecha en `usuario.fecha_aceptacion_privacidad`. Falta el texto de la política: la casilla lo describe en una frase.
+- **Adjuntos.** `adjunto.tipo_mime` se rellena por la extensión del fichero, al adjuntar y al recibir.
+
+## Base de datos v10
+
+- **Errores de los triggers.** Desde la v10 los triggers devuelven una clave (`error.stock.insuficiente`) y no una frase. La API la cambia por su texto con `fn_texto`, en el idioma del usuario (`usuario.id_idioma`) o, si no tiene, en el de por defecto (español). Si la clave no tiene texto, se muestra un mensaje general y no la clave.
+- **Avisos.** Las alertas que crea la API (desvío de ruta) siguen guardando el texto en `mensaje`; `clave_texto` y `parametros` se quedan vacíos porque ese texto aún no tiene clave en la tabla `texto`.
+- **Textos de las pantallas (aprobado: "desde la BD ya").** Todas las pantallas usan claves (`registro.titulo`) cuyos textos en español e inglés están en `texto` y `texto_traduccion`. Se cargan con `database/textos.sql`, aparte del esquema y de los datos de prueba (Docker lo ejecuta en tercer lugar), con una fila de `pantalla` por pantalla. La web los pide todos de una vez (`GET /api/textos?idioma=`) antes de arrancar; si falta una clave se ve la clave, para encontrarla.
+- **Idioma.** Selector ES/EN en la cabecera. Se guarda en el navegador y, con sesión, en `usuario.id_idioma`; al entrar, manda el idioma guardado en la cuenta si tiene uno. Cambiar de idioma recarga la página (fechas, moneda y textos se rehacen solos).
+- **Formatos de fecha** también son textos (`formato.dia_hora`…), porque el orden cambia entre idiomas. Los títulos de las pestañas son claves de texto que traduce una `TitleStrategy`.
+- **Páginas legales.** Privacidad y términos son un texto cada una (`privacidad.contenido`, `terminos.contenido`) en HTML sencillo, que Angular sanea al mostrarlo con `[innerHTML]`. Es contenido de la empresa, no correo de fuera: los correos siguen mostrándose siempre como texto.
+- **Pendiente.** Los mensajes propios de la API (los que no vienen de un trigger) siguen en español; los de los triggers sí salen en el idioma del usuario. El manual (`manual_*`) y la edición de textos desde la web (`gestionar_contenidos`) quedan para la fase 9.
+
+## Fase 5: tienda, carrito y pago
+
+- **Catálogo.** Solo productos de la empresa propia, activos y con precio. Los precios se guardan sin IVA y se muestran con IVA (`iva_porcentaje` de cada producto). Con 5 unidades o menos se avisa de que quedan pocas.
+- **Reseñas.** Solo valora quien ha recibido el producto en un pedido entregado. Una reseña por cliente y producto: si vuelve a valorar, se cambia la suya. Se muestra el nombre y la inicial del primer apellido.
+- **Carrito sin sesión.** Se guarda en el navegador y la API solo lo calcula (precios, stock e importes los pone siempre el servidor). Al iniciar sesión se suma al carrito guardado.
+- **Importes.** Envío de `coste_envio_domicilio` o `coste_envio_punto` (sin IVA), con el IVA de `iva_general`. Impuestos = IVA de cada línea + IVA del envío. Lo agotado no suma.
+- **Pedido.** Nace `pendiente` con su paquete `en_preparacion`, que guarda la entrega (el pedido no tiene columnas de dirección). La tarifa es la de paquete más pequeña en la que cabe el peso. El stock no se reserva: sale cuando un empleado confirma el pedido (trigger); al pedir se comprueba que hay bastante.
+- **Formas de pago.** Tarjeta por REDSYS. Efectivo: al recibirlo, el pago queda pendiente. Plazos: 2, 3 o 6 pagos mensuales con tarjeta, el primero al pedir. Fecha indicada: todo en la fecha elegida (entre mañana y 30 días), como transferencia. Fraccionado: la mitad con tarjeta al pedir y la otra mitad en efectivo al recibirlo. Las tres especiales solo si están en `cliente_forma_pago`.
+- **Número de pedido para REDSYS.** `ds_order` lleva la fecha (AAMMDD) y 5 cifras del id de la transacción: 11 caracteres, para que la devolución quepa en la misma columna (única) con una "D" al final.
+- **Respuesta de REDSYS.** En local REDSYS no puede avisar a la API, así que vale la vuelta del navegador (`/pedido/resultado`), que también va firmada. Si llega dos veces, la segunda no cambia nada.
+- **Cancelar.** El cliente solo cancela pedidos `pendiente`. Lo pagado con tarjeta se devuelve por REDSYS; si REDSYS no lo devuelve, el pedido no se cancela. Los pagos que nunca pasaron por REDSYS se borran; los que fallaron se quedan como fallidos. El paquete se cancela con un evento manual.
+- **Devoluciones** (de productos recibidos): ver "Solicitud de devolución del cliente".
+- **Pantallas.** `/productos` (filtros en la dirección, para poder compartirla), `/productos/:id`, `/carrito`, `/pedido`, `/pedido/resultado` y `/cuenta/pedidos`. Para tramitar el pedido hay que iniciar sesión con una cuenta de cliente; se vuelve a `/pedido` con el carrito ya sumado. Si REDSYS no está configurado, la tarjeta (y las formas que cobran con tarjeta al pedir) salen desactivadas con un aviso.
+- **Productos sin foto.** Se muestra un hueco con la inicial del producto; si la foto no carga, también.
+- **Corrección.** `GET /api/tienda/categorias` daba 500: EF no traducía el filtro hecho sobre el record. Se filtra antes de crearlo y hay una prueba.
+
+## Fase 6: administración
+
+- **Albaranes.** Uno por pedido, con todas sus líneas, cuando el pedido está en curso o entregado. Numeración `ALB-AAAA-NNNN`.
+- **Facturas.** Del albarán, con el pedido ya entregado. Usa los importes del pedido (base = productos + envío; IVA = impuestos) y añade una línea de envío. Si lo pagado ya cubre el total, nace pagada; si no, vence a los 30 días (cliente `inmediato`) o el próximo día de cobro (`acumulado`). Numeración `FAC-AAAA-NNNN`.
+- **Cobros.** Una factura se da por pagada con los pagos del pedido más los registrados en la propia factura. Un pago de oficina no puede superar lo que falta. La tarjeta solo se cobra por REDSYS; en la oficina se marca como cobrado lo que es en efectivo o por transferencia.
+- **Anular.** Solo facturas pendientes o vencidas, con el permiso de facturas a nivel total.
+- **Enlace de pago.** Correo desde la cuenta de la empresa a `/cuenta/pedidos/:id`. Si el cliente no tiene cuenta, no se puede: su pago se registra a mano.
+- **Pedidos por teléfono.** Canal `telefono`, registrados por el empleado; no se cobra nada en el momento. La oficina puede cancelar pedidos pendientes o en curso (el aviso al repartidor es de la fase 7).
+- **Stock.** Los productos nuevos empiezan con stock 0. Una entrada suma unidades; un ajuste pone el stock real contado y necesita motivo. Las compras entran en stock al marcarlas recibidas (`COM-AAAA-NNNN`, borrador → enviada → recibida, o cancelada).
+- **Permisos.** Las compras van con el permiso de proveedores y las categorías con el de productos. Las alertas que ve cada uno son las suyas y las de su departamento; con el permiso de alertas, todas.
+- **Buscador.** Solo busca en lo que deja ver cada permiso. Sin el permiso de paquetes, de un paquete solo se sabe si está entregado o no.
+- **Para más adelante.** Reclamaciones y documentos (fase 9), reembolsos de devoluciones y cuentas de empresa (fase 8).
+## Unión con la rama remota
+
+- **Dos tiendas.** En la rama había otra tienda (`ServicioTienda`, `/tramitar`). Se queda la de la fase 5 (REDSYS, formas de pago especiales, carrito en la base de datos) y se quita la otra con sus pruebas. Se conservan la cuenta de empresa, `vincular-empresa`, la conexión con los datos `BD_` del `.env` y las reclamaciones.
+- **Textos.** Lo que se trae (cuenta de empresa, aviso del registro) pasa a claves de texto. La pantalla de reclamaciones sigue con los textos escritos en el código: se pasará a claves en la fase 9.
+
+## Cuenta de empresa (RF-20)
+
+- **Qué ve.** Los paquetes de su empresa colaboradora, vengan o no de un pedido, además de los de sus compras. Puede buscarlos por número o destinatario y filtrarlos por estado.
+- **Vincular la cuenta.** El registro no une la cuenta a la empresa aunque coincida el CIF: es un dato público y daría acceso a los datos de los destinatarios. Lo hace la oficina con `vincular-empresa` (ver README) hasta que haya pantalla de empresas.
+- **Cómo se reconoce.** Por `cliente.tipo = 'empresa'`, que es igual en la v9 y en la v11, y no por el rol.
+
+## Reclamaciones (RF-28)
+
+- **Registro.** Solo las que llegan por teléfono o por correo, y siempre con un cliente dado de alta. Se puede indicar el pedido o el paquete, que tiene que ser suyo.
+- **Documento.** Al registrarla se genera un fichero de texto con todos sus datos, que se guarda como `documento` de tipo `reclamacion`. Los ficheros van en el disco del servidor de la API (carpeta `documentos`, junto a los adjuntos): si varias API comparten la base de datos, cada una solo puede descargar los suyos.
+- **Número.** `REC-año-0001`, seguido dentro de cada año.
+- **Permiso.** `reclamaciones`. La v11 no lo trae: se añade con `database/permiso_reclamaciones.sql`.
+- **Pendiente.** Cambiar el estado, reasignarlas y resolverlas.
+
+## Base de datos v11
+
+- El proyecto usa `amason_esquema_v11.sql` (Docker, entidades regeneradas). `permiso_reclamaciones.sql` se queda para bases de datos que ya existen; los datos de prueba ya traen ese permiso.
+- La v11 trae sus departamentos (Dirección 1, Administración 2, Logística 3, Reparto 4, Compras 5, Contabilidad 6) y roles (Ceo, JefeAdministracion, JefeLogistica, Logistica, Repartidor, PuntoRecogida, Cliente). Los datos de prueba solo añaden el departamento Ventas (7) y los roles Ventas, Compras y Contable (8–10). Las empresas entran con el rol Cliente (`cliente.tipo = 'empresa'`); el rol que ve Angular es el nombre en minúsculas (`cliente`, `puntorecogida`, `repartidor`...).
+- Los trabajadores de prueba tienen cuenta `nombre@amason.com`, también los repartidores (el trigger de `empleado` lo exige). Su contraseña de prueba ya está cambiada (`debe_cambiar_password = FALSE`). Obligar a cambiarla al entrar queda para la pantalla de empleados (fase 9).
+- Correo: un mensaje es interno (solo cuentas amaSón) o externo (solo contactos de fuera). Si se mezclan, la API no lo envía y Angular lo avisa antes. Lo externo sale por el buzón de empresa con la dirección `+etiqueta` del remitente.
+- La contraseña de aplicación del buzón va en `Correo:PasswordApp` (user-secrets o variable de entorno). Se quitan el cifrado de contraseñas por cuenta y el comando `establecer-clave-correo`.
+- Al recibir, la etiqueta sale de `Delivered-To`, `Para` o `Copia`. Si el remitente está aprobado pero la etiqueta no es de nadie que pueda recibir correo de fuera, el correo se retiene sin destinatario y administración lo entrega desde la lista de confianza (`sp_entregar_retenido`).
+- El bloqueo por intentos fallidos lo hace ya el trigger de `usuario`: la API solo suma el intento y relee el usuario. `uid_validity_imap` todavía no se usa.
+
+## Fase 7: rutas del día y reparto
+
+- **Propuesta.** Se usan los repartidores disponibles sin ausencia ni ruta ese día, y los vehículos libres (hoy, solo los que están en el almacén). Las paradas se ordenan por su ángulo alrededor del almacén y se reparten a partes iguales sin pasar del peso del vehículo; cada ruta va siempre a la parada más cercana. Es un reparto sencillo, no un optimizador.
+- **Coordenadas.** Las de los puntos de recogida salen de la base de datos; las direcciones de los clientes, de Nominatim (una petición por segundo, como pide su política). Lo que no se encuentra se queda sin ruta y se avisa. Las coordenadas de cada parada se guardan en `ruta.recorrido_previsto` (posición 0 el almacén, posición i la parada i), porque `paquete` no tiene columnas de posición.
+- **Revisión.** El repartidor no puede empezar una ruta sin revisar. Cambiar el repartidor, el vehículo o las paradas la deja otra vez sin revisar. Solo se tocan rutas planificadas.
+- **Escaneo.** En el almacén, escanear un paquete lo pasa a "enviado" (cargado). Al empezar la ruta, los cargados pasan a "en reparto". Con la ruta en marcha, escanear un paquete de un punto lo deja "en punto de recogida". La entrega en el domicilio no se hace escaneando: pide el código de 4 cifras, el DNI o NIE y la firma.
+- **Aviso de llegada al punto.** Al dejar el paquete en el punto, el cliente recibe un correo con la ubicación, el código de recogida y su pedido. Lo manda quien registra la entrega: esta API (`AvisoPuntoRecogida`) o la de la app (`CorreoPunto`). Si el correo falla, la entrega no se deshace.
+- **Firma.** PNG de como mucho 300 KB, guardado en la carpeta `firmas` del servidor (junto a los adjuntos). Solo se ve con el permiso de paquetes y cada consulta queda en la caja negra.
+- **Terminar.** Lo no entregado se queda en la ruta para que logística lo vea; las devoluciones recogidas pasan a "recibida" y, si el paquete estaba entregado, a "devuelto". El vehículo vuelve a estar disponible y suma los km previstos de la ruta.
+- **Incidencias.** "No se ha podido entregar" guarda una `incidencia_paquete` (el trigger avisa a logística). El paquete sigue en la ruta.
+- **Solicitudes.** Cualquier usuario con sesión puede escribir a la oficina y ver solo las suyas. El repartidor lo hace desde su pantalla; responderlas queda para la fase 9.
+- **Pruebas.** "Pruebas de entrega" se ha entendido como la pantalla de prueba de entrega (DNI, firma, historial), además de las pruebas automáticas de rutas y reparto.
+
+## Fase 8: empresas y puntos colaboradores
+
+- **Comisión.** El punto cobra su `porcentaje_comision` de la tarifa del paquete por cada entrega en el punto y por cada devolución que recibe, como en los datos de prueba (10 % de 4,50 = 0,45). Los puntos propios no cobran. La crea la aplicación, porque ningún trigger lo hace.
+- **Devoluciones en el punto.** El punto escanea un paquete ya entregado y escribe el motivo: se crea una devolución pendiente en su punto, sin cobrar nada al cliente allí. No hay plazo para devolver, porque `configuracion` no lo tiene.
+- **Etiquetas.** El QR lo dibuja Angular con la librería `qrcode` y lo imprime el navegador; solo sale la etiqueta.
+- **Aprobación.** Hace falta el porcentaje (de 0 a 100) salvo en los puntos propios. Si el punto no tiene coordenadas, se buscan en Nominatim para que salga en el mapa. Rechazar solo vale con solicitudes pendientes y sin paquetes de camino al punto; se deja vacío `aprobado_por`.
+- **Empresas.** El seguimiento sin código y la lista de paquetes ya estaban hechos (fase 5). El próximo cobro acumulado es el `dia_cobro` de este mes si aún no ha pasado, o el del mes siguiente (el último día si el mes es más corto).
+- **Solicitudes.** Repartidor, punto y empresa usan el mismo formulario; la empresa puede además pedir un presupuesto.
+
+## Fase 9: oficina
+
+- **Documentos.** Cada trabajador ve los de su departamento y los que le dé `documento_permiso` (a él o a su departamento). Dirección y quien tiene `documentos` con nivel `total` ven todos. Solo se sube a su departamento. No hay pantalla para dar permisos sueltos: `documento_permiso` no trae datos de prueba. Eliminar es marcarlo (`eliminado`); el fichero y sus versiones se quedan.
+- **Versiones.** Una versión nueva cambia `ruta_fichero` y el trigger guarda la anterior en `documento_version`. Se puede descargar cualquier versión.
+- **Accesos.** Cada descarga queda en la caja negra con `tabla_afectada = 'documento'`, también los documentos de las reclamaciones. Si el fichero no está en el servidor, queda como error.
+- **Informes.** Historial de pedidos: todos los pedidos de esas fechas. Historial de ventas: los no cancelados, con el importe por producto (cantidad por precio). Se guardan con el mismo JSON que los datos de prueba (`{"pedidos":[...]}` y `{"por_producto":{...}}`). Como mucho un año. El CSV va separado por `;` con decimales con coma y BOM, para Excel en español, y los campos que empiezan por `= + - @` llevan un apóstrofo delante para que no se ejecuten como fórmulas.
+- **Trabajadores.** El departamento sale del rol. La contraseña provisional la escribe el administrador y no se vuelve a mostrar; al entrar con ella, la API no da la sesión sino un token de cambio (el mismo de recuperar la contraseña), y la nueva no puede ser igual. Desactivar o poner una contraseña provisional cierra sus sesiones. Nadie puede cambiar su propia cuenta ni sus permisos. Guardar permisos sustituye todos los del trabajador.
+- **Ajustes.** Cada valor mantiene su tipo (número, entero, sí o no, hora, departamento, correo). `simulador_activo` no se cambia aquí, sino desde el mapa de logística. Las tarifas se editan pero no se crean.
+- **Solicitudes.** Se pueden marcar en curso antes de responder. Una respondida ya no cambia.
+- **Pendiente.** La pantalla de reclamaciones (hecha en otra rama) tiene sus textos en el código; falta pasarlos a `textos.sql`.
+
+## Facturas manuales y datos del servidor
+
+- **Factura manual.** La factura necesita un albarán de un pedido entregado (triggers), así que detrás se crea un pedido `compra` por teléfono ya `entregado`, sin líneas de producto ni paquete, y su albarán. Sale en pedidos, albaranes e informes como un pedido más. Las líneas son conceptos libres (hasta 30), con su IVA (por defecto `iva_general`). Vence el día de cobro si el cliente es acumulado, o a 30 días.
+- **PDF.** Se genera en el servidor con QuestPDF (licencia Community, gratuita para empresas pequeñas y proyectos educativos). Cada descarga queda en la caja negra.
+- **Datos del servidor.** `datos_servidor.sql` solo añade y busca por nombre, correo o SKU, porque los ids del servidor no son los nuestros. El servidor no tenía departamento ni rol de Ventas: se crean. Las cuentas que ya había conservan su contraseña. Los datos de conexión van solo en el `.env` privado.
+- **MariaDB.** El servidor es MariaDB 11.8; la versión se indica con `BD_VERSION` en el `.env`. `textos.sql` usa `INSERT IGNORE` para no chocar con las pantallas que ya trae el servidor.
+
+## Correo: lo que se trae de la rama api-correo-pruebas
+
+- **Qué es esa rama.** Una API aparte (carpeta `api/`, con SQLite y sus propias tablas). No se une con git: se pasa a nuestra API lo que mejora el correo.
+- **Hilos.** Al responder se guarda `id_respuesta_a` y el correo de fuera sale con In-Reply-To y References; lo que llega por IMAP con In-Reply-To se cuelga del correo externo de ese trabajador. La conversación solo enseña los correos en los que participa quien la abre. Si la respuesta cambia de interna a externa (o al revés), va como correo nuevo, porque la base de datos no deja mezclarlas.
+- **Remitentes falsos.** Lo que llega por IMAP con un remitente @amason.com se ignora: esas direcciones no existen fuera de la aplicación. Tampoco pueden ser contacto de la lista de confianza, ni el buzón de empresa.
+- **Lo que no se trae.** En esa rama, lo que llega de un remitente aún no aprobado se entrega en la bandeja. Aquí no se puede: el trigger `trg_mensaje_entrante_ins` de la v11 solo deja entrar correo de contactos aprobados, y el esquema no se cambia. Se queda como estaba: el trabajador lo ve en Pendientes sin poder responder, y al aprobar el contacto pasa a su bandeja.
+
+## Correo: arreglos del informe de comparación (Pablo, 15/12)
+
+- **Reply-To.** Gmail quita la etiqueta (+juan) del From pero respeta el Reply-To: el correo sale con los dos, y la respuesta vuelve a quien escribió.
+- **Contraseñas BCrypt.** La base de datos compartida trae contraseñas en BCrypt. El login las entiende, pero no las pasa al formato de ASP.NET: si otra parte del proyecto las lee, seguiría funcionando. Está pendiente de decidir en equipo; las contraseñas nuevas o cambiadas ya se guardan en el formato de ASP.NET.
+- **Puntos sin aprobar.** No entran (403 con un mensaje claro). Solo a los puntos: los clientes se registran con `validado = FALSE` y no hay paso para validarlos, así que no se les aplica.
+- **Pedir un contacto.** Un trabajador con `correo_externo` lo pide con motivo (origen `solicitud_empleado`); queda pendiente y administración ve quién lo pidió y por qué. Cada uno ve solo lo que ha pedido.
+- **Descartar un retenido.** Administración puede descartar un correo retenido concreto sin rechazar al remitente.
+- **No leído y enviados.** Quien recibe un correo lo puede volver a marcar como no leído. Quien lo escribe lo puede archivar o mandar a la papelera (`carpeta_remitente`); salen en Archivados y Papelera, y "Volver a Enviados" los devuelve.
+- **Sin hacer.** La regla de recepción nueva (entregar lo de remitentes sin aprobar) necesita cambiar los triggers, y el esquema no se toca sin decidirlo. Tampoco se ha hecho la comprobación de la cuenta en cada petición ni el límite de `/api/correo/revisar` (gravedad baja en el informe).
+
+## Ficheros por FTP (16/12)
+
+- Todos los ficheros pasan por `AlmacenAdjuntos`, así que solo cambia esa clase: sube, descarga y borra por FTP con FluentFTP. La base de datos guarda la misma ruta relativa que antes; no cambia el esquema.
+- Siempre FTPS explícito: la contraseña y los ficheros nunca viajan sin cifrar. El servidor de docker (pure-ftpd) solo acepta conexiones cifradas (`--tls=2`).
+- El de docker usa un certificado hecho por él mismo, así que la API lo acepta solo si `FTP_CERTIFICADO_PROPIO=true`. Con un servidor real se deja en false.
+- Sin servidor FTP configurado (las pruebas automáticas), los ficheros van a una carpeta local, como antes.
+- La API descarga el fichero entero en memoria antes de mandarlo; el más grande permitido es de 20 MB (un correo).
+- `subir-ficheros-ftp` sube solo adjuntos, documentos y firmas: en la misma carpeta están las claves de cifrado, que no salen del ordenador.
+
+## Solicitud de devolución del cliente (RF-44)
+
+- **El mismo camino, al revés.** Lo entregado en casa lo recoge un repartidor en la misma dirección: el cliente lo pide en Mis pedidos, queda `pendiente` sin punto y entra en las rutas como las demás. Lo recogido en un punto se lleva a cualquier punto; ahí no hay solicitud previa, porque una devolución con punto y pendiente significa que el paquete ya está allí.
+- **El mismo QR.** Se usa siempre `paquete.codigo_qr`: lo enseña el cliente, lo escanea el punto y lo escanea el repartidor, que así la marca como recogida.
+- **Cambio de idea.** Si pidió la recogida en casa y lo lleva a un punto, la devolución pasa al punto, salvo que ya esté en una ruta.
+- **Qué se devuelve.** El paquete entero de una compra ya entregada, una vez. No hay plazo límite, igual que en los puntos.
+- **Pendiente.** El reembolso (`reembolsada`, `importe_reembolso`) no está hecho: la devolución acaba en `recibida`.
+
+## Escaparate (PB-67)
+
+- **La ruta del logo es la estantería.** El trazo en S del logo sostiene los productos en la portada, para que la tienda y la paquetería se reconozcan como la misma marca.
+- **Ilustraciones.** Los productos sin foto (o con una que no carga) enseñan un dibujo de `frontend/public/ilustraciones`, elegido por las palabras de su nombre (`ilustracion-producto.ts`). Si no hay uno suyo, sale una caja. En cuanto un producto tenga foto en `imagen_url`, se ve la foto.
+- **Lima, solo para lo principal.** Seguir un envío en la portada y añadir al carrito en la ficha. En las tarjetas el botón va con borde.
+- **Filtro por valoración.** Media mínima de las reseñas; un producto sin reseñas no entra.
+- **Parecidos.** Se marcan y se añaden varios de una vez, una unidad de cada uno.
+
+## El QR acompaña al pedido
+
+- **Uno por pedido.** Al hacer el pedido se crea su paquete con un código único que se guarda en `paquete.codigo_qr`. Es el mismo de principio a fin: no se genera otro.
+- **Recorrido.** El cliente lo ve en Mis pedidos (recién hecho el pedido sale ya abierto); la oficina imprime la etiqueta desde la ficha del pedido; el repartidor lo escanea al cargar y al dejarlo en un punto; el punto, al entregarlo; y vuelve a servir para la devolución. Cada cambio queda en `evento_seguimiento`.
+- **Seguimiento.** `/seguimiento` acepta el número o el QR leído con la cámara. Da lo mismo que el número: sin sesión, solo la ciudad.
+- **Qué lleva dentro.** Solo el código, no una dirección web, porque la aplicación móvil lo busca tal cual. Por eso la cámara normal del teléfono no abre el seguimiento: hay que escanearlo desde la web.
+
+## Pasarela de pago simulada (16/12)
+
+- **Cuándo.** Si no hay `Redsys:CodigoComercio` o `Redsys:Clave`, el pago con tarjeta va a `/api/tienda/redsys/simulador` en lugar de a REDSYS. Con las dos claves se usa REDSYS de verdad, sin cambiar nada más.
+- **Cómo.** Comprueba la firma del comercio, pide la tarjeta (número correcto, caducidad futura y CVV), registra la respuesta como lo haría el aviso de REDSYS y vuelve a `/pedido/resultado` con la respuesta firmada. Respuestas: `0000` aceptado, `0190` con la tarjeta 4000 0000 0000 0002, `9915` al cancelar. Las devoluciones se dan por hechas (`0900`).
+- **Clave.** Se crea al arrancar la API y no se guarda: si la API se reinicia en mitad de un pago, ese pago se repite desde Mis pedidos.
+- **Textos.** La página imita la del banco, que no es de amaSón, así que sus textos están en el código y solo en español.
+
+## Archivos como un drive (16/12)
+
+- **Carpetas.** Son carpetas de verdad del FTP: `documentos/d{departamento}/{carpeta}/{fichero}`. No hay tabla de carpetas: la lista sale del FTP y de las rutas de los documentos. Los documentos subidos antes están en la carpeta principal de su departamento.
+- **Mover y renombrar.** Al cambiar `ruta_fichero`, el trigger sube la versión del documento. Se aprovecha: la versión nueva lleva en `comentario` el cambio ("Movido a «Facturas»", "Carpeta … renombrada …"), así queda en el historial. Las versiones anteriores se mueven con el documento.
+- **Borrar carpeta.** Solo si no queda ningún documento dentro, tampoco eliminados ni versiones antiguas.
+- **Quién ve qué.** Hace falta el permiso `documentos`. Cada uno ve su departamento; Dirección y el nivel total ven todos. Lo compartido con `documento_permiso` sale al buscar. Crear, mover y renombrar piden editar; eliminar un documento, total.
+- **Buscar.** Con texto busca en todas las carpetas de lo que puede ver y dice dónde está cada resultado; sin texto, enseña la carpeta abierta.
+- **Ficheros.** Hasta 10 MB y solo PDF, Office/OpenOffice, texto, CSV, imágenes y ZIP. Lo comprueba la API; la web avisa antes.
+- **Panel.** Quien tiene el permiso de documentos ve el botón "Abrir los archivos" junto al buscador.
+
+## Alta con rol desde la lista de confianza (16/12)
+
+- Al añadir un correo se puede elegir "solo contacto", "cliente" o un rol de empleado. Como cliente, su cuenta es ese mismo correo; como empleado, se crea su cuenta nombre@amason.com con el rol elegido (el departamento sale del rol) y el contacto queda enlazado a ella.
+- Hace falta, además de editar la lista de confianza, el permiso de editar clientes o empleados. Se comprueba en la API.
+- La contraseña es provisional y tendrá que cambiarla al entrar. La privacidad la acepta el cliente, no quien le da de alta, así que su fecha queda vacía.
+- Todo va en una transacción: si el alta falla, el correo tampoco se añade.
+
+## Validaciones de formularios y archivos (17/12)
+
+- **Dónde.** La API decide siempre. La web repite las mismas reglas (`core/validar.ts`) para avisar antes de enviar: el error sale debajo de su campo, el foco va al primero y, al corregirlo, el aviso se quita. En los formularios con `ngModel` lo hace la directiva `campoError`; en los reactivos, `app-campo`.
+- **Ficheros que se suben.** Además del tamaño y la extensión, se comprueba que el contenido sea lo que dice la extensión (`Ficheros.cs`): un programa renombrado a `.pdf` o un `.docx` roto no entran. Los correos admiten cualquier tipo menos programas. Lo que llega por correo de fuera no se rechaza, porque se perdería; siempre se abre como descarga.
+- **Rutas.** `AlmacenAdjuntos` rechaza cualquier ruta con `..` o `\`, aunque quien llama ya limpia los nombres.
+- **Factura en PDF.** No se genera si falta el CIF de la empresa propia, el NIF del cliente o las líneas, o si la base, el IVA y el total no cuadran. El mensaje dice qué hay que arreglar.
+- **Informes.** No se guardan vacíos ni con días por llegar: el informe se queda como estaba al generarlo y estaría incompleto.
+- **Reglas comunes.** Teléfono de 9 a 15 cifras, código postal de una provincia que existe (01 a 52) y DNI o NIE con su letra. Del CIF solo se mira la forma: casi todos los de los datos de prueba tienen mal el carácter de control, y exigirlo impediría guardar esas fichas.
+
+## Marketplace: empresas que venden en la tienda (PB-64, PB-65, PB-66 y PB-71) (17/12)
+
+- **Alta.** La pide una cuenta de empresa en Mi cuenta > Vender en amaSón. La oficina (permiso `empresas`, editar) la aprueba o la rechaza con un motivo; rechazada, se puede corregir y volver a enviar. Se guarda en `vendedor`.
+- **Solo las aprobadas.** Lo comprueban la API y la base de datos: el trigger no deja poner precio a un producto de una empresa sin aprobar. Para que una deje de vender se da de baja en Empresas: sus productos salen de la tienda y pierde el panel.
+- **Al aprobar** se une la cuenta con su empresa colaboradora, o se da de alta. Si ya repartíamos paquetes con ese CIF, la pantalla avisa: la cuenta verá todos sus envíos.
+- **Productos.** Nombre, fotos, precio sin IVA, IVA, stock, peso y en qué almacén está. Retirar es dar de baja, no borrar. Al editar el stock se aplica la diferencia con lo que el vendedor veía, para no pisar lo vendido entretanto. Las fotos van al FTP (`productos/`) y las sirve `/api/tienda/fotos/{nombre}`.
+- **Origen del envío.** `producto.origen_envio` dice si está en un almacén de amaSón o en el del vendedor. Al hacer el pedido sale un paquete con todo lo que está en amaSón y otro por cada vendedor que envía desde el suyo, con su dirección en `paquete.direccion_origen`. Se copia en el paquete: cambiar después el producto no cambia los pedidos hechos. El cliente paga un solo envío.
+- **Rutas.** Un paquete que está en el almacén de un vendedor añade una parada de recogida (`paquete.orden_recogida`) siempre antes de su entrega. El repartidor la completa escaneando el QR, que el vendedor imprime desde sus pedidos. Se quita con su paquete.
+- **Pedidos del vendedor.** Ve qué se ha vendido, el importe y el estado del envío, sin los datos del comprador. De lo que sale de su almacén, el seguimiento sí muestra el destino, como el de cualquier empresa colaboradora.
+- **Qué falta.** No hay liquidación: el cliente paga a amaSón y no se calcula lo que se debe a cada vendedor ni una comisión por venta.
+
+## Envíos de particulares y recogida a domicilio (PB-74 y PB-75) (17/12)
+
+- **Qué es.** Un pedido de tipo `envio` con su paquete. En Enviar un paquete se elige carta, regalo u otro, el tamaño (las tarifas de `tarifa`, con su peso máximo), quién lo envía y quién lo recibe. Pueden usarlo todos los clientes, también las empresas.
+- **Precio y pago.** La tarifa más la recogida, si la hay, más el IVA general. Solo con tarjeta, por REDSYS. Sin las claves del comercio se usa la pasarela simulada, como en la tienda.
+- **Cuándo se pone en marcha.** Al pagarlo pasa solo a "en curso": no hay stock que revisar. Hasta entonces no aparece en las rutas. Al volver del pago se enseña el número de seguimiento.
+- **Recogida.** Se elige un día, de mañana a dentro de 14 días, y una franja: por la mañana (9 a 14) o por la tarde (15 a 20). Es la misma parada de recogida que la de los vendedores. Sale en "Sin ruta" desde su día, no antes. En la ruta, las recogidas de la mañana van lo primero y las de la tarde, al final; la hora de las entregas cuenta la espera.
+- **Si no se pudo recoger**, al terminar la ruta vuelve a quedar sin ruta para pasar otro día.
+- **Sin recogida**, el cliente lo lleva al almacén. Logística ve "Lo trae el cliente": si no ha llegado al cargar, queda sin escanear y la ruta sale sin él.
+- **Cuánto cuesta la recogida.** Lo dice el ajuste `coste_recogida`, que empieza en 0 porque el precio está por decidir.
+- **Cancelar.** Sin pagar, lo cancela el cliente. Ya pagado, lo cancela la oficina y se le devuelve el dinero.
+
+## Facturas guardadas en Archivos (17/12)
+
+- Desde la ficha de una factura, o al crear una factura manual, se guarda su PDF en Archivos, en el departamento y la carpeta que se elijan. Hace falta ver facturas y editar documentos; lo comprueba la API.
+- Si ya hay un documento con ese nombre en esa carpeta, se guarda como versión nueva en vez de duplicarlo.
+- Si la factura manual se crea pero no se puede guardar en Archivos, la factura no se deshace: se avisa en su ficha y se puede guardar desde allí.
+
+## Fluidez de archivos y correo (17/12)
+
+- El FTP es remoto y cifrado: abrir una conexión (TLS y login) tardaba unos 3 s, y cada operación abría una nueva. Ahora se reutilizan hasta 4 conexiones abiertas (se comprueban con un NOOP antes de usarlas) y la API deja una abierta al arrancar.
+- La lista de carpetas se guarda en memoria 1 minuto y se actualiza al crear o borrar desde la aplicación. Lo que se cambie desde FileZilla tarda hasta ese minuto en verse.
+- Medido contra el servidor: crear una carpeta pasa de 5,7 s a 0,2 s, listar de 3 s a 0,2 s y subir un archivo tarda 0,5 s.
+- El correo externo sigue saliendo por Gmail en el momento: así, si Gmail lo rechaza, no sale a nadie y queda en Borradores. Mandarlo en segundo plano rompería esa garantía.
+- En la web, cualquier cambio que tarde más de 0,3 s enseña «Guardando…» abajo; si pasa de 8 s, explica que sigue en marcha.
+
+## Textos que nunca salen como clave (17/12)
+
+- La API lleva dentro una copia de `database/textos.sql`. Si una clave no está en la base (se añadió al archivo y aún no se ha cargado), se responde con el texto del archivo. Lo de la base manda siempre: la copia solo rellena huecos y no escribe nada en la base.
+- La web guarda en el navegador los últimos textos recibidos. Al abrir los enseña al momento y, si la API tarda o no responde, se sigue viendo con textos.
+- Cargar `textos.sql` en la base sigue siendo lo correcto para tenerlos ahí y poder editarlos.
+
+## Alta desde arriba para quien ya está en la lista de confianza (17/12)
+
+- El formulario «Añadir una dirección» acepta también correos que ya están en la lista. Si están pendientes (pidieron contacto), rechazados o revocados, darles de alta los aprueba con el rol elegido y su solicitud deja de estar pendiente.
+- Si ya tenían cuenta en amaSón, se aprueban con el rol que tenían y el elegido no se usa; la web lo dice al terminar.
+- Si ya están aprobados sin cuenta, se les da el rol. Solo se avisa (409) si ya están aprobados y con su rol.
+
+## Marketplace conectado por API (17/12)
+
+- Los programas de las empresas entran con la cuenta de su empresa y el token de siempre, sin claves de API aparte, así que el esquema no cambia.
+- amaSón no llama a las empresas (sin webhooks). Ellas consultan `GET /api/vendedor/novedades` y `GET /api/empresa/novedades` con `desde`, y reciben los pedidos nuevos y los pasos del envío. La guía está en docs/api-empresas.md.
+- Al pagarse un pedido, o al crearse si no se paga con tarjeta, logística recibe en su campana un aviso por paquete. Va al departamento de `departamento_alertas_reparto`, con tipo `cambio_estado_paquete`, porque el ENUM de alerta no tiene otro mejor y no se toca el esquema. El aviso dice si hay que recogerlo en el almacén del vendedor.
+
+## Modelo 3D de cada producto (17/12)
+
+- El backend genera solo el modelo 3D de cada producto a partir de sus fotos y sus medidas (alto, ancho y largo). Saca la silueta de cada foto y talla el volumen que encaja en todas (envolvente visual). Así un altavoz redondo sale redondo porque desde arriba se ve redondo.
+- Las fotos van en `imagen_producto` por orden: 1 delante, 2 detrás, 3 arriba y 4 abajo. Las demás fotos van del 5 en adelante. No cambia el esquema.
+- Cómo hacer las fotos: el producto entero sobre un fondo liso. La de arriba, con la parte de delante hacia abajo de la foto, y la de abajo, con la parte de delante hacia arriba. Los lados, que no tienen foto, toman el borde de las fotos de delante y de detrás.
+- El vendedor tiene que poner las medidas (la API las exige) y las cuatro fotos (las pide el formulario). Las fotos se suben en peticiones aparte después de crear el producto, así que la API no puede exigirlas al crearlo. Sin la foto de delante o sin medidas, la ficha enseña solo las fotos.
+- El modelo se genera la primera vez que se pide (`GET /api/tienda/productos/{id}/modelo`) y se guarda en memoria. Si cambian las fotos o las medidas, sale otro.
+- Para leer las fotos se usa SkiaSharp (licencia MIT). ImageSharp 4 pide una clave de licencia para compilar en Release, y la 3.1 tiene vulnerabilidades conocidas al decodificar imágenes, que aquí suben los vendedores.
+- En la web se usa Three.js, que solo se descarga en la ficha de un producto con modelo (unos 155 KB). El objeto se gira entero en cualquier dirección con el ratón, el dedo o las flechas. Al aparecer da una vuelta, salvo con «reducir movimiento».
+- Los productos que ya había tienen una sola foto, de catálogo y con fondo, así que no tienen modelo hasta que alguien suba sus cuatro fotos.

@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Pestaña "Puntos" del administrador: los puntos de recogida (tiendas y kioscos colaboradores),
+     con sus paquetes, y el alta de puntos nuevos. -->
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:controles="clr-namespace:AmaSonReparto.Controles"
+             xmlns:pages="clr-namespace:AmaSonReparto.Pages"
+             x:Class="AmaSonReparto.Pages.PuntosPage"
+             ControlTemplate="{StaticResource MarcoEmpleado}"
+             Title="Puntos">
+
+    <RefreshView x:Name="Refresco" Refreshing="OnRefrescando" RefreshColor="{StaticResource Marca}">
+        <CollectionView x:Name="Lista" SelectionMode="None">
+            <CollectionView.Header>
+                <VerticalStackLayout Padding="16,24,16,8" Spacing="16">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                        <controles:BotonVolver VerticalOptions="Start" />
+                        <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                            <Label Text="Puntos de recogida" Style="{StaticResource Titulo}" />
+                            <Label x:Name="EstadoLabel" Text="Cargando…" Style="{StaticResource Subtitulo}" />
+                        </VerticalStackLayout>
+                        <Button Grid.Column="2" Text="Nuevo" Style="{StaticResource BotonPrincipal}"
+                                Clicked="OnNuevoClicked" VerticalOptions="Start" />
+                    </Grid>
+
+                    <controles:Aviso x:Name="AvisoLista" IsVisible="False" />
+                    <Button x:Name="ReintentarButton" Text="Volver a cargar" IsVisible="False"
+                            Style="{StaticResource BotonSecundario}" HorizontalOptions="Start"
+                            Clicked="OnReintentarClicked" />
+                </VerticalStackLayout>
+            </CollectionView.Header>
+
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="pages:FilaPunto">
+                    <Grid Padding="16,6">
+                        <Border Style="{StaticResource Tarjeta}">
+                            <VerticalStackLayout Spacing="8">
+                                <VerticalStackLayout Spacing="2">
+                                    <Label Text="{Binding Nombre}" FontFamily="RedHatBold" />
+                                    <Label Text="{Binding Direccion}" />
+                                    <Label Text="{Binding Contacto}" FontSize="14" IsVisible="{Binding TieneContacto}" />
+                                    <Label Text="{Binding Email}" Style="{StaticResource Subtitulo}" LineBreakMode="TailTruncation" />
+                                </VerticalStackLayout>
+                                <BoxView HeightRequest="1" Color="{StaticResource Borde}" />
+
+                                <!-- Paquetes y código del QR del punto -->
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                    <Label Text="{Binding Paquetes}" FontFamily="RedHatMedium" FontSize="14" />
+                                    <Label Grid.Column="1" Text="{Binding CodigoQr}" Style="{StaticResource Subtitulo}" />
+                                </Grid>
+                            </VerticalStackLayout>
+                        </Border>
+                    </Grid>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+
+            <CollectionView.Footer>
+                <BoxView HeightRequest="16" Color="Transparent" />
+            </CollectionView.Footer>
+        </CollectionView>
+    </RefreshView>
+</ContentPage>

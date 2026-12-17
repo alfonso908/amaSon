@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="AmaSonReparto.Controles.CampoContrasena">
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+        <Entry x:Name="Entrada" x:FieldModifier="internal"
+               IsPassword="True"
+               IsSpellCheckEnabled="False"
+               IsTextPredictionEnabled="False"
+               HandlerChanged="AlCambiarHandler"
+               BackgroundColor="Transparent"
+               PlaceholderColor="{StaticResource TextoSuave}" />
+        <ImageButton x:Name="Ojo"
+                     Grid.Column="1"
+                     Source="contrasena_mostrar.png"
+                     BackgroundColor="Transparent"
+                     WidthRequest="44"
+                     HeightRequest="44"
+                     Padding="10"
+                     VerticalOptions="Center"
+                     SemanticProperties.Description="Mostrar contraseña"
+                     Clicked="AlPulsarOjo" />
+    </Grid>
+</ContentView>

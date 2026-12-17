@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- Navegación de la app: la primera pantalla de la lista es la que se abre al arrancar. -->
+<Shell
+    x:Class="AmaSonReparto.AppShell"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:pages="clr-namespace:AmaSonReparto.Pages"
+    Title="amaSón"
+    FlyoutBehavior="Disabled">
+
+    <!-- Route es el "nombre" que usamos en Shell.Current.GoToAsync("//login") -->
+    <ShellContent Route="login" ContentTemplate="{DataTemplate pages:LoginPage}" />
+
+    <!-- Secciones del repartidor (se ven tras iniciar sesión, en la cabecera: Controles/Cabecera.xaml).
+         Cada ShellContent es una sección, en este orden. -->
+    <TabBar Route="principal">
+        <ShellContent Title="Inicio" Route="inicio" ContentTemplate="{DataTemplate pages:InicioPage}" />
+        <ShellContent Title="Mapa"     Route="mapa"    ContentTemplate="{DataTemplate pages:MapaPage}" />
+        <ShellContent Title="Pedidos"  Route="pedidos" ContentTemplate="{DataTemplate pages:PedidosPage}" />
+        <ShellContent Title="Mi cuenta"   Route="perfil"  ContentTemplate="{DataTemplate pages:PerfilPage}" />
+    </TabBar>
+
+    <!-- Barra del administrador: todas las rutas en un mapa, la gestión de repartidores, los pedidos y los puntos de recogida.
+         Tras el login, la app va a una barra u otra según el rol que devuelve la API. -->
+    <TabBar Route="admin">
+        <ShellContent Title="Rutas"         Route="rutas"        ContentTemplate="{DataTemplate pages:AdminMapaPage}" />
+        <ShellContent Title="Repartidores" Route="repartidores" ContentTemplate="{DataTemplate pages:RepartidoresPage}" />
+        <ShellContent Title="Pedidos"      Route="pedidos-admin" ContentTemplate="{DataTemplate pages:PedidosAdminPage}" />
+        <ShellContent Title="Puntos"       Route="puntos"        ContentTemplate="{DataTemplate pages:PuntosPage}" />
+        <ShellContent Title="Mi cuenta"       Route="perfil-admin" ContentTemplate="{DataTemplate pages:PerfilPage}" />
+    </TabBar>
+
+    <!-- Barra del punto de recogida: los paquetes que le llegan y su código QR -->
+    <TabBar Route="punto">
+        <ShellContent Title="Paquetes" Route="paquetes"    ContentTemplate="{DataTemplate pages:PaquetesPuntoPage}" />
+        <ShellContent Title="Mi QR"      Route="qr"          ContentTemplate="{DataTemplate pages:QrPuntoPage}" />
+        <ShellContent Title="Mi cuenta"  Route="perfil-punto" ContentTemplate="{DataTemplate pages:PerfilPage}" />
+    </TabBar>
+
+</Shell>

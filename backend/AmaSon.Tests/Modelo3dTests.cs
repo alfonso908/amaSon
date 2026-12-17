@@ -1,0 +1,82 @@
+using AmaSon.Aplicacion.Tienda;
+using SkiaSharp;
+using Xunit;
+
+namespace AmaSon.Tests;
+
+public class Modelo3dTests
+{
+    /// <summary>Foto de prueba: fondo blanco y el producto en gris oscuro donde diga «dentro» (x, y de 0 a 1).</summary>
+    private static byte[] Foto(Func<double, double, bool> dentro)
+    {
+        using var img = new SKBitmap(200, 200);
+        for (var y = 0; y < 200; y++)
+        for (var x = 0; x < 200; x++)
+            img.SetPixel(x, y, dentro(x / 199.0, y / 199.0) ? new SKColor(40, 45, 50) : new SKColor(250, 250, 250));
+        using var png = SKImage.FromBitmap(img).Encode(SKEncodedImageFormat.Png, 100);
+        return png.ToArray();
+    }
+
+    private static (float[] Pos, uint[] Caras) Malla(Modelo3d m) =>
+        (System.Runtime.InteropServices.MemoryMarshal.Cast<byte, float>(Convert.FromBase64String(m.Posiciones)).ToArray(),
+         System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(Convert.FromBase64String(m.Caras)).ToArray());
+
+    private static double Volumen(float[] p, uint[] c)
+    {
+        double v = 0;
+        for (var t = 0; t < c.Length; t += 3)
+        {
+            int a = (int)c[t] * 3, b = (int)c[t + 1] * 3, d = (int)c[t + 2] * 3;
+            v += (p[a] * (p[b + 1] * p[d + 2] - p[b + 2] * p[d + 1]) - p[a + 1] * (p[b] * p[d + 2] - p[b + 2] * p[d])
+                  + p[a + 2] * (p[b] * p[d + 1] - p[b + 1] * p[d])) / 6;
+        }
+        return v;
+    }
+
+    [Fact]
+    public void Un_altavoz_redondo_visto_de_frente_y_desde_arriba_sale_como_un_cilindro_cerrado_y_de_su_tamano()
+    {
+        // 10 cm de ancho y de fondo, 20 de alto: de frente es un rectángulo y desde arriba un círculo
+        var frente = Foto((x, y) => x is > 0.25 and < 0.75 && y is > 0.1 and < 0.9);
+        var circulo = Foto((x, y) => Math.Pow(x - 0.5, 2) + Math.Pow(y - 0.5, 2) < 0.16);
+        var m = GeneradorModelo3d.Generar(10, 20, 10, new Dictionary<string, byte[]>
+        {
+            [GeneradorModelo3d.Delante] = frente, [GeneradorModelo3d.Detras] = frente,
+            [GeneradorModelo3d.Arriba] = circulo, [GeneradorModelo3d.Abajo] = circulo,
+        });
+        var (pos, caras) = Malla(m);
+
+        // Hacia fuera (volumen positivo) y parecido al de un cilindro (π·5²·20 ≈ 1571), no al de la caja (2000)
+        var volumen = Volumen(pos, caras);
+        Assert.InRange(volumen, 1571 * 0.85, 1571 * 1.1);
+
+        // Cerrado: cada arista la comparten exactamente dos triángulos
+        var aristas = new Dictionary<(uint, uint), int>();
+        for (var t = 0; t < caras.Length; t += 3)
+        for (var e = 0; e < 3; e++)
+        {
+            uint a = caras[t + e], b = caras[t + (e + 1) % 3];
+            var clave = a < b ? (a, b) : (b, a);
+            aristas[clave] = aristas.GetValueOrDefault(clave) + 1;
+        }
+        Assert.All(aristas.Values, n => Assert.Equal(2, n));
+
+        // Dentro de sus medidas, y el producto ocupa la mitad central de la foto de delante
+        Assert.All(Enumerable.Range(0, pos.Length / 3), v => Assert.InRange(Math.Abs(pos[v * 3 + 1]), 0, 10.01));
+        var r = m.Vistas[GeneradorModelo3d.Delante];
+        Assert.InRange(r.X0, 0.23, 0.27);
+        Assert.InRange(r.X1, 0.73, 0.77);
+    }
+
+    [Fact]
+    public void Sin_fondo_que_quitar_la_foto_entera_es_el_producto_y_sin_foto_de_delante_no_hay_modelo()
+    {
+        var lleno = Foto((_, _) => true);
+        var m = GeneradorModelo3d.Generar(10, 10, 10, new Dictionary<string, byte[]> { [GeneradorModelo3d.Delante] = lleno });
+        Assert.Equal(new Recorte(0, 0, 1, 1), m.Vistas[GeneradorModelo3d.Delante]);
+        Assert.InRange(Volumen(Malla(m).Pos, Malla(m).Caras), 800, 1050);   // una caja de 10 cm, algo redondeada
+
+        Assert.Throws<ArgumentException>(() => GeneradorModelo3d.Generar(10, 10, 10, new Dictionary<string, byte[]>()));
+        Assert.Throws<ArgumentException>(() => GeneradorModelo3d.Generar(0, 10, 10, new Dictionary<string, byte[]> { [GeneradorModelo3d.Delante] = lleno }));
+    }
+}

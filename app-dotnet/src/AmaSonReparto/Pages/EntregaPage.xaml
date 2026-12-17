@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Confirmar una entrega al llegar al destino (se abre desde el Mapa).
+     Cliente: QR del paquete + DNI + firma; si no está, se lleva al punto de recogida más cercano. Punto de recogida: QR del paquete + QR del punto. -->
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:controles="clr-namespace:AmaSonReparto.Controles"
+             x:Class="AmaSonReparto.Pages.EntregaPage"
+             ControlTemplate="{StaticResource MarcoFormulario}"
+             Title="Entrega">
+
+    <Grid RowDefinitions="Auto,*,Auto,Auto" Padding="16" RowSpacing="14">
+
+        <!-- Botón para volver al mapa y qué se entrega: tipo, código y dirección -->
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+            <controles:BotonVolver VerticalOptions="Start" />
+            <controles:Franja Grid.Column="1" Style="{StaticResource Parada}">
+                <VerticalStackLayout Spacing="2">
+                    <Label x:Name="TipoLabel" Style="{StaticResource Subtitulo}" />
+                    <Label x:Name="DestinoLabel" Style="{StaticResource Seccion}" />
+                    <Label x:Name="DireccionLabel" />
+                </VerticalStackLayout>
+            </controles:Franja>
+        </Grid>
+
+        <ScrollView Grid.Row="1">
+            <VerticalStackLayout Spacing="14">
+                <!-- Paso actual: qué hay que escanear o escribir -->
+                <Label x:Name="PasoLabel" Style="{StaticResource Seccion}" />
+
+                <!-- La cámara (solo en Android); se crea desde el código -->
+                <Border x:Name="MarcoCamara" HeightRequest="300" StrokeThickness="0" BackgroundColor="Black" IsVisible="False">
+                    <Border.StrokeShape>
+                        <RoundRectangle CornerRadius="12" />
+                    </Border.StrokeShape>
+                </Border>
+
+                <!-- Escribir el código a mano (si el QR está dañado, o en el PC sin cámara) / el DNI -->
+                <Grid x:Name="Escribir" ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                    <controles:Campo>
+                        <Entry x:Name="CodigoEntry" Completed="OnUsarClicked" TextTransform="Uppercase" />
+                    </controles:Campo>
+                    <Button Grid.Column="1" Text="Aceptar" Style="{StaticResource BotonSecundario}" Clicked="OnUsarClicked" />
+                </Grid>
+
+                <!-- Lo que ya se ha comprobado -->
+                <Label x:Name="PaqueteOkLabel" FontFamily="RedHatMedium" TextColor="{StaticResource Marca}" IsVisible="False" />
+                <Label x:Name="SegundoOkLabel" FontFamily="RedHatMedium" TextColor="{StaticResource Marca}" IsVisible="False" />
+                <controles:Aviso x:Name="ErrorAviso" Tipo="Error" IsVisible="False" />
+            </VerticalStackLayout>
+        </ScrollView>
+
+        <!-- Firma de quien recoge el paquete. Fuera del ScrollView: si no, al firmar se movería la pantalla -->
+        <VerticalStackLayout x:Name="ZonaFirma" Grid.Row="2" Spacing="6" IsVisible="False">
+            <Border BackgroundColor="{StaticResource Base}" Stroke="{StaticResource BordeCampo}" StrokeThickness="1">
+                <Border.StrokeShape>
+                    <RoundRectangle CornerRadius="8" />
+                </Border.StrokeShape>
+                <controles:PanelFirma x:Name="Firma" HeightRequest="200" Cambiada="OnFirmaCambiada"
+                                      SemanticProperties.Description="Recuadro para firmar" />
+            </Border>
+            <Button Text="Borrar firma" Clicked="OnBorrarFirmaClicked" HorizontalOptions="End"
+                    Style="{StaticResource BotonTexto}" />
+        </VerticalStackLayout>
+
+        <!-- Cancelar solo ocupa lo que su texto; Confirmar, el resto (en el móvil no caben dos mitades) -->
+        <Grid Grid.Row="3" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="10">
+            <!-- Solo a domicilio: cambia el destino al punto de recogida más cercano y avisa al cliente -->
+            <Button x:Name="AusenteButton" Grid.ColumnSpan="2" Text="El cliente no está" Clicked="OnAusenteClicked"
+                    Style="{StaticResource BotonSecundario}" />
+            <Button Grid.Row="1" Text="Cancelar" Clicked="OnCancelarClicked" Style="{StaticResource BotonSecundario}" />
+            <Button x:Name="ConfirmarButton" Grid.Row="1" Grid.Column="1" Text="Confirmar entrega" Clicked="OnConfirmarClicked"
+                    IsEnabled="False" Style="{StaticResource BotonPrincipal}" />
+        </Grid>
+    </Grid>
+</ContentPage>

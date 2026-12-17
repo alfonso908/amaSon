@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Pestaña "Repartidores" del administrador: la lista con el estado de cada ruta,
+     el alta de repartidores nuevos y la baja (o reactivación) de los que ya hay. -->
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:controles="clr-namespace:AmaSonReparto.Controles"
+             xmlns:pages="clr-namespace:AmaSonReparto.Pages"
+             x:Class="AmaSonReparto.Pages.RepartidoresPage"
+             ControlTemplate="{StaticResource MarcoEmpleado}"
+             Title="Repartidores">
+
+    <RefreshView x:Name="Refresco" Refreshing="OnRefrescando" RefreshColor="{StaticResource Marca}">
+        <CollectionView x:Name="Lista" SelectionMode="None">
+            <CollectionView.ItemsLayout>
+                <LinearItemsLayout Orientation="Vertical" ItemSpacing="2" />
+            </CollectionView.ItemsLayout>
+
+            <!-- Cabecera: título, botón de alta y las cifras del día (se desplaza con la lista) -->
+            <CollectionView.Header>
+                <VerticalStackLayout Padding="16,24,16,8" Spacing="16">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                        <controles:BotonVolver VerticalOptions="Start" />
+                        <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                            <Label Text="Repartidores" Style="{StaticResource Titulo}" />
+                            <Label x:Name="EstadoLabel" Style="{StaticResource Subtitulo}" />
+                        </VerticalStackLayout>
+                        <Button Grid.Column="2" Text="Nuevo" Style="{StaticResource BotonPrincipal}"
+                                Clicked="OnNuevoClicked" VerticalOptions="Start" />
+                    </Grid>
+
+                    <!-- Tres cifras: activos, con ruta hoy y de baja. Al tocar una, la lista enseña solo esos
+                         repartidores; la elegida va en verde de marca -->
+                    <Grid x:Name="Cifras" ColumnDefinitions="*,*,*" ColumnSpacing="10" IsVisible="False">
+                        <Border x:Name="ActivosBorder" Style="{StaticResource TarjetaMarca}" Padding="12,10">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Tapped="OnActivosTocado" />
+                            </Border.GestureRecognizers>
+                            <VerticalStackLayout Spacing="0">
+                                <Label x:Name="ActivosLabel" Style="{StaticResource Cifra}" />
+                                <Label x:Name="ActivosTexto" Text="Activos" FontSize="14" />
+                            </VerticalStackLayout>
+                        </Border>
+                        <Border x:Name="EnRutaBorder" Grid.Column="1" Style="{StaticResource Tarjeta}" Padding="12,10">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Tapped="OnEnRutaTocado" />
+                            </Border.GestureRecognizers>
+                            <VerticalStackLayout Spacing="0">
+                                <Label x:Name="EnRutaLabel" Style="{StaticResource Cifra}" />
+                                <Label x:Name="EnRutaTexto" Text="Con ruta" FontSize="14" />
+                            </VerticalStackLayout>
+                        </Border>
+                        <Border x:Name="BajaBorder" Grid.Column="2" Style="{StaticResource Tarjeta}" Padding="12,10">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Tapped="OnBajaTocado" />
+                            </Border.GestureRecognizers>
+                            <VerticalStackLayout Spacing="0">
+                                <Label x:Name="BajaLabel" Style="{StaticResource Cifra}" />
+                                <Label x:Name="BajaTexto" Text="De baja" FontSize="14" />
+                            </VerticalStackLayout>
+                        </Border>
+                    </Grid>
+
+                    <Button x:Name="ReintentarButton"
+                            Text="Volver a cargar"
+                            Style="{StaticResource BotonSecundario}"
+                            Clicked="OnReintentarClicked"
+                            IsVisible="False"
+                            HorizontalOptions="Start" />
+
+                    <Label x:Name="SeccionLabel" Text="Repartidores activos" Style="{StaticResource Seccion}" />
+                    <controles:Aviso x:Name="VacioAviso" Tipo="Vacio" IsVisible="False" />
+                </VerticalStackLayout>
+            </CollectionView.Header>
+
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="pages:FilaRepartidor">
+                    <Grid Padding="16,5">
+                        <Border Style="{StaticResource Tarjeta}">
+                            <VerticalStackLayout Spacing="12">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                    <VerticalStackLayout Spacing="2">
+                                        <Label Text="{Binding Nombre}" FontFamily="RedHatBold" />
+                                        <Label Text="{Binding Email}" Style="{StaticResource Subtitulo}"
+                                               LineBreakMode="TailTruncation" />
+                                    </VerticalStackLayout>
+                                    <!-- "Activo" o "De baja" -->
+                                    <controles:EtiquetaEstado Grid.Column="1" VerticalOptions="Start"
+                                                              Estado="{Binding Tono}" Texto="{Binding TextoEstado}" />
+                                </Grid>
+
+                                <!-- Su ruta de hoy: furgoneta, estado y barra de entregas -->
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                    <Label Text="{Binding Ruta}" FontSize="14" VerticalOptions="Center" />
+                                    <Label Grid.Column="1" Text="{Binding Progreso}" IsVisible="{Binding TienePaquetes}"
+                                           FontSize="14" FontFamily="RedHatBold" VerticalOptions="Center" />
+                                </Grid>
+                                <ProgressBar Style="{StaticResource Progreso}"
+                                             Progress="{Binding Avance}" IsVisible="{Binding TienePaquetes}" />
+
+                                <!-- "Ver ruta" es la acción principal; dar de baja (o reactivar) queda
+                                     como un enlace a la derecha, para no pulsarlo sin querer -->
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                    <Button Text="Ver ruta"
+                                            Style="{StaticResource BotonSecundario}"
+                                            IsEnabled="{Binding TieneRuta}"
+                                            Clicked="OnVerRutaClicked"
+                                            CommandParameter="{Binding .}" />
+                                    <Button Grid.Column="1"
+                                            Text="{Binding TextoBoton}"
+                                            Style="{StaticResource BotonTexto}"
+                                            TextColor="{Binding ColorBoton}"
+                                            Clicked="OnCambiarActivoClicked"
+                                            CommandParameter="{Binding .}" />
+                                </Grid>
+                            </VerticalStackLayout>
+                        </Border>
+                    </Grid>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+            <CollectionView.Footer>
+                <BoxView HeightRequest="16" Color="Transparent" />
+            </CollectionView.Footer>
+        </CollectionView>
+    </RefreshView>
+</ContentPage>

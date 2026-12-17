@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:controles="clr-namespace:AmaSonReparto.Controles"
+             xmlns:mapsui="clr-namespace:Mapsui.UI.Maui;assembly=Mapsui.UI.Maui"
+             x:Class="AmaSonReparto.Pages.MapaPage"
+             ControlTemplate="{StaticResource MarcoEmpleado}"
+             Title="Mapa">
+
+    <Grid RowDefinitions="Auto,*,Auto" BackgroundColor="{StaticResource Base}">
+        <!-- Reservar el área visible evita que la ficha tape la posición o la atribución. -->
+        <mapsui:MapControl Grid.Row="1" x:Name="Mapa" />
+
+        <!-- Encima del mapa, para tenerlos a mano también sin paneles. A la izquierda: a la derecha va la atribución -->
+        <HorizontalStackLayout Grid.Row="1" Margin="8" Spacing="8" HorizontalOptions="Start" VerticalOptions="End"
+                               InputTransparent="True" CascadeInputTransparent="False">
+            <Button x:Name="SoloMapaButton" Text="Solo mapa" Clicked="OnSoloMapaClicked" Style="{StaticResource BotonSecundario}"
+                    FontSize="14" HeightRequest="40" MinimumHeightRequest="40" Padding="12,0" />
+            <Button x:Name="Camara" Text="Centrar" IsVisible="False" Clicked="CambiarCamara" Style="{StaticResource BotonSecundario}"
+                    FontSize="14" HeightRequest="40" MinimumHeightRequest="40" Padding="12,0" />
+        </HorizontalStackLayout>
+
+        <!-- Las herramientas de desarrollo no ocupan espacio en la ficha de reparto. -->
+        <Button Grid.Row="1" x:Name="DevButton" IsVisible="False" Text="DEV" Margin="10"
+                HorizontalOptions="End" VerticalOptions="Start" Style="{StaticResource BotonMarca}"
+                TextColor="{StaticResource Boton}" WidthRequest="46" HeightRequest="46"
+                FontSize="12" Padding="0" Clicked="AlternarDemo" SemanticProperties.Description="Mostrar u ocultar simulación" />
+        <Border Grid.Row="1" x:Name="PanelDemo" IsVisible="False" Margin="8,10,64,10" Padding="10"
+                VerticalOptions="Start" HorizontalOptions="End" BackgroundColor="{StaticResource Marca}"
+                StrokeThickness="0" StrokeShape="RoundRectangle 8">
+            <ScrollView>
+                <VerticalStackLayout Spacing="6">
+                    <Label Text="Simulación" FontFamily="RedHatBold" FontSize="15" HorizontalOptions="Center"
+                           TextColor="{StaticResource Boton}" />
+                    <Button x:Name="SimularButton" Text="Simular" Clicked="OnSimularClicked" Style="{StaticResource BotonPrincipal}" />
+                    <Button x:Name="ReiniciarButton" Text="Reiniciar" Style="{StaticResource AccionRuta}"
+                            Clicked="OnReiniciarClicked" IsVisible="False" />
+                    <Button x:Name="DesviarButton" Text="Desviar" Style="{StaticResource AccionRuta}"
+                            Clicked="OnDesviarClicked" IsVisible="False" />
+                    <Button x:Name="SalirDemoButton" Text="Salir de la demo" Style="{StaticResource AccionRuta}"
+                            Clicked="SalirDemo" IsVisible="False" />
+                </VerticalStackLayout>
+            </ScrollView>
+        </Border>
+
+        <!-- Panel de arriba: la siguiente indicación ("En 100 m, gire a la derecha...") -->
+        <Border x:Name="PanelIndicacion"
+                VerticalOptions="Start"
+                Margin="0"
+                Padding="12,8"
+                BackgroundColor="{StaticResource Marca}"
+                StrokeThickness="0">
+            <Border.StrokeShape>
+                <RoundRectangle CornerRadius="0" />
+            </Border.StrokeShape>
+
+            <Grid ColumnDefinitions="32,*,Auto" ColumnSpacing="10">
+                <controles:BotonVolver Grid.Column="2" VerticalOptions="Start" />
+                <!-- Flecha de la maniobra y, en las rotondas, qué salida tomar -->
+                <VerticalStackLayout VerticalOptions="Center" Spacing="0">
+                    <Label x:Name="FlechaLabel"
+                           Text="↑"
+                           FontSize="30"
+                           TextColor="{StaticResource Boton}"
+                           HorizontalOptions="Center" />
+                    <Label x:Name="SalidaLabel"
+                           FontSize="12"
+                           FontFamily="RedHatBold"
+                           TextColor="{StaticResource Boton}"
+                           HorizontalOptions="Center"
+                           IsVisible="False" />
+                </VerticalStackLayout>
+
+                <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                    <Label x:Name="DistanciaManiobraLabel"
+                           Text="Cargando ruta…"
+                           FontSize="20"
+                           FontFamily="RedHatBold"
+                           TextColor="{StaticResource Base}" />
+                    <Label x:Name="InstruccionLabel" MaxLines="2" LineBreakMode="TailTruncation"
+                           FontSize="14"
+                           TextColor="{StaticResource Base}" />
+                    <Label x:Name="LuegoLabel" MaxLines="1" LineBreakMode="TailTruncation"
+                           FontSize="12"
+                           TextColor="{StaticResource Boton}"
+                           IsVisible="False" />
+                </VerticalStackLayout>
+            </Grid>
+        </Border>
+
+        <Border x:Name="Ficha" Grid.Row="2" Padding="12,8"
+                BackgroundColor="{StaticResource Base}" Stroke="{StaticResource Borde}"
+                StrokeThickness="1">
+            <ScrollView x:Name="AccionesScroll">
+                <VerticalStackLayout Spacing="6">
+                    <VerticalStackLayout Spacing="0">
+                        <Label x:Name="FurgonetaLabel" Style="{StaticResource Subtitulo}" FontSize="12"
+                               MaxLines="1" LineBreakMode="TailTruncation" />
+                        <Label x:Name="RestanteLabel" FontSize="16" FontFamily="RedHatBold"
+                               TextColor="{StaticResource Marca}" />
+                    </VerticalStackLayout>
+                    <Border x:Name="Proximidad" IsVisible="False" Padding="12,6"
+                            BackgroundColor="{StaticResource Marca}" StrokeThickness="0" StrokeShape="RoundRectangle 8">
+                        <Label x:Name="ProximidadLabel" FontSize="16" FontFamily="RedHatBold"
+                               TextColor="{StaticResource Boton}" />
+                    </Border>
+                    <Label x:Name="DestinoLabel" FontSize="15" MaxLines="2" LineBreakMode="TailTruncation" FontFamily="RedHatMedium"
+                           TextColor="{StaticResource Marca}" SemanticProperties.Hint="Toca para copiar la dirección">
+                        <Label.GestureRecognizers>
+                            <TapGestureRecognizer Tapped="Copiar" />
+                        </Label.GestureRecognizers>
+                    </Label>
+                    <Label x:Name="RedLabel" FontSize="14" FontFamily="RedHatMedium" IsVisible="False"
+                           TextColor="{StaticResource Error}" />
+                    <Label x:Name="GpsLabel" FontSize="14" TextColor="{StaticResource Error}" IsVisible="False" Padding="0,6">
+                        <Label.GestureRecognizers>
+                            <TapGestureRecognizer Tapped="ReintentarGps" />
+                        </Label.GestureRecognizers>
+                    </Label>
+                    <VerticalStackLayout x:Name="AccionesParada" Spacing="6">
+                        <Button x:Name="ReintentarButton" Text="Reintentar" Style="{StaticResource BotonMarca}"
+                                Clicked="OnReintentarClicked" IsVisible="False" IsEnabled="False"/>
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                            <Button x:Name="NavegarButton" Text="Navegar" Style="{StaticResource AccionRuta}" Padding="16,4"
+                                    Clicked="Navegar" IsVisible="False"
+                                    SemanticProperties.Description="Abrir en mapas del dispositivo"/>
+                            <Button Grid.Column="1" x:Name="EntregarButton" Text="Verificar entrega" Style="{StaticResource BotonPrincipal}"
+                                    Clicked="OnEntregarClicked" IsVisible="False" />
+                        </Grid>
+                    </VerticalStackLayout>
+                </VerticalStackLayout>
+            </ScrollView>
+        </Border>
+    </Grid>
+</ContentPage>

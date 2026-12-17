@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Pestaña "Inicio" del repartidor, como /reparto en la web: su ruta de hoy, cuánto lleva y la parada siguiente. -->
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:controles="clr-namespace:AmaSonReparto.Controles"
+             x:Class="AmaSonReparto.Pages.InicioPage" Title="Inicio"
+             ControlTemplate="{StaticResource MarcoEmpleado}">
+    <ContentPage.Resources>
+        <Style x:Key="Dato" TargetType="Label" BasedOn="{StaticResource Cifra}">
+            <Setter Property="HorizontalTextAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="Pie" TargetType="Label" BasedOn="{StaticResource Subtitulo}">
+            <Setter Property="HorizontalTextAlignment" Value="Center"/>
+        </Style>
+        <!-- Botón transparente encima de una cifra, para poder tocarla -->
+        <Style x:Key="TocarCifra" TargetType="Button">
+            <Setter Property="BackgroundColor" Value="Transparent"/>
+            <Setter Property="MinimumHeightRequest" Value="48"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="BorderWidth" Value="0"/>
+        </Style>
+    </ContentPage.Resources>
+    <Grid>
+        <RefreshView x:Name="Refrescar" Refreshing="Actualizar" RefreshColor="{StaticResource Marca}">
+            <ScrollView x:Name="Scroll">
+                <VerticalStackLayout Padding="16,24" Spacing="20" MaximumWidthRequest="704" HorizontalOptions="Fill">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <VerticalStackLayout VerticalOptions="Center" Spacing="2">
+                            <Label Text="Mi ruta de hoy" Style="{StaticResource Titulo}"/>
+                            <Label x:Name="Saludo" Style="{StaticResource Subtitulo}"/>
+                        </VerticalStackLayout>
+                        <Grid Grid.Column="1" VerticalOptions="Start">
+                            <Button x:Name="Campana" ImageSource="inicio_campana.png" SemanticProperties.Description="Avisos"
+                                    WidthRequest="44" HeightRequest="44" Padding="0"
+                                    Style="{StaticResource BotonSecundario}" Clicked="VerAvisos"/>
+                            <Ellipse x:Name="SinLeer" InputTransparent="True" IsVisible="False" Fill="{StaticResource Aviso}"
+                                     Stroke="White" StrokeThickness="1" HeightRequest="12" WidthRequest="12"
+                                     Margin="0,7,7,0" VerticalOptions="Start" HorizontalOptions="End"/>
+                        </Grid>
+                    </Grid>
+                    <ActivityIndicator x:Name="Espera" Color="{StaticResource Marca}" IsVisible="False"/>
+                    <VerticalStackLayout x:Name="Problema" IsVisible="False" Spacing="12">
+                        <controles:Aviso x:Name="Error" Tipo="Error"/>
+                        <Button Text="Reintentar" Style="{StaticResource BotonSecundario}" HorizontalOptions="Start" Clicked="Actualizar"/>
+                    </VerticalStackLayout>
+                    <VerticalStackLayout x:Name="SinRuta" Spacing="12" IsVisible="False">
+                        <controles:Aviso Tipo="Vacio" Texto="Hoy no tienes ninguna ruta asignada."/>
+                        <Button Text="Actualizar" Style="{StaticResource BotonSecundario}" HorizontalOptions="Start" Clicked="Actualizar"/>
+                    </VerticalStackLayout>
+                    <VerticalStackLayout x:Name="Panel" IsVisible="False" Spacing="20">
+                        <!-- La ruta: estado, avance y el botón para empezarla o seguir -->
+                        <Border Style="{StaticResource Tarjeta}">
+                            <VerticalStackLayout Spacing="12">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                    <Label x:Name="Numero" Style="{StaticResource Seccion}" VerticalOptions="Center"/>
+                                    <controles:EtiquetaEstado x:Name="Estado" Grid.Column="1"/>
+                                </Grid>
+                                <Label x:Name="Distancia" FontSize="14"/>
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                    <Label x:Name="Progreso" Style="{StaticResource Cifra}"/>
+                                    <Label x:Name="Porcentaje" Grid.Column="1" Style="{StaticResource Subtitulo}" VerticalOptions="Center"/>
+                                </Grid>
+                                <ProgressBar x:Name="Barra" Style="{StaticResource Progreso}" HeightRequest="8"/>
+                                <Button x:Name="Accion" Style="{StaticResource BotonPrincipal}" MinimumHeightRequest="56"
+                                        FontSize="18" Clicked="Actuar" ContentLayout="Left,8"/>
+                            </VerticalStackLayout>
+                        </Border>
+                        <controles:Aviso x:Name="AvisoPlan" Tipo="Alerta" IsVisible="False"/>
+
+                        <!-- La parada siguiente, con el borde lima que lleva en la web -->
+                        <VerticalStackLayout Spacing="12">
+                            <Label x:Name="Siguiente" Style="{StaticResource Seccion}"/>
+                            <Border Stroke="{StaticResource Boton}" StrokeThickness="3" StrokeShape="RoundRectangle 14"
+                                    BackgroundColor="{StaticResource Boton}" Padding="0">
+                                <controles:Franja Style="{StaticResource Parada}" Stroke="{StaticResource Marca}" StrokeThickness="2">
+                                    <VerticalStackLayout Spacing="8">
+                                        <Label x:Name="Direccion" FontFamily="RedHatBold" FontSize="19"/>
+                                        <Label x:Name="Detalle"/>
+                                        <FlexLayout x:Name="DatosParada" Wrap="Wrap" AlignItems="Center">
+                                            <HorizontalStackLayout x:Name="GrupoPaquetes" Spacing="6" Margin="0,3,16,3">
+                                                <Image Source="inicio_paquete.png" WidthRequest="16" HeightRequest="16"/>
+                                                <Label x:Name="Paquetes" FontSize="14" FontFamily="RedHatMedium"/>
+                                            </HorizontalStackLayout>
+                                            <HorizontalStackLayout x:Name="GrupoTramo" Spacing="6" Margin="0,3,16,3">
+                                                <Image Source="inicio_tramo.png" WidthRequest="16" HeightRequest="16"/>
+                                                <Label x:Name="Tramo" FontSize="14" FontFamily="RedHatMedium"/>
+                                            </HorizontalStackLayout>
+                                            <HorizontalStackLayout x:Name="GrupoMinutos" Spacing="6" Margin="0,3,0,3">
+                                                <Image Source="inicio_reloj.png" WidthRequest="16" HeightRequest="16"/>
+                                                <Label x:Name="Minutos" FontSize="14" FontFamily="RedHatMedium"/>
+                                            </HorizontalStackLayout>
+                                        </FlexLayout>
+                                    </VerticalStackLayout>
+                                </controles:Franja>
+                            </Border>
+                        </VerticalStackLayout>
+
+                        <!-- Las cifras del día: al tocar una se abren esos pedidos -->
+                        <VerticalStackLayout Spacing="12">
+                            <Label Text="Paquetes" Style="{StaticResource Seccion}"/>
+                            <Border Style="{StaticResource Tarjeta}" Padding="8,12">
+                                <Grid ColumnDefinitions="*,1,*,1,*" RowDefinitions="Auto,Auto">
+                                    <BoxView Grid.Column="1" Grid.RowSpan="2" Color="{StaticResource Borde}"/>
+                                    <BoxView Grid.Column="3" Grid.RowSpan="2" Color="{StaticResource Borde}"/>
+                                    <Label x:Name="Hechos" Style="{StaticResource Dato}"/>
+                                    <Label x:Name="Pendientes" Grid.Column="2" Style="{StaticResource Dato}"/>
+                                    <Label x:Name="Cancelados" Grid.Column="4" Style="{StaticResource Dato}"/>
+                                    <Label Grid.Row="1" Text="Entregados" Style="{StaticResource Pie}"/>
+                                    <Label Grid.Row="1" Grid.Column="2" Text="Pendientes" Style="{StaticResource Pie}"/>
+                                    <Label Grid.Row="1" Grid.Column="4" Text="Cancelados" Style="{StaticResource Pie}"/>
+                                    <Button Grid.RowSpan="2" Style="{StaticResource TocarCifra}"
+                                            CommandParameter="entregados" Clicked="VerPedidos" SemanticProperties.Description="Ver pedidos entregados"/>
+                                    <Button Grid.Column="2" Grid.RowSpan="2" Style="{StaticResource TocarCifra}"
+                                            CommandParameter="pendientes" Clicked="VerPedidos" SemanticProperties.Description="Ver pedidos pendientes"/>
+                                    <Button Grid.Column="4" Grid.RowSpan="2" Style="{StaticResource TocarCifra}"
+                                            CommandParameter="cancelados" Clicked="VerPedidos" SemanticProperties.Description="Ver pedidos cancelados"/>
+                                </Grid>
+                            </Border>
+                        </VerticalStackLayout>
+                        <VerticalStackLayout Spacing="12">
+                            <Label Text="Devoluciones" Style="{StaticResource Seccion}"/>
+                            <Border Style="{StaticResource Tarjeta}" Padding="8,12">
+                                <Grid ColumnDefinitions="*,1,*" RowDefinitions="Auto,Auto">
+                                    <BoxView Grid.Column="1" Grid.RowSpan="2" Color="{StaticResource Borde}"/>
+                                    <Label x:Name="Recogidas" Style="{StaticResource Dato}"/>
+                                    <Label x:Name="PorRecoger" Grid.Column="2" Style="{StaticResource Dato}"/>
+                                    <Label Grid.Row="1" Text="Recogidas" Style="{StaticResource Pie}"/>
+                                    <Label Grid.Row="1" Grid.Column="2" Text="Pendientes" Style="{StaticResource Pie}"/>
+                                    <Button Grid.RowSpan="2" Style="{StaticResource TocarCifra}"
+                                            CommandParameter="recogidas" Clicked="VerPedidos" SemanticProperties.Description="Ver devoluciones recogidas"/>
+                                    <Button Grid.Column="2" Grid.RowSpan="2" Style="{StaticResource TocarCifra}"
+                                            CommandParameter="porRecoger" Clicked="VerPedidos" SemanticProperties.Description="Ver devoluciones pendientes"/>
+                                </Grid>
+                            </Border>
+                        </VerticalStackLayout>
+                    </VerticalStackLayout>
+                </VerticalStackLayout>
+            </ScrollView>
+        </RefreshView>
+        <Grid x:Name="Hoja" IsVisible="False" BackgroundColor="#80162419" RowDefinitions="*,Auto">
+            <Button BackgroundColor="Transparent" CornerRadius="0" Clicked="Cerrar" SemanticProperties.Description="Cerrar panel"/>
+            <Border Grid.Row="1" StrokeThickness="0" StrokeShape="RoundRectangle 12,12,0,0" BackgroundColor="{StaticResource Base}"
+                    Padding="20,12,20,20" MaximumWidthRequest="704">
+                <Grid RowDefinitions="Auto,*" RowSpacing="8">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <Label x:Name="TituloHoja" Style="{StaticResource Seccion}" VerticalOptions="Center"/>
+                        <Button Grid.Column="1" Text="Cerrar" Style="{StaticResource BotonTexto}" Clicked="Cerrar"/>
+                    </Grid>
+                    <ScrollView Grid.Row="1" x:Name="DetalleScroll">
+                        <VerticalStackLayout Spacing="12">
+                            <Label x:Name="Descripcion" Style="{StaticResource Subtitulo}"/>
+                            <VerticalStackLayout x:Name="Filas" Spacing="10"/>
+                        </VerticalStackLayout>
+                    </ScrollView>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</ContentPage>

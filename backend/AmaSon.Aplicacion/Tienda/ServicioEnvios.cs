@@ -1,0 +1,127 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using AmaSon.Aplicacion.Administracion;
+using AmaSon.Aplicacion.Comun;
+using AmaSon.Dominio.Entidades;
+using AmaSon.Infraestructura.Datos;
+using Microsoft.EntityFrameworkCore;
+
+namespace AmaSon.Aplicacion.Tienda;
+
+/// <param name="Precio">Sin IVA.</param>
+public sealed record TarifaEnvio(int Id, string Tipo, string Tamano, decimal PesoMaxKg, decimal Precio);
+
+/// <param name="CosteRecogida">Lo que se suma si pasamos a recogerlo, sin IVA.</param>
+/// <param name="Almacen">Dónde se lleva si no se contrata la recogida.</param>
+public sealed record OpcionesEnvio(
+    List<TarifaEnvio> Tarifas, decimal CosteRecogida, decimal IvaPorcentaje, string? Almacen, DateOnly RecogidaDesde, DateOnly RecogidaHasta,
+    string Nombre, string? Telefono, List<DireccionCliente> Direcciones);
+
+/// <param name="Nombre">Quién lo entrega (origen) o quién lo recibe (destino).</param>
+public sealed record ExtremoEnvio(string? Nombre, string? Telefono, string? Direccion, string? Ciudad, string? CodigoPostal);
+
+/// <param name="Contenido">carta, regalo u otro. Una carta va con las tarifas de carta; lo demás, con las de paquete.</param>
+/// <param name="FechaRecogida">Con la franja (manana o tarde), si quiere que pasemos a recogerlo. Sin ellas, lo lleva al almacén.</param>
+public sealed record PeticionEnvio(
+    string? Contenido, int? IdTarifa, decimal? PesoKg, ExtremoEnvio? Origen, ExtremoEnvio? Destino, string? EmailDestino,
+    DateOnly? FechaRecogida, string? FranjaRecogida);
+
+/// <summary>
+/// Envíos que contrata un cliente desde la web: cartas, regalos u otros. Es un pedido de tipo "envio" con su paquete y un
+/// solo pago con tarjeta. Cuando se paga queda confirmado (no hay stock que revisar) y entra en el reparto.
+/// </summary>
+public sealed class ServicioEnvios(AmasonContext bd, ServicioPedidos pedidos)
+{
+    public const int DiasParaRecoger = 14;
+    public static readonly string[] Contenidos = ["carta", "regalo", "otro"];
+
+    /// <summary>A qué hora empieza y acaba cada franja.</summary>
+    public static readonly IReadOnlyDictionary<string, (TimeOnly Desde, TimeOnly Hasta)> Franjas = new Dictionary<string, (TimeOnly, TimeOnly)>
+    {
+        ["manana"] = (new(9, 0), new(14, 0)), ["tarde"] = (new(15, 0), new(20, 0)),
+    };
+
+    private static DateOnly Hoy => DateOnly.FromDateTime(DateTime.Today);
+
+    public async Task<OpcionesEnvio> OpcionesAsync(int yo, CancellationToken ct = default)
+    {
+        var compra = await pedidos.OpcionesAsync(yo, ct);
+        var tarifas = await bd.Tarifa.AsNoTracking().Where(t => t.Activa != false).OrderBy(t => t.TipoEnvio).ThenBy(t => t.PesoMaxKg)
+            .Select(t => new TarifaEnvio(t.IdTarifa, t.TipoEnvio, t.Tamano, t.PesoMaxKg, t.Precio)).ToListAsync(ct);
+        var almacen = await bd.Almacen.AsNoTracking().Where(a => a.Activo != false).OrderBy(a => a.IdAlmacen)
+            .Select(a => a.Direccion + ", " + a.CodigoPostal + " " + a.Ciudad).FirstOrDefaultAsync(ct);
+        return new OpcionesEnvio(tarifas, await AjusteAsync("coste_recogida", 0, ct), await AjusteAsync("iva_general", 21, ct), almacen,
+            Hoy.AddDays(1), Hoy.AddDays(DiasParaRecoger), compra.Nombre, compra.Telefono, compra.Direcciones);
+    }
+
+    public async Task<PedidoCreado> CrearAsync(int yo, PeticionEnvio p, CancellationToken ct = default)
+    {
+        var cliente = await pedidos.ClienteAsync(yo, ct);
+        if (!Contenidos.Contains(p.Contenido)) throw new ExcepcionNegocio(400, "Elige qué quieres enviar.");
+        var tipo = p.Contenido == "carta" ? "carta" : "paquete";
+        var tarifa = await bd.Tarifa.AsNoTracking().FirstOrDefaultAsync(t => t.IdTarifa == p.IdTarifa && t.TipoEnvio == tipo && t.Activa != false, ct)
+                     ?? throw new ExcepcionNegocio(400, "Elige el tamaño del envío.");
+        if (p.PesoKg is not (>= 0.01m) || decimal.Round(p.PesoKg.Value, 2) != p.PesoKg)
+            throw new ExcepcionNegocio(400, "Escribe el peso en kg, con dos decimales como mucho.");
+        if (p.PesoKg > tarifa.PesoMaxKg)
+            throw new ExcepcionNegocio(400, $"Ese tamaño admite hasta {tarifa.PesoMaxKg.ToString("0.##", CultureInfo.GetCultureInfo("es-ES"))} kg. Elige uno mayor.");
+        var origen = Comprobar(p.Origen, "de quien lo envía");
+        var destino = Comprobar(p.Destino, "de quien lo recibe");
+        var email = Validaciones.Limpio(p.EmailDestino);
+        if (email is not null && !Validaciones.EsEmail(email)) throw new ExcepcionNegocio(400, "El correo de quien lo recibe no es válido.");
+
+        var recoger = p.FechaRecogida is not null || p.FranjaRecogida is not null;
+        if (recoger)
+        {
+            if (p.FechaRecogida is not { } dia || dia <= Hoy || dia > Hoy.AddDays(DiasParaRecoger))
+                throw new ExcepcionNegocio(400, $"Elige un día de recogida entre mañana y dentro de {DiasParaRecoger} días.");
+            if (p.FranjaRecogida is null || !Franjas.ContainsKey(p.FranjaRecogida)) throw new ExcepcionNegocio(400, "Elige la franja: por la mañana o por la tarde.");
+        }
+
+        var precio = tarifa.Precio + (recoger ? await AjusteAsync("coste_recogida", 0, ct) : 0);
+        var impuestos = Math.Round(precio * await AjusteAsync("iva_general", 21, ct) / 100, 2, MidpointRounding.AwayFromZero);
+
+        await using var transaccion = bd.Database.CurrentTransaction is null ? await bd.Database.BeginTransactionAsync(ct) : null;
+        var pedido = new Pedido
+        {
+            IdCliente = cliente.IdCliente, Tipo = "envio", Fecha = DateTime.Now, Canal = "web", Estado = "pendiente", FormaPago = "tarjeta",
+            Subtotal = 0, CosteEnvio = precio, Impuestos = impuestos, Total = precio + impuestos,
+        };
+        bd.Pedido.Add(pedido);
+        await bd.SaveChangesAsync(ct);
+        var diasEntrega = (int)await AjusteAsync("dias_entrega", 3, ct);
+        bd.Paquete.Add(new Paquete
+        {
+            NumeroSeguimiento = await pedidos.NuevoNumeroSeguimientoAsync(ct), CodigoQr = Guid.NewGuid().ToString(),
+            CodigoRecogida = RandomNumberGenerator.GetInt32(0, 10000).ToString("D4"),
+            IdEmpresa = await bd.Empresa.Where(e => e.Tipo == "propia").Select(e => e.IdEmpresa).FirstAsync(ct),
+            IdCliente = cliente.IdCliente, IdPedido = pedido.IdPedido, IdTarifa = tarifa.IdTarifa, TipoEntrega = "domicilio",
+            Contenido = p.Contenido, PesoKg = p.PesoKg.Value, Estado = "en_preparacion",
+            NombreOrigen = origen.Nombre, TelefonoOrigen = origen.Telefono, DireccionOrigen = origen.Calle, CpOrigen = origen.Cp,
+            NombreDestinatario = destino.Nombre, TelefonoDestino = destino.Telefono, DireccionDestino = destino.Calle, CpDestino = destino.Cp,
+            EmailDestinatario = email, FechaRecogida = p.FechaRecogida, FranjaRecogida = p.FranjaRecogida,
+            FechaEstimada = (p.FechaRecogida ?? Hoy).ToDateTime(TimeOnly.MinValue).AddDays(diasEntrega),
+        });
+        var pago = new Pago { IdPedido = pedido.IdPedido, Importe = pedido.Total, Metodo = "tarjeta", Estado = "pendiente", Fecha = DateTime.Now };
+        bd.Pago.Add(pago);
+        await bd.SaveChangesAsync(ct);
+        var formulario = await pedidos.IniciarPagoAsync(pago, pedido.IdPedido, ct);
+        if (transaccion is not null) await transaccion.CommitAsync(ct);
+        return new PedidoCreado(pedido.IdPedido, formulario);
+    }
+
+    /// <summary>Nombre, teléfono y dirección, ya comprobados. La calle lleva la ciudad, como en el resto de paquetes.</summary>
+    private static (string Nombre, string Telefono, string Calle, string Cp) Comprobar(ExtremoEnvio? e, string quien)
+    {
+        var nombre = ServicioFichas.Texto(e?.Nombre, 150, $"el nombre {quien}", obligatorio: true)!;
+        var telefono = Validaciones.TelefonoLimpio(e?.Telefono) ?? throw new ExcepcionNegocio(400, $"Escribe el teléfono {quien}.");
+        var direccion = ServicioFichas.Texto(e?.Direccion, 150, $"la dirección {quien}", obligatorio: true)!;
+        var ciudad = ServicioFichas.Texto(e?.Ciudad, 100, $"la ciudad {quien}", obligatorio: true)!;
+        if (!Validaciones.EsCodigoPostal(e?.CodigoPostal)) throw new ExcepcionNegocio(400, $"El código postal {quien} no es válido: son 5 cifras, por ejemplo 28013.");
+        return (nombre, telefono, $"{direccion}, {ciudad}", e!.CodigoPostal!.Trim());
+    }
+
+    private async Task<decimal> AjusteAsync(string clave, decimal porDefecto, CancellationToken ct) =>
+        decimal.TryParse(await bd.Configuracion.Where(c => c.Clave == clave).Select(c => c.Valor).FirstOrDefaultAsync(ct),
+            NumberStyles.Number, CultureInfo.InvariantCulture, out var v) ? v : porDefecto;
+}

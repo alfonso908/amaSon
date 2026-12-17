@@ -1,0 +1,74 @@
+using AmaSon.Api.Middleware;
+using AmaSon.Api.Seguridad;
+using AmaSon.Aplicacion.Colaboradores;
+using AmaSon.Aplicacion.Permisos;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace AmaSon.Api.Controllers;
+
+/// <summary>Pantalla del punto de recogida. El servicio comprueba que quien llama es un punto aprobado y que el paquete es suyo.</summary>
+[ApiController]
+[Route("api/punto")]
+[Authorize]
+public sealed class PuntoController(ServicioPunto punto) : ControllerBase
+{
+    private int Yo => User.IdUsuario()!.Value;
+
+    [HttpGet]
+    public Task<ResumenPunto> Resumen(CancellationToken ct) => punto.ResumenAsync(Yo, ct);
+
+    [HttpPost("entregar")]
+    [Accion("entregar_en_punto", "paquete")]
+    [RequestSizeLimit(1024 * 1024)]
+    public async Task<IActionResult> Entregar(PeticionEntregaPunto p, CancellationToken ct) =>
+        Ok(new { numero = await punto.EntregarAsync(Yo, p, ct) });
+
+    [HttpPost("devoluciones")]
+    [Accion("recibir_devolucion", "devolucion")]
+    public async Task<IActionResult> Devolucion(PeticionDevolucionPunto p, CancellationToken ct) =>
+        StatusCode(201, new { id = await punto.RecibirDevolucionAsync(Yo, p, ct) });
+}
+
+/// <summary>Facturas de la empresa colaboradora (sus paquetes y su seguimiento están en /api/seguimiento).</summary>
+[ApiController]
+[Route("api/empresa")]
+[Authorize]
+public sealed class EmpresaController(ServicioEmpresa empresa) : ControllerBase
+{
+    [HttpGet("facturas")]
+    public Task<FacturasEmpresa> Facturas(CancellationToken ct) => empresa.FacturasAsync(User.IdUsuario()!.Value, ct);
+
+    /// <summary>Pasos del seguimiento de sus paquetes desde una fecha, para el programa de la empresa (docs/api-empresas.md).</summary>
+    [HttpGet("novedades")]
+    public Task<Novedades> Novedades([FromQuery] DateTime? desde, CancellationToken ct) =>
+        empresa.NovedadesAsync(User.IdUsuario()!.Value, desde, ct);
+}
+
+/// <summary>Altas de puntos de recogida, desde logística.</summary>
+[ApiController]
+[Route("api/logistica/puntos")]
+public sealed class AltaPuntosController(ServicioAltaPuntos altas) : ControllerBase
+{
+    [HttpGet]
+    [Permiso("puntos", NivelPermiso.Leer)]
+    public Task<List<PuntoAlta>> Listar([FromQuery] string? estado, CancellationToken ct) => altas.ListarAsync(estado, ct);
+
+    [HttpPost("{id:int}/aprobar")]
+    [Accion("aprobar_punto", "punto_colaborador")]
+    [Permiso("puntos", NivelPermiso.Editar)]
+    public async Task<IActionResult> Aprobar(int id, PeticionAprobarPunto p, CancellationToken ct)
+    {
+        await altas.AprobarAsync(id, p, User.IdUsuario()!.Value, ct);
+        return NoContent();
+    }
+
+    [HttpPost("{id:int}/rechazar")]
+    [Accion("rechazar_punto", "punto_colaborador")]
+    [Permiso("puntos", NivelPermiso.Editar)]
+    public async Task<IActionResult> Rechazar(int id, CancellationToken ct)
+    {
+        await altas.RechazarAsync(id, ct);
+        return NoContent();
+    }
+}

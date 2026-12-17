@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Formulario para dar de alta a un repartidor. Se abre encima de la lista (modal). -->
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:controles="clr-namespace:AmaSonReparto.Controles"
+             x:Class="AmaSonReparto.Pages.NuevoRepartidorPage"
+             ControlTemplate="{StaticResource MarcoFormulario}">
+
+    <ScrollView>
+        <VerticalStackLayout Padding="16,24,16,24" Spacing="16">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                <controles:BotonVolver VerticalOptions="Start" />
+                <Label Grid.Column="1" Text="Nuevo repartidor" Style="{StaticResource Titulo}" VerticalOptions="Center" />
+            </Grid>
+
+            <Border Style="{StaticResource Tarjeta}" Padding="20">
+                <VerticalStackLayout Spacing="16">
+                    <Label Text="Entrará en la app con este correo y esta contraseña."
+                           Style="{StaticResource Subtitulo}" FontSize="16" />
+
+                    <controles:Campo Etiqueta="Nombre">
+                        <Entry x:Name="NombreEntry" Keyboard="Text" MaxLength="100" />
+                    </controles:Campo>
+                    <controles:Campo Etiqueta="Apellidos">
+                        <Entry x:Name="ApellidosEntry" Keyboard="Text" MaxLength="150" />
+                    </controles:Campo>
+                    <controles:Campo Etiqueta="Correo">
+                        <Entry x:Name="EmailEntry" Placeholder="nombre@amason.com" Keyboard="Email" MaxLength="150" />
+                    </controles:Campo>
+                    <controles:Campo Etiqueta="Contraseña (mínimo 8 caracteres)">
+                        <controles:CampoContrasena x:Name="PasswordEntry" />
+                    </controles:Campo>
+
+                    <!-- Mensaje de error: oculto hasta que algo falle -->
+                    <controles:Aviso x:Name="ErrorAviso" Tipo="Error" IsVisible="False" />
+
+                    <Button x:Name="CrearButton"
+                            Text="Dar de alta"
+                            Style="{StaticResource BotonPrincipal}"
+                            Clicked="OnCrearClicked" />
+                    <Button x:Name="CancelarButton"
+                            Text="Cancelar"
+                            Style="{StaticResource BotonSecundario}"
+                            Clicked="OnCancelarClicked" />
+                    <ActivityIndicator x:Name="Cargando" IsRunning="False" Color="{StaticResource Marca}"
+                                       IsVisible="{Binding IsRunning, Source={x:Reference Cargando}}" />
+                </VerticalStackLayout>
+            </Border>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

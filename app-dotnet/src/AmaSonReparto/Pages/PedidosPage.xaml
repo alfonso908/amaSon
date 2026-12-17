@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Pestaña "Pedidos" del repartidor: entregas y recogidas asignadas a su ruta. -->
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:controles="clr-namespace:AmaSonReparto.Controles"
+             xmlns:pages="clr-namespace:AmaSonReparto.Pages"
+             x:Class="AmaSonReparto.Pages.PedidosPage"
+             ControlTemplate="{StaticResource MarcoEmpleado}"
+             Title="Mis pedidos">
+
+    <CollectionView x:Name="Entregas" IsGrouped="True"
+                    SelectionMode="Single" SelectionChanged="OnEntregaSeleccionada">
+        <CollectionView.ItemsLayout>
+            <LinearItemsLayout Orientation="Vertical" ItemSpacing="0" />
+        </CollectionView.ItemsLayout>
+
+        <CollectionView.Header>
+            <VerticalStackLayout Padding="16,24,16,4" Spacing="16">
+                <!-- Título con el botón para volver atrás; debajo, la furgoneta y cuántas entregas quedan -->
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                    <controles:BotonVolver />
+                    <Label Grid.Column="1" Text="Pedidos" Style="{StaticResource Titulo}" VerticalOptions="Center" />
+                    <Button Grid.Column="2" Text="Actualizar" Style="{StaticResource BotonSecundario}" VerticalOptions="Center"
+                            Clicked="OnReintentarClicked" SemanticProperties.Description="Actualizar pedidos" />
+                </Grid>
+                <VerticalStackLayout Spacing="2">
+                    <Label x:Name="MatriculaLabel" Text="Tu ruta de hoy" FontSize="14" />
+                    <Label x:Name="EstadoLabel" Style="{StaticResource Cifra}" FontSize="19" />
+                </VerticalStackLayout>
+
+                <Button x:Name="QuitarFiltro" Text="Ver todos los pedidos" Style="{StaticResource BotonTexto}" HorizontalOptions="Start"
+                        IsVisible="False" Clicked="VerTodos" />
+                <controles:Campo x:Name="CampoBusqueda" Etiqueta="Buscar" IsVisible="False">
+                    <Entry x:Name="Busqueda" Placeholder="Dirección, CP o código" ClearButtonVisibility="WhileEditing"
+                           TextChanged="Buscar" />
+                </controles:Campo>
+                <controles:Aviso x:Name="SinResultados" Tipo="Vacio" IsVisible="False" />
+                <!-- Avisos del recorrido (por ejemplo, una dirección que no se encuentra) -->
+                <controles:Aviso x:Name="AvisoRuta" Tipo="Alerta" IsVisible="False" />
+
+                <Button x:Name="Reintentar" Text="Volver a cargar" IsVisible="False"
+                        Style="{StaticResource BotonSecundario}"
+                        HorizontalOptions="Start" Clicked="OnReintentarClicked" />
+
+            </VerticalStackLayout>
+        </CollectionView.Header>
+
+        <CollectionView.GroupHeaderTemplate>
+            <DataTemplate x:DataType="pages:GrupoPedidos">
+                <Label Text="{Binding Titulo}" Style="{StaticResource Seccion}" Margin="16,16,16,6" />
+            </DataTemplate>
+        </CollectionView.GroupHeaderTemplate>
+
+        <CollectionView.ItemTemplate>
+            <DataTemplate x:DataType="pages:FilaPedido">
+                <Grid Padding="16,6">
+                    <controles:Franja Style="{StaticResource Parada}" ColorFranja="{Binding ColorFranja}">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                            <!-- Número de parada en el recorrido -->
+                            <Border Style="{StaticResource Avatar}" IsVisible="{Binding PuedeNavegar}">
+                                <Label Text="{Binding Numero}" Style="{StaticResource TextoAvatar}" />
+                            </Border>
+                            <VerticalStackLayout Grid.Column="1" Spacing="6">
+                                <Label Text="{Binding Codigo}" FontFamily="RedHatBold" CharacterSpacing="0.4" />
+                                <controles:EtiquetaEstado Estado="{Binding Tono}" Texto="{Binding Tipo}" />
+                                <Label Text="{Binding Direccion}" />
+                                <Label Text="{Binding Detalle}" Style="{StaticResource Subtitulo}" />
+                                <Label Text="Ver en el mapa" FontSize="14" TextColor="{StaticResource Enlace}"
+                                       TextDecorations="Underline" IsVisible="{Binding PuedeNavegar}" />
+                            </VerticalStackLayout>
+                        </Grid>
+                    </controles:Franja>
+                </Grid>
+            </DataTemplate>
+        </CollectionView.ItemTemplate>
+
+        <CollectionView.Footer>
+            <Grid HeightRequest="16" />
+        </CollectionView.Footer>
+    </CollectionView>
+</ContentPage>
