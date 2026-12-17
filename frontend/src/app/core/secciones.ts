@@ -25,6 +25,7 @@ export const CATEGORIAS: Categoria[] = [
       { ruta: '/admin/pedidos', texto: 'admin.pedidos.titulo', descripcion: 'seccion.pedidos.texto', permiso: 'pedidos' },
       { ruta: '/admin/clientes', texto: 'admin.clientes.titulo', descripcion: 'seccion.clientes.texto', permiso: 'clientes' },
       { ruta: '/admin/empresas', texto: 'admin.empresas.titulo', descripcion: 'seccion.empresas.texto', permiso: 'empresas' },
+      { ruta: '/admin/vendedores', texto: 'vendedores.titulo', descripcion: 'seccion.vendedores.texto', permiso: 'empresas' },
       { ruta: '/reclamaciones', texto: 'titulo.reclamaciones', descripcion: 'seccion.reclamaciones.texto', permiso: 'reclamaciones' },
     ],
   },

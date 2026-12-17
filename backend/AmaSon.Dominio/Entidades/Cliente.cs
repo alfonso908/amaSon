@@ -49,6 +49,8 @@ public partial class Cliente
 
     public virtual Usuario? IdUsuarioNavigation { get; set; }
 
+    public virtual Vendedor? Vendedor { get; set; }
+
     public virtual ICollection<Paquete> Paquete { get; set; } = new List<Paquete>();
 
     public virtual ICollection<Pedido> Pedido { get; set; } = new List<Pedido>();

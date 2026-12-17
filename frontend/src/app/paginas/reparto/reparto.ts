@@ -101,11 +101,12 @@ const TIPOS_INCIDENCIA = ['ausente', 'direccion_incorrecta', 'rechazado', 'danad
                     <p class="parada__alerta">{{ 'reparto.parada_cancelada' | t }}</p>
                   }
                   <p>
-                    <strong>{{ (p.tipo === 'devolucion' ? 'rutas.recoger' : 'rutas.entregar') | t }}:</strong>
+                    <strong>{{ (p.tipo === 'devolucion' ? 'rutas.recoger' : p.tipo === 'recogida' ? 'rutas.recoger_paquete' : 'rutas.entregar') | t }}:</strong>
                     {{ p.destinatario }}@if (p.punto) {, {{ 'reparto.en_punto' | t: { punto: p.punto } }}}
                     <br />{{ p.direccion }}
                   </p>
                   <p class="pequeno secundario">
+                    @if (p.franja) { <strong>{{ 'enviar.franja.' + p.franja | t }}.</strong> &ngsp;}
                     @if (p.horaEstimada) { {{ 'mapa_logistica.llegada' | t: { hora: p.horaEstimada.slice(0, 5) } }} }
                     @if (p.telefono) { <a [href]="'tel:' + p.telefono">{{ 'reparto.llamar' | t: { telefono: p.telefono } }}</a> }
                   </p>
@@ -120,6 +121,9 @@ const TIPOS_INCIDENCIA = ['ausente', 'direccion_incorrecta', 'rechazado', 'danad
                         }
                         <button type="button" class="boton" (click)="abrir(p, 'incidencia')" [attr.aria-expanded]="abierta() === clave(p, 'incidencia')">{{ 'reparto.no_entregado' | t }}</button>
                       </div>
+                    }
+                    @if (p.tipo === 'recogida' && p.estado === 'pendiente') {
+                      <button type="button" class="boton boton--principal" [disabled]="ocupado()" (click)="escanear(p.numero)">{{ 'reparto.recoger' | t }}</button>
                     }
                     @if (p.tipo === 'devolucion' && p.estado === 'pendiente') {
                       <button type="button" class="boton boton--principal" [disabled]="ocupado()" (click)="recoger(p)">{{ 'reparto.recoger' | t }}</button>
@@ -287,7 +291,7 @@ export class Reparto {
   }
 
   protected hecha(p: ParadaReparto): boolean {
-    return p.tipo === 'devolucion' ? p.estado !== 'pendiente' : ['entregado', 'en_punto_recogida', 'cancelado', 'devuelto'].includes(p.estado);
+    return p.tipo !== 'paquete' ? p.estado !== 'pendiente' : ['entregado', 'en_punto_recogida', 'cancelado', 'devuelto'].includes(p.estado);
   }
 
   protected clave(p: ParadaReparto, que: string): string {

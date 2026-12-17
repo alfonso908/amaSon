@@ -376,7 +376,10 @@ export class Pedido {
       <app-estado-vista [cargando]="cargando()" [error]="error()" (reintentar)="comprobar()">
         @if (resultado(); as r) {
           @if (r.autorizado) {
-            <app-aviso tipo="exito" [titulo]="'pedido_resultado.ok' | t">{{ 'pedido_resultado.ok.texto' | t: { n: r.idPedido } }}</app-aviso>
+            <app-aviso tipo="exito" [titulo]="'pedido_resultado.ok' | t">
+              @if (r.seguimiento) {{{ 'pedido_resultado.envio' | t }} <a [routerLink]="['/seguimiento', r.seguimiento]"><strong>{{ r.seguimiento }}</strong></a>.}
+              @else {{{ 'pedido_resultado.ok.texto' | t: { n: r.idPedido } }}}
+            </app-aviso>
           } @else {
             <app-aviso tipo="error" [titulo]="'pedido_resultado.ko' | t">{{ 'pedido_resultado.ko.texto' | t }}</app-aviso>
           }
@@ -453,7 +456,7 @@ export class ResultadoPago {
                      [attr.aria-current]="+(id() ?? 0) === p.id ? 'true' : null">
                     <span class="pedido__numero">{{ 'mis_pedidos.numero' | t: { n: p.id } }}</span>
                     <span class="pedido__total">{{ p.total | currency }}</span>
-                    <span class="pequeno secundario">{{ p.fecha | date: ('formato.fecha' | t) }} · {{ (p.articulos === 1 ? 'mis_pedidos.articulo' : 'mis_pedidos.articulos') | t: { n: p.articulos } }}</span>
+                    <span class="pequeno secundario">{{ p.fecha | date: ('formato.fecha' | t) }} · {{ (p.tipo === 'envio' ? 'mis_pedidos.es_envio' : p.articulos === 1 ? 'mis_pedidos.articulo' : 'mis_pedidos.articulos') | t: { n: p.articulos } }}</span>
                     <span class="pedido__estados"><app-etiqueta-estado [estado]="p.estado" /><app-etiqueta-estado [estado]="p.estadoPago" /></span>
                   </a>
                 </li>
@@ -489,6 +492,7 @@ export class ResultadoPago {
                     </div>
                   }
 
+                  @if (d.lineas.length) {
                   <h3>{{ 'mis_pedidos.productos' | t }}</h3>
                   <div class="tabla-contenedor">
                     <table class="tabla">
@@ -500,8 +504,9 @@ export class ResultadoPago {
                       </tbody>
                     </table>
                   </div>
+                  }
                   <dl class="importes">
-                    <div><dt>{{ 'carrito.subtotal' | t }}</dt><dd>{{ d.subtotal | currency }}</dd></div>
+                    @if (d.lineas.length) {<div><dt>{{ 'carrito.subtotal' | t }}</dt><dd>{{ d.subtotal | currency }}</dd></div>}
                     <div><dt>{{ 'carrito.envio' | t }}</dt><dd>{{ d.costeEnvio | currency }}</dd></div>
                     <div><dt>{{ 'carrito.iva' | t }}</dt><dd>{{ d.impuestos | currency }}</dd></div>
                     <div class="total"><dt>{{ 'carrito.total' | t }}</dt><dd>{{ r.total | currency }}</dd></div>
@@ -512,9 +517,16 @@ export class ResultadoPago {
                     @for (p of d.paquetes; track p.numeroSeguimiento) {
                       <div class="paquete">
                         <p><a [routerLink]="['/seguimiento', p.numeroSeguimiento]">{{ p.numeroSeguimiento }}</a> <app-etiqueta-estado [estado]="p.estado" /></p>
+                        @if (p.origen; as o) {
+                          <p class="pequeno">{{ 'enviar.contenido.' + o.contenido | t }}, {{ 'mis_pedidos.envio.desde' | t: { direccion: o.direccion } }}</p>
+                          @if (p.estado === 'en_preparacion') {
+                            <p>{{ o.fechaRecogida ? ('mis_pedidos.envio.recogida' | t: { fecha: (o.fechaRecogida | date: ('formato.fecha' | t)) ?? '', franja: ('enviar.franja.' + o.franjaRecogida | t) }) : ('mis_pedidos.envio.llevar' | t) }}</p>
+                            <p class="pequeno secundario">{{ (r.puedePagar ? 'mis_pedidos.envio.sin_pagar' : 'mis_pedidos.envio.etiqueta') | t }}</p>
+                          }
+                        }
                         <p class="pequeno">{{ 'carrito.entrega.' + p.tipoEntrega | t }}: {{ p.destino }}</p>
                         @if (p.fechaEstimada) {<p class="pequeno">{{ 'cuenta.prevista' | t: { fecha: (p.fechaEstimada | date: ('formato.fecha' | t)) } }}</p>}
-                        @if (p.codigoRecogida) {<p class="pequeno">{{ 'mis_pedidos.codigo' | t }} <strong class="codigo">{{ p.codigoRecogida }}</strong></p>}
+                        @if (p.codigoRecogida) {<p class="pequeno">{{ (p.origen ? 'mis_pedidos.envio.codigo' : 'mis_pedidos.codigo') | t }} <strong class="codigo">{{ p.codigoRecogida }}</strong></p>}
 
                         @if (p.devolucion; as dv) {
                           <p>{{ 'mis_pedidos.devolucion' | t }} <app-etiqueta-estado [estado]="dv.estado" /></p>
@@ -542,7 +554,7 @@ export class ResultadoPago {
                         }
                         @if (p.codigoQr) {
                           @if (conQr() === p.numeroSeguimiento) {
-                            <p class="pequeno">{{ 'mis_pedidos.qr.texto' | t }}</p>
+                            <p class="pequeno">{{ (p.origen ? 'mis_pedidos.envio.etiqueta' : 'mis_pedidos.qr.texto') | t }}</p>
                             <app-etiqueta-qr [datos]="{ codigoQr: p.codigoQr, numero: p.numeroSeguimiento, lineas: [(p.devolucion ? 'mis_pedidos.devolucion' : 'mis_pedidos.numero') | t: { n: r.id }] }" (cerrar)="conQr.set(null)" />
                           } @else {
                             <div><button type="button" class="boton" (click)="conQr.set(p.numeroSeguimiento)">{{ 'mis_pedidos.devolucion.qr' | t }}</button></div>

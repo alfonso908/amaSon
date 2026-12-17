@@ -546,7 +546,8 @@ INSERT INTO configuracion (clave, valor, descripcion, modificado_por) VALUES
     ('simulador_aceleracion',   '10',    'Cuántas veces más rápido que la realidad va el simulador',                   2),
     ('desvio_max_km',           '2',     'Km que se puede alejar una furgoneta de su ruta antes de avisar a logística', 2),
     ('velocidad_media_kmh',     '25',    'Velocidad media en ciudad para calcular la hora estimada de entrega',         2),
-    ('minutos_por_parada',      '5',     'Minutos que se calculan por cada entrega para la hora estimada',             2);
+    ('minutos_por_parada',      '5',     'Minutos que se calculan por cada entrega para la hora estimada',             2),
+    ('coste_recogida',          '0.00',  'Lo que cuesta que un repartidor pase a recoger un envío, en euros y sin IVA', 2);
 
 INSERT INTO registro_actividad (id_usuario, accion, tabla_afectada, id_afectado, detalle, resultado, fecha) VALUES
     (3,    'iniciar_sesion',   'usuario',          3,  'Inicio de sesión correcto',                    'correcto', '2026-12-11 08:55:00'),

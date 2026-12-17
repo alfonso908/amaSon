@@ -37,7 +37,7 @@ public sealed class ServicioPublico(AmasonContext bd)
     /// <summary>Productos propios más vendidos (sin contar pedidos cancelados).</summary>
     public async Task<List<ProductoDestacado>> MasVendidosAsync(int cantidad, CancellationToken ct = default) =>
         await bd.Producto.AsNoTracking()
-            .Where(p => p.IdEmpresaNavigation.Tipo == "propia" && p.Activo != false && p.Precio != null)
+            .Where(p => p.IdEmpresaNavigation.Activa != false && p.Activo != false && p.Precio != null)
             .Select(p => new
             {
                 p.IdProducto, p.Nombre, Precio = p.Precio!.Value, p.ImagenUrl, Stock = p.Stock ?? 0,

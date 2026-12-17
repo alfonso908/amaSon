@@ -13,6 +13,10 @@ public partial class LineaPedido
 
     public decimal PrecioUnitario { get; set; }
 
+    public int? IdPaquete { get; set; }
+
+    public virtual Paquete? IdPaqueteNavigation { get; set; }
+
     public virtual Pedido IdPedidoNavigation { get; set; } = null!;
 
     public virtual Producto IdProductoNavigation { get; set; } = null!;

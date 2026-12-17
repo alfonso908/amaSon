@@ -30,8 +30,10 @@ import { T, t } from '../core/textos';
           <nav class="accesos" [attr.aria-label]="'cuenta.accesos' | t">
             <a routerLink="/cuenta/pedidos" class="boton boton--oscuro">{{ 'mis_pedidos.titulo' | t }}</a>
             <a routerLink="/productos" class="boton">{{ 'cuenta.ir_tienda' | t }}</a>
+            <a routerLink="/enviar" class="boton">{{ 'enviar.titulo' | t }}</a>
             @if (p.esEmpresa) {
               <a routerLink="/cuenta/empresa" class="boton">{{ 'empresa.titulo' | t }}</a>
+              <a routerLink="/cuenta/vender" class="boton">{{ 'vender.titulo' | t }}</a>
             }
           </nav>
         }
