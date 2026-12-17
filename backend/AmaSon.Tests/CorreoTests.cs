@@ -475,6 +475,36 @@ public class CorreoTests(ApiAmason api) : IClassFixture<ApiAmason>
     }
 
     [FactBd]
+    public async Task Dar_de_alta_desde_arriba_a_un_revocado_sin_cuenta_le_da_el_rol_elegido()
+    {
+        using var ambito = api.Services.CreateScope();
+        var (bd, _) = await PrepararAsync(ambito);
+        var lista = ambito.ServiceProvider.GetRequiredService<ServicioListaConfianza>();
+        await using var t = await bd.Database.BeginTransactionAsync();
+        var sufijo = Guid.NewGuid().ToString("N")[..6];
+
+        // Como Alfonso: llegó un correo suyo, se aprobó y luego se revocó; nunca tuvo cuenta
+        var revocado = new AmaSon.Dominio.Entidades.ContactoExterno
+        {
+            Email = $"alfonso.bajo.{sufijo}@example.com", Nombre = "Alfonso", Origen = "correo_recibido", Estado = "revocado", RevisadoPor = 2, FechaAlta = DateTime.Now,
+        };
+        bd.ContactoExterno.Add(revocado);
+        await bd.SaveChangesAsync();
+
+        // Sin rol no se puede, y nada cambia
+        Assert.Equal(400, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => lista.AnadirAsync(new PeticionContacto(revocado.Email, null), 2))).Estado);
+        Assert.Equal("revocado", (await bd.ContactoExterno.AsNoTracking().SingleAsync(c => c.IdContactoExterno == revocado.IdContactoExterno)).Estado);
+
+        // Con el rol de Logística: se le da de alta y se aprueba el mismo contacto (no se crea otro)
+        var logistica = new AmaSon.Aplicacion.Oficina.PeticionEmpleado("Alfonso", "Mata", null, null, $"alfonso.mata.{sufijo}", null, "Provisional1", 4, null);
+        var alta = await lista.AnadirAsync(new PeticionContacto(revocado.Email, null, "empleado", null, logistica), 2);
+        Assert.Equal((revocado.IdContactoExterno, false), (alta.Id, alta.ConSuRol));
+        Assert.Equal("aprobado", (await bd.ContactoExterno.AsNoTracking().SingleAsync(c => c.IdContactoExterno == alta.Id)).Estado);
+        Assert.Equal("Logistica", (await lista.ListarAsync("aprobado")).Single(c => c.Id == alta.Id).Rol);
+        Assert.Equal(1, await bd.ContactoExterno.CountAsync(c => c.Email == revocado.Email));
+    }
+
+    [FactBd]
     public async Task Nadie_lee_mueve_ni_marca_correos_ajenos()
     {
         using var ambito = api.Services.CreateScope();
