@@ -8,6 +8,8 @@ import { mensajeDeError } from '../core/errores';
 import { FacturasEmpresa, PuntoAlta } from '../core/modelos';
 import { SesionServicio } from '../core/sesion';
 import { T, t } from '../core/textos';
+import { numero, obligatorio, revisar } from '../core/validar';
+import { CampoError, Errores } from '../ui/error-campo';
 import { Aviso } from '../ui/aviso';
 import { Confirmacion } from '../ui/confirmacion';
 import { EstadoVista } from '../ui/estado-vista';
@@ -114,7 +116,7 @@ export class EmpresaFacturas {
 @Component({
   selector: 'app-alta-puntos',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, DatePipe, Aviso, EstadoVista, EtiquetaEstado, T],
+  imports: [FormsModule, DatePipe, Aviso, CampoError, EstadoVista, EtiquetaEstado, T],
   template: `
     <div class="cabecera">
       <div>
@@ -159,7 +161,7 @@ export class EmpresaFacturas {
               <form class="acciones" (ngSubmit)="aprobar(p, comision.value)">
                 <div class="campo" [hidden]="p.propio">
                   <label [for]="'comision-' + p.id">{{ 'altas.comision' | t }} (%)</label>
-                  <input #comision [id]="'comision-' + p.id" type="number" min="0" max="100" step="0.5" [value]="p.porcentajeComision ?? 10" />
+                  <input #comision [id]="'comision-' + p.id" type="number" min="0" max="100" step="0.5" [value]="p.porcentajeComision ?? 10" [campoError]="'comision-' + p.id" [errores]="errores" />
                 </div>
                 <button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">{{ 'altas.aprobar' | t }}</button>
                 @if (p.estado === 'pendiente') {
@@ -198,6 +200,7 @@ export class AltaPuntos {
   protected readonly puntos = signal<PuntoAlta[]>([]);
   protected readonly cargando = signal(true);
   protected readonly ocupado = signal(false);
+  protected readonly errores = new Errores();
   protected readonly error = signal<string | null>(null);
   protected readonly errorAccion = signal<string | null>(null);
   protected readonly hecho = signal<string | null>(null);
@@ -225,10 +228,7 @@ export class AltaPuntos {
 
   protected async aprobar(p: PuntoAlta, comision: string): Promise<void> {
     const porcentaje = p.propio ? null : Number(comision);
-    if (!p.propio && (comision === '' || !(porcentaje! >= 0 && porcentaje! <= 100))) {
-      this.errorAccion.set(t('altas.falta_comision'));
-      return;
-    }
+    if (!this.errores.comprobar({ ['comision-' + p.id]: p.propio ? null : revisar(comision, obligatorio, numero({ min: 0, max: 100, decimales: 2 })) })) return;
     const si = await this.confirmacion.preguntar({
       titulo: t('altas.aprobar.titulo', { nombre: p.nombre }),
       mensaje: t('altas.aprobar.mensaje'),

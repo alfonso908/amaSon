@@ -38,6 +38,7 @@ public sealed class ServicioRegistro(AmasonContext bd, IPasswordHasher<Usuario> 
             throw new ExcepcionNegocio(400, "El CIF no es válido. Debe tener una letra, 7 números y un carácter de control.");
         var nombre = Obligatorio(p.Nombre, tipo == "empresa" ? "la razón social" : "tu nombre", 100);
         var apellidos = tipo == "particular" ? Obligatorio(p.Apellidos, "tus apellidos", 150) : null;
+        var telefono = Validaciones.TelefonoLimpio(p.Telefono);
         ValidarDireccion(p.Direccion, p.Ciudad, p.CodigoPostal);
         var email = await ValidarAccesoAsync(p.Email, p.Password, ct);
 
@@ -47,7 +48,7 @@ public sealed class ServicioRegistro(AmasonContext bd, IPasswordHasher<Usuario> 
             throw new ExcepcionNegocio(409, "Ya hay una cuenta con ese DNI o NIE.");
 
         if (!desdeOficina) ExigirPrivacidad(p.AceptaPrivacidad);
-        var usuario = NuevoUsuario(email, p.Password, nombre, apellidos, Validaciones.Limpio(p.Telefono), await IdRolAsync(RolCliente, ct));
+        var usuario = NuevoUsuario(email, p.Password, nombre, apellidos, telefono, await IdRolAsync(RolCliente, ct));
         usuario.Dni = tipo == "particular" ? nif : null;
         if (desdeOficina)
         {
@@ -121,7 +122,7 @@ public sealed class ServicioRegistro(AmasonContext bd, IPasswordHasher<Usuario> 
         if (!Validaciones.EsCif(cif) && !Validaciones.EsDniONie(cif))
             throw new ExcepcionNegocio(400, "El CIF o NIF del local no es válido.");
         var nombre = Obligatorio(p.NombreComercial, "el nombre del local", 150);
-        var telefono = Obligatorio(p.Telefono, "un teléfono de contacto", 20);
+        var telefono = Validaciones.TelefonoLimpio(p.Telefono) ?? throw new ExcepcionNegocio(400, "Falta un teléfono de contacto.");
         var horario = Obligatorio(p.Horario, "el horario de apertura", 100);
         ValidarDireccion(p.Direccion, p.Ciudad, p.CodigoPostal);
         var email = await ValidarAccesoAsync(p.Email, p.Password, ct);
@@ -197,7 +198,7 @@ public sealed class ServicioRegistro(AmasonContext bd, IPasswordHasher<Usuario> 
         Obligatorio(direccion, "la dirección", 255);
         Obligatorio(ciudad, "la ciudad", 100);
         if (!Validaciones.EsCodigoPostal(cp))
-            throw new ExcepcionNegocio(400, "El código postal debe tener 5 números.");
+            throw new ExcepcionNegocio(400, "El código postal no es válido: son 5 cifras, por ejemplo 28013.");
     }
 
     private static string Obligatorio(string? valor, string que, int maximo)

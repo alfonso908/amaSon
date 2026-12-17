@@ -458,9 +458,8 @@ public sealed class ServicioPedidos(
     private async Task<Destino> DestinoAsync(Cliente cliente, PeticionPedido p, CancellationToken ct)
     {
         var nombre = Validaciones.Limpio(p.NombreDestinatario) ?? cliente.Nombre;
-        var telefono = Validaciones.Limpio(p.Telefono) ?? cliente.Telefono;
+        var telefono = Validaciones.TelefonoLimpio(p.Telefono) ?? cliente.Telefono;
         if (nombre.Length > 150) throw new ExcepcionNegocio(400, "El nombre de quien recibe puede tener como mucho 150 caracteres.");
-        if (telefono?.Length > 20) throw new ExcepcionNegocio(400, "Revisa el teléfono.");
 
         if (p.Entrega == "punto_recogida")
         {
@@ -483,9 +482,10 @@ public sealed class ServicioPedidos(
         if (calle is null || ciudad is null || !Validaciones.EsCodigoPostal(n.CodigoPostal))
             throw new ExcepcionNegocio(400, "Escribe la dirección, la ciudad y un código postal de 5 cifras.");
         if (calle.Length > 200 || ciudad.Length > 100) throw new ExcepcionNegocio(400, "La dirección es demasiado larga.");
+        var provincia = Administracion.ServicioFichas.Texto(n.Provincia, 100, "la provincia");
         var cp = n.CodigoPostal!.Trim();
         var guardar = n.Guardar
-            ? new Direccion { IdCliente = cliente.IdCliente, Direccion1 = calle, Ciudad = ciudad, CodigoPostal = cp, Provincia = Validaciones.Limpio(n.Provincia) }
+            ? new Direccion { IdCliente = cliente.IdCliente, Direccion1 = calle, Ciudad = ciudad, CodigoPostal = cp, Provincia = provincia }
             : null;
         return new Destino("domicilio", null, nombre, $"{calle}, {ciudad}", cp, telefono, guardar);
     }

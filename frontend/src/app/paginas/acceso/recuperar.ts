@@ -1,21 +1,18 @@
 import { HttpClient } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
-import { AbstractControl, NonNullableFormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
+import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { mensajeDeError } from '../../core/errores';
 import { Mensaje } from '../../core/modelos';
 import { Campo } from '../../ui/campo';
 import { Aviso } from '../../ui/aviso';
-import { T, t } from '../../core/textos';
+import { T } from '../../core/textos';
+import { correo, obligatorio, password, validador } from '../../core/validar';
+import { irAlPrimerError } from '../../ui/error-campo';
 
 /** Contraseña con al menos 8 caracteres, letras y números (la API aplica la misma regla). */
-export const passwordSegura = Validators.compose([
-  Validators.required,
-  Validators.minLength(8),
-  (c: AbstractControl): ValidationErrors | null =>
-    /[a-zA-ZñÑ]/.test(c.value) && /\d/.test(c.value) ? null : { mensaje: t('acceso.password.letras_numeros') },
-])!;
+export const passwordSegura = validador(obligatorio, password);
 
 @Component({
   selector: 'app-recuperar',
@@ -50,7 +47,7 @@ export const passwordSegura = Validators.compose([
 })
 export class Recuperar {
   private readonly http = inject(HttpClient);
-  protected readonly form = inject(NonNullableFormBuilder).group({ email: ['', [Validators.required, Validators.email]] });
+  protected readonly form = inject(NonNullableFormBuilder).group({ email: ['', validador(obligatorio, correo)] });
   protected readonly enviado = signal(false);
   protected readonly enviando = signal(false);
   protected readonly hecho = signal(false);
@@ -58,7 +55,7 @@ export class Recuperar {
 
   protected async enviar(): Promise<void> {
     this.enviado.set(true);
-    if (this.form.invalid) return;
+    if (this.form.invalid) return irAlPrimerError();
     this.enviando.set(true);
     this.error.set(null);
     try {
@@ -121,7 +118,7 @@ export class Restablecer {
 
   protected async guardar(): Promise<void> {
     this.enviado.set(true);
-    if (this.form.invalid) return;
+    if (this.form.invalid) return irAlPrimerError();
     this.enviando.set(true);
     this.error.set(null);
     try {

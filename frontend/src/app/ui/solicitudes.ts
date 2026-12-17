@@ -6,7 +6,9 @@ import { firstValueFrom } from 'rxjs';
 import { mensajeDeError } from '../core/errores';
 import { Solicitud } from '../core/modelos';
 import { T, t } from '../core/textos';
+import { obligatorio, revisar } from '../core/validar';
 import { Aviso } from './aviso';
+import { CampoError, Errores } from './error-campo';
 import { EtiquetaEstado } from './etiqueta-estado';
 
 /**
@@ -16,7 +18,7 @@ import { EtiquetaEstado } from './etiqueta-estado';
 @Component({
   selector: 'app-solicitudes',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, DatePipe, Aviso, EtiquetaEstado, T],
+  imports: [FormsModule, DatePipe, Aviso, CampoError, EtiquetaEstado, T],
   template: `
     <section aria-labelledby="titulo-solicitudes">
       <h2 id="titulo-solicitudes">{{ 'reparto.solicitudes' | t }}</h2>
@@ -32,11 +34,11 @@ import { EtiquetaEstado } from './etiqueta-estado';
         </div>
         <div class="campo">
           <label for="sol-asunto">{{ 'reparto.solicitud.asunto' | t }}</label>
-          <input id="sol-asunto" name="asunto" [(ngModel)]="nueva.asunto" maxlength="200" required />
+          <input id="sol-asunto" name="asunto" [(ngModel)]="nueva.asunto" maxlength="200" required campoError="asunto" [errores]="errores" />
         </div>
         <div class="campo">
           <label for="sol-mensaje">{{ 'reparto.solicitud.mensaje' | t }}</label>
-          <textarea id="sol-mensaje" name="mensaje" [(ngModel)]="nueva.mensaje" maxlength="5000" required></textarea>
+          <textarea id="sol-mensaje" name="mensaje" [(ngModel)]="nueva.mensaje" maxlength="5000" required campoError="mensaje" [errores]="errores"></textarea>
         </div>
         <div><button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">{{ 'reparto.solicitud.enviar' | t }}</button></div>
       </form>
@@ -80,6 +82,7 @@ export class Solicitudes implements OnInit {
   protected readonly ocupado = signal(false);
   protected readonly hecho = signal<string | null>(null);
   protected readonly error = signal<string | null>(null);
+  protected readonly errores = new Errores();
   protected nueva = { etiqueta: '', asunto: '', mensaje: '' };
 
   constructor() {
@@ -106,10 +109,7 @@ export class Solicitudes implements OnInit {
   protected async enviar(): Promise<void> {
     this.hecho.set(null);
     this.error.set(null);
-    if (!this.nueva.asunto.trim() || !this.nueva.mensaje.trim()) {
-      this.error.set(t('reparto.solicitud.falta'));
-      return;
-    }
+    if (!this.errores.comprobar({ asunto: revisar(this.nueva.asunto, obligatorio), mensaje: revisar(this.nueva.mensaje, obligatorio) })) return;
     this.ocupado.set(true);
     try {
       await firstValueFrom(this.http.post('/api/solicitudes', this.nueva));

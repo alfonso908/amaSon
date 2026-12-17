@@ -11,6 +11,8 @@ import { Confirmacion } from '../../ui/confirmacion';
 import { EstadoVista } from '../../ui/estado-vista';
 import { EtiquetaEstado } from '../../ui/etiqueta-estado';
 import { T, t } from '../../core/textos';
+import { Regla, cif, codigoPostal, correo, cuentaAmason, dni, obligatorio, password, revisar, telefono } from '../../core/validar';
+import { irAlPrimerError } from '../../ui/error-campo';
 
 type Filtro = 'pendiente' | 'aprobado' | 'rechazado' | 'revocado' | '';
 
@@ -22,37 +24,27 @@ function fichaVacia() {
   };
 }
 
-const LETRAS_DNI = 'TRWAGMYFPDXBNJZSQVHLCKE';
-
-/** DNI o NIE con su letra bien calculada. */
-export function esDniONie(v: string): boolean {
-  const x = v.trim().toUpperCase();
-  if (!/^([0-9]{8}|[XYZ][0-9]{7})[A-Z]$/.test(x)) return false;
-  const numero = Number('XYZ'.includes(x[0]) ? 'XYZ'.indexOf(x[0]) + x.slice(1, 8) : x.slice(0, 8));
-  return LETRAS_DNI[numero % 23] === x[8];
-}
-
 /** Los mismos controles que hace la API, para avisar en cada campo antes de enviar. */
 export function erroresAlta(n: ReturnType<typeof fichaVacia>): Record<string, string> {
   const e: Record<string, string> = {};
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(n.email.trim())) e['email'] = t('lista_confianza.alta.e.email');
+  const mirar = (campo: string, valor: string, ...reglas: Regla[]) => {
+    const fallo = revisar(valor, ...reglas);
+    if (fallo) e[campo] = fallo;
+  };
+  if (revisar(n.email, obligatorio, correo)) e['email'] = t('lista_confianza.alta.e.email');
   else if (n.email.trim().toLowerCase().endsWith('@amason.com')) e['email'] = t('lista_confianza.alta.e.interno');
   if (!n.alta) return e;
   const empresa = n.alta === 'cliente' && n.tipo === 'empresa';
-  if (!n.nombre.trim()) e['nombre'] = t('lista_confianza.alta.e.obligatorio');
-  if (!empresa && !n.apellidos.trim()) e['apellidos'] = t('lista_confianza.alta.e.obligatorio');
-  if (n.telefono.trim() && !/^\+?[0-9 ]{9,15}$/.test(n.telefono.trim())) e['telefono'] = t('lista_confianza.alta.e.telefono');
-  if (n.password.length < 8 || !/[a-zA-ZñÑ]/.test(n.password) || !/\d/.test(n.password)) e['password'] = t('acceso.password.letras_numeros');
+  mirar('nombre', n.nombre, obligatorio);
+  if (!empresa) mirar('apellidos', n.apellidos, obligatorio);
+  mirar('telefono', n.telefono, telefono);
+  mirar('password', n.password, obligatorio, password);
   if (n.alta === 'cliente') {
-    const nif = n.nifCif.trim().toUpperCase();
-    if (empresa ? !/^[ABCDEFGHJNPQRSUVW][0-9]{7}[0-9A-J]$/.test(nif) : !esDniONie(nif))
-      e['nifCif'] = t(empresa ? 'lista_confianza.alta.e.cif' : 'lista_confianza.alta.e.dni');
-    if (!n.direccion.trim()) e['direccion'] = t('lista_confianza.alta.e.obligatorio');
-    if (!n.ciudad.trim()) e['ciudad'] = t('lista_confianza.alta.e.obligatorio');
-    if (!/^[0-9]{5}$/.test(n.codigoPostal.trim())) e['codigoPostal'] = t('lista_confianza.alta.e.cp');
-  } else if (!/^[a-z0-9]([a-z0-9._-]{0,62}[a-z0-9])?$/.test(n.cuenta.trim().toLowerCase())) {
-    e['cuenta'] = t('lista_confianza.alta.e.cuenta');
-  }
+    mirar('nifCif', n.nifCif, obligatorio, empresa ? cif : dni);
+    mirar('direccion', n.direccion, obligatorio);
+    mirar('ciudad', n.ciudad, obligatorio);
+    mirar('codigoPostal', n.codigoPostal, obligatorio, codigoPostal);
+  } else mirar('cuenta', n.cuenta, obligatorio, cuentaAmason);
   return e;
 }
 
@@ -411,6 +403,7 @@ export class ListaConfianza {
     this.errores.set(errores);
     if (Object.keys(errores).length) {
       this.errorAccion.set(t('lista_confianza.alta.revisa'));
+      irAlPrimerError();
       return;
     }
     const email = n.email.trim();

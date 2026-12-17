@@ -8,6 +8,8 @@ import { firstValueFrom } from 'rxjs';
 import { mensajeDeError } from '../../core/errores';
 import { ParadaReparto, RepartoHoy } from '../../core/modelos';
 import { T, t } from '../../core/textos';
+import { codigoEntrega, dni, obligatorio, revisar } from '../../core/validar';
+import { CampoError, Errores } from '../../ui/error-campo';
 import { Aviso } from '../../ui/aviso';
 import { Confirmacion } from '../../ui/confirmacion';
 import { EstadoVista } from '../../ui/estado-vista';
@@ -27,7 +29,7 @@ const TIPOS_INCIDENCIA = ['ausente', 'direccion_incorrecta', 'rechazado', 'danad
 @Component({
   selector: 'app-reparto',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, DecimalPipe, Aviso, EstadoVista, EtiquetaEstado, Mapa, Escaner, Firma, Solicitudes, T],
+  imports: [FormsModule, DecimalPipe, Aviso, CampoError, EstadoVista, EtiquetaEstado, Mapa, Escaner, Firma, Solicitudes, T],
   template: `
     @for (a of avisos(); track a.id) {
       <section class="cancelado" role="alert" [attr.aria-labelledby]="'aviso-' + a.id">
@@ -129,14 +131,14 @@ const TIPOS_INCIDENCIA = ['ausente', 'direccion_incorrecta', 'rechazado', 'danad
                       <h3>{{ 'reparto.entrega.titulo' | t: { numero: p.numero } }}</h3>
                       <div class="campo">
                         <label [for]="'codigo-' + p.id">{{ 'reparto.entrega.codigo' | t }}</label>
-                        <input [id]="'codigo-' + p.id" name="codigo" [(ngModel)]="entrega.codigo" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" required />
+                        <input [id]="'codigo-' + p.id" name="codigo" [(ngModel)]="entrega.codigo" inputmode="numeric" maxlength="4" autocomplete="off" required campoError="codigo" [errores]="errores" />
                         <span class="pequeno secundario">{{ 'reparto.entrega.codigo.ayuda' | t }}</span>
                       </div>
                       <div class="campo">
                         <label [for]="'dni-' + p.id">{{ 'reparto.entrega.dni' | t }}</label>
-                        <input [id]="'dni-' + p.id" name="dni" [(ngModel)]="entrega.dni" maxlength="9" autocapitalize="characters" autocomplete="off" required />
+                        <input [id]="'dni-' + p.id" name="dni" [(ngModel)]="entrega.dni" maxlength="9" autocapitalize="characters" autocomplete="off" required campoError="dni" [errores]="errores" />
                       </div>
-                      <app-firma #firma [etiqueta]="'reparto.entrega.firma' | t" />
+                      <app-firma #firma [etiqueta]="'reparto.entrega.firma' | t" campoError="firma" [errores]="errores" (pointerdown)="errores.quitar('firma')" />
                       <div class="formulario__acciones">
                         <button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">{{ 'reparto.entrega.confirmar' | t }}</button>
                         <button type="button" class="boton boton--texto" (click)="abierta.set(null)">{{ 'reparto.cerrar' | t }}</button>
@@ -253,6 +255,7 @@ export class Reparto {
   /** Formulario abierto: "entrega-paquete-4" o "incidencia-paquete-4". */
   protected readonly abierta = signal<string | null>(null);
 
+  protected readonly errores = new Errores();
   protected entrega = { codigo: '', dni: '' };
   protected incidenciaTipo = 'ausente';
   protected incidenciaNota = '';
@@ -308,6 +311,7 @@ export class Reparto {
   protected abrir(p: ParadaReparto, que: 'entrega' | 'incidencia'): void {
     const clave = this.clave(p, que);
     this.abierta.set(this.abierta() === clave ? null : clave);
+    this.errores.limpiar();
     this.entrega = { codigo: '', dni: '' };
     this.incidenciaTipo = 'ausente';
     this.incidenciaNota = '';
@@ -346,10 +350,12 @@ export class Reparto {
   }
 
   protected async entregar(p: ParadaReparto): Promise<void> {
-    if (!/^\d{4}$/.test(this.entrega.codigo.trim())) return this.errorAccion.set(t('reparto.entrega.falta_codigo'));
-    if (!this.entrega.dni.trim()) return this.errorAccion.set(t('reparto.entrega.falta_dni'));
     const firma = this.firma();
-    if (!firma || firma.vacia()) return this.errorAccion.set(t('reparto.entrega.falta_firma'));
+    const bien = this.errores.comprobar({
+      codigo: revisar(this.entrega.codigo, obligatorio, codigoEntrega), dni: revisar(this.entrega.dni, obligatorio, dni),
+      firma: !firma || firma.vacia() ? t('reparto.entrega.falta_firma') : null,
+    });
+    if (!bien || !firma) return;
     const cuerpo = { codigo: this.entrega.codigo.trim(), dni: this.entrega.dni.trim(), firma: firma.png() };
     await this.accion(async () => {
       await firstValueFrom(this.http.post<void>(`/api/reparto/paquetes/${p.id}/entregar`, cuerpo));

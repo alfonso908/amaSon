@@ -9,6 +9,8 @@ import { Campo } from '../../ui/campo';
 import { Aviso } from '../../ui/aviso';
 import { passwordSegura } from './recuperar';
 import { T } from '../../core/textos';
+import { cif, codigoPostal, correo, dni, maximo, obligatorio, telefono, validador } from '../../core/validar';
+import { irAlPrimerError } from '../../ui/error-campo';
 
 type TipoRegistro = 'particular' | 'empresa' | 'punto';
 
@@ -119,7 +121,7 @@ const OPCIONES: TipoRegistro[] = ['particular', 'empresa', 'punto'];
               <app-campo [etiqueta]="(tipo() === 'empresa' ? 'campo.cif' : 'registro.dni') | t" [control]="cliente.controls.nifCif" [enviado]="enviado()">
                 <input formControlName="nifCif" autocapitalize="characters" />
               </app-campo>
-              <app-campo [etiqueta]="'contacto.telefono' | t" [obligatorio]="false" [control]="cliente.controls.telefono">
+              <app-campo [etiqueta]="'contacto.telefono' | t" [obligatorio]="false" [control]="cliente.controls.telefono" [enviado]="enviado()">
                 <input type="tel" formControlName="telefono" autocomplete="tel" />
               </app-campo>
             </div>
@@ -136,7 +138,7 @@ const OPCIONES: TipoRegistro[] = ['particular', 'empresa', 'punto'];
               <app-campo [etiqueta]="'campo.codigo_postal' | t" [control]="cliente.controls.codigoPostal" [enviado]="enviado()">
                 <input formControlName="codigoPostal" inputmode="numeric" autocomplete="postal-code" />
               </app-campo>
-              <app-campo [etiqueta]="'campo.provincia' | t" [obligatorio]="false" [control]="cliente.controls.provincia">
+              <app-campo [etiqueta]="'campo.provincia' | t" [obligatorio]="false" [control]="cliente.controls.provincia" [enviado]="enviado()">
                 <input formControlName="provincia" autocomplete="address-level1" />
               </app-campo>
             </div>
@@ -192,34 +194,34 @@ export class Registro {
   protected readonly error = signal<string | null>(null);
   protected readonly hecho = signal<string | null>(null);
 
+  private readonly esEmpresa = computed(() => this.tipo() === 'empresa');
+
   protected readonly cliente = this.fb.group({
-    nombre: ['', [Validators.required, Validators.maxLength(100)]],
-    apellidos: ['', [Validators.required, Validators.maxLength(150)]],
-    nifCif: ['', Validators.required],
-    telefono: [''],
-    email: ['', [Validators.required, Validators.email]],
-    direccion: ['', Validators.required],
-    ciudad: ['', Validators.required],
-    codigoPostal: ['', [Validators.required, Validators.pattern(/^\d{5}$/)]],
-    provincia: [''],
+    nombre: ['', validador(obligatorio, maximo(100))],
+    apellidos: ['', validador(obligatorio, maximo(150))],
+    nifCif: ['', validador(obligatorio, (v) => (this.esEmpresa() ? cif(v) : dni(v)))],
+    telefono: ['', validador(telefono)],
+    email: ['', validador(obligatorio, correo)],
+    direccion: ['', validador(obligatorio, maximo(255))],
+    ciudad: ['', validador(obligatorio, maximo(100))],
+    codigoPostal: ['', validador(obligatorio, codigoPostal)],
+    provincia: ['', validador(maximo(100))],
     password: ['', passwordSegura],
     aceptaPrivacidad: [false, Validators.requiredTrue],
   });
 
   protected readonly punto = this.fb.group({
-    nombreComercial: ['', Validators.required],
-    cif: ['', Validators.required],
-    email: ['', [Validators.required, Validators.email]],
-    telefono: ['', Validators.required],
-    direccion: ['', Validators.required],
-    ciudad: ['', Validators.required],
-    codigoPostal: ['', [Validators.required, Validators.pattern(/^\d{5}$/)]],
-    horario: ['', Validators.required],
+    nombreComercial: ['', validador(obligatorio, maximo(150))],
+    cif: ['', validador(obligatorio, (v) => (dni(v) ? cif(v) : null))],   // un autónomo tiene NIF
+    email: ['', validador(obligatorio, correo)],
+    telefono: ['', validador(obligatorio, telefono)],
+    direccion: ['', validador(obligatorio, maximo(255))],
+    ciudad: ['', validador(obligatorio, maximo(100))],
+    codigoPostal: ['', validador(obligatorio, codigoPostal)],
+    horario: ['', validador(obligatorio, maximo(100))],
     password: ['', passwordSegura],
     aceptaPrivacidad: [false, Validators.requiredTrue],
   });
-
-  private readonly esEmpresa = computed(() => this.tipo() === 'empresa');
 
   constructor() {
     effect(() => {
@@ -231,6 +233,7 @@ export class Registro {
       const apellidos = this.cliente.controls.apellidos;
       if (this.esEmpresa()) apellidos.disable();
       else apellidos.enable();
+      this.cliente.controls.nifCif.updateValueAndValidity();   // de particular a empresa cambia de DNI a CIF
     });
   }
 
@@ -259,7 +262,7 @@ export class Registro {
 
   private async enviar(invalido: boolean, url: string, cuerpo: () => object): Promise<void> {
     this.enviado.set(true);
-    if (invalido) return;
+    if (invalido) return irAlPrimerError();
     this.enviando.set(true);
     this.error.set(null);
     try {

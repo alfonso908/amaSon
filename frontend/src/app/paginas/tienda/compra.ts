@@ -10,6 +10,8 @@ import {
   FormularioRedsys, OpcionesCompra, PaquetePedido, PedidoCreado, PedidoDetalle, PedidoResumen, PuntoRecogida, ResultadoPago as Resultado, TipoEntrega,
 } from '../../core/modelos';
 import { T, t } from '../../core/textos';
+import { codigoPostal, fecha, obligatorio, revisar, telefono } from '../../core/validar';
+import { CampoError, Errores } from '../../ui/error-campo';
 import { Aviso } from '../../ui/aviso';
 import { Confirmacion } from '../../ui/confirmacion';
 import { EstadoVista } from '../../ui/estado-vista';
@@ -51,7 +53,7 @@ const dentroDe = (dias: number) => {
 @Component({
   selector: 'app-pedido',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, FormsModule, CurrencyPipe, T, Aviso, EstadoVista, Mapa],
+  imports: [RouterLink, FormsModule, CurrencyPipe, T, Aviso, CampoError, EstadoVista, Mapa],
   template: `
     <div class="contenedor pagina">
       <h1>{{ 'pedido.titulo' | t }}</h1>
@@ -86,11 +88,11 @@ const dentroDe = (dias: number) => {
                   </div>
                   @if (idDireccion === 0) {
                     <div class="formulario">
-                      <label class="campo">{{ 'seguimiento.direccion' | t }}<input name="nueva-direccion" autocomplete="street-address" [(ngModel)]="nueva.direccion" required /></label>
+                      <label class="campo">{{ 'seguimiento.direccion' | t }}<input name="nueva-direccion" autocomplete="street-address" [(ngModel)]="nueva.direccion" maxlength="200" required campoError="direccion" [errores]="errores" /></label>
                       <div class="formulario__fila">
-                        <label class="campo">{{ 'campo.ciudad' | t }}<input name="nueva-ciudad" autocomplete="address-level2" [(ngModel)]="nueva.ciudad" required /></label>
-                        <label class="campo">{{ 'campo.codigo_postal' | t }}<input name="nueva-cp" inputmode="numeric" autocomplete="postal-code" [(ngModel)]="nueva.codigoPostal" required /></label>
-                        <label class="campo">{{ 'campo.provincia' | t }} <span class="secundario">{{ 'comun.campo.opcional' | t }}</span><input name="nueva-provincia" autocomplete="address-level1" [(ngModel)]="nueva.provincia" /></label>
+                        <label class="campo">{{ 'campo.ciudad' | t }}<input name="nueva-ciudad" autocomplete="address-level2" [(ngModel)]="nueva.ciudad" maxlength="100" required campoError="ciudad" [errores]="errores" /></label>
+                        <label class="campo">{{ 'campo.codigo_postal' | t }}<input name="nueva-cp" inputmode="numeric" autocomplete="postal-code" [(ngModel)]="nueva.codigoPostal" maxlength="5" required campoError="codigoPostal" [errores]="errores" /></label>
+                        <label class="campo">{{ 'campo.provincia' | t }} <span class="secundario">{{ 'comun.campo.opcional' | t }}</span><input name="nueva-provincia" autocomplete="address-level1" [(ngModel)]="nueva.provincia" maxlength="100" /></label>
                       </div>
                       <label class="opcion"><input type="checkbox" name="guardar" [(ngModel)]="nueva.guardar" />{{ 'pedido.guardar_direccion' | t }}</label>
                     </div>
@@ -124,8 +126,8 @@ const dentroDe = (dias: number) => {
               <fieldset class="paso">
                 <legend>{{ 'pedido.destinatario' | t }}</legend>
                 <div class="formulario__fila">
-                  <label class="campo">{{ 'perfil.nombre' | t }}<input name="nombre" autocomplete="name" [(ngModel)]="nombre" required /></label>
-                  <label class="campo">{{ 'contacto.telefono' | t }} <span class="secundario">{{ 'comun.campo.opcional' | t }}</span><input name="telefono" type="tel" autocomplete="tel" [(ngModel)]="telefono" /></label>
+                  <label class="campo">{{ 'perfil.nombre' | t }}<input name="nombre" autocomplete="name" [(ngModel)]="nombre" maxlength="150" required campoError="nombre" [errores]="errores" /></label>
+                  <label class="campo">{{ 'contacto.telefono' | t }} <span class="secundario">{{ 'comun.campo.opcional' | t }}</span><input name="telefono" type="tel" autocomplete="tel" [(ngModel)]="telefono" maxlength="20" campoError="telefono" [errores]="errores" /></label>
                 </div>
               </fieldset>
 
@@ -148,7 +150,7 @@ const dentroDe = (dias: number) => {
                 }
                 @if (formaPago === 'fecha_indicada') {
                   <label class="campo campo--corto">{{ 'pedido.fecha_pago' | t }}
-                    <input name="fecha" type="date" [min]="manana" [max]="limite" [(ngModel)]="fechaPago" required />
+                    <input name="fecha" type="date" [min]="manana" [max]="limite" [(ngModel)]="fechaPago" required campoError="fecha" [errores]="errores" />
                   </label>
                 }
               </fieldset>
@@ -240,6 +242,7 @@ export class Pedido {
   protected buscarPunto = '';
 
   protected idDireccion: number | null = null;
+  protected readonly errores = new Errores();
   protected nueva = { direccion: '', ciudad: '', codigoPostal: '', provincia: '', guardar: true };
   protected nombre = '';
   protected telefono = '';
@@ -311,6 +314,7 @@ export class Pedido {
 
   protected async confirmar(): Promise<void> {
     this.errorPedido.set(null);
+    if (!this.errores.comprobar(this.revisarCampos())) return;
     const falta = this.comprobar();
     if (falta) {
       this.errorPedido.set(t(falta));
@@ -340,17 +344,24 @@ export class Pedido {
     }
   }
 
-  /** Lo que falta por rellenar (clave del texto) o null. Solo es una ayuda: la API lo vuelve a comprobar. */
+  /** Los campos que se ven, cada uno con lo que le falla. Solo es una ayuda: la API lo vuelve a comprobar. */
+  private revisarCampos(): Record<string, string | null> {
+    const escribeDireccion = this.entrega() === 'domicilio' && !this.idDireccion;
+    const d = this.nueva;
+    return {
+      direccion: escribeDireccion ? revisar(d.direccion, obligatorio) : null,
+      ciudad: escribeDireccion ? revisar(d.ciudad, obligatorio) : null,
+      codigoPostal: escribeDireccion ? revisar(d.codigoPostal, obligatorio, codigoPostal) : null,
+      nombre: revisar(this.nombre, obligatorio),
+      telefono: revisar(this.telefono, telefono),
+      fecha: this.formaPago === 'fecha_indicada' ? revisar(this.fechaPago, obligatorio, fecha({ desde: this.manana, hasta: this.limite })) : null,
+    };
+  }
+
+  /** Lo que falta por elegir (clave del texto) o null. */
   private comprobar(): string | null {
-    if (this.entrega() === 'domicilio' && !this.idDireccion) {
-      const d = this.nueva;
-      if (!d.direccion.trim() || !d.ciudad.trim() || !/^\d{5}$/.test(d.codigoPostal.trim())) return 'pedido.falta.direccion';
-    }
     if (this.entrega() === 'punto_recogida' && !this.idPunto()) return 'pedido.falta.punto';
-    if (!this.nombre.trim()) return 'pedido.falta.nombre';
-    if (!this.formaPago) return 'pedido.falta.pago';
-    if (this.formaPago === 'fecha_indicada' && (!this.fechaPago || this.fechaPago < this.manana || this.fechaPago > this.limite)) return 'pedido.falta.fecha';
-    return null;
+    return this.formaPago ? null : 'pedido.falta.pago';
   }
 }
 
@@ -422,7 +433,7 @@ export class ResultadoPago {
 @Component({
   selector: 'app-mis-pedidos',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, FormsModule, CurrencyPipe, DatePipe, T, Aviso, EstadoVista, EtiquetaEstado, EtiquetaQr],
+  imports: [RouterLink, FormsModule, CurrencyPipe, DatePipe, T, Aviso, CampoError, EstadoVista, EtiquetaEstado, EtiquetaQr],
   template: `
     <div class="contenedor pagina">
       <h1>{{ 'mis_pedidos.titulo' | t }}</h1>
@@ -522,7 +533,7 @@ export class ResultadoPago {
                           <form class="devolver" (ngSubmit)="devolver(r, p)">
                             <p class="pequeno">{{ 'mis_pedidos.devolver.texto' | t: { direccion: p.destino } }}</p>
                             <label for="motivo-devolucion">{{ 'mis_pedidos.devolver.motivo' | t }}</label>
-                            <input id="motivo-devolucion" name="motivo" maxlength="255" required autocomplete="off" [(ngModel)]="motivo" />
+                            <input id="motivo-devolucion" name="motivo" maxlength="255" required autocomplete="off" [(ngModel)]="motivo" campoError="motivo" [errores]="errores" />
                             <div class="acciones">
                               <button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">{{ 'mis_pedidos.devolver.enviar' | t }}</button>
                               <button type="button" class="boton boton--texto" (click)="devolviendo.set(null)">{{ 'mis_pedidos.devolver.no' | t }}</button>
@@ -622,6 +633,7 @@ export class MisPedidos {
   /** Número del paquete con el formulario de devolución abierto, y del que enseña su QR. */
   protected readonly devolviendo = signal<string | null>(null);
   protected readonly conQr = signal<string | null>(null);
+  protected readonly errores = new Errores();
   protected motivo = '';
 
   constructor() {
@@ -675,7 +687,7 @@ export class MisPedidos {
   }
 
   protected async devolver(r: PedidoResumen, p: PaquetePedido): Promise<void> {
-    if (!this.motivo.trim()) return this.errorAccion.set(t('mis_pedidos.devolver.falta'));
+    if (!this.errores.comprobar({ motivo: this.motivo.trim() ? null : t('mis_pedidos.devolver.falta') })) return;
     await this.accion(async () => {
       await firstValueFrom(this.http.post(`/api/tienda/pedidos/${r.id}/devolucion`, { numeroSeguimiento: p.numeroSeguimiento, motivo: this.motivo }));
       this.hecho.set(t('mis_pedidos.devolver.hecha', { numero: p.numeroSeguimiento }));

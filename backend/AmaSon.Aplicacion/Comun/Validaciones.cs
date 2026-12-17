@@ -18,7 +18,21 @@ public static partial class Validaciones
     /// <summary>CIF de empresa: letra de tipo, 7 cifras y un carácter de control.</summary>
     public static bool EsCif(string? valor) => valor is not null && Cif().IsMatch(valor.Trim().ToUpperInvariant());
 
+    /// <summary>Cinco cifras que empiezan por una provincia (01 a 52).</summary>
     public static bool EsCodigoPostal(string? valor) => valor is not null && CodigoPostal().IsMatch(valor.Trim());
+
+    /// <summary>De 9 a 15 cifras, con prefijo si lo lleva. Se admiten espacios, puntos, guiones y paréntesis.</summary>
+    public static bool EsTelefono(string? valor) =>
+        valor is not null && Telefono().IsMatch(valor.Trim()) && valor.Count(char.IsAsciiDigit) is >= 9 and <= 15;
+
+    /// <summary>Teléfono limpio, o null si no se ha escrito. Si no vale, error.</summary>
+    public static string? TelefonoLimpio(string? valor)
+    {
+        var limpio = Limpio(valor);
+        if (limpio is not null && (limpio.Length > 20 || !EsTelefono(limpio)))
+            throw new ExcepcionNegocio(400, "Escribe un teléfono válido, por ejemplo 600 123 456.");
+        return limpio;
+    }
 
     public static bool EsEmail(string? valor) => valor is not null && valor.Length <= 150 && Email().IsMatch(valor.Trim());
 
@@ -30,8 +44,11 @@ public static partial class Validaciones
     [GeneratedRegex(@"^[ABCDEFGHJNPQRSUVW][0-9]{7}[0-9A-J]$")]
     private static partial Regex Cif();
 
-    [GeneratedRegex(@"^[0-9]{5}$")]
+    [GeneratedRegex(@"^(0[1-9]|[1-4][0-9]|5[0-2])[0-9]{3}$")]
     private static partial Regex CodigoPostal();
+
+    [GeneratedRegex(@"^\+?[0-9 ().-]+$")]
+    private static partial Regex Telefono();
 
     [GeneratedRegex(@"^[^@\s]+@[^@\s]+\.[^@\s]+$")]
     private static partial Regex Email();

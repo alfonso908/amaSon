@@ -133,6 +133,12 @@ input, select, textarea {
 }
 textarea { min-height: 7rem; resize: vertical; }
 input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offset: 0; border-color: var(--verde-oscuro); }
+/* El error de un campo, justo debajo de él (directiva campoError) */
+.error-campo { display: block; margin: 0; font-size: var(--t-s); color: var(--error); font-weight: 500; flex: 1 1 100%; }
+.cuenta > .error-campo { order: 1; }   /* después del sufijo que va pegado al campo */
+/* En las filas alineadas por abajo, con un error los campos se alinean por arriba para que no salten */
+body :is(.barra, .linea, .nuevo-pago):has(.error-campo) { align-items: start; }
+body :is(.barra, .linea):has(.error-campo) > button, body .nuevo-pago:has(.error-campo) > .boton-abajo { margin-top: 1.875rem; }
 input[aria-invalid='true'], select[aria-invalid='true'], textarea[aria-invalid='true'] { border-color: var(--error); }
 input[type='checkbox'], input[type='radio'] { width: 1.25rem; min-height: 1.25rem; accent-color: var(--verde-oscuro); }
 

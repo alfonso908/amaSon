@@ -1,4 +1,5 @@
 using AmaSon.Aplicacion.Autenticacion;
+using AmaSon.Aplicacion.Administracion;
 using AmaSon.Aplicacion.Comun;
 using AmaSon.Dominio.Entidades;
 using AmaSon.Infraestructura.Datos;
@@ -68,14 +69,17 @@ public sealed class ServicioEmpleados(AmasonContext bd, IPasswordHasher<Usuario>
     /// </summary>
     public async Task<int> CrearAsync(int yo, PeticionEmpleado p, CancellationToken ct = default)
     {
-        var nombre = Validaciones.Limpio(p.Nombre) ?? throw new ExcepcionNegocio(400, "Escribe el nombre.");
+        var nombre = ServicioFichas.Texto(p.Nombre, 100, "el nombre", obligatorio: true)!;
+        var apellidos = ServicioFichas.Texto(p.Apellidos, 150, "los apellidos");
+        var puesto = ServicioFichas.Texto(p.Puesto, 100, "el puesto");
+        var telefono = Validaciones.TelefonoLimpio(p.Telefono);
         var cuenta = Validaciones.Limpio(p.Cuenta)?.ToLowerInvariant() ?? throw new ExcepcionNegocio(400, "Escribe la cuenta amaSón.");
         if (cuenta.EndsWith("@amason.com")) cuenta = cuenta[..^"@amason.com".Length];
         if (!System.Text.RegularExpressions.Regex.IsMatch(cuenta, "^[a-z0-9]([a-z0-9._-]{0,62}[a-z0-9])?$"))
             throw new ExcepcionNegocio(400, "La cuenta solo puede tener letras sin acentos, números, puntos, guiones y guiones bajos.");
         var dni = Validaciones.Limpio(p.Dni)?.ToUpperInvariant();
         if (dni is not null && !Validaciones.EsDniONie(dni)) throw new ExcepcionNegocio(400, "El DNI o NIE no es válido.");
-        var usuario = Validaciones.Limpio(p.NombreUsuario);
+        var usuario = ServicioFichas.Texto(p.NombreUsuario, 50, "el nombre de usuario");
         ServicioAutenticacion.ValidarPassword(p.Password);
         var rol = await bd.Rol.FirstOrDefaultAsync(r => r.IdRol == p.IdRol && !RolesNoEmpleado.Contains(r.IdRol) && r.IdDepartamento != null, ct)
             ?? throw new ExcepcionNegocio(400, "Elige el rol.");
@@ -91,15 +95,15 @@ public sealed class ServicioEmpleados(AmasonContext bd, IPasswordHasher<Usuario>
         await using var tx = bd.Database.CurrentTransaction is null ? await bd.Database.BeginTransactionAsync(ct) : null;
         var u = new Usuario
         {
-            NombreUsuario = usuario, Email = email, TipoEmail = "corporativo", Nombre = nombre, Apellidos = Validaciones.Limpio(p.Apellidos),
-            Dni = dni, Telefono = Validaciones.Limpio(p.Telefono), IdRol = rol.IdRol, Activo = true, FechaAlta = DateTime.Now, PasswordHash = "", DebeCambiarPassword = true, Validado = true
+            NombreUsuario = usuario, Email = email, TipoEmail = "corporativo", Nombre = nombre, Apellidos = apellidos,
+            Dni = dni, Telefono = telefono, IdRol = rol.IdRol, Activo = true, FechaAlta = DateTime.Now, PasswordHash = "", DebeCambiarPassword = true, Validado = true
         };
         u.PasswordHash = hasher.HashPassword(u, p.Password!);
         bd.Usuario.Add(u);
         await bd.SaveChangesAsync(ct);
         bd.Empleado.Add(new Empleado
         {
-            IdUsuario = u.IdUsuario, IdDepartamento = rol.IdDepartamento!.Value, Puesto = Validaciones.Limpio(p.Puesto),
+            IdUsuario = u.IdUsuario, IdDepartamento = rol.IdDepartamento!.Value, Puesto = puesto,
             FechaContratacion = DateOnly.FromDateTime(DateTime.Today), Disponibilidad = rol.Nombre == "Repartidor" ? "disponible" : null
         });
         await bd.SaveChangesAsync(ct);

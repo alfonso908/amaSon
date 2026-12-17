@@ -5,6 +5,8 @@ import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { mensajeDeError } from '../../core/errores';
 import { T, t } from '../../core/textos';
+import { correo, obligatorio, revisar } from '../../core/validar';
+import { CampoError, Errores } from '../../ui/error-campo';
 import { Aviso } from '../../ui/aviso';
 import { EstadoVista } from '../../ui/estado-vista';
 import { EtiquetaEstado } from '../../ui/etiqueta-estado';
@@ -27,7 +29,7 @@ interface SolicitudContacto {
 @Component({
   selector: 'app-contactos-correo',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, FormsModule, Aviso, EstadoVista, EtiquetaEstado, CarpetasCorreo, T],
+  imports: [DatePipe, FormsModule, Aviso, CampoError, EstadoVista, EtiquetaEstado, CarpetasCorreo, T],
   template: `
     <h1>{{ 'contactos.titulo' | t }}</h1>
     <p class="intro secundario">{{ 'contactos.intro' | t }}</p>
@@ -44,7 +46,7 @@ interface SolicitudContacto {
             <h2 id="titulo-pedir">{{ 'contactos.pedir' | t }}</h2>
             <div>
               <label for="contacto-email">{{ 'perfil.correo' | t }}</label>
-              <input id="contacto-email" name="email" type="email" autocomplete="off" [(ngModel)]="email" required maxlength="150" />
+              <input id="contacto-email" name="email" type="email" autocomplete="off" [(ngModel)]="email" required maxlength="150" campoError="email" [errores]="errores" />
             </div>
             <div>
               <label for="contacto-nombre">{{ 'perfil.nombre' | t }} <span class="secundario">{{ 'comun.campo.opcional' | t }}</span></label>
@@ -52,7 +54,7 @@ interface SolicitudContacto {
             </div>
             <div>
               <label for="contacto-motivo">{{ 'contactos.motivo' | t }}</label>
-              <textarea id="contacto-motivo" name="motivo" rows="3" [(ngModel)]="motivo" required maxlength="255"></textarea>
+              <textarea id="contacto-motivo" name="motivo" rows="3" [(ngModel)]="motivo" required maxlength="255" campoError="motivo" [errores]="errores"></textarea>
             </div>
             <button type="submit" class="boton boton--principal" [disabled]="ocupado()">{{ 'contactos.enviar' | t }}</button>
           </form>
@@ -113,6 +115,7 @@ export class ContactosCorreo {
   protected readonly errorAccion = signal<string | null>(null);
   protected readonly hecho = signal<string | null>(null);
   protected readonly ocupado = signal(false);
+  protected readonly errores = new Errores();
   protected email = '';
   protected nombre = '';
   protected motivo = '';
@@ -138,10 +141,8 @@ export class ContactosCorreo {
     this.errorAccion.set(null);
     this.hecho.set(null);
     const email = this.email.trim();
-    if (!email || !this.motivo.trim()) {
-      this.errorAccion.set(t('contactos.error.faltan'));
-      return;
-    }
+    const interno = email.toLowerCase().endsWith('@amason.com') ? t('lista_confianza.alta.e.interno') : null;
+    if (!this.errores.comprobar({ email: revisar(email, obligatorio, correo) ?? interno, motivo: revisar(this.motivo, obligatorio) })) return;
     this.ocupado.set(true);
     try {
       await firstValueFrom(this.http.post('/api/correo/contactos/solicitudes', { email, nombre: this.nombre.trim() || null, motivo: this.motivo.trim() }));

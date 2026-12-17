@@ -2072,6 +2072,32 @@ INSERT INTO t_texto VALUES
     ('comisiones.pagada',                'admin_facturacion', 'mensaje',  'Comisión marcada como pagada.', 'Commission marked as paid.'),
     ('comisiones.vacio',                 'admin_facturacion', 'mensaje',  'No hay comisiones con estos filtros.', 'There are no commissions with these filters.');
 
+-- Validaciones de los formularios (frontend/src/app/core/validar.ts)
+INSERT INTO t_texto VALUES
+    ('validar.telefono', 'comun', 'error', 'Escribe un teléfono válido: de 9 a 15 cifras, con el prefijo si hace falta.', 'Enter a valid phone number: 9 to 15 digits, with the country code if needed.'),
+    ('validar.codigo_postal', 'comun', 'error', 'Escribe un código postal válido: 5 cifras, por ejemplo 28013.', 'Enter a valid postcode: 5 digits, for example 28013.'),
+    ('validar.dni', 'comun', 'error', 'El DNI o NIE no es válido. Revisa los números y la letra.', 'The DNI or NIE is not valid. Check the numbers and the letter.'),
+    ('validar.cif', 'comun', 'error', 'El CIF no es válido: una letra, 7 números y un carácter de control.', 'The CIF is not valid: a letter, 7 digits and a check character.'),
+    ('validar.numero', 'comun', 'error', 'Escribe un número.', 'Enter a number.'),
+    ('validar.entero', 'comun', 'error', 'Tiene que ser un número sin decimales.', 'It must be a whole number.'),
+    ('validar.decimales', 'comun', 'error', 'Puede tener como mucho {n} decimales.', 'It can have at most {n} decimal places.'),
+    ('validar.entre', 'comun', 'error', 'Tiene que estar entre {min} y {max}.', 'It must be between {min} and {max}.'),
+    ('validar.min', 'comun', 'error', 'Tiene que ser {n} o más.', 'It must be {n} or more.'),
+    ('validar.max', 'comun', 'error', 'Tiene que ser {n} o menos.', 'It must be {n} or less.'),
+    ('validar.fecha', 'comun', 'error', 'Escribe una fecha completa.', 'Enter a full date.'),
+    ('validar.fecha_desde', 'comun', 'error', 'La fecha no puede ser anterior al {fecha}.', 'The date cannot be before {fecha}.'),
+    ('validar.fecha_hasta', 'comun', 'error', 'La fecha no puede ser posterior al {fecha}.', 'The date cannot be after {fecha}.'),
+    ('validar.periodo_orden', 'comun', 'error', 'La fecha final no puede ser anterior a la inicial.', 'The end date cannot be before the start date.'),
+    ('validar.periodo_largo', 'comun', 'error', 'Un informe puede abarcar como mucho un año.', 'A report can cover one year at most.'),
+    ('validar.imagen', 'comun', 'error', 'Escribe una dirección que empiece por https:// o por /.', 'Enter an address starting with https:// or /.'),
+    ('validar.si_no', 'comun', 'error', 'Escribe true (sí) o false (no).', 'Enter true or false.'),
+    ('validar.hora', 'comun', 'error', 'Escribe la hora como 08:00.', 'Enter the time like 08:00.'),
+    ('validar.total_cero', 'comun', 'error', 'El total de la factura tiene que ser mayor que 0.', 'The invoice total must be more than 0.'),
+    ('validar.precio_orden', 'comun', 'error', 'El precio máximo no puede ser menor que el mínimo.', 'The maximum price cannot be lower than the minimum.'),
+    ('validar.adjunto_vacio', 'comun', 'error', '{nombres}: el fichero está vacío.', '{nombres}: the file is empty.'),
+    ('validar.adjunto_programa', 'comun', 'error', '{nombres}: los programas no se pueden mandar por correo.', '{nombres}: programs cannot be sent by email.'),
+    ('validar.adjuntos_total', 'comun', 'error', 'Los adjuntos de un correo pueden ocupar como mucho 20 MB en total.', 'The attachments of an email can take up 20 MB in total at most.');
+
 -- Se pasa todo a las tablas de textos
 INSERT IGNORE INTO texto (clave, id_pantalla, tipo)
 SELECT t.clave, p.id_pantalla, t.tipo FROM t_texto t LEFT JOIN pantalla p ON p.codigo = t.pantalla;

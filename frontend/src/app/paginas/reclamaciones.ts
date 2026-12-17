@@ -7,7 +7,9 @@ import { mensajeDeError } from '../core/errores';
 import { ClienteEncontrado, DepartamentoOpcion, Reclamacion, ReferenciaCliente } from '../core/modelos';
 import { SesionServicio } from '../core/sesion';
 import { Aviso } from '../ui/aviso';
+import { maximo, obligatorio, validador } from '../core/validar';
 import { Campo } from '../ui/campo';
+import { irAlPrimerError } from '../ui/error-campo';
 import { EstadoVista } from '../ui/estado-vista';
 import { EtiquetaEstado } from '../ui/etiqueta-estado';
 import { Tarjeta } from '../ui/tarjeta';
@@ -196,8 +198,8 @@ export class Reclamaciones {
     prioridad: ['media', Validators.required],
     departamento: ['', Validators.required],
     referencia: '',
-    asunto: ['', [Validators.required, Validators.maxLength(200)]],
-    descripcion: ['', [Validators.required, Validators.maxLength(10000)]],
+    asunto: ['', validador(obligatorio, maximo(200))],
+    descripcion: ['', validador(obligatorio, maximo(10000))],
   });
 
   protected textoCliente = '';
@@ -273,7 +275,8 @@ export class Reclamaciones {
   protected async registrar(): Promise<void> {
     this.enviado.set(true);
     const cliente = this.cliente();
-    if (this.form.invalid || this.ocupado() || !cliente) return;
+    if (this.form.invalid) return irAlPrimerError();
+    if (this.ocupado() || !cliente) return;
     const f = this.form.getRawValue();
     const referencia = f.referencia === '' ? null : this.referencias()[Number(f.referencia)];
     await this.accion(async () => {

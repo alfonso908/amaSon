@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using AmaSon.Aplicacion.Comun;
 using AmaSon.Dominio.Entidades;
@@ -36,11 +37,14 @@ public sealed class ServicioInformes(AmasonContext bd)
         if (p.Desde is not { } desde || p.Hasta is not { } hasta) throw new ExcepcionNegocio(400, "Elige las dos fechas.");
         if (hasta < desde) throw new ExcepcionNegocio(400, "La fecha final no puede ser anterior a la inicial.");
         if (hasta.DayNumber - desde.DayNumber > 366) throw new ExcepcionNegocio(400, "Un informe puede abarcar como mucho un año.");
+        // Un informe se queda guardado tal cual: con días por llegar estaría incompleto
+        if (hasta > DateOnly.FromDateTime(DateTime.Today)) throw new ExcepcionNegocio(400, "La fecha final no puede ser futura.");
 
         var pedidos = bd.Pedido.AsNoTracking()
             .Where(x => x.Fecha >= desde.ToDateTime(TimeOnly.MinValue) && x.Fecha < hasta.AddDays(1).ToDateTime(TimeOnly.MinValue));
         if (p.Tipo == "historial_ventas") pedidos = pedidos.Where(x => x.Estado != "cancelado");
         var lista = await pedidos.OrderBy(x => x.IdPedido).Select(x => new { x.IdPedido, x.Total }).ToListAsync(ct);
+        if (lista.Count == 0) throw new ExcepcionNegocio(409, "No hay pedidos en esas fechas, así que no se ha generado el informe.");
 
         JsonObject contenido;
         if (p.Tipo == "historial_pedidos")
@@ -72,7 +76,14 @@ public sealed class ServicioInformes(AmasonContext bd)
         var informe = await bd.Informe.AsNoTracking().Where(i => i.IdInforme == id).Select(Vista()).FirstOrDefaultAsync(ct)
             ?? throw new ExcepcionNegocio(404, "No existe ese informe.");
         var contenido = await bd.Informe.Where(i => i.IdInforme == id).Select(i => i.Contenido).FirstAsync(ct);
-        return new InformeDetalle(informe, await FilasAsync(informe.Tipo, contenido, ct));
+        try
+        {
+            return new InformeDetalle(informe, await FilasAsync(informe.Tipo, contenido, ct));
+        }
+        catch (Exception e) when (e is JsonException or FormatException || (e is InvalidOperationException && e.Source == "System.Text.Json"))
+        {
+            throw new ExcepcionNegocio(409, "Los datos guardados de este informe no se pueden leer. Genéralo otra vez con las mismas fechas.");
+        }
     }
 
     private async Task<List<FilaInforme>> FilasAsync(string tipo, string? contenido, CancellationToken ct)

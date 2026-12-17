@@ -1,4 +1,5 @@
 using System.Globalization;
+using AmaSon.Aplicacion.Comun;
 using AmaSon.Dominio.Entidades;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
@@ -26,8 +27,29 @@ public static class FacturaPdf
         ["fecha_indicada"] = "En la fecha indicada", ["fraccionado"] = "Fraccionado",
     };
 
+    /// <summary>
+    /// Qué le falta o qué no cuadra en la factura, o null si se puede hacer el PDF. Una factura es un documento legal:
+    /// es mejor no darla que darla sin CIF, sin líneas o con un total que no sale de ellas.
+    /// </summary>
+    public static string? Problema(Factura f, EmisorFactura emisor)
+    {
+        if (string.IsNullOrWhiteSpace(emisor.Nombre) || string.IsNullOrWhiteSpace(emisor.Cif))
+            return "Falta el nombre o el CIF de la empresa propia. Complétalos en Empresas.";
+        if (string.IsNullOrWhiteSpace(f.IdClienteNavigation?.Nombre) || string.IsNullOrWhiteSpace(f.IdClienteNavigation.NifCif))
+            return "Al cliente le falta el nombre o el NIF. Complétalos en su ficha.";
+        if (string.IsNullOrWhiteSpace(f.Numero)) return "La factura no tiene número.";
+        if (f.LineaFactura.Count == 0) return "La factura no tiene ninguna línea.";
+        if (f.LineaFactura.Sum(l => l.Importe) != f.BaseImponible) return "La suma de las líneas no coincide con la base imponible.";
+        if (f.BaseImponible + f.Iva != f.Total) return "La base imponible y el IVA no suman el total.";
+        // Redondeando línea a línea o al final puede bailar un céntimo por línea
+        var iva = f.LineaFactura.Sum(l => l.Importe * l.IvaPorcentaje / 100);
+        return Math.Abs(iva - f.Iva) > 0.01m * f.LineaFactura.Count ? "El IVA no coincide con el de las líneas." : null;
+    }
+
     public static byte[] Generar(Factura f, EmisorFactura emisor)
     {
+        if (Problema(f, emisor) is { } problema)
+            throw new ExcepcionNegocio(409, $"No se puede hacer el PDF de la factura {f.Numero}. {problema}");
         var c = f.IdClienteNavigation;
         var lineas = f.LineaFactura.OrderBy(l => l.IdProducto is null).ThenBy(l => l.IdLineaFactura).ToList();
 

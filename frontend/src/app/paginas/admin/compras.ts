@@ -5,6 +5,8 @@ import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { SesionServicio } from '../../core/sesion';
 import { T, t } from '../../core/textos';
+import { dia, fecha, numero, obligatorio, revisar } from '../../core/validar';
+import { CampoError, Errores } from '../../ui/error-campo';
 import { Aviso } from '../../ui/aviso';
 import { Confirmacion } from '../../ui/confirmacion';
 import { EstadoVista } from '../../ui/estado-vista';
@@ -203,7 +205,7 @@ interface LineaCompra {
 @Component({
   selector: 'app-nueva-compra',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, T, Aviso, EtiquetaEstado],
+  imports: [FormsModule, RouterLink, T, Aviso, CampoError, EtiquetaEstado],
   template: `
     <a routerLink="/admin/compras" class="volver">{{ 'admin.compras.volver' | t }}</a>
     <h1>{{ 'admin.compras.nueva' | t }}</h1>
@@ -211,12 +213,12 @@ interface LineaCompra {
     <form class="panel formulario" (submit)="$event.preventDefault(); crear()">
       <div class="formulario__fila">
         <div><label for="prov">{{ 'admin.campo.proveedor' | t }}</label>
-          <select id="prov" name="prov" [ngModel]="idProveedor()" (ngModelChange)="elegirProveedor($event)">
+          <select id="prov" name="prov" [ngModel]="idProveedor()" campoError="proveedor" [errores]="errores" (ngModelChange)="elegirProveedor($event)">
             <option [ngValue]="null">{{ 'admin.elige' | t }}</option>
             @for (p of proveedores(); track p.id) {<option [ngValue]="p.id">{{ p.nombre }}</option>}
           </select></div>
         <div><label for="prevista">{{ 'admin.compras.prevista' | t }} <span class="secundario">{{ 'comun.campo.opcional' | t }}</span></label>
-          <input id="prevista" name="prevista" type="date" [(ngModel)]="fechaPrevista" /></div>
+          <input id="prevista" name="prevista" type="date" [min]="hoy" [(ngModel)]="fechaPrevista" campoError="prevista" [errores]="errores" /></div>
       </div>
 
       @if (idProveedor()) {
@@ -246,9 +248,9 @@ interface LineaCompra {
                 <tr>
                   <td>{{ l.producto.nombre }}</td>
                   <td><label class="solo-lectores" [for]="'c-' + l.producto.id">{{ 'admin.col.cantidad' | t }}</label>
-                    <input [id]="'c-' + l.producto.id" [name]="'c-' + l.producto.id" type="number" min="1" step="1" class="corto" [(ngModel)]="l.cantidad" /></td>
+                    <input [id]="'c-' + l.producto.id" [name]="'c-' + l.producto.id" type="number" min="1" step="1" class="corto" [(ngModel)]="l.cantidad" [campoError]="'c-' + l.producto.id" [errores]="errores" /></td>
                   <td><label class="solo-lectores" [for]="'p-' + l.producto.id">{{ 'admin.compras.precio_coste' | t }}</label>
-                    <input [id]="'p-' + l.producto.id" [name]="'p-' + l.producto.id" type="number" min="0" step="0.01" class="corto" [(ngModel)]="l.precio" /></td>
+                    <input [id]="'p-' + l.producto.id" [name]="'p-' + l.producto.id" type="number" min="0" step="0.01" class="corto" [(ngModel)]="l.precio" [campoError]="'p-' + l.producto.id" [errores]="errores" /></td>
                   <td><button type="button" class="boton boton--texto" (click)="quitar(l)">{{ 'carrito.quitar' | t }}</button></td>
                 </tr>
               }
@@ -258,7 +260,7 @@ interface LineaCompra {
       }
       <div>
         <label for="obs">{{ 'admin.albaran.observaciones' | t }} <span class="secundario">{{ 'comun.campo.opcional' | t }}</span></label>
-        <textarea id="obs" name="obs" rows="2" [(ngModel)]="observaciones"></textarea>
+        <textarea id="obs" name="obs" rows="2" maxlength="2000" [(ngModel)]="observaciones"></textarea>
       </div>
       <div class="formulario__acciones"><button type="submit" class="boton boton--principal" [disabled]="ocupado()">{{ 'admin.compras.crear' | t }}</button></div>
     </form>
@@ -279,6 +281,8 @@ export class NuevaCompra extends PantallaOficina<null> {
   protected readonly lineas = signal<LineaCompra[]>([]);
   /** Los que van bajos de stock, primero. */
   protected readonly productosProveedor = computed(() => [...this.productos()].sort((a, b) => Number(this.bajo(b)) - Number(this.bajo(a))));
+  protected readonly errores = new Errores();
+  protected readonly hoy = dia();
   protected fechaPrevista = '';
   protected textoProducto = '';
   protected observaciones = '';
@@ -335,7 +339,16 @@ export class NuevaCompra extends PantallaOficina<null> {
   }
 
   protected async crear(): Promise<void> {
-    if (!this.idProveedor()) return this.errorAccion.set(t('admin.compras.falta_proveedor'));
+    this.errorAccion.set(null);
+    const bien = this.errores.comprobar({
+      proveedor: this.idProveedor() ? null : t('admin.compras.falta_proveedor'),
+      prevista: revisar(this.fechaPrevista, fecha({ desde: this.hoy })),
+      ...Object.fromEntries(this.lineas().flatMap((l) => [
+        ['c-' + l.producto.id, revisar(l.cantidad, obligatorio, numero({ min: 1, max: 100_000 }))],
+        ['p-' + l.producto.id, revisar(l.precio, obligatorio, numero({ min: 0, max: 1_000_000, decimales: 2 }))],
+      ])),
+    });
+    if (!bien) return;
     if (!this.lineas().length) return this.errorAccion.set(t('admin.nuevo.falta_productos'));
     let id = 0;
     const ok = await this.accion(async () => {

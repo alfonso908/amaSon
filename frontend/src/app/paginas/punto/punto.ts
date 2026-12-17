@@ -6,6 +6,8 @@ import { firstValueFrom } from 'rxjs';
 import { mensajeDeError } from '../../core/errores';
 import { ResumenPunto } from '../../core/modelos';
 import { T, t } from '../../core/textos';
+import { codigoEntrega, dni, obligatorio, revisar } from '../../core/validar';
+import { CampoError, Errores } from '../../ui/error-campo';
 import { Aviso } from '../../ui/aviso';
 import { Escaner } from '../../ui/escaner';
 import { EstadoVista } from '../../ui/estado-vista';
@@ -21,7 +23,7 @@ import { Solicitudes } from '../../ui/solicitudes';
 @Component({
   selector: 'app-punto',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, CurrencyPipe, DatePipe, Aviso, Escaner, EstadoVista, EtiquetaQr, EtiquetaEstado, Firma, Solicitudes, T],
+  imports: [FormsModule, CurrencyPipe, DatePipe, Aviso, CampoError, Escaner, EstadoVista, EtiquetaQr, EtiquetaEstado, Firma, Solicitudes, T],
   template: `
     <h1>{{ datos()?.nombre ?? ('punto.titulo' | t) }}</h1>
 
@@ -39,14 +41,14 @@ import { Solicitudes } from '../../ui/solicitudes';
                 <p>{{ 'punto.entregar.paquete' | t: { numero } }}</p>
                 <div class="campo">
                   <label for="codigo-recogida">{{ 'reparto.entrega.codigo' | t }}</label>
-                  <input id="codigo-recogida" name="codigo" [(ngModel)]="entrega.codigo" inputmode="numeric" maxlength="4" autocomplete="off" required />
+                  <input id="codigo-recogida" name="codigo" [(ngModel)]="entrega.codigo" inputmode="numeric" maxlength="4" autocomplete="off" required campoError="codigo" [errores]="errores" />
                   <span class="pequeno secundario">{{ 'reparto.entrega.codigo.ayuda' | t }}</span>
                 </div>
                 <div class="campo">
                   <label for="dni-recoge">{{ 'reparto.entrega.dni' | t }}</label>
-                  <input id="dni-recoge" name="dni" [(ngModel)]="entrega.dni" maxlength="9" autocapitalize="characters" autocomplete="off" required />
+                  <input id="dni-recoge" name="dni" [(ngModel)]="entrega.dni" maxlength="9" autocapitalize="characters" autocomplete="off" required campoError="dni" [errores]="errores" />
                 </div>
-                <app-firma #firma [etiqueta]="'reparto.entrega.firma' | t" />
+                <app-firma #firma [etiqueta]="'reparto.entrega.firma' | t" campoError="firma" [errores]="errores" (pointerdown)="errores.quitar('firma')" />
                 <div class="formulario__acciones">
                   <button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">{{ 'reparto.entrega.confirmar' | t }}</button>
                   <button type="button" class="boton boton--texto" (click)="aEntregar.set(null)">{{ 'reparto.cerrar' | t }}</button>
@@ -64,11 +66,11 @@ import { Solicitudes } from '../../ui/solicitudes';
             <form class="formulario" (ngSubmit)="recibirDevolucion()">
               <div class="campo">
                 <label for="dev-numero">{{ 'pruebas.numero' | t }}</label>
-                <input id="dev-numero" name="numero" [(ngModel)]="devolucion.numero" autocapitalize="characters" autocomplete="off" placeholder="AMS000000001" required />
+                <input id="dev-numero" name="numero" [(ngModel)]="devolucion.numero" autocapitalize="characters" autocomplete="off" placeholder="AMS000000001" maxlength="64" required campoError="numero" [errores]="errores" />
               </div>
               <div class="campo">
                 <label for="dev-motivo">{{ 'punto.devolucion.motivo' | t }}</label>
-                <input id="dev-motivo" name="motivo" [(ngModel)]="devolucion.motivo" maxlength="255" required />
+                <input id="dev-motivo" name="motivo" [(ngModel)]="devolucion.motivo" maxlength="255" required campoError="motivo" [errores]="errores" />
               </div>
               <div><button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">{{ 'punto.devolucion.recibir' | t }}</button></div>
             </form>
@@ -189,6 +191,7 @@ export class Punto {
   protected readonly aEntregar = signal<string | null>(null);
   protected readonly etiqueta = signal<DatosEtiqueta | null>(null);
 
+  protected readonly errores = new Errores();
   protected entrega = { codigo: '', dni: '' };
   protected devolucion = { numero: '', motivo: '' };
 
@@ -227,9 +230,11 @@ export class Punto {
 
   protected async entregar(): Promise<void> {
     const firma = this.firma();
-    if (!/^\d{4}$/.test(this.entrega.codigo.trim())) return this.errorAccion.set(t('reparto.entrega.falta_codigo'));
-    if (!this.entrega.dni.trim()) return this.errorAccion.set(t('reparto.entrega.falta_dni'));
-    if (!firma || firma.vacia()) return this.errorAccion.set(t('reparto.entrega.falta_firma'));
+    const bien = this.errores.comprobar({
+      codigo: revisar(this.entrega.codigo, obligatorio, codigoEntrega), dni: revisar(this.entrega.dni, obligatorio, dni),
+      firma: !firma || firma.vacia() ? t('reparto.entrega.falta_firma') : null,
+    });
+    if (!bien || !firma) return;
     const cuerpo = { codigo: this.aEntregar(), codigoRecogida: this.entrega.codigo.trim(), dni: this.entrega.dni.trim(), firma: firma.png() };
     await this.accion(async () => {
       const r = await firstValueFrom(this.http.post<{ numero: string }>('/api/punto/entregar', cuerpo));
@@ -240,7 +245,7 @@ export class Punto {
   }
 
   protected async recibirDevolucion(): Promise<void> {
-    if (!this.devolucion.numero.trim() || !this.devolucion.motivo.trim()) return this.errorAccion.set(t('punto.devolucion.falta'));
+    if (!this.errores.comprobar({ numero: revisar(this.devolucion.numero, obligatorio), motivo: revisar(this.devolucion.motivo, obligatorio) })) return;
     const numero = this.devolucion.numero.trim().toUpperCase();
     await this.accion(async () => {
       await firstValueFrom(this.http.post('/api/punto/devoluciones', { codigo: numero, motivo: this.devolucion.motivo }));

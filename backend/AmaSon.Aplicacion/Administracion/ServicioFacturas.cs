@@ -145,6 +145,8 @@ public sealed class ServicioFacturas(AmasonContext bd)
         return productos.Concat(tarifas).Concat(anteriores).Where(c => vistos.Add(c.Concepto)).Take(10).ToList();
     }
 
+    private const decimal TotalMaximo = 99_999_999.99m;   // lo que cabe en factura.total, DECIMAL(10,2)
+
     /// <summary>
     /// Factura escrita a mano para un cliente. El esquema exige que toda factura cuelgue de un albarán de un pedido entregado,
     /// así que se crean por detrás un pedido ya entregado (por teléfono, sin productos ni paquete, sin mover stock) y su albarán.
@@ -157,6 +159,7 @@ public sealed class ServicioFacturas(AmasonContext bd)
         if (!FormasPagoFactura.Contains(p.FormaPago)) throw new ExcepcionNegocio(400, "Elige una forma de pago válida.");
         if (p.Lineas is not { Count: > 0 and <= 30 }) throw new ExcepcionNegocio(400, "La factura tiene que llevar entre 1 y 30 líneas.");
         if (!await bd.Empleado.AnyAsync(e => e.IdUsuario == yo, ct)) throw new ExcepcionNegocio(403, "Solo un trabajador puede hacer facturas.");
+        var observaciones = ServicioFichas.Texto(p.Observaciones, 500, "las observaciones");
 
         var ivaGeneral = decimal.TryParse(await bd.Configuracion.Where(c => c.Clave == "iva_general").Select(c => c.Valor).FirstOrDefaultAsync(ct),
             System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : 21m;
@@ -166,10 +169,12 @@ public sealed class ServicioFacturas(AmasonContext bd)
             var concepto = Validaciones.Limpio(l.Concepto) ?? throw new ExcepcionNegocio(400, "Cada línea necesita su concepto.");
             if (concepto.Length > 200) throw new ExcepcionNegocio(400, "El concepto puede tener como mucho 200 caracteres.");
             if (l.Cantidad is <= 0 or > 100000) throw new ExcepcionNegocio(400, "La cantidad tiene que ser mayor que cero.");
+            if (decimal.Round(l.Cantidad, 2) != l.Cantidad) throw new ExcepcionNegocio(400, "La cantidad puede tener como mucho dos decimales.");
             if (l.PrecioUnitario is < 0 or > 1000000) throw new ExcepcionNegocio(400, "El precio tiene que estar entre 0 y 1.000.000 €.");
             var iva = l.IvaPorcentaje ?? ivaGeneral;
             var precio = Math.Round(l.PrecioUnitario, 2, MidpointRounding.AwayFromZero);
             if (iva is < 0 or > 100) throw new ExcepcionNegocio(400, "El IVA tiene que estar entre 0 y 100 %.");
+            if (decimal.Round(iva, 2) != iva) throw new ExcepcionNegocio(400, "El IVA puede tener como mucho dos decimales.");
             lineas.Add(new LineaFactura
             {
                 Concepto = concepto, Cantidad = l.Cantidad, PrecioUnitario = precio, IvaPorcentaje = iva,
@@ -179,6 +184,7 @@ public sealed class ServicioFacturas(AmasonContext bd)
         var baseImponible = lineas.Sum(l => l.Importe);
         var cuotaIva = lineas.Sum(l => Math.Round(l.Importe * l.IvaPorcentaje / 100, 2, MidpointRounding.AwayFromZero));
         if (baseImponible + cuotaIva <= 0) throw new ExcepcionNegocio(400, "El total de la factura tiene que ser mayor que cero.");
+        if (baseImponible + cuotaIva > TotalMaximo) throw new ExcepcionNegocio(400, "El total de la factura es demasiado alto. Revisa las cantidades y los precios.");
 
         var hoy = DateOnly.FromDateTime(DateTime.Today);
         await using var tx = bd.Database.CurrentTransaction is null ? await bd.Database.BeginTransactionAsync(ct) : null;
@@ -193,7 +199,7 @@ public sealed class ServicioFacturas(AmasonContext bd)
         var albaran = new Albaran
         {
             Numero = await Cobros.SiguienteNumeroAsync(bd.Albaran.Select(a => a.Numero), "ALB", ct),
-            IdPedido = pedido.IdPedido, Fecha = hoy, Observaciones = Validaciones.Limpio(p.Observaciones) ?? "Factura manual",
+            IdPedido = pedido.IdPedido, Fecha = hoy, Observaciones = observaciones ?? "Factura manual",
         };
         bd.Albaran.Add(albaran);
         await bd.SaveChangesAsync(ct);

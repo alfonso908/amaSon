@@ -7,6 +7,8 @@ import { firstValueFrom } from 'rxjs';
 import { mensajeDeError } from '../core/errores';
 import { SesionServicio } from '../core/sesion';
 import { T, t } from '../core/textos';
+import { Regla, correo, cuentaAmason, dia, dni, numero, obligatorio, password, periodo, revisar, telefono } from '../core/validar';
+import { CampoError, Errores } from '../ui/error-campo';
 import { Aviso } from '../ui/aviso';
 import { Confirmacion } from '../ui/confirmacion';
 import { EstadoVista } from '../ui/estado-vista';
@@ -577,7 +579,7 @@ interface InformeDetalle {
 @Component({
   selector: 'app-informes',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, DatePipe, CurrencyPipe, Aviso, EstadoVista, EtiquetaEstado, T],
+  imports: [FormsModule, DatePipe, CurrencyPipe, Aviso, CampoError, EstadoVista, EtiquetaEstado, T],
   template: `
     <h1>{{ 'oficina.informes.titulo' | t }}</h1>
     <p class="intro">{{ 'oficina.informes.intro' | t }}</p>
@@ -595,8 +597,8 @@ interface InformeDetalle {
               <option value="historial_ventas">{{ 'oficina.informes.tipo.historial_ventas' | t }}</option>
             </select>
           </div>
-          <div><label for="inf-desde">{{ 'oficina.desde' | t }}</label><input id="inf-desde" name="desde" type="date" [(ngModel)]="nuevo.desde" required /></div>
-          <div><label for="inf-hasta">{{ 'oficina.hasta' | t }}</label><input id="inf-hasta" name="hasta" type="date" [(ngModel)]="nuevo.hasta" required /></div>
+          <div><label for="inf-desde">{{ 'oficina.desde' | t }}</label><input id="inf-desde" name="desde" type="date" [max]="hoy" [(ngModel)]="nuevo.desde" required campoError="desde" [errores]="errores" /></div>
+          <div><label for="inf-hasta">{{ 'oficina.hasta' | t }}</label><input id="inf-hasta" name="hasta" type="date" [max]="hoy" [(ngModel)]="nuevo.hasta" required campoError="hasta" [errores]="errores" /></div>
           <button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">{{ 'oficina.informes.generar' | t }}</button>
         </div>
       </form>
@@ -679,6 +681,8 @@ interface InformeDetalle {
 export class Informes extends PantallaOficina<InformeVista[]> {
   private readonly sesion = inject(SesionServicio);
   protected readonly detalle = signal<InformeDetalle | null>(null);
+  protected readonly errores = new Errores();
+  protected readonly hoy = dia();
   protected nuevo = { tipo: 'historial_pedidos', desde: '', hasta: '' };
 
   constructor() {
@@ -698,7 +702,8 @@ export class Informes extends PantallaOficina<InformeVista[]> {
   }
 
   protected async generar(): Promise<void> {
-    if (!this.nuevo.desde || !this.nuevo.hasta) return this.errorAccion.set(t('oficina.informes.falta'));
+    this.errorAccion.set(null);
+    if (!this.errores.comprobar(periodo(this.nuevo.desde, this.nuevo.hasta, true))) return;
     let id = 0;
     const ok = await this.accion(async () => (id = (await firstValueFrom(this.http.post<Creado>('/api/informes', this.nuevo))).id), t('oficina.informes.generado_ok'));
     if (ok) await this.ver(id);
@@ -745,7 +750,7 @@ interface SolicitudBandeja {
 @Component({
   selector: 'app-bandeja-solicitudes',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, DatePipe, Aviso, EstadoVista, EtiquetaEstado, T],
+  imports: [FormsModule, DatePipe, Aviso, CampoError, EstadoVista, EtiquetaEstado, T],
   template: `
     <h1>{{ 'oficina.solicitudes.titulo' | t }}</h1>
     <p class="intro">{{ 'oficina.solicitudes.intro' | t }}</p>
@@ -787,7 +792,7 @@ interface SolicitudBandeja {
             } @else if (puedeEditar()) {
               <form class="responder" (ngSubmit)="responder(s)">
                 <label [for]="'resp-' + s.id">{{ 'oficina.solicitudes.respuesta' | t }}</label>
-                <textarea [id]="'resp-' + s.id" [name]="'resp-' + s.id" [(ngModel)]="respuestas[s.id]" maxlength="5000"></textarea>
+                <textarea [id]="'resp-' + s.id" [name]="'resp-' + s.id" [(ngModel)]="respuestas[s.id]" maxlength="5000" [campoError]="'resp-' + s.id" [errores]="errores"></textarea>
                 <div class="acciones">
                   <button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">{{ 'oficina.solicitudes.responder' | t }}</button>
                   @if (s.estado === 'enviada') {
@@ -815,6 +820,7 @@ export class BandejaSolicitudes extends PantallaOficina<SolicitudBandeja[]> {
   protected readonly etiquetas = ['presupuesto', 'cambio_datos', 'incidencia', 'otro'];
   protected readonly estados = ['enviada', 'en_curso', 'respondida'];
   protected filtro = { etiqueta: '', estado: '' };
+  protected readonly errores = new Errores();
   protected respuestas: Record<number, string> = {};
 
   constructor() {
@@ -839,7 +845,7 @@ export class BandejaSolicitudes extends PantallaOficina<SolicitudBandeja[]> {
 
   protected async responder(s: SolicitudBandeja): Promise<void> {
     const respuesta = this.respuestas[s.id]?.trim();
-    if (!respuesta) return this.errorAccion.set(t('oficina.solicitudes.falta'));
+    if (!this.errores.comprobar({ ['resp-' + s.id]: respuesta ? null : t('oficina.solicitudes.falta') })) return;
     if (await this.accion(() => firstValueFrom(this.http.post(`/api/bandeja-solicitudes/${s.id}/responder`, { respuesta })), t('oficina.solicitudes.respondida_ok', { asunto: s.asunto })))
       delete this.respuestas[s.id];
   }
@@ -864,13 +870,13 @@ interface RegistroCajaNegra {
 @Component({
   selector: 'app-caja-negra',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, DatePipe, EstadoVista, EtiquetaEstado, Paginador, T],
+  imports: [FormsModule, DatePipe, CampoError, EstadoVista, EtiquetaEstado, Paginador, T],
   template: `
     <h1>{{ 'oficina.caja.titulo' | t }}</h1>
     <p class="intro">{{ 'oficina.caja.intro' | t }}</p>
     <form class="barra" (ngSubmit)="buscar()">
-      <div><label for="cn-desde">{{ 'oficina.desde' | t }}</label><input id="cn-desde" name="desde" type="date" [(ngModel)]="filtro.desde" /></div>
-      <div><label for="cn-hasta">{{ 'oficina.hasta' | t }}</label><input id="cn-hasta" name="hasta" type="date" [(ngModel)]="filtro.hasta" /></div>
+      <div><label for="cn-desde">{{ 'oficina.desde' | t }}</label><input id="cn-desde" name="desde" type="date" [(ngModel)]="filtro.desde" campoError="desde" [errores]="errores" /></div>
+      <div><label for="cn-hasta">{{ 'oficina.hasta' | t }}</label><input id="cn-hasta" name="hasta" type="date" [(ngModel)]="filtro.hasta" campoError="hasta" [errores]="errores" /></div>
       <div>
         <label for="cn-resultado">{{ 'oficina.caja.resultado' | t }}</label>
         <select id="cn-resultado" name="resultado" [(ngModel)]="filtro.resultado">
@@ -914,6 +920,7 @@ interface RegistroCajaNegra {
   styles: ESTILOS_OFICINA + ` .detalle { max-width: 30rem; overflow-wrap: anywhere; font-size: var(--t-s); }`,
 })
 export class CajaNegra extends PantallaOficina<{ registros: RegistroCajaNegra[]; total: number }> {
+  protected readonly errores = new Errores();
   protected filtro = { desde: '', hasta: '', resultado: '', tabla: '' };
   protected pagina = 1;
   private readonly tamano = 50;
@@ -933,6 +940,7 @@ export class CajaNegra extends PantallaOficina<{ registros: RegistroCajaNegra[];
     return Math.max(1, Math.ceil((this.datos()?.total ?? 0) / this.tamano));
   }
   protected buscar(): void {
+    if (!this.errores.comprobar(periodo(this.filtro.desde, this.filtro.hasta))) return;
     this.pagina = 1;
     this.cargar();
   }
@@ -989,7 +997,7 @@ export class EstadoCuenta {
 @Component({
   selector: 'app-empleados',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, DatePipe, RouterLink, Aviso, EstadoVista, EstadoCuenta, T],
+  imports: [FormsModule, DatePipe, RouterLink, Aviso, CampoError, EstadoVista, EstadoCuenta, T],
   template: `
     <h1>{{ 'oficina.empleados.titulo' | t }}</h1>
     <p class="intro">{{ 'oficina.empleados.intro' | t }}</p>
@@ -1000,26 +1008,26 @@ export class EstadoCuenta {
       <details class="panel" [open]="abierto()" (toggle)="abierto.set($any($event.target).open)">
         <summary><h2>{{ 'oficina.empleados.alta' | t }}</h2></summary>
         <form class="alta" (ngSubmit)="crear()">
-          <div><label for="emp-nombre">{{ 'oficina.empleados.nombre' | t }}</label><input id="emp-nombre" name="nombre" [(ngModel)]="nuevo.nombre" required autocomplete="off" /></div>
-          <div><label for="emp-apellidos">{{ 'oficina.empleados.apellidos' | t }}</label><input id="emp-apellidos" name="apellidos" [(ngModel)]="nuevo.apellidos" autocomplete="off" /></div>
-          <div><label for="emp-dni">{{ 'oficina.empleados.dni' | t }}</label><input id="emp-dni" name="dni" [(ngModel)]="nuevo.dni" maxlength="9" autocomplete="off" /></div>
-          <div><label for="emp-telefono">{{ 'oficina.empleados.telefono' | t }}</label><input id="emp-telefono" name="telefono" type="tel" [(ngModel)]="nuevo.telefono" autocomplete="off" /></div>
+          <div><label for="emp-nombre">{{ 'oficina.empleados.nombre' | t }}</label><input id="emp-nombre" name="nombre" [(ngModel)]="nuevo.nombre" maxlength="100" required autocomplete="off" campoError="nombre" [errores]="errores" /></div>
+          <div><label for="emp-apellidos">{{ 'oficina.empleados.apellidos' | t }}</label><input id="emp-apellidos" name="apellidos" [(ngModel)]="nuevo.apellidos" maxlength="150" autocomplete="off" /></div>
+          <div><label for="emp-dni">{{ 'oficina.empleados.dni' | t }}</label><input id="emp-dni" name="dni" [(ngModel)]="nuevo.dni" maxlength="9" autocapitalize="characters" autocomplete="off" campoError="dni" [errores]="errores" /></div>
+          <div><label for="emp-telefono">{{ 'oficina.empleados.telefono' | t }}</label><input id="emp-telefono" name="telefono" type="tel" [(ngModel)]="nuevo.telefono" maxlength="20" autocomplete="off" campoError="telefono" [errores]="errores" /></div>
           <div>
             <label for="emp-cuenta">{{ 'oficina.empleados.cuenta' | t }}</label>
-            <span class="cuenta"><input id="emp-cuenta" name="cuenta" [(ngModel)]="nuevo.cuenta" required autocomplete="off" aria-describedby="emp-cuenta-ayuda" /><span>&#64;amason.com</span></span>
+            <span class="cuenta"><input id="emp-cuenta" name="cuenta" [(ngModel)]="nuevo.cuenta" maxlength="75" required autocomplete="off" aria-describedby="emp-cuenta-ayuda" campoError="cuenta" [errores]="errores" /><span>&#64;amason.com</span></span>
             <span id="emp-cuenta-ayuda" class="pequeno secundario">{{ 'oficina.empleados.cuenta.ayuda' | t }}</span>
           </div>
-          <div><label for="emp-usuario">{{ 'oficina.empleados.usuario' | t }}</label><input id="emp-usuario" name="usuario" [(ngModel)]="nuevo.nombreUsuario" autocomplete="off" /></div>
+          <div><label for="emp-usuario">{{ 'oficina.empleados.usuario' | t }}</label><input id="emp-usuario" name="usuario" [(ngModel)]="nuevo.nombreUsuario" maxlength="50" autocomplete="off" /></div>
           <div>
             <label for="emp-rol">{{ 'oficina.empleados.rol' | t }}</label>
-            <select id="emp-rol" name="rol" [(ngModel)]="nuevo.idRol" required>
+            <select id="emp-rol" name="rol" [(ngModel)]="nuevo.idRol" required campoError="rol" [errores]="errores">
               @for (r of roles(); track r.id) { <option [ngValue]="r.id">{{ r.nombre }} ({{ r.departamento }})</option> }
             </select>
           </div>
-          <div><label for="emp-puesto">{{ 'oficina.empleados.puesto' | t }}</label><input id="emp-puesto" name="puesto" [(ngModel)]="nuevo.puesto" autocomplete="off" /></div>
+          <div><label for="emp-puesto">{{ 'oficina.empleados.puesto' | t }}</label><input id="emp-puesto" name="puesto" [(ngModel)]="nuevo.puesto" maxlength="100" autocomplete="off" /></div>
           <div>
             <label for="emp-password">{{ 'oficina.empleados.password' | t }}</label>
-            <input id="emp-password" name="password" type="password" [(ngModel)]="nuevo.password" required autocomplete="new-password" aria-describedby="emp-password-ayuda" />
+            <input id="emp-password" name="password" type="password" [(ngModel)]="nuevo.password" required autocomplete="new-password" aria-describedby="emp-password-ayuda" campoError="password" [errores]="errores" />
             <span id="emp-password-ayuda" class="pequeno secundario">{{ 'oficina.empleados.password.ayuda' | t }}</span>
           </div>
           <label class="casilla"><input type="checkbox" name="copiar" [(ngModel)]="nuevo.copiarPermisos" /> {{ 'oficina.empleados.copiar' | t }}</label>
@@ -1064,7 +1072,7 @@ export class EstadoCuenta {
     summary h2 { display: inline; margin: 0; }
     .alta { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 0.75rem 1rem; margin-top: 1rem; align-items: start; }
     .alta > div { display: grid; gap: 0.375rem; }
-    .cuenta { display: flex; align-items: center; gap: 0.25rem; }
+    .cuenta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; }
     .cuenta input { flex: 1; min-width: 0; }
     .casilla { display: flex; gap: 0.5rem; align-items: center; min-height: 44px; font-weight: 400; }
   `,
@@ -1073,6 +1081,7 @@ export class Empleados extends PantallaOficina<EmpleadoVista[]> {
   private readonly sesion = inject(SesionServicio);
   protected readonly roles = signal<{ id: number; nombre: string; departamento: string }[]>([]);
   protected readonly abierto = signal(false);
+  protected readonly errores = new Errores();
   protected buscar = '';
   protected nuevo = this.vacio();
 
@@ -1097,7 +1106,13 @@ export class Empleados extends PantallaOficina<EmpleadoVista[]> {
   }
 
   protected async crear(): Promise<void> {
-    if (!this.nuevo.nombre.trim() || !this.nuevo.cuenta.trim() || !this.nuevo.idRol || !this.nuevo.password) return this.errorAccion.set(t('oficina.empleados.falta'));
+    const n = this.nuevo;
+    this.errorAccion.set(null);
+    const bien = this.errores.comprobar({
+      nombre: revisar(n.nombre, obligatorio), dni: revisar(n.dni, dni), telefono: revisar(n.telefono, telefono),
+      cuenta: revisar(n.cuenta, obligatorio, cuentaAmason), rol: revisar(n.idRol, obligatorio), password: revisar(n.password, obligatorio, password),
+    });
+    if (!bien) return;
     const nombre = this.nuevo.nombre;
     if (await this.accion(() => firstValueFrom(this.http.post<Creado>('/api/empleados', this.nuevo)), t('oficina.empleados.creado_ok', { nombre }))) {
       this.nuevo = this.vacio();
@@ -1109,7 +1124,7 @@ export class Empleados extends PantallaOficina<EmpleadoVista[]> {
 @Component({
   selector: 'app-empleado-ficha',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, DatePipe, RouterLink, Aviso, EstadoVista, EstadoCuenta, T],
+  imports: [FormsModule, DatePipe, RouterLink, Aviso, CampoError, EstadoVista, EstadoCuenta, T],
   template: `
     <a routerLink="/admin/empleados" class="volver">{{ 'oficina.empleados.volver' | t }}</a>
     @if (hecho()) { <app-aviso tipo="exito">{{ hecho() }}</app-aviso> }
@@ -1145,7 +1160,7 @@ export class Empleados extends PantallaOficina<EmpleadoVista[]> {
               <form class="barra separado" (ngSubmit)="provisional()">
                 <div>
                   <label for="ficha-password">{{ 'oficina.empleados.password_nueva' | t }}</label>
-                  <input id="ficha-password" name="password" type="password" [(ngModel)]="password" autocomplete="new-password" aria-describedby="ficha-password-ayuda" />
+                  <input id="ficha-password" name="password" type="password" [(ngModel)]="password" autocomplete="new-password" aria-describedby="ficha-password-ayuda" campoError="password" [errores]="errores" />
                   <span id="ficha-password-ayuda" class="pequeno secundario">{{ 'oficina.empleados.password.ayuda' | t }}</span>
                 </div>
                 <button type="submit" class="boton" [disabled]="ocupado()">{{ 'oficina.empleados.poner_password' | t }}</button>
@@ -1203,6 +1218,7 @@ export class EmpleadoFicha extends PantallaOficina<{ empleado: EmpleadoVista; pe
   private readonly confirmacion = inject(Confirmacion);
   protected readonly nivelesPosibles = ['leer', 'editar', 'total'];
   protected niveles: Record<string, string | null> = {};
+  protected readonly errores = new Errores();
   protected password = '';
 
   constructor() {
@@ -1245,7 +1261,7 @@ export class EmpleadoFicha extends PantallaOficina<{ empleado: EmpleadoVista; pe
   }
 
   protected async provisional(): Promise<void> {
-    if (!this.password) return this.errorAccion.set(t('oficina.empleados.falta_password'));
+    if (!this.errores.comprobar({ password: revisar(this.password, obligatorio, password) })) return;
     const si = await this.confirmacion.preguntar({
       titulo: t('oficina.empleados.password.titulo'),
       mensaje: t('oficina.empleados.password.mensaje'),
@@ -1280,10 +1296,19 @@ interface Ajustes {
   tarifas: { id: number; tipoEnvio: string; tamano: string; pesoMaxKg: number; precio: number; activa: boolean }[];
 }
 
+/** Qué puede valer un ajuste: sale de su clave y del tipo del valor que ya tiene (igual que en la API). */
+export function reglasAjuste(clave: string, anterior: string): Regla[] {
+  if (/^-?\d+(\.\d+)?$/.test(anterior)) return [numero({ min: 0, max: clave.startsWith('iva_') ? 100 : undefined, decimales: anterior.includes('.') ? 6 : 0 })];
+  if (anterior === 'true' || anterior === 'false') return [(v) => (v === 'true' || v === 'false' ? null : t('validar.si_no'))];
+  if (/^\d{2}:\d{2}$/.test(anterior)) return [(v) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(String(v).trim()) ? null : t('validar.hora'))];
+  if (clave.startsWith('email_')) return [correo];
+  return clave.startsWith('telefono_') ? [telefono] : [];
+}
+
 @Component({
   selector: 'app-ajustes',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, DatePipe, Aviso, EstadoVista, T],
+  imports: [FormsModule, DatePipe, Aviso, CampoError, EstadoVista, T],
   template: `
     <h1>{{ 'oficina.ajustes.titulo' | t }}</h1>
     <p class="intro">{{ 'oficina.ajustes.intro' | t }}</p>
@@ -1303,8 +1328,8 @@ interface Ajustes {
                 @for (tf of tarifas; track tf.id) {
                   <tr>
                     <th scope="row">{{ 'oficina.ajustes.envio.' + tf.tipoEnvio | t }} {{ tf.tamano }}</th>
-                    <td><label class="solo-lectores" [for]="'peso-' + tf.id">{{ 'oficina.ajustes.peso' | t }}</label><input [id]="'peso-' + tf.id" type="number" min="0.01" step="0.01" [(ngModel)]="tf.pesoMaxKg" [disabled]="!puedeEditar()" /></td>
-                    <td><label class="solo-lectores" [for]="'precio-' + tf.id">{{ 'oficina.ajustes.precio' | t }}</label><input [id]="'precio-' + tf.id" type="number" min="0" step="0.01" [(ngModel)]="tf.precio" [disabled]="!puedeEditar()" /></td>
+                    <td><label class="solo-lectores" [for]="'peso-' + tf.id">{{ 'oficina.ajustes.peso' | t }}</label><input [id]="'peso-' + tf.id" type="number" min="0.01" step="0.01" [(ngModel)]="tf.pesoMaxKg" [disabled]="!puedeEditar()" [campoError]="'peso-' + tf.id" [errores]="errores" /></td>
+                    <td><label class="solo-lectores" [for]="'precio-' + tf.id">{{ 'oficina.ajustes.precio' | t }}</label><input [id]="'precio-' + tf.id" type="number" min="0" step="0.01" [(ngModel)]="tf.precio" [disabled]="!puedeEditar()" [campoError]="'precio-' + tf.id" [errores]="errores" /></td>
                     <td><label class="casilla"><input type="checkbox" [(ngModel)]="tf.activa" [disabled]="!puedeEditar()" /> {{ (tf.activa ? 'oficina.ajustes.si' : 'oficina.ajustes.no') | t }}</label></td>
                     <td>@if (puedeEditar()) { <button type="button" class="boton" [disabled]="ocupado()" (click)="guardarTarifa(tf)">{{ 'oficina.guardar' | t }}</button> }</td>
                   </tr>
@@ -1322,7 +1347,7 @@ interface Ajustes {
                 <form class="barra" (ngSubmit)="guardar(a)">
                   <div class="ajuste">
                     <label [for]="'ajuste-' + a.clave">{{ a.descripcion ?? a.clave }}</label>
-                    <input [id]="'ajuste-' + a.clave" [name]="a.clave" [(ngModel)]="a.valor" maxlength="255" [disabled]="!puedeEditar()" [attr.aria-describedby]="'ajuste-info-' + a.clave" />
+                    <input [id]="'ajuste-' + a.clave" [name]="a.clave" [(ngModel)]="a.valor" maxlength="255" [disabled]="!puedeEditar()" [attr.aria-describedby]="'ajuste-info-' + a.clave" [campoError]="a.clave" [errores]="errores" />
                     <span class="pequeno secundario" [id]="'ajuste-info-' + a.clave">{{ a.clave }}@if (a.modificadoPor) {. {{ 'oficina.ajustes.modificado' | t: { quien: a.modificadoPor, fecha: (a.fecha | date: 'dd/MM/yyyy HH:mm') ?? '' } }} }</span>
                   </div>
                   @if (puedeEditar()) { <button type="submit" class="boton" [disabled]="ocupado()">{{ 'oficina.guardar' | t }}</button> }
@@ -1344,6 +1369,7 @@ interface Ajustes {
 })
 export class AjustesOficina extends PantallaOficina<Ajustes> {
   private readonly sesion = inject(SesionServicio);
+  protected readonly errores = new Errores();
   protected generales: Ajustes['generales'] = [];
   protected tarifas: Ajustes['tarifas'] = [];
 
@@ -1365,11 +1391,18 @@ export class AjustesOficina extends PantallaOficina<Ajustes> {
     return this.sesion.tienePermiso('ajustes', 'editar');
   }
 
-  protected guardar(a: Ajustes['generales'][number]): Promise<boolean> {
+  protected async guardar(a: Ajustes['generales'][number]): Promise<boolean> {
+    const anterior = this.datos()?.generales.find((x) => x.clave === a.clave)?.valor ?? '';
+    if (!this.errores.comprobar({ [a.clave]: revisar(a.valor, obligatorio, ...reglasAjuste(a.clave, anterior)) })) return false;
     return this.accion(() => firstValueFrom(this.http.put(`/api/ajustes/${encodeURIComponent(a.clave)}`, { valor: a.valor })), t('oficina.ajustes.guardado_ok', { ajuste: a.descripcion ?? a.clave }));
   }
 
-  protected guardarTarifa(tf: Ajustes['tarifas'][number]): Promise<boolean> {
+  protected async guardarTarifa(tf: Ajustes['tarifas'][number]): Promise<boolean> {
+    const bien = this.errores.comprobar({
+      ['peso-' + tf.id]: revisar(tf.pesoMaxKg, obligatorio, numero({ min: 0.01, max: 1000, decimales: 2 })),
+      ['precio-' + tf.id]: revisar(tf.precio, obligatorio, numero({ min: 0, max: 10_000, decimales: 2 })),
+    });
+    if (!bien) return false;
     return this.accion(
       () => firstValueFrom(this.http.put(`/api/ajustes/tarifas/${tf.id}`, { pesoMaxKg: tf.pesoMaxKg, precio: tf.precio, activa: tf.activa })),
       t('oficina.ajustes.tarifa_ok', { tarifa: `${t('oficina.ajustes.envio.' + tf.tipoEnvio)} ${tf.tamano}` }),

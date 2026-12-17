@@ -7,6 +7,8 @@ import { mensajeDeError } from '../../core/errores';
 import { PaginaProductos, PedidoDetalle, ProductoTienda, PuntoRecogida } from '../../core/modelos';
 import { SesionServicio } from '../../core/sesion';
 import { T, t } from '../../core/textos';
+import { codigoPostal, fecha, obligatorio, revisar } from '../../core/validar';
+import { CampoError, Errores } from '../../ui/error-campo';
 import { Aviso } from '../../ui/aviso';
 import { Confirmacion } from '../../ui/confirmacion';
 import { EstadoVista } from '../../ui/estado-vista';
@@ -216,7 +218,7 @@ export class PedidosAdmin extends PantallaOficina<PaginaDe<PedidoAdmin>> {
             <form class="formulario" (submit)="$event.preventDefault(); hacerAlbaran(d)">
               <div>
                 <label for="obs">{{ 'admin.albaran.observaciones' | t }} <span class="secundario">{{ 'comun.campo.opcional' | t }}</span></label>
-                <textarea id="obs" name="obs" rows="2" [(ngModel)]="observaciones"></textarea>
+                <textarea id="obs" name="obs" rows="2" maxlength="2000" [(ngModel)]="observaciones"></textarea>
               </div>
               <div class="formulario__acciones"><button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">{{ 'admin.albaran.hacer' | t }}</button></div>
             </form>
@@ -349,7 +351,7 @@ interface LineaNueva {
 @Component({
   selector: 'app-nuevo-pedido',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CurrencyPipe, FormsModule, RouterLink, T, Aviso],
+  imports: [CurrencyPipe, FormsModule, RouterLink, T, Aviso, CampoError],
   template: `
     <a routerLink="/admin/pedidos" class="volver">{{ 'admin.pedidos.volver' | t }}</a>
     <h1>{{ 'admin.pedidos.nuevo' | t }}</h1>
@@ -419,13 +421,13 @@ interface LineaNueva {
       </fieldset>
       @if (entrega === 'domicilio') {
         <div class="formulario__fila">
-          <div><label for="dir">{{ 'admin.campo.direccion' | t }}</label><input id="dir" name="dir" [(ngModel)]="direccion" autocomplete="off" /></div>
-          <div><label for="ciudad">{{ 'admin.campo.ciudad' | t }}</label><input id="ciudad" name="ciudad" [(ngModel)]="ciudad" autocomplete="off" /></div>
-          <div><label for="cp">{{ 'admin.campo.cp' | t }}</label><input id="cp" name="cp" inputmode="numeric" maxlength="5" [(ngModel)]="cp" autocomplete="off" /></div>
+          <div><label for="dir">{{ 'admin.campo.direccion' | t }}</label><input id="dir" name="dir" maxlength="200" [(ngModel)]="direccion" autocomplete="off" campoError="direccion" [errores]="errores" /></div>
+          <div><label for="ciudad">{{ 'admin.campo.ciudad' | t }}</label><input id="ciudad" name="ciudad" maxlength="100" [(ngModel)]="ciudad" autocomplete="off" campoError="ciudad" [errores]="errores" /></div>
+          <div><label for="cp">{{ 'admin.campo.cp' | t }}</label><input id="cp" name="cp" inputmode="numeric" maxlength="5" [(ngModel)]="cp" autocomplete="off" campoError="cp" [errores]="errores" /></div>
         </div>
       } @else {
         <div><label for="punto">{{ 'admin.nuevo.punto' | t }}</label>
-          <select id="punto" name="punto" [(ngModel)]="idPunto">
+          <select id="punto" name="punto" [(ngModel)]="idPunto" campoError="punto" [errores]="errores">
             <option [ngValue]="null">{{ 'admin.elige' | t }}</option>
             @for (p of puntos(); track p.id) {<option [ngValue]="p.id">{{ p.nombre }} · {{ p.direccion }}, {{ p.ciudad }}</option>}
           </select></div>
@@ -440,7 +442,7 @@ interface LineaNueva {
             <select id="plazos" name="plazos" [(ngModel)]="plazos">@for (n of [2, 3, 6]; track n) {<option [ngValue]="n">{{ n }}</option>}</select></div>
         }
         @if (forma === 'fecha_indicada') {
-          <div><label for="fecha">{{ 'pedido.fecha_pago' | t }}</label><input id="fecha" name="fecha" type="date" [min]="manana" [max]="limite" [(ngModel)]="fechaPago" /></div>
+          <div><label for="fecha">{{ 'pedido.fecha_pago' | t }}</label><input id="fecha" name="fecha" type="date" [min]="manana" [max]="limite" [(ngModel)]="fechaPago" campoError="fecha" [errores]="errores" /></div>
         }
       </div>
       @if (forma === 'tarjeta' || forma === 'plazos' || forma === 'fraccionado') {<p class="pequeno secundario">{{ 'admin.nuevo.tarjeta' | t }}</p>}
@@ -471,6 +473,7 @@ export class NuevoPedido extends PantallaOficina<null> {
   protected textoCliente = '';
   protected textoProducto = '';
   protected entrega: 'domicilio' | 'punto_recogida' = 'domicilio';
+  protected readonly errores = new Errores();
   protected direccion = '';
   protected ciudad = '';
   protected cp = '';
@@ -499,6 +502,7 @@ export class NuevoPedido extends PantallaOficina<null> {
   protected elegirCliente(c: ClienteFicha): void {
     this.cliente.set(c);
     this.clientes.set([]);
+    this.errores.limpiar();
     this.direccion = c.direccion ?? '';
     this.ciudad = c.ciudad ?? '';
     this.cp = c.codigoPostal ?? '';
@@ -532,6 +536,15 @@ export class NuevoPedido extends PantallaOficina<null> {
     const c = this.cliente();
     if (!c) return this.errorAccion.set(t('admin.nuevo.falta_cliente'));
     if (!this.lineas().length) return this.errorAccion.set(t('admin.nuevo.falta_productos'));
+    const domicilio = this.entrega === 'domicilio';
+    const bien = this.errores.comprobar({
+      direccion: domicilio ? revisar(this.direccion, obligatorio) : null,
+      ciudad: domicilio ? revisar(this.ciudad, obligatorio) : null,
+      cp: domicilio ? revisar(this.cp, obligatorio, codigoPostal) : null,
+      punto: domicilio || this.idPunto ? null : t('pedido.falta.punto'),
+      fecha: this.forma === 'fecha_indicada' ? revisar(this.fechaPago, obligatorio, fecha({ desde: this.manana, hasta: this.limite })) : null,
+    });
+    if (!bien) return;
     const pedido = {
       entrega: this.entrega,
       direccion: this.entrega === 'domicilio' ? { direccion: this.direccion, ciudad: this.ciudad, codigoPostal: this.cp, guardar: false } : null,

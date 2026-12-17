@@ -4,6 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import { SesionServicio } from '../../core/sesion';
 import { mensajeDeError } from '../../core/errores';
 import { Campo } from '../../ui/campo';
+import { irAlPrimerError } from '../../ui/error-campo';
 import { Aviso } from '../../ui/aviso';
 import { T } from '../../core/textos';
 
@@ -67,7 +68,7 @@ export class Acceso {
 
   protected async entrar(): Promise<void> {
     this.enviado.set(true);
-    if (this.form.invalid) return;
+    if (this.form.invalid) return irAlPrimerError();
     this.enviando.set(true);
     this.error.set(null);
     try {

@@ -244,3 +244,12 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - Hace falta, además de editar la lista de confianza, el permiso de editar clientes o empleados. Se comprueba en la API.
 - La contraseña es provisional y tendrá que cambiarla al entrar. La privacidad la acepta el cliente, no quien le da de alta, así que su fecha queda vacía.
 - Todo va en una transacción: si el alta falla, el correo tampoco se añade.
+
+## Validaciones de formularios y archivos (17/12)
+
+- **Dónde.** La API decide siempre. La web repite las mismas reglas (`core/validar.ts`) para avisar antes de enviar: el error sale debajo de su campo, el foco va al primero y, al corregirlo, el aviso se quita. En los formularios con `ngModel` lo hace la directiva `campoError`; en los reactivos, `app-campo`.
+- **Ficheros que se suben.** Además del tamaño y la extensión, se comprueba que el contenido sea lo que dice la extensión (`Ficheros.cs`): un programa renombrado a `.pdf` o un `.docx` roto no entran. Los correos admiten cualquier tipo menos programas. Lo que llega por correo de fuera no se rechaza, porque se perdería; siempre se abre como descarga.
+- **Rutas.** `AlmacenAdjuntos` rechaza cualquier ruta con `..` o `\`, aunque quien llama ya limpia los nombres.
+- **Factura en PDF.** No se genera si falta el CIF de la empresa propia, el NIF del cliente o las líneas, o si la base, el IVA y el total no cuadran. El mensaje dice qué hay que arreglar.
+- **Informes.** No se guardan vacíos ni con días por llegar: el informe se queda como estaba al generarlo y estaría incompleto.
+- **Reglas comunes.** Teléfono de 9 a 15 cifras, código postal de una provincia que existe (01 a 52) y DNI o NIE con su letra. Del CIF solo se mira la forma: casi todos los de los datos de prueba tienen mal el carácter de control, y exigirlo impediría guardar esas fichas.

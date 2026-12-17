@@ -21,6 +21,11 @@ public sealed class ErroresMiddleware(RequestDelegate next, ILogger<ErroresMiddl
         {
             await Respuestas.ErrorAsync(contexto, ex.Estado, ex.Message);
         }
+        catch (BadHttpRequestException ex)
+        {
+            await Respuestas.ErrorAsync(contexto, ex.StatusCode,
+                ex.StatusCode == 413 ? "Lo que envías ocupa demasiado. Un fichero puede tener como mucho 10 MB." : "La petición no es válida.");
+        }
         catch (Exception ex) when (TraductorErroresBd.Traducir(ex) is { } error)
         {
             await Respuestas.ErrorAsync(contexto, error.Estado, await TextoAsync(contexto, error.Mensaje));
