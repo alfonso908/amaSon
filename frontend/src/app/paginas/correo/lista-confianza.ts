@@ -64,8 +64,8 @@ type Filtro = 'pendiente' | 'aprobado' | 'rechazado' | 'revocado' | '';
       </form>
     }
 
-    <!-- Aprobar: no se puede cerrar (ni con Esc) sin elegir el rol; si se cierra de otra forma, el contacto sigue pendiente -->
-    <dialog #ventanaAprobar class="ventana" aria-labelledby="aprobar-titulo" (cancel)="$event.preventDefault()">
+    <!-- Aprobar: solo se aprueba dando un rol. Volver (o Esc) cierra sin tocar nada: el contacto sigue pendiente -->
+    <dialog #ventanaAprobar class="ventana" aria-labelledby="aprobar-titulo" (cancel)="$event.preventDefault(); volverSinAprobar()">
       @if (aprobando(); as c) {
         <form (ngSubmit)="aprobar()" novalidate>
           <h2 id="aprobar-titulo">{{ 'lista_confianza.aprobar.titulo' | t: { email: c.email } }}</h2>
@@ -85,6 +85,7 @@ type Filtro = 'pendiente' | 'aprobado' | 'rechazado' | 'revocado' | '';
           <p class="pequeno secundario">{{ mensajeAprobar(c) }}</p>
           @if (errorVentana(); as e) {<app-aviso tipo="error" [titulo]="'comun.no_se_ha_podido' | t">{{ e }}</app-aviso>}
           <div class="acciones-ventana">
+            <button type="button" class="boton" (click)="volverSinAprobar()" [disabled]="ocupado()">{{ 'lista_confianza.aprobar.volver' | t }}</button>
             <button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">
               {{ (ocupado() ? 'comun.enviando' : c.rol ? 'lista_confianza.aprobar.con_su_rol' : 'lista_confianza.alta.crear') | t }}
             </button>
@@ -202,7 +203,7 @@ type Filtro = 'pendiente' | 'aprobado' | 'rechazado' | 'revocado' | '';
     .ventana form { display: grid; gap: 1rem; }
     .ventana h2 { font-size: var(--t-xl); margin: 0; overflow-wrap: anywhere; }
     .ventana p { margin: 0; }
-    .acciones-ventana { display: flex; justify-content: flex-end; }
+    .acciones-ventana { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.75rem; }
   `,
 })
 export class ListaConfianza {
@@ -330,6 +331,13 @@ export class ListaConfianza {
     this.aprobando.set(null);
     this.hecho.set(c.rol ? t('lista_confianza.aprobado.hecho', { email: c.email }) : textoAltaHecha(f));
     await this.cargar();
+  }
+
+  /** Cierra la ventana sin tocar nada: el contacto sigue como estaba (pendiente). Con Esc pasa lo mismo. */
+  protected volverSinAprobar(): void {
+    if (this.ocupado()) return;   // mientras la API responde no se cierra: quedaría sin saber si se aprobó
+    this.ventana().nativeElement.close();
+    this.aprobando.set(null);
   }
 
   protected async cambiar(c: ContactoExterno, estado: 'rechazado' | 'revocado'): Promise<void> {
