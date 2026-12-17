@@ -42,6 +42,8 @@ public sealed class AdminController(ServicioPanel panel) : ControllerBase
 }
 
 /// <summary>Pedidos, albaranes, facturas, pagos y comisiones de los puntos.</summary>
+public sealed record PeticionArchivar(int? Departamento, string? Carpeta);
+
 [ApiController]
 [Route("api/admin")]
 public sealed class AdminVentasController(ServicioPedidosAdmin pedidos, ServicioFacturas facturas, ServicioComisiones comisiones, AmaSon.Aplicacion.Reclamaciones.ServicioReclamaciones reclamaciones) : ControllerBase
@@ -160,6 +162,20 @@ public sealed class AdminVentasController(ServicioPedidosAdmin pedidos, Servicio
     {
         var (pdf, nombre) = await facturas.PdfAsync(id, ct);
         return File(pdf, "application/pdf", nombre);
+    }
+
+    /// <summary>Guarda el PDF de la factura en Archivos, en el departamento y la carpeta elegidos.</summary>
+    [HttpPost("facturas/{id:int}/archivar")]
+    [Permiso("facturas")]
+    [Permiso("documentos", NivelPermiso.Editar)]
+    [Accion("archivar_factura", "documento")]
+    public async Task<IActionResult> Archivar(int id, PeticionArchivar p, [FromServices] AmaSon.Aplicacion.Oficina.ServicioDocumentos documentos, CancellationToken ct)
+    {
+        var (pdf, nombre) = await facturas.PdfAsync(id, ct);
+        var idDocumento = await documentos.GuardarGeneradoAsync(User.IdUsuario()!.Value, Path.GetFileNameWithoutExtension(nombre), "factura",
+            p.Departamento, p.Carpeta, pdf, nombre, ct);
+        HttpContext.Items[ClavesContexto.IdAfectado] = (long)idDocumento;
+        return Ok(new Creado(idDocumento));
     }
 
     /// <summary>Anular no se deshace: hace falta el control total de facturas.</summary>

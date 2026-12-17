@@ -244,3 +244,9 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - Hace falta, además de editar la lista de confianza, el permiso de editar clientes o empleados. Se comprueba en la API.
 - La contraseña es provisional y tendrá que cambiarla al entrar. La privacidad la acepta el cliente, no quien le da de alta, así que su fecha queda vacía.
 - Todo va en una transacción: si el alta falla, el correo tampoco se añade.
+
+## Facturas guardadas en Archivos (17/12)
+
+- Desde la ficha de una factura, o al crear una factura manual, se guarda su PDF en Archivos, en el departamento y la carpeta que se elijan. Hace falta ver facturas y editar documentos; lo comprueba la API.
+- Si ya hay un documento con ese nombre en esa carpeta, se guarda como versión nueva en vez de duplicarlo.
+- Si la factura manual se crea pero no se puede guardar en Archivos, la factura no se deshace: se avisa en su ficha y se puede guardar desde allí.

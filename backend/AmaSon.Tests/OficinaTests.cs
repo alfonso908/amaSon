@@ -219,7 +219,7 @@ public class FacturaManualTests(ApiAmason api) : IClassFixture<ApiAmason>
         var bd = s.GetRequiredService<AmasonContext>();
         await using var transaccion = await bd.Database.BeginTransactionAsync();
         var facturas = s.GetRequiredService<AmaSon.Aplicacion.Administracion.ServicioFacturas>();
-        const int Javier = 5, Cliente = 1;
+        const int Javier = 5, Cliente = 1, Elena = 6;
 
         var mala = await Assert.ThrowsAsync<ExcepcionNegocio>(() => facturas.CrearManualAsync(Javier,
             new(Cliente, "efectivo", [new("", 1, 10, null)], null)));
@@ -241,5 +241,17 @@ public class FacturaManualTests(ApiAmason api) : IClassFixture<ApiAmason>
         var (pdf, nombre) = await facturas.PdfAsync(id);
         Assert.Equal(f.Numero + ".pdf", nombre);
         Assert.Equal("%PDF", Encoding.ASCII.GetString(pdf, 0, 4));
+
+        // Guardada dos veces en la misma carpeta: un solo documento, con dos versiones
+        var documentos = s.GetRequiredService<ServicioDocumentos>();
+        var carpeta = "Facturas " + Guid.NewGuid().ToString("N")[..6];
+        var doc = await documentos.GuardarGeneradoAsync(Elena, f.Numero, "factura", null, carpeta, pdf, nombre);
+        Assert.Equal(doc, await documentos.GuardarGeneradoAsync(Elena, f.Numero, "factura", null, carpeta, pdf, nombre));
+        var guardado = await bd.Documento.AsNoTracking().SingleAsync(d => d.IdDocumento == doc);
+        Assert.Equal(2, guardado.Version);
+        Assert.Equal("factura", guardado.Tipo);
+        Assert.Equal([f.Numero], (await documentos.ListarAsync(Elena, new FiltroDocumentos(Carpeta: carpeta))).Documentos.Select(d => d.Nombre));
+        Assert.Equal("%PDF", Encoding.ASCII.GetString((await documentos.FicheroAsync(Elena, doc, null)).Contenido, 0, 4));
+        await s.GetRequiredService<AlmacenAdjuntos>().BorrarAsync(guardado.RutaFichero);
     }
 }

@@ -2045,6 +2045,17 @@ INSERT INTO t_texto VALUES
     ('panel.sin_tareas',                 'admin_panel', 'mensaje', 'No tienes nada pendiente hoy.', 'You have nothing pending today.'),
     ('panel.areas',                      'admin_panel', 'titulo',  'Tus áreas', 'Your areas'),
     ('panel.archivos',                   'admin_panel', 'boton',   'Abrir los archivos', 'Open the files'),
+    ('archivos.destino.titulo',          'admin_facturacion', 'titulo',  'Guardar en Archivos', 'Save to Files'),
+    ('archivos.destino.texto',           'admin_facturacion', 'parrafo', 'Se guarda el PDF de la factura en la carpeta que elijas. Si ya estaba ahí, se guarda como versión nueva.', 'The invoice PDF is saved in the folder you choose. If it was already there, it is saved as a new version.'),
+    ('archivos.destino.carpeta',         'admin_facturacion', 'etiqueta','Carpeta', 'Folder'),
+    ('archivos.destino.principal',       'admin_facturacion', 'etiqueta','Carpeta principal', 'Main folder'),
+    ('archivos.destino.guardar',         'admin_facturacion', 'boton',   'Guardar el PDF aquí', 'Save the PDF here'),
+    ('archivos.destino.ir',              'admin_facturacion', 'boton',   'Abrir Archivos', 'Open Files'),
+    ('archivos.destino.al_crear',        'admin_facturacion', 'etiqueta','Guardar también el PDF en Archivos', 'Also save the PDF to Files'),
+    ('archivos.destino.guardada',        'admin_facturacion', 'mensaje', 'PDF guardado en Archivos, en la carpeta «{carpeta}».', 'PDF saved to Files, in the «{carpeta}» folder.'),
+    ('archivos.destino.guardada_principal','admin_facturacion','mensaje','PDF guardado en Archivos, en la carpeta principal.', 'PDF saved to Files, in the main folder.'),
+    ('archivos.destino.fallo',           'admin_facturacion', 'error',   'La factura está creada, pero no se ha podido guardar en Archivos: {motivo} Puedes guardarla desde aquí.', 'The invoice was created, but it could not be saved to Files: {motivo} You can save it from here.'),
+    ('archivos.destino.error',           'admin_facturacion', 'error',   'No se han podido cargar las carpetas.', 'The folders could not be loaded.'),
     ('panel.abrir',                      'area',        'enlace',  'Abrir', 'Open');
 
 -- Comisiones de los puntos de recogida (contabilidad)

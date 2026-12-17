@@ -1,6 +1,6 @@
 import { CurrencyPipe, DatePipe, DecimalPipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, DEFAULT_CURRENCY_CODE, LOCALE_ID, effect, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DEFAULT_CURRENCY_CODE, LOCALE_ID, effect, inject, input, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -13,6 +13,14 @@ import { Confirmacion } from '../../ui/confirmacion';
 import { EstadoVista } from '../../ui/estado-vista';
 import { EtiquetaEstado } from '../../ui/etiqueta-estado';
 import { Creado, ESTILOS_OFICINA, PaginaDe, Paginador, PantallaOficina } from './comun';
+import { DestinoArchivos } from './destino-archivos';
+
+/** Guarda el PDF de la factura en Archivos y devuelve el aviso para el usuario. */
+async function archivarFactura(http: HttpClient, id: number, destino: DestinoArchivos): Promise<string> {
+  const v = destino.valor();
+  await firstValueFrom(http.post(`/api/admin/facturas/${id}/archivar`, v));
+  return v.carpeta ? t('archivos.destino.guardada', { carpeta: v.carpeta }) : t('archivos.destino.guardada_principal');
+}
 
 interface DocumentoBreve {
   id: number;
@@ -192,6 +200,10 @@ export class AlbaranFicha extends PantallaOficina<AlbaranDetalle> {
 
   constructor() {
     super();
+    // Viene de crear la factura manual: cuenta si se guardó en Archivos
+    const vengo = inject(Router).currentNavigation()?.extras.state as { hecho?: string; error?: string } | undefined;
+    if (vengo?.hecho) this.hecho.set(vengo.hecho);
+    if (vengo?.error) this.errorAccion.set(vengo.error);
     effect(() => void (this.id() && this.cargar()));
   }
 
@@ -290,7 +302,7 @@ export class Facturas extends PantallaOficina<PaginaDe<FacturaAdmin>> {
 @Component({
   selector: 'app-factura',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CurrencyPipe, DatePipe, DecimalPipe, FormsModule, RouterLink, T, Aviso, EstadoVista, EtiquetaEstado],
+  imports: [CurrencyPipe, DatePipe, DecimalPipe, FormsModule, RouterLink, T, Aviso, EstadoVista, EtiquetaEstado, DestinoArchivos],
   template: `
     <a routerLink="/admin/facturas" class="volver">{{ 'admin.facturas.volver' | t }}</a>
     @if (hecho(); as h) {<app-aviso tipo="exito" [titulo]="h" />}
@@ -307,6 +319,17 @@ export class Facturas extends PantallaOficina<PaginaDe<FacturaAdmin>> {
             }
           </div>
         </div>
+        @if (puedeArchivar) {
+          <details class="panel archivar">
+            <summary>{{ 'archivos.destino.titulo' | t }}</summary>
+            <p class="secundario">{{ 'archivos.destino.texto' | t }}</p>
+            <app-destino-archivos #destino id="ficha-destino" />
+            <div class="acciones">
+              <button type="button" class="boton boton--oscuro" [disabled]="ocupado()" (click)="archivar(f)">{{ 'archivos.destino.guardar' | t }}</button>
+              <a routerLink="/admin/documentos" class="boton boton--texto">{{ 'archivos.destino.ir' | t }}</a>
+            </div>
+          </details>
+        }
         <section class="panel">
           <dl class="datos">
             <div><dt>{{ 'admin.col.fecha' | t }}</dt><dd>{{ f.resumen.fechaEmision | date: ('formato.fecha' | t) }}</dd></div>
@@ -368,6 +391,9 @@ export class Facturas extends PantallaOficina<PaginaDe<FacturaAdmin>> {
     .nuevo-pago { align-items: end; border-top: 1px solid var(--borde); padding-top: 1rem; }
     .nuevo-pago h3 { grid-column: 1 / -1; margin: 0; font-size: var(--t-m); }
     .nuevo-pago div { display: grid; gap: 0.375rem; }
+    .archivar { display: grid; gap: 0.75rem; }
+    .archivar summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 700; color: var(--verde-oscuro); }
+    .archivar p { margin: 0; }
   `,
 })
 export class FacturaFicha extends PantallaOficina<FacturaDetalle> {
@@ -376,6 +402,8 @@ export class FacturaFicha extends PantallaOficina<FacturaDetalle> {
   private readonly sesion = inject(SesionServicio);
   protected readonly puedeAnular = this.sesion.tienePermiso('facturas', 'total');
   protected readonly puedePagos = this.sesion.tienePermiso('pagos', 'editar');
+  protected readonly puedeArchivar = this.sesion.tienePermiso('documentos', 'editar');
+  private readonly destino = viewChild<DestinoArchivos>('destino');
   protected readonly metodos = ['transferencia', 'efectivo', 'tarjeta'];
   protected importe: number | null = null;
   protected metodo = 'transferencia';
@@ -405,6 +433,13 @@ export class FacturaFicha extends PantallaOficina<FacturaDetalle> {
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }, t('factura.pdf_ok', { numero: f.resumen.numero }), false);
+  }
+
+  protected async archivar(f: FacturaDetalle): Promise<void> {
+    const destino = this.destino();
+    if (!destino) return;
+    let aviso = '';
+    if (await this.accion(async () => (aviso = await archivarFactura(this.http, f.resumen.id, destino)), '', false)) this.hecho.set(aviso);
   }
 
   protected async anular(f: FacturaDetalle): Promise<void> {
@@ -713,7 +748,7 @@ interface LineaManual {
 @Component({
   selector: 'app-factura-manual',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CurrencyPipe, FormsModule, RouterLink, T, Aviso],
+  imports: [CurrencyPipe, FormsModule, RouterLink, T, Aviso, DestinoArchivos],
   template: `
     <a routerLink="/admin/facturas" class="volver">{{ 'admin.facturas.volver' | t }}</a>
     <h1>{{ 'factura_manual.titulo' | t }}</h1>
@@ -788,6 +823,13 @@ interface LineaManual {
         </div>
         <div class="concepto"><label for="fm-obs">{{ 'factura_manual.observaciones' | t }}</label><input id="fm-obs" name="obs" maxlength="500" [(ngModel)]="observaciones" /></div>
       </div>
+      @if (puedeArchivar) {
+        <fieldset class="guardar">
+          <legend class="solo-lectores">{{ 'archivos.destino.titulo' | t }}</legend>
+          <label class="casilla"><input type="checkbox" name="archivar" [(ngModel)]="archivar" /> {{ 'archivos.destino.al_crear' | t }}</label>
+          @if (archivar) {<app-destino-archivos #destino id="fm-destino" />}
+        </fieldset>
+      }
       <p class="total">{{ 'factura_manual.total' | t: { base: (base() | currency) ?? '', total: (total() | currency) ?? '' } }}</p>
       <button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">{{ 'factura_manual.crear' | t }}</button>
     </form>
@@ -800,6 +842,9 @@ interface LineaManual {
     .linea .concepto, .barra .concepto { flex: 3 1 16rem; }
     .linea input { width: 100%; }
     .separado { margin-top: 1rem; }
+    .guardar { border: 0; margin: 1rem 0 0; padding: 0; display: grid; gap: 0.75rem; }
+    .casilla { display: flex; align-items: center; gap: 0.5rem; min-height: 44px; font-weight: 500; }
+    .casilla input { width: 1.25rem; height: 1.25rem; }
     .total { font-size: var(--t-l); font-weight: 600; }
     .buscador-concepto { position: relative; }
     .sugerencias { position: absolute; top: 100%; left: 0; right: 0; z-index: 5; list-style: none; margin: 0.25rem 0 0; padding: 0.25rem 0;
@@ -822,6 +867,9 @@ export class FacturaManual {
   protected readonly abierta = signal<number | null>(null);
   protected readonly activa = signal(-1);
   private espera?: ReturnType<typeof setTimeout>;
+  protected readonly puedeArchivar = inject(SesionServicio).tienePermiso('documentos', 'editar');
+  private readonly destino = viewChild<DestinoArchivos>('destino');
+  protected archivar = this.puedeArchivar;
   protected texto = '';
   protected formaPago = 'efectivo';
   protected observaciones = '';
@@ -924,7 +972,17 @@ export class FacturaManual {
       const r = await firstValueFrom(this.http.post<Creado>('/api/admin/facturas/manual', {
         idCliente: c.id, formaPago: this.formaPago, observaciones: this.observaciones, lineas,
       }));
-      await this.router.navigate(['/admin/facturas', r.id]);
+      // La factura ya está hecha: si no se puede guardar en Archivos, se avisa en su ficha y se puede repetir allí
+      const destino = this.archivar ? this.destino() : undefined;
+      let state: { hecho?: string; error?: string } = {};
+      if (destino) {
+        try {
+          state = { hecho: await archivarFactura(this.http, r.id, destino) };
+        } catch (e) {
+          state = { error: t('archivos.destino.fallo', { motivo: mensajeDeError(e) }) };
+        }
+      }
+      await this.router.navigate(['/admin/facturas', r.id], { state });
     } catch (e) {
       this.errorAccion.set(mensajeDeError(e));
     } finally {
