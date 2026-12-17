@@ -1,5 +1,6 @@
 using AmaSon.Api.Middleware;
 using AmaSon.Api.Seguridad;
+using AmaSon.Aplicacion.Comun;
 using AmaSon.Aplicacion.Oficina;
 using AmaSon.Aplicacion.Permisos;
 using AmaSon.Aplicacion.Solicitudes;
@@ -64,7 +65,7 @@ public sealed class DocumentosController(ServicioDocumentos documentos) : Contro
     public async Task<IActionResult> Subir([FromForm] string? nombre, [FromForm] string? tipo, [FromForm] int? departamento, [FromForm] string? carpeta,
         IFormFile? fichero, CancellationToken ct)
     {
-        if (fichero is null) return BadRequest(new { mensaje = "Elige un fichero." });
+        if (fichero is null) throw new ExcepcionNegocio(400, "Elige un fichero de hasta 10 MB.");
         await using var contenido = fichero.OpenReadStream();
         var id = await documentos.SubirAsync(Yo, nombre, tipo, departamento, contenido, fichero.FileName, fichero.Length, ct, carpeta);
         HttpContext.Items[ClavesContexto.IdAfectado] = (long)id;
@@ -77,7 +78,7 @@ public sealed class DocumentosController(ServicioDocumentos documentos) : Contro
     [RequestSizeLimit(ServicioDocumentos.TamanoMaximo + 64 * 1024)]
     public async Task<IActionResult> Version(int id, IFormFile? fichero, CancellationToken ct)
     {
-        if (fichero is null) return BadRequest(new { mensaje = "Elige un fichero." });
+        if (fichero is null) throw new ExcepcionNegocio(400, "Elige un fichero de hasta 10 MB.");
         await using var contenido = fichero.OpenReadStream();
         return Ok(new { version = await documentos.NuevaVersionAsync(Yo, id, contenido, fichero.FileName, fichero.Length, ct) });
     }

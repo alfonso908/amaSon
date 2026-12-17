@@ -7,6 +7,8 @@ import { firstValueFrom } from 'rxjs';
 import { mensajeDeError } from '../core/errores';
 import { SesionServicio } from '../core/sesion';
 import { T, t } from '../core/textos';
+import { Regla, correo, cuentaAmason, dia, dni, numero, obligatorio, password, periodo, revisar, telefono } from '../core/validar';
+import { CampoError, Errores } from '../ui/error-campo';
 import { Aviso } from '../ui/aviso';
 import { Confirmacion } from '../ui/confirmacion';
 import { EstadoVista } from '../ui/estado-vista';
@@ -69,6 +71,21 @@ export function errorFichero(f: File | undefined): string | null {
   return null;
 }
 
+/** Un archivo elegido para subir, con el nombre y el tipo que tendrá el documento. */
+interface Pendiente {
+  id: number;
+  fichero: File;
+  nombre: string;
+  tipo: string;
+  error: string | null;
+  estado: 'pendiente' | 'subiendo' | 'error';
+}
+
+/** Para no añadir dos veces el mismo archivo. */
+function clave(f: File): string {
+  return `${f.name}|${f.size}|${f.lastModified}`;
+}
+
 /** Qué falla en el nombre de una carpeta, o null. */
 export function errorCarpeta(nombre: string): string | null {
   const n = nombre.trim();
@@ -84,6 +101,8 @@ export function errorCarpeta(nombre: string): string | null {
   selector: 'app-documentos',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, DatePipe, Aviso, EstadoVista, EtiquetaEstado, T],
+  // Se pueden soltar archivos en cualquier parte de la pantalla: abre el panel de subir con ellos
+  host: { '(dragover)': 'encima($event)', '(dragleave)': 'fuera($event)', '(drop)': 'soltar($event)' },
   template: `
     <h1>{{ 'oficina.documentos.titulo' | t }}</h1>
     <p class="intro">{{ (datos()?.veTodos ? 'oficina.documentos.intro_todos' : 'oficina.documentos.intro') | t }}</p>
@@ -142,30 +161,61 @@ export function errorCarpeta(nombre: string): string | null {
       <div class="acciones crear">
         <button type="button" class="boton boton--oscuro" [attr.aria-expanded]="panel() === 'subir'" (click)="alternar('subir')">{{ 'oficina.documentos.subir' | t }}</button>
         <button type="button" class="boton" [attr.aria-expanded]="panel() === 'carpeta'" (click)="alternar('carpeta')">{{ 'oficina.documentos.carpeta.nueva' | t }}</button>
+        @if (panel()) {
+          <button type="button" class="cerrar-panel" [disabled]="ocupado()" (click)="cerrarPanel()"
+                  [attr.aria-label]="'oficina.documentos.cerrar_panel' | t" [attr.title]="'oficina.documentos.cerrar_panel' | t"><span aria-hidden="true">&times;</span></button>
+        }
       </div>
 
       @if (panel() === 'subir') {
-        <form class="panel" (ngSubmit)="subir(ficheroNuevo)" novalidate>
+        <form class="panel" (ngSubmit)="subir()" novalidate>
           <h2>{{ 'oficina.documentos.subir_en' | t: { carpeta: carpeta() || nombreDepartamento() } }}</h2>
-          <div class="barra">
-            <div class="crece">
-              <label for="doc-fichero">{{ 'oficina.documentos.fichero' | t }}</label>
-              <input #ficheroNuevo id="doc-fichero" type="file" [attr.accept]="aceptar" (change)="elegido(ficheroNuevo)"
-                     [attr.aria-invalid]="errores.fichero ? true : null" [attr.aria-describedby]="errores.fichero ? 'err-fichero' : 'ayuda-fichero'" />
-              @if (errores.fichero) { <p id="err-fichero" class="error-campo">{{ errores.fichero }}</p> }
-              @else { <p id="ayuda-fichero" class="pequeno secundario">{{ 'oficina.documentos.fichero.ayuda' | t }}</p> }
-            </div>
-            <div class="crece">
-              <label for="doc-nombre">{{ 'oficina.documentos.nombre' | t }} <span class="secundario">{{ 'comun.campo.opcional' | t }}</span></label>
-              <input id="doc-nombre" name="nombre" [(ngModel)]="nuevo.nombre" maxlength="150" />
-            </div>
-            <div>
-              <label for="doc-tipo">{{ 'oficina.documentos.tipo' | t }}</label>
-              <select id="doc-tipo" name="tipo" [(ngModel)]="nuevo.tipo">
-                @for (tp of tipos; track tp) { <option [value]="tp">{{ 'oficina.documentos.tipo.' + tp | t }}</option> }
-              </select>
-            </div>
-            <button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">{{ (ocupado() ? 'comun.enviando' : 'oficina.documentos.subir') | t }}</button>
+          <div class="soltar" [class.soltar--encima]="arrastrando()">
+            <p>{{ 'oficina.documentos.soltar' | t }}</p>
+            <label class="boton boton--fichero">
+              {{ 'oficina.documentos.elegir' | t }}
+              <input #ficheroNuevo id="doc-fichero" type="file" multiple class="solo-lectores" [attr.accept]="aceptar"
+                     (change)="elegidos(ficheroNuevo)" aria-describedby="ayuda-fichero" />
+            </label>
+            <p id="ayuda-fichero" class="pequeno secundario">{{ 'oficina.documentos.fichero.ayuda_varios' | t }}</p>
+          </div>
+
+          @if (pendientes().length > 0) {
+            <ul class="pendientes" [attr.aria-label]="'oficina.documentos.elegidos' | t: { n: pendientes().length }">
+              @for (p of pendientes(); track p.id) {
+                <li [class.pendiente--error]="p.error">
+                  <p class="pendiente-fichero">
+                    <strong>{{ p.fichero.name }}</strong> <span class="pequeno secundario">{{ tamano(p.fichero.size) }}</span>
+                    @if (p.estado === 'subiendo') { <span class="pequeno" role="status">{{ 'comun.enviando' | t }}</span> }
+                  </p>
+                  <div class="barra">
+                    <div class="crece">
+                      <label [for]="'doc-nombre-' + p.id">{{ 'oficina.documentos.nombre' | t }}</label>
+                      <input [id]="'doc-nombre-' + p.id" [name]="'nombre-' + p.id" [(ngModel)]="p.nombre" maxlength="150" [disabled]="ocupado()"
+                             [attr.placeholder]="sinExtension(p.fichero.name)" [attr.aria-describedby]="p.error ? 'err-doc-' + p.id : null" />
+                    </div>
+                    <div>
+                      <label [for]="'doc-tipo-' + p.id">{{ 'oficina.documentos.tipo' | t }}</label>
+                      <select [id]="'doc-tipo-' + p.id" [name]="'tipo-' + p.id" [(ngModel)]="p.tipo" [disabled]="ocupado()">
+                        @for (tp of tipos; track tp) { <option [value]="tp">{{ 'oficina.documentos.tipo.' + tp | t }}</option> }
+                      </select>
+                    </div>
+                    <button type="button" class="boton" [disabled]="ocupado()" (click)="quitar(p)"
+                            [attr.aria-label]="'oficina.documentos.quitar_de' | t: { nombre: p.fichero.name }">{{ 'oficina.documentos.quitar' | t }}</button>
+                  </div>
+                  @if (p.error) { <p [id]="'err-doc-' + p.id" class="error-campo">{{ p.error }}</p> }
+                </li>
+              }
+            </ul>
+          }
+
+          <div class="acciones">
+            <button type="submit" class="boton boton--oscuro" [disabled]="ocupado() || pendientes().length === 0">
+              {{ (ocupado() ? 'comun.enviando' : pendientes().length > 1 ? 'oficina.documentos.subir_n' : 'oficina.documentos.subir') | t: { n: pendientes().length } }}
+            </button>
+            @if (pendientes().length > 1) {
+              <button type="button" class="boton" [disabled]="ocupado()" (click)="pendientes.set([])">{{ 'oficina.documentos.quitar_todos' | t }}</button>
+            }
           </div>
         </form>
       }
@@ -316,6 +366,15 @@ export function errorCarpeta(nombre: string): string | null {
     .ruta li + li::before { content: '/'; margin: 0 0.375rem; color: var(--texto-secundario); }
     .ruta [aria-current] { font-weight: 700; text-decoration: none; color: var(--texto); }
     .crear { margin-bottom: 1rem; }
+    /* El recuadro se ve pequeño, pero se puede pulsar en 44 px */
+    .cerrar-panel { margin-left: auto; width: var(--alto-control); height: var(--alto-control); padding: 0; display: grid; place-items: center;
+                    background: none; border: 0; color: var(--verde-oscuro); cursor: pointer; }
+    .cerrar-panel span { width: 1.75rem; height: 1.75rem; display: grid; place-items: center; border-radius: 6px;
+                         background: rgba(255, 154, 118, 0.35); border: 1px solid rgba(255, 154, 118, 0.6);
+                         font-size: 1.25rem; font-weight: 700; line-height: 1; }
+    .cerrar-panel:hover span { background: rgba(255, 154, 118, 0.6); }
+    .cerrar-panel:focus-visible { outline: 3px solid var(--verde-oscuro); outline-offset: 2px; border-radius: var(--radio-control); }
+    .cerrar-panel:disabled { opacity: 0.6; cursor: default; }
     .nombre-carpeta { font-weight: 700; }
     .en-linea { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
     .en-linea input, .en-linea select { width: auto; flex: 1 1 10rem; }
@@ -326,6 +385,15 @@ export function errorCarpeta(nombre: string): string | null {
     .historial { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem; }
     .historial h3 { font-size: var(--t-m); margin: 0 0 0.5rem; }
     .historial ul { margin: 0; padding-left: 1.25rem; display: grid; gap: 0.25rem; }
+    .soltar { display: grid; justify-items: center; gap: 0.5rem; padding: 1.5rem 1rem; margin-bottom: 1rem; text-align: center;
+              border: 2px dashed var(--borde); border-radius: var(--radio-panel); }
+    .soltar p { margin: 0; }
+    .soltar--encima { border-color: var(--verde-oscuro); background: var(--verde-claro); }
+    .pendientes { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: 0.75rem; }
+    .pendientes li { padding: 0.75rem; border: 1px solid var(--borde); border-radius: var(--radio-control); display: grid; gap: 0.5rem; }
+    .pendientes .barra { margin: 0; align-items: end; }
+    .pendiente--error { border-color: var(--error) !important; }
+    .pendiente-fichero { margin: 0; display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; align-items: baseline; overflow-wrap: anywhere; }
   `,
 })
 export class Documentos extends PantallaOficina<DocumentosDe> {
@@ -340,7 +408,10 @@ export class Documentos extends PantallaOficina<DocumentosDe> {
   protected readonly moviendo = signal<number | null>(null);
   protected readonly ultimaBusqueda = signal('');
   protected filtro = { departamento: null as number | null, carpeta: '', buscar: '', tipo: '', orden: 'fecha', eliminados: false };
-  protected nuevo = { nombre: '', tipo: 'otro' };
+  /** Los archivos elegidos o soltados, cada uno con su nombre y su tipo, hasta que se suben. */
+  protected readonly pendientes = signal<Pendiente[]>([]);
+  protected readonly arrastrando = signal(false);
+  private siguientePendiente = 1;
   protected nombreCarpeta = '';
   protected destino = '';
   protected errores: { fichero?: string | null; carpeta?: string | null } = {};
@@ -415,29 +486,117 @@ export class Documentos extends PantallaOficina<DocumentosDe> {
     this.panel.set(this.panel() === p ? null : p);
   }
 
-  protected elegido(campo: HTMLInputElement): void {
-    const f = campo.files?.[0];
-    this.errores = { fichero: errorFichero(f) };
+  /** Se suelta en la carpeta abierta: solo quien puede subir y no en una búsqueda. */
+  private puedeSoltar(e: DragEvent): boolean {
+    return this.puede('editar') && !this.buscando() && !!e.dataTransfer?.types.includes('Files');
   }
 
-  protected async subir(campo: HTMLInputElement): Promise<void> {
-    const fichero = campo.files?.[0];
-    this.errores = { fichero: errorFichero(fichero) };
-    if (this.errores.fichero || !fichero) return;
-    // Sin nombre, la API usa el del fichero
-    const nombre = this.nuevo.nombre.trim();
-    const datos = new FormData();
-    if (nombre) datos.set('nombre', nombre);
-    datos.set('tipo', this.nuevo.tipo);
-    datos.set('departamento', String(this.datos()?.departamento ?? ''));
-    datos.set('carpeta', this.carpeta());
-    datos.set('fichero', fichero);
-    const texto = t('oficina.documentos.subido_ok', { nombre: nombre || fichero.name });
-    if (await this.accion(() => firstValueFrom(this.http.post<Creado>('/api/documentos', datos)), texto)) {
-      this.nuevo = { nombre: '', tipo: 'otro' };
-      campo.value = '';
-      this.panel.set(null);
+  protected encima(e: DragEvent): void {
+    if (!this.puedeSoltar(e)) return;
+    e.preventDefault();
+    e.dataTransfer!.dropEffect = 'copy';
+    this.arrastrando.set(true);
+  }
+
+  protected fuera(e: DragEvent): void {
+    // Solo cuando sale de la pantalla, no al pasar de un elemento a otro dentro de ella
+    if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) this.arrastrando.set(false);
+  }
+
+  protected soltar(e: DragEvent): void {
+    this.arrastrando.set(false);
+    if (!this.puedeSoltar(e)) return;
+    e.preventDefault();
+    this.anadir(Array.from(e.dataTransfer!.files));
+  }
+
+  /** Cierra el panel abierto (subir o carpeta nueva) y olvida los archivos que no se llegaron a subir. */
+  protected cerrarPanel(): void {
+    this.errores = {};
+    this.nombreCarpeta = '';
+    this.pendientes.set([]);
+    this.panel.set(null);
+  }
+
+  protected elegidos(campo: HTMLInputElement): void {
+    this.anadir(Array.from(campo.files ?? []));
+    campo.value = '';   // así se puede volver a elegir el mismo
+  }
+
+  /** Añade a la lista los que no estaban ya. Cada uno empieza con el nombre de su fichero, que se puede cambiar. */
+  private anadir(ficheros: File[]): void {
+    const ya = new Set(this.pendientes().map((p) => clave(p.fichero)));
+    const nuevos = ficheros.filter((f) => !ya.has(clave(f))).map((f): Pendiente => ({
+      id: this.siguientePendiente++, fichero: f, nombre: this.sinExtension(f.name), tipo: 'otro', error: errorFichero(f), estado: 'pendiente',
+    }));
+    if (nuevos.length === 0) return;
+    this.hecho.set(null);
+    this.errorAccion.set(null);
+    this.panel.set('subir');
+    this.pendientes.update((l) => [...l, ...nuevos]);
+  }
+
+  protected quitar(p: Pendiente): void {
+    this.pendientes.update((l) => l.filter((x) => x !== p));
+  }
+
+  protected sinExtension(nombre: string): string {
+    const punto = nombre.lastIndexOf('.');
+    return (punto > 0 ? nombre.slice(0, punto) : nombre).slice(0, 150);
+  }
+
+  protected tamano(bytes: number): string {
+    return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1).replace('.', ',')} MB`;
+  }
+
+  /**
+   * Sube los archivos de uno en uno, cada uno con su nombre y su tipo. Los que fallan se quedan en la lista con su
+   * error, para corregirlos o quitarlos; los que suben, salen de ella.
+   */
+  protected async subir(): Promise<void> {
+    const lista = this.pendientes();
+    if (lista.length === 0) return;
+    for (const p of lista) p.error = errorFichero(p.fichero);
+    if (lista.some((p) => p.error)) {
+      this.pendientes.set([...lista]);
+      this.errorAccion.set(t('oficina.documentos.revisa_archivos'));
+      return;
     }
+    this.ocupado.set(true);
+    this.hecho.set(null);
+    this.errorAccion.set(null);
+    const subidos: string[] = [];
+    for (const p of lista) {
+      p.estado = 'subiendo';
+      this.pendientes.set([...this.pendientes()]);
+      // Sin nombre, la API usa el del fichero
+      const nombre = p.nombre.trim();
+      const datos = new FormData();
+      if (nombre) datos.set('nombre', nombre);
+      datos.set('tipo', p.tipo);
+      datos.set('departamento', String(this.datos()?.departamento ?? ''));
+      datos.set('carpeta', this.carpeta());
+      datos.set('fichero', p.fichero);
+      try {
+        await firstValueFrom(this.http.post<Creado>('/api/documentos', datos));
+        subidos.push(nombre || p.fichero.name);
+        this.pendientes.update((l) => l.filter((x) => x !== p));
+      } catch (e) {
+        p.estado = 'error';
+        p.error = mensajeDeError(e);
+        this.pendientes.set([...this.pendientes()]);
+      }
+    }
+    this.ocupado.set(false);
+    const fallidos = this.pendientes().length;
+    if (subidos.length > 0) {
+      this.hecho.set(subidos.length === 1
+        ? t('oficina.documentos.subido_ok', { nombre: subidos[0] })
+        : t('oficina.documentos.subidos_ok', { n: subidos.length }));
+      await this.cargar();
+    }
+    if (fallidos > 0) this.errorAccion.set(t('oficina.documentos.no_subidos', { n: fallidos }));
+    else this.panel.set(null);
   }
 
   protected async crearCarpeta(): Promise<void> {
@@ -577,7 +736,7 @@ interface InformeDetalle {
 @Component({
   selector: 'app-informes',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, DatePipe, CurrencyPipe, Aviso, EstadoVista, EtiquetaEstado, T],
+  imports: [FormsModule, DatePipe, CurrencyPipe, Aviso, CampoError, EstadoVista, EtiquetaEstado, T],
   template: `
     <h1>{{ 'oficina.informes.titulo' | t }}</h1>
     <p class="intro">{{ 'oficina.informes.intro' | t }}</p>
@@ -595,8 +754,8 @@ interface InformeDetalle {
               <option value="historial_ventas">{{ 'oficina.informes.tipo.historial_ventas' | t }}</option>
             </select>
           </div>
-          <div><label for="inf-desde">{{ 'oficina.desde' | t }}</label><input id="inf-desde" name="desde" type="date" [(ngModel)]="nuevo.desde" required /></div>
-          <div><label for="inf-hasta">{{ 'oficina.hasta' | t }}</label><input id="inf-hasta" name="hasta" type="date" [(ngModel)]="nuevo.hasta" required /></div>
+          <div><label for="inf-desde">{{ 'oficina.desde' | t }}</label><input id="inf-desde" name="desde" type="date" [max]="hoy" [(ngModel)]="nuevo.desde" required campoError="desde" [errores]="errores" /></div>
+          <div><label for="inf-hasta">{{ 'oficina.hasta' | t }}</label><input id="inf-hasta" name="hasta" type="date" [max]="hoy" [(ngModel)]="nuevo.hasta" required campoError="hasta" [errores]="errores" /></div>
           <button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">{{ 'oficina.informes.generar' | t }}</button>
         </div>
       </form>
@@ -679,6 +838,8 @@ interface InformeDetalle {
 export class Informes extends PantallaOficina<InformeVista[]> {
   private readonly sesion = inject(SesionServicio);
   protected readonly detalle = signal<InformeDetalle | null>(null);
+  protected readonly errores = new Errores();
+  protected readonly hoy = dia();
   protected nuevo = { tipo: 'historial_pedidos', desde: '', hasta: '' };
 
   constructor() {
@@ -698,7 +859,8 @@ export class Informes extends PantallaOficina<InformeVista[]> {
   }
 
   protected async generar(): Promise<void> {
-    if (!this.nuevo.desde || !this.nuevo.hasta) return this.errorAccion.set(t('oficina.informes.falta'));
+    this.errorAccion.set(null);
+    if (!this.errores.comprobar(periodo(this.nuevo.desde, this.nuevo.hasta, true))) return;
     let id = 0;
     const ok = await this.accion(async () => (id = (await firstValueFrom(this.http.post<Creado>('/api/informes', this.nuevo))).id), t('oficina.informes.generado_ok'));
     if (ok) await this.ver(id);
@@ -745,7 +907,7 @@ interface SolicitudBandeja {
 @Component({
   selector: 'app-bandeja-solicitudes',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, DatePipe, Aviso, EstadoVista, EtiquetaEstado, T],
+  imports: [FormsModule, DatePipe, Aviso, CampoError, EstadoVista, EtiquetaEstado, T],
   template: `
     <h1>{{ 'oficina.solicitudes.titulo' | t }}</h1>
     <p class="intro">{{ 'oficina.solicitudes.intro' | t }}</p>
@@ -787,7 +949,7 @@ interface SolicitudBandeja {
             } @else if (puedeEditar()) {
               <form class="responder" (ngSubmit)="responder(s)">
                 <label [for]="'resp-' + s.id">{{ 'oficina.solicitudes.respuesta' | t }}</label>
-                <textarea [id]="'resp-' + s.id" [name]="'resp-' + s.id" [(ngModel)]="respuestas[s.id]" maxlength="5000"></textarea>
+                <textarea [id]="'resp-' + s.id" [name]="'resp-' + s.id" [(ngModel)]="respuestas[s.id]" maxlength="5000" [campoError]="'resp-' + s.id" [errores]="errores"></textarea>
                 <div class="acciones">
                   <button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">{{ 'oficina.solicitudes.responder' | t }}</button>
                   @if (s.estado === 'enviada') {
@@ -815,6 +977,7 @@ export class BandejaSolicitudes extends PantallaOficina<SolicitudBandeja[]> {
   protected readonly etiquetas = ['presupuesto', 'cambio_datos', 'incidencia', 'otro'];
   protected readonly estados = ['enviada', 'en_curso', 'respondida'];
   protected filtro = { etiqueta: '', estado: '' };
+  protected readonly errores = new Errores();
   protected respuestas: Record<number, string> = {};
 
   constructor() {
@@ -839,7 +1002,7 @@ export class BandejaSolicitudes extends PantallaOficina<SolicitudBandeja[]> {
 
   protected async responder(s: SolicitudBandeja): Promise<void> {
     const respuesta = this.respuestas[s.id]?.trim();
-    if (!respuesta) return this.errorAccion.set(t('oficina.solicitudes.falta'));
+    if (!this.errores.comprobar({ ['resp-' + s.id]: respuesta ? null : t('oficina.solicitudes.falta') })) return;
     if (await this.accion(() => firstValueFrom(this.http.post(`/api/bandeja-solicitudes/${s.id}/responder`, { respuesta })), t('oficina.solicitudes.respondida_ok', { asunto: s.asunto })))
       delete this.respuestas[s.id];
   }
@@ -864,13 +1027,13 @@ interface RegistroCajaNegra {
 @Component({
   selector: 'app-caja-negra',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, DatePipe, EstadoVista, EtiquetaEstado, Paginador, T],
+  imports: [FormsModule, DatePipe, CampoError, EstadoVista, EtiquetaEstado, Paginador, T],
   template: `
     <h1>{{ 'oficina.caja.titulo' | t }}</h1>
     <p class="intro">{{ 'oficina.caja.intro' | t }}</p>
     <form class="barra" (ngSubmit)="buscar()">
-      <div><label for="cn-desde">{{ 'oficina.desde' | t }}</label><input id="cn-desde" name="desde" type="date" [(ngModel)]="filtro.desde" /></div>
-      <div><label for="cn-hasta">{{ 'oficina.hasta' | t }}</label><input id="cn-hasta" name="hasta" type="date" [(ngModel)]="filtro.hasta" /></div>
+      <div><label for="cn-desde">{{ 'oficina.desde' | t }}</label><input id="cn-desde" name="desde" type="date" [(ngModel)]="filtro.desde" campoError="desde" [errores]="errores" /></div>
+      <div><label for="cn-hasta">{{ 'oficina.hasta' | t }}</label><input id="cn-hasta" name="hasta" type="date" [(ngModel)]="filtro.hasta" campoError="hasta" [errores]="errores" /></div>
       <div>
         <label for="cn-resultado">{{ 'oficina.caja.resultado' | t }}</label>
         <select id="cn-resultado" name="resultado" [(ngModel)]="filtro.resultado">
@@ -914,6 +1077,7 @@ interface RegistroCajaNegra {
   styles: ESTILOS_OFICINA + ` .detalle { max-width: 30rem; overflow-wrap: anywhere; font-size: var(--t-s); }`,
 })
 export class CajaNegra extends PantallaOficina<{ registros: RegistroCajaNegra[]; total: number }> {
+  protected readonly errores = new Errores();
   protected filtro = { desde: '', hasta: '', resultado: '', tabla: '' };
   protected pagina = 1;
   private readonly tamano = 50;
@@ -933,6 +1097,7 @@ export class CajaNegra extends PantallaOficina<{ registros: RegistroCajaNegra[];
     return Math.max(1, Math.ceil((this.datos()?.total ?? 0) / this.tamano));
   }
   protected buscar(): void {
+    if (!this.errores.comprobar(periodo(this.filtro.desde, this.filtro.hasta))) return;
     this.pagina = 1;
     this.cargar();
   }
@@ -989,7 +1154,7 @@ export class EstadoCuenta {
 @Component({
   selector: 'app-empleados',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, DatePipe, RouterLink, Aviso, EstadoVista, EstadoCuenta, T],
+  imports: [FormsModule, DatePipe, RouterLink, Aviso, CampoError, EstadoVista, EstadoCuenta, T],
   template: `
     <h1>{{ 'oficina.empleados.titulo' | t }}</h1>
     <p class="intro">{{ 'oficina.empleados.intro' | t }}</p>
@@ -1000,26 +1165,26 @@ export class EstadoCuenta {
       <details class="panel" [open]="abierto()" (toggle)="abierto.set($any($event.target).open)">
         <summary><h2>{{ 'oficina.empleados.alta' | t }}</h2></summary>
         <form class="alta" (ngSubmit)="crear()">
-          <div><label for="emp-nombre">{{ 'oficina.empleados.nombre' | t }}</label><input id="emp-nombre" name="nombre" [(ngModel)]="nuevo.nombre" required autocomplete="off" /></div>
-          <div><label for="emp-apellidos">{{ 'oficina.empleados.apellidos' | t }}</label><input id="emp-apellidos" name="apellidos" [(ngModel)]="nuevo.apellidos" autocomplete="off" /></div>
-          <div><label for="emp-dni">{{ 'oficina.empleados.dni' | t }}</label><input id="emp-dni" name="dni" [(ngModel)]="nuevo.dni" maxlength="9" autocomplete="off" /></div>
-          <div><label for="emp-telefono">{{ 'oficina.empleados.telefono' | t }}</label><input id="emp-telefono" name="telefono" type="tel" [(ngModel)]="nuevo.telefono" autocomplete="off" /></div>
+          <div><label for="emp-nombre">{{ 'oficina.empleados.nombre' | t }}</label><input id="emp-nombre" name="nombre" [(ngModel)]="nuevo.nombre" maxlength="100" required autocomplete="off" campoError="nombre" [errores]="errores" /></div>
+          <div><label for="emp-apellidos">{{ 'oficina.empleados.apellidos' | t }}</label><input id="emp-apellidos" name="apellidos" [(ngModel)]="nuevo.apellidos" maxlength="150" autocomplete="off" /></div>
+          <div><label for="emp-dni">{{ 'oficina.empleados.dni' | t }}</label><input id="emp-dni" name="dni" [(ngModel)]="nuevo.dni" maxlength="9" autocapitalize="characters" autocomplete="off" campoError="dni" [errores]="errores" /></div>
+          <div><label for="emp-telefono">{{ 'oficina.empleados.telefono' | t }}</label><input id="emp-telefono" name="telefono" type="tel" [(ngModel)]="nuevo.telefono" maxlength="20" autocomplete="off" campoError="telefono" [errores]="errores" /></div>
           <div>
             <label for="emp-cuenta">{{ 'oficina.empleados.cuenta' | t }}</label>
-            <span class="cuenta"><input id="emp-cuenta" name="cuenta" [(ngModel)]="nuevo.cuenta" required autocomplete="off" aria-describedby="emp-cuenta-ayuda" /><span>&#64;amason.com</span></span>
+            <span class="cuenta"><input id="emp-cuenta" name="cuenta" [(ngModel)]="nuevo.cuenta" maxlength="75" required autocomplete="off" aria-describedby="emp-cuenta-ayuda" campoError="cuenta" [errores]="errores" /><span>&#64;amason.com</span></span>
             <span id="emp-cuenta-ayuda" class="pequeno secundario">{{ 'oficina.empleados.cuenta.ayuda' | t }}</span>
           </div>
-          <div><label for="emp-usuario">{{ 'oficina.empleados.usuario' | t }}</label><input id="emp-usuario" name="usuario" [(ngModel)]="nuevo.nombreUsuario" autocomplete="off" /></div>
+          <div><label for="emp-usuario">{{ 'oficina.empleados.usuario' | t }}</label><input id="emp-usuario" name="usuario" [(ngModel)]="nuevo.nombreUsuario" maxlength="50" autocomplete="off" /></div>
           <div>
             <label for="emp-rol">{{ 'oficina.empleados.rol' | t }}</label>
-            <select id="emp-rol" name="rol" [(ngModel)]="nuevo.idRol" required>
+            <select id="emp-rol" name="rol" [(ngModel)]="nuevo.idRol" required campoError="rol" [errores]="errores">
               @for (r of roles(); track r.id) { <option [ngValue]="r.id">{{ r.nombre }} ({{ r.departamento }})</option> }
             </select>
           </div>
-          <div><label for="emp-puesto">{{ 'oficina.empleados.puesto' | t }}</label><input id="emp-puesto" name="puesto" [(ngModel)]="nuevo.puesto" autocomplete="off" /></div>
+          <div><label for="emp-puesto">{{ 'oficina.empleados.puesto' | t }}</label><input id="emp-puesto" name="puesto" [(ngModel)]="nuevo.puesto" maxlength="100" autocomplete="off" /></div>
           <div>
             <label for="emp-password">{{ 'oficina.empleados.password' | t }}</label>
-            <input id="emp-password" name="password" type="password" [(ngModel)]="nuevo.password" required autocomplete="new-password" aria-describedby="emp-password-ayuda" />
+            <input id="emp-password" name="password" type="password" [(ngModel)]="nuevo.password" required autocomplete="new-password" aria-describedby="emp-password-ayuda" campoError="password" [errores]="errores" />
             <span id="emp-password-ayuda" class="pequeno secundario">{{ 'oficina.empleados.password.ayuda' | t }}</span>
           </div>
           <label class="casilla"><input type="checkbox" name="copiar" [(ngModel)]="nuevo.copiarPermisos" /> {{ 'oficina.empleados.copiar' | t }}</label>
@@ -1064,7 +1229,7 @@ export class EstadoCuenta {
     summary h2 { display: inline; margin: 0; }
     .alta { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 0.75rem 1rem; margin-top: 1rem; align-items: start; }
     .alta > div { display: grid; gap: 0.375rem; }
-    .cuenta { display: flex; align-items: center; gap: 0.25rem; }
+    .cuenta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; }
     .cuenta input { flex: 1; min-width: 0; }
     .casilla { display: flex; gap: 0.5rem; align-items: center; min-height: 44px; font-weight: 400; }
   `,
@@ -1073,6 +1238,7 @@ export class Empleados extends PantallaOficina<EmpleadoVista[]> {
   private readonly sesion = inject(SesionServicio);
   protected readonly roles = signal<{ id: number; nombre: string; departamento: string }[]>([]);
   protected readonly abierto = signal(false);
+  protected readonly errores = new Errores();
   protected buscar = '';
   protected nuevo = this.vacio();
 
@@ -1097,7 +1263,13 @@ export class Empleados extends PantallaOficina<EmpleadoVista[]> {
   }
 
   protected async crear(): Promise<void> {
-    if (!this.nuevo.nombre.trim() || !this.nuevo.cuenta.trim() || !this.nuevo.idRol || !this.nuevo.password) return this.errorAccion.set(t('oficina.empleados.falta'));
+    const n = this.nuevo;
+    this.errorAccion.set(null);
+    const bien = this.errores.comprobar({
+      nombre: revisar(n.nombre, obligatorio), dni: revisar(n.dni, dni), telefono: revisar(n.telefono, telefono),
+      cuenta: revisar(n.cuenta, obligatorio, cuentaAmason), rol: revisar(n.idRol, obligatorio), password: revisar(n.password, obligatorio, password),
+    });
+    if (!bien) return;
     const nombre = this.nuevo.nombre;
     if (await this.accion(() => firstValueFrom(this.http.post<Creado>('/api/empleados', this.nuevo)), t('oficina.empleados.creado_ok', { nombre }))) {
       this.nuevo = this.vacio();
@@ -1109,7 +1281,7 @@ export class Empleados extends PantallaOficina<EmpleadoVista[]> {
 @Component({
   selector: 'app-empleado-ficha',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, DatePipe, RouterLink, Aviso, EstadoVista, EstadoCuenta, T],
+  imports: [FormsModule, DatePipe, RouterLink, Aviso, CampoError, EstadoVista, EstadoCuenta, T],
   template: `
     <a routerLink="/admin/empleados" class="volver">{{ 'oficina.empleados.volver' | t }}</a>
     @if (hecho()) { <app-aviso tipo="exito">{{ hecho() }}</app-aviso> }
@@ -1145,7 +1317,7 @@ export class Empleados extends PantallaOficina<EmpleadoVista[]> {
               <form class="barra separado" (ngSubmit)="provisional()">
                 <div>
                   <label for="ficha-password">{{ 'oficina.empleados.password_nueva' | t }}</label>
-                  <input id="ficha-password" name="password" type="password" [(ngModel)]="password" autocomplete="new-password" aria-describedby="ficha-password-ayuda" />
+                  <input id="ficha-password" name="password" type="password" [(ngModel)]="password" autocomplete="new-password" aria-describedby="ficha-password-ayuda" campoError="password" [errores]="errores" />
                   <span id="ficha-password-ayuda" class="pequeno secundario">{{ 'oficina.empleados.password.ayuda' | t }}</span>
                 </div>
                 <button type="submit" class="boton" [disabled]="ocupado()">{{ 'oficina.empleados.poner_password' | t }}</button>
@@ -1203,6 +1375,7 @@ export class EmpleadoFicha extends PantallaOficina<{ empleado: EmpleadoVista; pe
   private readonly confirmacion = inject(Confirmacion);
   protected readonly nivelesPosibles = ['leer', 'editar', 'total'];
   protected niveles: Record<string, string | null> = {};
+  protected readonly errores = new Errores();
   protected password = '';
 
   constructor() {
@@ -1245,7 +1418,7 @@ export class EmpleadoFicha extends PantallaOficina<{ empleado: EmpleadoVista; pe
   }
 
   protected async provisional(): Promise<void> {
-    if (!this.password) return this.errorAccion.set(t('oficina.empleados.falta_password'));
+    if (!this.errores.comprobar({ password: revisar(this.password, obligatorio, password) })) return;
     const si = await this.confirmacion.preguntar({
       titulo: t('oficina.empleados.password.titulo'),
       mensaje: t('oficina.empleados.password.mensaje'),
@@ -1280,10 +1453,19 @@ interface Ajustes {
   tarifas: { id: number; tipoEnvio: string; tamano: string; pesoMaxKg: number; precio: number; activa: boolean }[];
 }
 
+/** Qué puede valer un ajuste: sale de su clave y del tipo del valor que ya tiene (igual que en la API). */
+export function reglasAjuste(clave: string, anterior: string): Regla[] {
+  if (/^-?\d+(\.\d+)?$/.test(anterior)) return [numero({ min: 0, max: clave.startsWith('iva_') ? 100 : undefined, decimales: anterior.includes('.') ? 6 : 0 })];
+  if (anterior === 'true' || anterior === 'false') return [(v) => (v === 'true' || v === 'false' ? null : t('validar.si_no'))];
+  if (/^\d{2}:\d{2}$/.test(anterior)) return [(v) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(String(v).trim()) ? null : t('validar.hora'))];
+  if (clave.startsWith('email_')) return [correo];
+  return clave.startsWith('telefono_') ? [telefono] : [];
+}
+
 @Component({
   selector: 'app-ajustes',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, DatePipe, Aviso, EstadoVista, T],
+  imports: [FormsModule, DatePipe, Aviso, CampoError, EstadoVista, T],
   template: `
     <h1>{{ 'oficina.ajustes.titulo' | t }}</h1>
     <p class="intro">{{ 'oficina.ajustes.intro' | t }}</p>
@@ -1303,8 +1485,8 @@ interface Ajustes {
                 @for (tf of tarifas; track tf.id) {
                   <tr>
                     <th scope="row">{{ 'oficina.ajustes.envio.' + tf.tipoEnvio | t }} {{ tf.tamano }}</th>
-                    <td><label class="solo-lectores" [for]="'peso-' + tf.id">{{ 'oficina.ajustes.peso' | t }}</label><input [id]="'peso-' + tf.id" type="number" min="0.01" step="0.01" [(ngModel)]="tf.pesoMaxKg" [disabled]="!puedeEditar()" /></td>
-                    <td><label class="solo-lectores" [for]="'precio-' + tf.id">{{ 'oficina.ajustes.precio' | t }}</label><input [id]="'precio-' + tf.id" type="number" min="0" step="0.01" [(ngModel)]="tf.precio" [disabled]="!puedeEditar()" /></td>
+                    <td><label class="solo-lectores" [for]="'peso-' + tf.id">{{ 'oficina.ajustes.peso' | t }}</label><input [id]="'peso-' + tf.id" type="number" min="0.01" step="0.01" [(ngModel)]="tf.pesoMaxKg" [disabled]="!puedeEditar()" [campoError]="'peso-' + tf.id" [errores]="errores" /></td>
+                    <td><label class="solo-lectores" [for]="'precio-' + tf.id">{{ 'oficina.ajustes.precio' | t }}</label><input [id]="'precio-' + tf.id" type="number" min="0" step="0.01" [(ngModel)]="tf.precio" [disabled]="!puedeEditar()" [campoError]="'precio-' + tf.id" [errores]="errores" /></td>
                     <td><label class="casilla"><input type="checkbox" [(ngModel)]="tf.activa" [disabled]="!puedeEditar()" /> {{ (tf.activa ? 'oficina.ajustes.si' : 'oficina.ajustes.no') | t }}</label></td>
                     <td>@if (puedeEditar()) { <button type="button" class="boton" [disabled]="ocupado()" (click)="guardarTarifa(tf)">{{ 'oficina.guardar' | t }}</button> }</td>
                   </tr>
@@ -1322,7 +1504,7 @@ interface Ajustes {
                 <form class="barra" (ngSubmit)="guardar(a)">
                   <div class="ajuste">
                     <label [for]="'ajuste-' + a.clave">{{ a.descripcion ?? a.clave }}</label>
-                    <input [id]="'ajuste-' + a.clave" [name]="a.clave" [(ngModel)]="a.valor" maxlength="255" [disabled]="!puedeEditar()" [attr.aria-describedby]="'ajuste-info-' + a.clave" />
+                    <input [id]="'ajuste-' + a.clave" [name]="a.clave" [(ngModel)]="a.valor" maxlength="255" [disabled]="!puedeEditar()" [attr.aria-describedby]="'ajuste-info-' + a.clave" [campoError]="a.clave" [errores]="errores" />
                     <span class="pequeno secundario" [id]="'ajuste-info-' + a.clave">{{ a.clave }}@if (a.modificadoPor) {. {{ 'oficina.ajustes.modificado' | t: { quien: a.modificadoPor, fecha: (a.fecha | date: 'dd/MM/yyyy HH:mm') ?? '' } }} }</span>
                   </div>
                   @if (puedeEditar()) { <button type="submit" class="boton" [disabled]="ocupado()">{{ 'oficina.guardar' | t }}</button> }
@@ -1344,6 +1526,7 @@ interface Ajustes {
 })
 export class AjustesOficina extends PantallaOficina<Ajustes> {
   private readonly sesion = inject(SesionServicio);
+  protected readonly errores = new Errores();
   protected generales: Ajustes['generales'] = [];
   protected tarifas: Ajustes['tarifas'] = [];
 
@@ -1365,11 +1548,18 @@ export class AjustesOficina extends PantallaOficina<Ajustes> {
     return this.sesion.tienePermiso('ajustes', 'editar');
   }
 
-  protected guardar(a: Ajustes['generales'][number]): Promise<boolean> {
+  protected async guardar(a: Ajustes['generales'][number]): Promise<boolean> {
+    const anterior = this.datos()?.generales.find((x) => x.clave === a.clave)?.valor ?? '';
+    if (!this.errores.comprobar({ [a.clave]: revisar(a.valor, obligatorio, ...reglasAjuste(a.clave, anterior)) })) return false;
     return this.accion(() => firstValueFrom(this.http.put(`/api/ajustes/${encodeURIComponent(a.clave)}`, { valor: a.valor })), t('oficina.ajustes.guardado_ok', { ajuste: a.descripcion ?? a.clave }));
   }
 
-  protected guardarTarifa(tf: Ajustes['tarifas'][number]): Promise<boolean> {
+  protected async guardarTarifa(tf: Ajustes['tarifas'][number]): Promise<boolean> {
+    const bien = this.errores.comprobar({
+      ['peso-' + tf.id]: revisar(tf.pesoMaxKg, obligatorio, numero({ min: 0.01, max: 1000, decimales: 2 })),
+      ['precio-' + tf.id]: revisar(tf.precio, obligatorio, numero({ min: 0, max: 10_000, decimales: 2 })),
+    });
+    if (!bien) return false;
     return this.accion(
       () => firstValueFrom(this.http.put(`/api/ajustes/tarifas/${tf.id}`, { pesoMaxKg: tf.pesoMaxKg, precio: tf.precio, activa: tf.activa })),
       t('oficina.ajustes.tarifa_ok', { tarifa: `${t('oficina.ajustes.envio.' + tf.tipoEnvio)} ${tf.tamano}` }),

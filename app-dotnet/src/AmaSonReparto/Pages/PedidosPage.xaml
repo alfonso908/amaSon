@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Pestaña "Pedidos" del repartidor: entregas y recogidas asignadas a su ruta. -->
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:controles="clr-namespace:AmaSonReparto.Controles"
+             xmlns:pages="clr-namespace:AmaSonReparto.Pages"
+             x:Class="AmaSonReparto.Pages.PedidosPage"
+             Shell.NavBarIsVisible="False"
+             Title="Mis pedidos">
+
+    <CollectionView x:Name="Entregas" IsGrouped="True"
+                    SelectionMode="Single" SelectionChanged="OnEntregaSeleccionada">
+        <CollectionView.ItemsLayout>
+            <LinearItemsLayout Orientation="Vertical" ItemSpacing="0" />
+        </CollectionView.ItemsLayout>
+
+        <CollectionView.Header>
+            <VerticalStackLayout Padding="16,16,16,4" Spacing="10">
+                <!-- Título con el botón para volver atrás -->
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                    <controles:BotonVolver />
+                    <Label Grid.Column="1" Text="Pedidos" Style="{StaticResource Titulo}" VerticalOptions="Center" />
+                    <Button Grid.Column="2" Text="Actualizar" Style="{StaticResource AccionRuta}"
+                            Clicked="OnReintentarClicked" SemanticProperties.Description="Actualizar pedidos" />
+                </Grid>
+
+                <!-- Cabecera verde: furgoneta y cuántas entregas quedan -->
+                <Border Style="{StaticResource TarjetaMarca}">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+                        <Border Style="{StaticResource Avatar}" BackgroundColor="{StaticResource Boton}"
+                                WidthRequest="52" HeightRequest="52" StrokeShape="RoundRectangle 16">
+                            <Image Source="tab_pedidos.png" WidthRequest="26" HeightRequest="26" HorizontalOptions="Center" VerticalOptions="Center" />
+                        </Border>
+                        <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                            <Label x:Name="MatriculaLabel" Text="Tu ruta de hoy"
+                                   FontSize="19" FontFamily="BricolageBold" TextColor="{StaticResource Base}" />
+                            <Label x:Name="EstadoLabel" FontSize="14" FontFamily="BricolageSemiBold"
+                                   TextColor="{StaticResource Boton}" />
+                        </VerticalStackLayout>
+                    </Grid>
+                </Border>
+
+                <Button x:Name="QuitarFiltro" Text="Ver todos los pedidos" Style="{StaticResource BotonSuave}"
+                        IsVisible="False" Clicked="VerTodos" />
+                <SearchBar x:Name="Busqueda" Placeholder="Dirección, CP o código" HeightRequest="48"
+                           TextChanged="Buscar" IsVisible="False" TextColor="{StaticResource Marca}"
+                           PlaceholderColor="{StaticResource TextoSuave}" SemanticProperties.Description="Buscar pedidos"/>
+                <Label x:Name="SinResultados" Text="Sin coincidencias. Prueba otro código o dirección."
+                       Style="{StaticResource Subtitulo}" IsVisible="False" />
+                <!-- Avisos del recorrido (por ejemplo, una dirección que no se encuentra) -->
+                <Border x:Name="AvisoBorder" IsVisible="False" BackgroundColor="{StaticResource Aviso}"
+                        StrokeThickness="0" StrokeShape="RoundRectangle 16" Padding="16,12">
+                    <Label x:Name="AvisoLabel" FontSize="14" />
+                </Border>
+
+                <Button x:Name="Reintentar" Text="Volver a cargar" IsVisible="False"
+                        Style="{StaticResource BotonMarca}"
+                        HorizontalOptions="Start" Clicked="OnReintentarClicked" />
+
+            </VerticalStackLayout>
+        </CollectionView.Header>
+
+        <CollectionView.GroupHeaderTemplate>
+            <DataTemplate x:DataType="pages:GrupoPedidos">
+                <Label Text="{Binding Titulo}" Style="{StaticResource Seccion}" Margin="20,12,16,6" />
+            </DataTemplate>
+        </CollectionView.GroupHeaderTemplate>
+
+        <CollectionView.ItemTemplate>
+            <DataTemplate x:DataType="pages:FilaPedido">
+                <Grid Padding="16,4,16,10">
+                    <Border Style="{StaticResource Tarjeta}" Padding="16,14">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                            <!-- Número de parada en el recorrido -->
+                            <Border Style="{StaticResource Avatar}" WidthRequest="40" HeightRequest="40"
+                                    StrokeShape="RoundRectangle 20" VerticalOptions="Start"
+                                    IsVisible="{Binding PuedeNavegar}">
+                                <Label Text="{Binding Numero}" Style="{StaticResource TextoAvatar}" FontSize="16" />
+                            </Border>
+                            <VerticalStackLayout Grid.Column="1" Spacing="4">
+                                <Label Text="{Binding Direccion}" FontSize="16" FontFamily="BricolageBold" />
+                                <Label Text="{Binding Detalle}" Style="{StaticResource Subtitulo}" FontSize="14" />
+                                <Border Style="{StaticResource Chip}" Margin="0,4,0,0"
+                                        BackgroundColor="{Binding ColorTipo}">
+                                    <Label Text="{Binding Tipo}" Style="{StaticResource TextoChip}" FontSize="13" />
+                                </Border>
+                            </VerticalStackLayout>
+                            <Label Grid.Column="2" Text="→" FontSize="20" FontFamily="BricolageBold"
+                                   TextColor="{StaticResource TextoSuave}" VerticalOptions="Center"
+                                   IsVisible="{Binding PuedeNavegar}" />
+                        </Grid>
+                    </Border>
+                </Grid>
+            </DataTemplate>
+        </CollectionView.ItemTemplate>
+
+        <CollectionView.Footer>
+            <Grid HeightRequest="16" />
+        </CollectionView.Footer>
+    </CollectionView>
+</ContentPage>

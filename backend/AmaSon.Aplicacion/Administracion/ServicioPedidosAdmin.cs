@@ -202,7 +202,7 @@ public sealed class ServicioPedidosAdmin(AmasonContext bd, ServicioPedidos pedid
     /// <summary>La entrega del paquete, con el QR de su etiqueta y sin el código de recogida (la oficina no lo necesita).</summary>
     internal static PaqueteVista Entrega(Paquete p) => new(p.NumeroSeguimiento, p.Estado, p.TipoEntrega,
         p.IdPuntoNavigation is { } pt ? $"{pt.NombreComercial}, {pt.Direccion}, {pt.Ciudad}" : $"{p.NombreDestinatario}, {p.DireccionDestino} ({p.CpDestino})",
-        null, p.FechaEstimada, CodigoQr: p.Estado is "cancelado" or "devuelto" ? null : p.CodigoQr);
+        null, p.FechaEstimada, CodigoQr: p.Estado is "cancelado" or "devuelto" ? null : p.CodigoQr, Origen: ServicioPedidos.OrigenDe(p));
 
     private IQueryable<Pedido> Consulta() =>
         pedidos.Pedidos().AsNoTracking().Include(p => p.IdClienteNavigation).Include(p => p.Albaran).ThenInclude(a => a.Factura).AsSplitQuery();

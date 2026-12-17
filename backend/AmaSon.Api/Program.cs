@@ -6,6 +6,7 @@ using AmaSon.Aplicacion.Autenticacion;
 using AmaSon.Infraestructura.Datos;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -26,7 +27,9 @@ if (!builder.Environment.IsEnvironment("Testing"))
             builder.Configuration[$"Ftp:{clave}"] = valor;
 
 builder.Services.AddAplicacion(builder.Configuration);
-builder.Services.AddControllers();
+// Un campo con un formato que no es el suyo (letras en un número, una fecha a medias) o un fichero que no llega
+builder.Services.AddControllers().ConfigureApiBehaviorOptions(o => o.InvalidModelStateResponseFactory = _ =>
+    new ObjectResult(new ProblemDetails { Status = 400, Title = "Revisa los datos: falta algún campo o tiene un formato que no vale." }) { StatusCode = 400 });
 builder.Services.AddHostedService<AmaSon.Api.Servicios.SimuladorEnSegundoPlano>();
 builder.Services.AddHostedService<AmaSon.Api.Servicios.CorreoEnSegundoPlano>();
 builder.Services.AddLimitesPeticiones();

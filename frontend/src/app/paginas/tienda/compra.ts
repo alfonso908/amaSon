@@ -10,6 +10,8 @@ import {
   FormularioRedsys, OpcionesCompra, PaquetePedido, PedidoCreado, PedidoDetalle, PedidoResumen, PuntoRecogida, ResultadoPago as Resultado, TipoEntrega,
 } from '../../core/modelos';
 import { T, t } from '../../core/textos';
+import { codigoPostal, fecha, obligatorio, revisar, telefono } from '../../core/validar';
+import { CampoError, Errores } from '../../ui/error-campo';
 import { Aviso } from '../../ui/aviso';
 import { Confirmacion } from '../../ui/confirmacion';
 import { EstadoVista } from '../../ui/estado-vista';
@@ -51,7 +53,7 @@ const dentroDe = (dias: number) => {
 @Component({
   selector: 'app-pedido',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, FormsModule, CurrencyPipe, T, Aviso, EstadoVista, Mapa],
+  imports: [RouterLink, FormsModule, CurrencyPipe, T, Aviso, CampoError, EstadoVista, Mapa],
   template: `
     <div class="contenedor pagina">
       <h1>{{ 'pedido.titulo' | t }}</h1>
@@ -86,11 +88,11 @@ const dentroDe = (dias: number) => {
                   </div>
                   @if (idDireccion === 0) {
                     <div class="formulario">
-                      <label class="campo">{{ 'seguimiento.direccion' | t }}<input name="nueva-direccion" autocomplete="street-address" [(ngModel)]="nueva.direccion" required /></label>
+                      <label class="campo">{{ 'seguimiento.direccion' | t }}<input name="nueva-direccion" autocomplete="street-address" [(ngModel)]="nueva.direccion" maxlength="200" required campoError="direccion" [errores]="errores" /></label>
                       <div class="formulario__fila">
-                        <label class="campo">{{ 'campo.ciudad' | t }}<input name="nueva-ciudad" autocomplete="address-level2" [(ngModel)]="nueva.ciudad" required /></label>
-                        <label class="campo">{{ 'campo.codigo_postal' | t }}<input name="nueva-cp" inputmode="numeric" autocomplete="postal-code" [(ngModel)]="nueva.codigoPostal" required /></label>
-                        <label class="campo">{{ 'campo.provincia' | t }} <span class="secundario">{{ 'comun.campo.opcional' | t }}</span><input name="nueva-provincia" autocomplete="address-level1" [(ngModel)]="nueva.provincia" /></label>
+                        <label class="campo">{{ 'campo.ciudad' | t }}<input name="nueva-ciudad" autocomplete="address-level2" [(ngModel)]="nueva.ciudad" maxlength="100" required campoError="ciudad" [errores]="errores" /></label>
+                        <label class="campo">{{ 'campo.codigo_postal' | t }}<input name="nueva-cp" inputmode="numeric" autocomplete="postal-code" [(ngModel)]="nueva.codigoPostal" maxlength="5" required campoError="codigoPostal" [errores]="errores" /></label>
+                        <label class="campo">{{ 'campo.provincia' | t }} <span class="secundario">{{ 'comun.campo.opcional' | t }}</span><input name="nueva-provincia" autocomplete="address-level1" [(ngModel)]="nueva.provincia" maxlength="100" /></label>
                       </div>
                       <label class="opcion"><input type="checkbox" name="guardar" [(ngModel)]="nueva.guardar" />{{ 'pedido.guardar_direccion' | t }}</label>
                     </div>
@@ -124,8 +126,8 @@ const dentroDe = (dias: number) => {
               <fieldset class="paso">
                 <legend>{{ 'pedido.destinatario' | t }}</legend>
                 <div class="formulario__fila">
-                  <label class="campo">{{ 'perfil.nombre' | t }}<input name="nombre" autocomplete="name" [(ngModel)]="nombre" required /></label>
-                  <label class="campo">{{ 'contacto.telefono' | t }} <span class="secundario">{{ 'comun.campo.opcional' | t }}</span><input name="telefono" type="tel" autocomplete="tel" [(ngModel)]="telefono" /></label>
+                  <label class="campo">{{ 'perfil.nombre' | t }}<input name="nombre" autocomplete="name" [(ngModel)]="nombre" maxlength="150" required campoError="nombre" [errores]="errores" /></label>
+                  <label class="campo">{{ 'contacto.telefono' | t }} <span class="secundario">{{ 'comun.campo.opcional' | t }}</span><input name="telefono" type="tel" autocomplete="tel" [(ngModel)]="telefono" maxlength="20" campoError="telefono" [errores]="errores" /></label>
                 </div>
               </fieldset>
 
@@ -148,7 +150,7 @@ const dentroDe = (dias: number) => {
                 }
                 @if (formaPago === 'fecha_indicada') {
                   <label class="campo campo--corto">{{ 'pedido.fecha_pago' | t }}
-                    <input name="fecha" type="date" [min]="manana" [max]="limite" [(ngModel)]="fechaPago" required />
+                    <input name="fecha" type="date" [min]="manana" [max]="limite" [(ngModel)]="fechaPago" required campoError="fecha" [errores]="errores" />
                   </label>
                 }
               </fieldset>
@@ -240,6 +242,7 @@ export class Pedido {
   protected buscarPunto = '';
 
   protected idDireccion: number | null = null;
+  protected readonly errores = new Errores();
   protected nueva = { direccion: '', ciudad: '', codigoPostal: '', provincia: '', guardar: true };
   protected nombre = '';
   protected telefono = '';
@@ -311,6 +314,7 @@ export class Pedido {
 
   protected async confirmar(): Promise<void> {
     this.errorPedido.set(null);
+    if (!this.errores.comprobar(this.revisarCampos())) return;
     const falta = this.comprobar();
     if (falta) {
       this.errorPedido.set(t(falta));
@@ -340,17 +344,24 @@ export class Pedido {
     }
   }
 
-  /** Lo que falta por rellenar (clave del texto) o null. Solo es una ayuda: la API lo vuelve a comprobar. */
+  /** Los campos que se ven, cada uno con lo que le falla. Solo es una ayuda: la API lo vuelve a comprobar. */
+  private revisarCampos(): Record<string, string | null> {
+    const escribeDireccion = this.entrega() === 'domicilio' && !this.idDireccion;
+    const d = this.nueva;
+    return {
+      direccion: escribeDireccion ? revisar(d.direccion, obligatorio) : null,
+      ciudad: escribeDireccion ? revisar(d.ciudad, obligatorio) : null,
+      codigoPostal: escribeDireccion ? revisar(d.codigoPostal, obligatorio, codigoPostal) : null,
+      nombre: revisar(this.nombre, obligatorio),
+      telefono: revisar(this.telefono, telefono),
+      fecha: this.formaPago === 'fecha_indicada' ? revisar(this.fechaPago, obligatorio, fecha({ desde: this.manana, hasta: this.limite })) : null,
+    };
+  }
+
+  /** Lo que falta por elegir (clave del texto) o null. */
   private comprobar(): string | null {
-    if (this.entrega() === 'domicilio' && !this.idDireccion) {
-      const d = this.nueva;
-      if (!d.direccion.trim() || !d.ciudad.trim() || !/^\d{5}$/.test(d.codigoPostal.trim())) return 'pedido.falta.direccion';
-    }
     if (this.entrega() === 'punto_recogida' && !this.idPunto()) return 'pedido.falta.punto';
-    if (!this.nombre.trim()) return 'pedido.falta.nombre';
-    if (!this.formaPago) return 'pedido.falta.pago';
-    if (this.formaPago === 'fecha_indicada' && (!this.fechaPago || this.fechaPago < this.manana || this.fechaPago > this.limite)) return 'pedido.falta.fecha';
-    return null;
+    return this.formaPago ? null : 'pedido.falta.pago';
   }
 }
 
@@ -365,7 +376,10 @@ export class Pedido {
       <app-estado-vista [cargando]="cargando()" [error]="error()" (reintentar)="comprobar()">
         @if (resultado(); as r) {
           @if (r.autorizado) {
-            <app-aviso tipo="exito" [titulo]="'pedido_resultado.ok' | t">{{ 'pedido_resultado.ok.texto' | t: { n: r.idPedido } }}</app-aviso>
+            <app-aviso tipo="exito" [titulo]="'pedido_resultado.ok' | t">
+              @if (r.seguimiento) {{{ 'pedido_resultado.envio' | t }} <a [routerLink]="['/seguimiento', r.seguimiento]"><strong>{{ r.seguimiento }}</strong></a>.}
+              @else {{{ 'pedido_resultado.ok.texto' | t: { n: r.idPedido } }}}
+            </app-aviso>
           } @else {
             <app-aviso tipo="error" [titulo]="'pedido_resultado.ko' | t">{{ 'pedido_resultado.ko.texto' | t }}</app-aviso>
           }
@@ -422,7 +436,7 @@ export class ResultadoPago {
 @Component({
   selector: 'app-mis-pedidos',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, FormsModule, CurrencyPipe, DatePipe, T, Aviso, EstadoVista, EtiquetaEstado, EtiquetaQr],
+  imports: [RouterLink, FormsModule, CurrencyPipe, DatePipe, T, Aviso, CampoError, EstadoVista, EtiquetaEstado, EtiquetaQr],
   template: `
     <div class="contenedor pagina">
       <h1>{{ 'mis_pedidos.titulo' | t }}</h1>
@@ -442,7 +456,7 @@ export class ResultadoPago {
                      [attr.aria-current]="+(id() ?? 0) === p.id ? 'true' : null">
                     <span class="pedido__numero">{{ 'mis_pedidos.numero' | t: { n: p.id } }}</span>
                     <span class="pedido__total">{{ p.total | currency }}</span>
-                    <span class="pequeno secundario">{{ p.fecha | date: ('formato.fecha' | t) }} · {{ (p.articulos === 1 ? 'mis_pedidos.articulo' : 'mis_pedidos.articulos') | t: { n: p.articulos } }}</span>
+                    <span class="pequeno secundario">{{ p.fecha | date: ('formato.fecha' | t) }} · {{ (p.tipo === 'envio' ? 'mis_pedidos.es_envio' : p.articulos === 1 ? 'mis_pedidos.articulo' : 'mis_pedidos.articulos') | t: { n: p.articulos } }}</span>
                     <span class="pedido__estados"><app-etiqueta-estado [estado]="p.estado" /><app-etiqueta-estado [estado]="p.estadoPago" /></span>
                   </a>
                 </li>
@@ -478,6 +492,7 @@ export class ResultadoPago {
                     </div>
                   }
 
+                  @if (d.lineas.length) {
                   <h3>{{ 'mis_pedidos.productos' | t }}</h3>
                   <div class="tabla-contenedor">
                     <table class="tabla">
@@ -489,8 +504,9 @@ export class ResultadoPago {
                       </tbody>
                     </table>
                   </div>
+                  }
                   <dl class="importes">
-                    <div><dt>{{ 'carrito.subtotal' | t }}</dt><dd>{{ d.subtotal | currency }}</dd></div>
+                    @if (d.lineas.length) {<div><dt>{{ 'carrito.subtotal' | t }}</dt><dd>{{ d.subtotal | currency }}</dd></div>}
                     <div><dt>{{ 'carrito.envio' | t }}</dt><dd>{{ d.costeEnvio | currency }}</dd></div>
                     <div><dt>{{ 'carrito.iva' | t }}</dt><dd>{{ d.impuestos | currency }}</dd></div>
                     <div class="total"><dt>{{ 'carrito.total' | t }}</dt><dd>{{ r.total | currency }}</dd></div>
@@ -501,9 +517,16 @@ export class ResultadoPago {
                     @for (p of d.paquetes; track p.numeroSeguimiento) {
                       <div class="paquete">
                         <p><a [routerLink]="['/seguimiento', p.numeroSeguimiento]">{{ p.numeroSeguimiento }}</a> <app-etiqueta-estado [estado]="p.estado" /></p>
+                        @if (p.origen; as o) {
+                          <p class="pequeno">{{ 'enviar.contenido.' + o.contenido | t }}, {{ 'mis_pedidos.envio.desde' | t: { direccion: o.direccion } }}</p>
+                          @if (p.estado === 'en_preparacion') {
+                            <p>{{ o.fechaRecogida ? ('mis_pedidos.envio.recogida' | t: { fecha: (o.fechaRecogida | date: ('formato.fecha' | t)) ?? '', franja: ('enviar.franja.' + o.franjaRecogida | t) }) : ('mis_pedidos.envio.llevar' | t) }}</p>
+                            <p class="pequeno secundario">{{ (r.puedePagar ? 'mis_pedidos.envio.sin_pagar' : 'mis_pedidos.envio.etiqueta') | t }}</p>
+                          }
+                        }
                         <p class="pequeno">{{ 'carrito.entrega.' + p.tipoEntrega | t }}: {{ p.destino }}</p>
                         @if (p.fechaEstimada) {<p class="pequeno">{{ 'cuenta.prevista' | t: { fecha: (p.fechaEstimada | date: ('formato.fecha' | t)) } }}</p>}
-                        @if (p.codigoRecogida) {<p class="pequeno">{{ 'mis_pedidos.codigo' | t }} <strong class="codigo">{{ p.codigoRecogida }}</strong></p>}
+                        @if (p.codigoRecogida) {<p class="pequeno">{{ (p.origen ? 'mis_pedidos.envio.codigo' : 'mis_pedidos.codigo') | t }} <strong class="codigo">{{ p.codigoRecogida }}</strong></p>}
 
                         @if (p.devolucion; as dv) {
                           <p>{{ 'mis_pedidos.devolucion' | t }} <app-etiqueta-estado [estado]="dv.estado" /></p>
@@ -522,7 +545,7 @@ export class ResultadoPago {
                           <form class="devolver" (ngSubmit)="devolver(r, p)">
                             <p class="pequeno">{{ 'mis_pedidos.devolver.texto' | t: { direccion: p.destino } }}</p>
                             <label for="motivo-devolucion">{{ 'mis_pedidos.devolver.motivo' | t }}</label>
-                            <input id="motivo-devolucion" name="motivo" maxlength="255" required autocomplete="off" [(ngModel)]="motivo" />
+                            <input id="motivo-devolucion" name="motivo" maxlength="255" required autocomplete="off" [(ngModel)]="motivo" campoError="motivo" [errores]="errores" />
                             <div class="acciones">
                               <button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">{{ 'mis_pedidos.devolver.enviar' | t }}</button>
                               <button type="button" class="boton boton--texto" (click)="devolviendo.set(null)">{{ 'mis_pedidos.devolver.no' | t }}</button>
@@ -531,7 +554,7 @@ export class ResultadoPago {
                         }
                         @if (p.codigoQr) {
                           @if (conQr() === p.numeroSeguimiento) {
-                            <p class="pequeno">{{ 'mis_pedidos.qr.texto' | t }}</p>
+                            <p class="pequeno">{{ (p.origen ? 'mis_pedidos.envio.etiqueta' : 'mis_pedidos.qr.texto') | t }}</p>
                             <app-etiqueta-qr [datos]="{ codigoQr: p.codigoQr, numero: p.numeroSeguimiento, lineas: [(p.devolucion ? 'mis_pedidos.devolucion' : 'mis_pedidos.numero') | t: { n: r.id }] }" (cerrar)="conQr.set(null)" />
                           } @else {
                             <div><button type="button" class="boton" (click)="conQr.set(p.numeroSeguimiento)">{{ 'mis_pedidos.devolucion.qr' | t }}</button></div>
@@ -622,6 +645,7 @@ export class MisPedidos {
   /** Número del paquete con el formulario de devolución abierto, y del que enseña su QR. */
   protected readonly devolviendo = signal<string | null>(null);
   protected readonly conQr = signal<string | null>(null);
+  protected readonly errores = new Errores();
   protected motivo = '';
 
   constructor() {
@@ -675,7 +699,7 @@ export class MisPedidos {
   }
 
   protected async devolver(r: PedidoResumen, p: PaquetePedido): Promise<void> {
-    if (!this.motivo.trim()) return this.errorAccion.set(t('mis_pedidos.devolver.falta'));
+    if (!this.errores.comprobar({ motivo: this.motivo.trim() ? null : t('mis_pedidos.devolver.falta') })) return;
     await this.accion(async () => {
       await firstValueFrom(this.http.post(`/api/tienda/pedidos/${r.id}/devolucion`, { numeroSeguimiento: p.numeroSeguimiento, motivo: this.motivo }));
       this.hecho.set(t('mis_pedidos.devolver.hecha', { numero: p.numeroSeguimiento }));

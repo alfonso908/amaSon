@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- Navegación de la app: la primera pantalla de la lista es la que se abre al arrancar. -->
+<Shell
+    x:Class="AmaSonReparto.AppShell"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:pages="clr-namespace:AmaSonReparto.Pages"
+    Title="amaSón"
+    FlyoutBehavior="Disabled">
+
+    <!-- Route es el "nombre" que usamos en Shell.Current.GoToAsync("//login") -->
+    <ShellContent Route="login" ContentTemplate="{DataTemplate pages:LoginPage}" />
+
+    <!-- Barra de navegación inferior del repartidor (se ve tras iniciar sesión).
+         Cada ShellContent es una pestaña; el icono sale de Resources/Images (los .svg se usan como .png). -->
+    <TabBar Route="principal">
+        <ShellContent Title="Inicio" Icon="tab_inicio.png" Route="inicio" ContentTemplate="{DataTemplate pages:InicioPage}" />
+        <ShellContent Title="Mapa"     Icon="tab_mapa.png"     Route="mapa"    ContentTemplate="{DataTemplate pages:MapaPage}" />
+        <ShellContent Title="Pedidos"  Icon="tab_pedidos.png"  Route="pedidos" ContentTemplate="{DataTemplate pages:PedidosPage}" />
+        <ShellContent Title="Perfil"   Icon="tab_perfil.png"   Route="perfil"  ContentTemplate="{DataTemplate pages:PerfilPage}" />
+    </TabBar>
+
+    <!-- Barra del administrador: todas las rutas en un mapa, la gestión de repartidores, los pedidos y los puntos de recogida.
+         Tras el login, la app va a una barra u otra según el rol que devuelve la API. -->
+    <TabBar Route="admin">
+        <ShellContent Title="Rutas"        Icon="tab_mapa.png"         Route="rutas"        ContentTemplate="{DataTemplate pages:AdminMapaPage}" />
+        <ShellContent Title="Repartidores" Icon="tab_repartidores.png" Route="repartidores" ContentTemplate="{DataTemplate pages:RepartidoresPage}" />
+        <ShellContent Title="Pedidos"      Icon="tab_pedidos.png"      Route="pedidos-admin" ContentTemplate="{DataTemplate pages:PedidosAdminPage}" />
+        <ShellContent Title="Puntos"       Icon="tab_puntos.png"       Route="puntos"        ContentTemplate="{DataTemplate pages:PuntosPage}" />
+        <ShellContent Title="Perfil"       Icon="tab_perfil.png"       Route="perfil-admin" ContentTemplate="{DataTemplate pages:PerfilPage}" />
+    </TabBar>
+
+    <!-- Barra del punto de recogida: los paquetes que le llegan y su código QR -->
+    <TabBar Route="punto">
+        <ShellContent Title="Paquetes" Icon="tab_pedidos.png" Route="paquetes"    ContentTemplate="{DataTemplate pages:PaquetesPuntoPage}" />
+        <ShellContent Title="Mi QR"    Icon="tab_qr.png"      Route="qr"          ContentTemplate="{DataTemplate pages:QrPuntoPage}" />
+        <ShellContent Title="Perfil"   Icon="tab_perfil.png"  Route="perfil-punto" ContentTemplate="{DataTemplate pages:PerfilPage}" />
+    </TabBar>
+
+</Shell>

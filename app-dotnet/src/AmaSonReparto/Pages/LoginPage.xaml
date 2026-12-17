@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Pantalla de inicio de sesión. Fondo suave con una tarjeta blanca. -->
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:controles="clr-namespace:AmaSonReparto.Controles"
+             x:Class="AmaSonReparto.Pages.LoginPage"
+             Shell.NavBarIsVisible="False"
+             BackgroundColor="{StaticResource FondoSuave}">
+
+    <ScrollView>
+        <VerticalStackLayout Padding="16,40,16,24" Spacing="28">
+
+            <!-- Logo: cuadrado redondeado verde con la "S" del icono de la app + texto amaSón -->
+            <HorizontalStackLayout Spacing="10">
+                <Border WidthRequest="44" HeightRequest="44"
+                        StrokeThickness="0"
+                        StrokeShape="RoundRectangle 11"
+                        BackgroundColor="{StaticResource Marca}">
+                    <Image Source="logo_s.png" Aspect="AspectFit" />
+                </Border>
+                <Label Text="amaSón"
+                       FontSize="30" FontFamily="BricolageBold"
+                       TextColor="{StaticResource Marca}"
+                       VerticalOptions="Center" />
+            </HorizontalStackLayout>
+
+            <!-- Tarjeta blanca con borde fino, sombra suave y el formulario -->
+            <Border Style="{StaticResource Tarjeta}"
+                    StrokeShape="RoundRectangle 28"
+                    Padding="20,28">
+                <VerticalStackLayout Spacing="16">
+
+                    <Label Text="Hola de nuevo"
+                           FontSize="32" FontFamily="BricolageBold"
+                           TextColor="{StaticResource Marca}" />
+                    <Label Text="Inicia sesión para ver las rutas y entregas de hoy."
+                           FontSize="16"
+                           TextColor="{StaticResource TextoSuave}"
+                           Margin="0,0,0,8" />
+
+                    <!-- Campo email (caja redondeada con el fondo suave) -->
+                    <Border BackgroundColor="{StaticResource FondoSuave}"
+                            StrokeThickness="0"
+                            StrokeShape="RoundRectangle 26"
+                            Padding="20,4">
+                        <Entry x:Name="EmailEntry"
+                               Placeholder="Email"
+                               Keyboard="Email"
+                               TextColor="{StaticResource Marca}"
+                               PlaceholderColor="{StaticResource TextoSuave}" />
+                    </Border>
+
+                    <!-- Campo contraseña -->
+                    <Border BackgroundColor="{StaticResource FondoSuave}"
+                            StrokeThickness="0"
+                            StrokeShape="RoundRectangle 26"
+                            Padding="20,4,8,4">
+                        <controles:CampoContrasena x:Name="PasswordEntry" Placeholder="Contraseña" />
+                    </Border>
+
+                    <!-- Mensaje de error: oculto hasta que algo falle -->
+                    <Border x:Name="ErrorBorder"
+                            IsVisible="False"
+                            BackgroundColor="{StaticResource Aviso}"
+                            StrokeThickness="0"
+                            StrokeShape="RoundRectangle 16"
+                            Padding="16,12">
+                        <Label x:Name="ErrorLabel" TextColor="{StaticResource Marca}" />
+                    </Border>
+
+                    <!-- Botón lima con texto verde, como "Ver en el mapa" del diseño -->
+                    <Button x:Name="EntrarButton"
+                            Text="Entrar"
+                            Clicked="OnEntrarClicked"
+                            BackgroundColor="{StaticResource Boton}"
+                            TextColor="{StaticResource Marca}"
+                            FontFamily="BricolageBold"
+                            FontSize="18"
+                            CornerRadius="28"
+                            HeightRequest="56"
+                            Margin="0,8,0,0" />
+
+                    <!-- Ruedecita de "cargando" mientras esperamos a la API -->
+                    <ActivityIndicator x:Name="Cargando"
+                                       IsRunning="False"
+                                       IsVisible="{Binding IsRunning, Source={x:Reference Cargando}}"
+                                       Color="{StaticResource Marca}" />
+                </VerticalStackLayout>
+            </Border>
+
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

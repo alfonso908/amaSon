@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/AmaSon.Shared/AmaSon.Shared.csproj" />
+    <Project Path="src/AmaSonApi/AmaSonApi.csproj" />
+    <Project Path="src/AmaSonReparto/AmaSonReparto.csproj" />
+  </Folder>
+</Solution>

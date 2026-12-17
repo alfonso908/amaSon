@@ -26,9 +26,11 @@ import { T, t } from '../../core/textos';
         <label for="numero-seguimiento">{{ 'inicio.numero' | t }}</label>
         <div class="buscador__fila">
           <input id="numero-seguimiento" name="numero" [(ngModel)]="texto" placeholder="AMS000000001"
-                 autocapitalize="characters" spellcheck="false" autocomplete="off" />
+                 autocapitalize="characters" spellcheck="false" autocomplete="off" maxlength="64"
+                 [attr.aria-invalid]="aviso() ? true : null" [attr.aria-describedby]="aviso() ? 'aviso-numero' : null" />
           <button type="submit" class="boton boton--principal">{{ 'inicio.seguir' | t }}</button>
         </div>
+        @if (aviso()) {<p id="aviso-numero" class="error-campo" role="alert">{{ aviso() }}</p>}
       </form>
       <app-escaner class="camara" [soloCamara]="true" (leido)="escaneado($event)" />
 
@@ -150,6 +152,7 @@ export class Seguimiento {
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
   protected texto = '';
+  protected readonly aviso = signal<string | null>(null);
   protected readonly vista = signal<Vista | null>(null);
   protected readonly cargando = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -191,6 +194,7 @@ export class Seguimiento {
 
   protected buscar(): void {
     const n = this.texto.trim().toUpperCase();
+    this.aviso.set(n ? null : t('inicio.falta_numero'));
     if (n) void this.router.navigate(['/seguimiento', n]);
   }
 

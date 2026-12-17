@@ -41,6 +41,9 @@ public partial class Producto
 
     public int? IdProveedor { get; set; }
 
+    /// <summary>En qué almacén está: amason o vendedor. De ahí sale el envío.</summary>
+    public string OrigenEnvio { get; set; } = "amason";
+
     public virtual Categoria? IdCategoriaNavigation { get; set; }
 
     public virtual Empresa IdEmpresaNavigation { get; set; } = null!;

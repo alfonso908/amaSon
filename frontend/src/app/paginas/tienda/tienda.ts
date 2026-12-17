@@ -9,6 +9,8 @@ import { mensajeDeError } from '../../core/errores';
 import { CarritoVista, CategoriaTienda, FichaProducto as Ficha, LineaCarritoVista, PaginaProductos, ProductoTienda, TipoEntrega } from '../../core/modelos';
 import { SesionServicio } from '../../core/sesion';
 import { T, t } from '../../core/textos';
+import { numero, obligatorio, revisar } from '../../core/validar';
+import { CampoError, Errores } from '../../ui/error-campo';
 import { Aviso } from '../../ui/aviso';
 import { EstadoVista } from '../../ui/estado-vista';
 import { EtiquetaEstado } from '../../ui/etiqueta-estado';
@@ -114,7 +116,7 @@ const ORDENES = ['', 'precio_asc', 'precio_desc', 'valoracion', 'vendidos'] as c
 @Component({
   selector: 'app-productos',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, FormsModule, T, EstadoVista, TarjetaProducto],
+  imports: [RouterLink, FormsModule, T, CampoError, EstadoVista, TarjetaProducto],
   template: `
     <div class="cabecera"><div class="contenedor cabecera__fila">
       <h1>{{ 'productos.titulo' | t }}</h1>
@@ -144,12 +146,12 @@ const ORDENES = ['', 'precio_asc', 'precio_desc', 'valoracion', 'vendidos'] as c
           <button type="button" class="boton abrir-filtros" [attr.aria-expanded]="filtrosAbiertos()" aria-controls="mas-filtros"
                   (click)="filtrosAbiertos.set(!filtrosAbiertos())">{{ 'productos.filtros' | t }}</button>
           <div id="mas-filtros" class="mas-filtros" [class.abiertos]="filtrosAbiertos()">
-          <form class="precio" (ngSubmit)="aplicar({ min: minimo ?? null, max: maximo ?? null })">
+          <form class="precio" (ngSubmit)="filtrarPrecio()">
             <fieldset>
               <legend>{{ 'productos.precio' | t }}</legend>
               <div class="precio__campos">
-                <label>{{ 'productos.desde' | t }}<input name="min" type="number" min="0" step="1" inputmode="decimal" [(ngModel)]="minimo" /></label>
-                <label>{{ 'productos.hasta' | t }}<input name="max" type="number" min="0" step="1" inputmode="decimal" [(ngModel)]="maximo" /></label>
+                <label>{{ 'productos.desde' | t }}<input name="min" type="number" min="0" step="1" inputmode="decimal" [(ngModel)]="minimo" campoError="min" [errores]="errores" /></label>
+                <label>{{ 'productos.hasta' | t }}<input name="max" type="number" min="0" step="1" inputmode="decimal" [(ngModel)]="maximo" campoError="max" [errores]="errores" /></label>
               </div>
               <button type="submit" class="boton">{{ 'productos.aplicar' | t }}</button>
             </fieldset>
@@ -275,6 +277,7 @@ export class Productos {
     return p ? Math.ceil(p.total / p.porPagina) : 0;
   });
   protected texto = '';
+  protected readonly errores = new Errores();
   protected minimo: number | null = null;
   protected maximo: number | null = null;
 
@@ -289,6 +292,13 @@ export class Productos {
     });
   }
 
+
+  protected filtrarPrecio(): void {
+    const regla = numero({ min: 0, decimales: 2 });
+    const alReves = this.minimo != null && this.maximo != null && this.maximo < this.minimo;
+    const bien = this.errores.comprobar({ min: revisar(this.minimo, regla), max: revisar(this.maximo, regla) ?? (alReves ? t('validar.precio_orden') : null) });
+    if (bien) this.aplicar({ min: this.minimo ?? null, max: this.maximo ?? null });
+  }
 
   protected aplicar(cambios: Record<string, string | number | null>): void {
     void this.router.navigate(['/productos'], { queryParams: { pagina: null, ...cambios }, queryParamsHandling: 'merge' });
@@ -352,6 +362,7 @@ export class Productos {
 
             <div class="datos">
               <h1>{{ p.nombre }}</h1>
+              @if (f.vendedor) {<p class="secundario">{{ 'producto.vendido_por' | t: { empresa: f.vendedor } }}</p>}
               @if (f.descripcion) {<p class="descripcion">{{ f.descripcion }}</p>}
               <p class="valoracion secundario">
                 @if (p.valoracion !== null) {
@@ -371,12 +382,13 @@ export class Productos {
                   <label for="cantidad" class="solo-lectores">{{ 'producto.cantidad' | t }}</label>
                   <div class="unidades">
                     <button type="button" [disabled]="cantidad <= 1" (click)="cantidad = cantidad - 1" [attr.aria-label]="'carrito.menos' | t: { nombre: p.nombre }">−</button>
-                    <input id="cantidad" name="cantidad" type="number" min="1" [max]="p.quedan ?? maximo" inputmode="numeric" [(ngModel)]="cantidad" />
+                    <input id="cantidad" name="cantidad" type="number" min="1" [max]="p.quedan ?? maximo" inputmode="numeric" [(ngModel)]="cantidad" [attr.aria-invalid]="errorCantidad() ? true : null" [attr.aria-describedby]="errorCantidad() ? 'error-cantidad' : null" />
                     <button type="button" [disabled]="cantidad >= (p.quedan ?? maximo)" (click)="cantidad = cantidad + 1" [attr.aria-label]="'carrito.mas' | t: { nombre: p.nombre }">+</button>
                   </div>
                   <button type="submit" class="boton boton--principal" [disabled]="anadiendo()">
                     {{ (anadiendo() ? 'producto.anadiendo' : 'producto.anadir') | t }}
                   </button>
+                  @if (errorCantidad(); as e) {<p id="error-cantidad" class="error-campo" role="alert">{{ e }}</p>}
                 </form>
               }
               @if (anadido()) {
@@ -547,6 +559,7 @@ export class FichaProducto {
   protected readonly anadiendo = signal(false);
   protected readonly anadido = signal(false);
   protected readonly errorCarrito = signal<string | null>(null);
+  protected readonly errorCantidad = signal<string | null>(null);
   protected readonly valorando = signal(false);
   protected readonly errorResena = signal<string | null>(null);
   /** Parecidos marcados para añadirlos de una vez. */
@@ -591,11 +604,13 @@ export class FichaProducto {
   protected async anadir(): Promise<void> {
     const p = this.ficha()?.producto;
     if (!p) return;
-    this.anadiendo.set(true);
     this.anadido.set(false);
+    this.errorCantidad.set(revisar(this.cantidad, obligatorio, numero({ min: 1, max: p.quedan ?? this.maximo })));
+    if (this.errorCantidad()) return;
+    this.anadiendo.set(true);
     this.errorCarrito.set(null);
     try {
-      await this.carrito.anadir(p.id, Math.max(1, Math.floor(this.cantidad || 1)));
+      await this.carrito.anadir(p.id, Number(this.cantidad));
       this.anadido.set(true);
     } catch (e) {
       this.errorCarrito.set(mensajeDeError(e));

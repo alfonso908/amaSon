@@ -25,10 +25,11 @@ public sealed record ResenaVista(string Autor, int Puntuacion, string? Comentari
 /// <summary>Lo que cuesta recibirlo (con IVA) y en cuántos días, según la configuración.</summary>
 public sealed record EnvioVista(decimal Domicilio, decimal PuntoRecogida, int Dias);
 
+/// <param name="Vendedor">La empresa que lo vende, o null si es de amaSón.</param>
 /// <param name="PuedoValorar">El cliente ha recibido este producto en algún pedido.</param>
 public sealed record FichaProducto(
     ProductoTienda Producto, string Sku, string? Descripcion, decimal PesoKg, string? Medidas, bool Fragil,
-    List<ImagenVista> Imagenes, List<ResenaVista> Resenas, List<ProductoTienda> Similares, bool PuedoValorar, EnvioVista Envio);
+    List<ImagenVista> Imagenes, List<ResenaVista> Resenas, List<ProductoTienda> Similares, bool PuedoValorar, EnvioVista Envio, string? Vendedor);
 
 public sealed record FiltroProductos(
     string? Q = null, int? Categoria = null, decimal? PrecioMin = null, decimal? PrecioMax = null,
@@ -36,7 +37,8 @@ public sealed record FiltroProductos(
 
 public sealed record PeticionResena(int Puntuacion, string? Comentario);
 
-/// <summary>Catálogo de la tienda: solo productos de la empresa propia, activos y con precio.</summary>
+/// <summary>Catálogo de la tienda: productos activos y con precio de amaSón y de las empresas vendedoras que sigan de alta.
+/// La base de datos solo deja poner precio a los productos de las empresas aprobadas.</summary>
 public sealed class ServicioCatalogo(AmasonContext bd)
 {
     public const int PorPagina = 12;
@@ -44,7 +46,7 @@ public sealed class ServicioCatalogo(AmasonContext bd)
 
     public async Task<List<CategoriaTienda>> CategoriasAsync(CancellationToken ct = default) =>
         await bd.Categoria.AsNoTracking()
-            .Select(c => new { c.IdCategoria, c.Nombre, N = c.Producto.Count(p => p.IdEmpresaNavigation.Tipo == "propia" && p.Activo != false && p.Precio != null) })
+            .Select(c => new { c.IdCategoria, c.Nombre, N = c.Producto.Count(p => p.IdEmpresaNavigation.Activa != false && p.Activo != false && p.Precio != null) })
             .Where(c => c.N > 0)
             .OrderBy(c => c.Nombre)
             .Select(c => new CategoriaTienda(c.IdCategoria, c.Nombre, c.N))
@@ -83,7 +85,7 @@ public sealed class ServicioCatalogo(AmasonContext bd)
     public async Task<FichaProducto> FichaAsync(int id, int? idUsuario, CancellationToken ct = default)
     {
         var p = await DeLaTienda().Where(x => x.IdProducto == id)
-                    .Include(x => x.ImagenProducto).Include(x => x.Resena).ThenInclude(r => r.IdClienteNavigation)
+                    .Include(x => x.IdEmpresaNavigation).Include(x => x.ImagenProducto).Include(x => x.Resena).ThenInclude(r => r.IdClienteNavigation)
                     .FirstOrDefaultAsync(ct)
                 ?? throw new ExcepcionNegocio(404, "Ese producto no está en la tienda.");
         var datos = await Proyectar(DeLaTienda().Where(x => x.IdProducto == id)).FirstAsync(ct);
@@ -106,7 +108,8 @@ public sealed class ServicioCatalogo(AmasonContext bd)
                 .Select(r => new ResenaVista(Autor(r.IdClienteNavigation.Nombre), r.Puntuacion, r.Comentario, r.Fecha, r.IdCliente == idCliente))
                 .ToList(),
             similares.Select(Vista).ToList(),
-            idCliente is not null && await HaRecibidoAsync(idCliente.Value, id, ct), await EnvioAsync(ct));
+            idCliente is not null && await HaRecibidoAsync(idCliente.Value, id, ct), await EnvioAsync(ct),
+            p.IdEmpresaNavigation.Tipo == "propia" ? null : p.IdEmpresaNavigation.Nombre);
     }
 
     private async Task<EnvioVista> EnvioAsync(CancellationToken ct)
@@ -143,7 +146,7 @@ public sealed class ServicioCatalogo(AmasonContext bd)
 
     /// <summary>Productos que se pueden comprar ahora mismo (los del carrito y del pedido se comprueban con esto).</summary>
     public IQueryable<Producto> DeLaTienda() =>
-        bd.Producto.AsNoTracking().Where(p => p.IdEmpresaNavigation.Tipo == "propia" && p.Activo != false && p.Precio != null);
+        bd.Producto.AsNoTracking().Where(p => p.IdEmpresaNavigation.Activa != false && p.Activo != false && p.Precio != null);
 
     public static decimal ConIva(decimal precio, decimal iva) => Math.Round(precio * (1 + iva / 100), 2, MidpointRounding.AwayFromZero);
 

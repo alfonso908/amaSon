@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Detalle de un pedido (se abre desde la pestaña Pedidos del administrador):
+     estado, cliente, productos con sus precios, totales y los paquetes en los que se envía. -->
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:controles="clr-namespace:AmaSonReparto.Controles"
+             xmlns:pages="clr-namespace:AmaSonReparto.Pages"
+             x:Class="AmaSonReparto.Pages.PedidoDetallePage"
+             Shell.NavBarIsVisible="False"
+             Title="Pedido">
+
+    <Grid RowDefinitions="Auto,*">
+        <HorizontalStackLayout Spacing="12" Padding="20,24,16,0">
+            <controles:BotonVolver />
+            <Label x:Name="TituloLabel" Text="Pedido" Style="{StaticResource Titulo}" VerticalOptions="Center" />
+        </HorizontalStackLayout>
+
+        <ScrollView Grid.Row="1" x:Name="Contenido" IsVisible="False">
+            <VerticalStackLayout Padding="16,16,16,24" Spacing="16">
+
+                <!-- Cabecera verde: número, fecha, estado y total -->
+                <Border Style="{StaticResource TarjetaMarca}">
+                    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" RowSpacing="4" ColumnSpacing="12">
+                        <Label x:Name="NumeroLabel" FontSize="24" FontFamily="BricolageBold" TextColor="{StaticResource Base}" />
+                        <Border Grid.Column="1" x:Name="EstadoChip" Style="{StaticResource Chip}">
+                            <Label x:Name="EstadoLabel" Style="{StaticResource TextoChip}" />
+                        </Border>
+                        <Label Grid.Row="1" Grid.ColumnSpan="2" x:Name="FechaLabel" FontSize="14"
+                               TextColor="{StaticResource Boton}" />
+                        <Label Grid.Row="2" Grid.ColumnSpan="2" x:Name="TotalCabeceraLabel" FontSize="30"
+                               FontFamily="BricolageBold" TextColor="{StaticResource Base}" Margin="0,8,0,0" />
+                    </Grid>
+                </Border>
+
+                <!-- Productos del pedido -->
+                <Border Style="{StaticResource Tarjeta}">
+                    <VerticalStackLayout Spacing="14">
+                        <Label x:Name="ProductosTitulo" Text="Productos" Style="{StaticResource Seccion}" />
+                        <VerticalStackLayout x:Name="Lineas" Spacing="14">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="pages:FilaLineaPedido">
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                        <!-- Cantidad -->
+                                        <Border Style="{StaticResource Avatar}" WidthRequest="40" HeightRequest="40"
+                                                StrokeShape="RoundRectangle 12" BackgroundColor="{StaticResource FondoSuave}"
+                                                VerticalOptions="Start">
+                                            <Label Text="{Binding Cantidad}" Style="{StaticResource TextoAvatar}"
+                                                   FontSize="15" TextColor="{StaticResource Marca}" />
+                                        </Border>
+                                        <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                                            <Label Text="{Binding Producto}" FontSize="15" FontFamily="BricolageSemiBold" />
+                                            <Label Text="{Binding Detalle}" Style="{StaticResource Subtitulo}" FontSize="12" />
+                                        </VerticalStackLayout>
+                                        <Label Grid.Column="2" Text="{Binding Importe}" FontSize="15"
+                                               FontFamily="BricolageBold" VerticalOptions="Center" />
+                                    </Grid>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
+
+                        <BoxView HeightRequest="1" Color="{StaticResource Borde}" />
+
+                        <!-- Totales -->
+                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="6">
+                            <Label Text="Subtotal" Style="{StaticResource Subtitulo}" />
+                            <Label Grid.Column="1" x:Name="SubtotalLabel" FontSize="15" />
+                            <Label Grid.Row="1" Text="Envío" Style="{StaticResource Subtitulo}" />
+                            <Label Grid.Row="1" Grid.Column="1" x:Name="EnvioLabel" FontSize="15" />
+                            <Label Grid.Row="2" Text="IVA incluido" Style="{StaticResource Subtitulo}" />
+                            <Label Grid.Row="2" Grid.Column="1" x:Name="ImpuestosLabel" FontSize="15" />
+                            <Label Grid.Row="3" Text="Total" FontSize="17" FontFamily="BricolageBold" Margin="0,6,0,0" />
+                            <Label Grid.Row="3" Grid.Column="1" x:Name="TotalLabel" FontSize="17"
+                                   FontFamily="BricolageBold" Margin="0,6,0,0" />
+                        </Grid>
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- Cliente -->
+                <Border Style="{StaticResource Tarjeta}">
+                    <VerticalStackLayout Spacing="10">
+                        <Label Text="Cliente" Style="{StaticResource Seccion}" />
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+                            <Border Style="{StaticResource Avatar}">
+                                <Label x:Name="InicialesLabel" Style="{StaticResource TextoAvatar}" />
+                            </Border>
+                            <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                                <Label x:Name="ClienteLabel" FontSize="16" FontFamily="BricolageBold" />
+                                <Label x:Name="ContactoLabel" Style="{StaticResource Subtitulo}" FontSize="13" />
+                            </VerticalStackLayout>
+                        </Grid>
+                        <Label x:Name="DireccionLabel" FontSize="14" />
+                        <Label x:Name="PagoLabel" Style="{StaticResource Subtitulo}" FontSize="13" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- Paquetes en los que se envía -->
+                <Border Style="{StaticResource Tarjeta}">
+                    <VerticalStackLayout Spacing="10">
+                        <Label Text="Envío" Style="{StaticResource Seccion}" />
+                        <Label x:Name="SinPaquetesLabel" Text="Todavía no se ha preparado ningún paquete."
+                               Style="{StaticResource Subtitulo}" IsVisible="False" />
+                        <VerticalStackLayout x:Name="Paquetes" Spacing="8">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="pages:FilaPaquetePedido">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                        <Label Text="{Binding Codigo}" FontSize="15" FontFamily="BricolageSemiBold"
+                                               VerticalOptions="Center" />
+                                        <Border Grid.Column="1" Style="{StaticResource Chip}" BackgroundColor="{StaticResource FondoSuave}">
+                                            <Label Text="{Binding Estado}" Style="{StaticResource TextoChip}" />
+                                        </Border>
+                                    </Grid>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
+                    </VerticalStackLayout>
+                </Border>
+            </VerticalStackLayout>
+        </ScrollView>
+
+        <!-- Cargando o error -->
+        <VerticalStackLayout Grid.Row="1" x:Name="Estado" Padding="24" Spacing="12" VerticalOptions="Center">
+            <ActivityIndicator x:Name="Cargando" IsRunning="True" Color="{StaticResource Marca}" />
+            <Label x:Name="ErrorLabel" IsVisible="False" Style="{StaticResource Subtitulo}"
+                   HorizontalTextAlignment="Center" />
+            <Button x:Name="ReintentarButton" Text="Volver a cargar" IsVisible="False"
+                    Style="{StaticResource BotonMarca}" HorizontalOptions="Center"
+                    Clicked="OnReintentarClicked" />
+        </VerticalStackLayout>
+    </Grid>
+</ContentPage>

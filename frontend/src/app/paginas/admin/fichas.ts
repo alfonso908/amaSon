@@ -6,6 +6,8 @@ import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { SesionServicio } from '../../core/sesion';
 import { T, t } from '../../core/textos';
+import { Regla, cif, codigoPostal, correo, dni, imagen, maximo, numero, obligatorio, revisar, telefono } from '../../core/validar';
+import { CampoError, Errores } from '../../ui/error-campo';
 import { Aviso } from '../../ui/aviso';
 import { Confirmacion } from '../../ui/confirmacion';
 import { EstadoVista } from '../../ui/estado-vista';
@@ -48,6 +50,10 @@ interface Campo {
   opciones?: string;
   opcional?: boolean;
   visible?: (m: Modelo) => boolean;
+  /** Cómo se comprueba; que esté relleno ya sale de "opcional". */
+  regla?: (m: Modelo) => Regla;
+  /** Letras como mucho (las que caben en la base de datos). */
+  maximo?: number;
 }
 
 interface Columna {
@@ -85,6 +91,15 @@ const siNo = (v: unknown) => t(v ? 'admin.si' : 'admin.no');
 const activo = (f: Fila) => (f['activo'] === false || f['activa'] === false ? 'baja' : 'activo');
 const opcionesDe = (claves: string[], prefijo: string): Opcion[] => claves.map((c) => ({ valor: c, texto: t(prefijo + c) }));
 const copia = async (f: Fila) => ({ ...f });
+const medida = numero({ min: 0.01, max: 9999.99, decimales: 2 });
+
+/** Lo que falla en cada campo que se ve de la ficha (null si está bien). */
+export function erroresFicha(campos: Campo[], m: Modelo): Record<string, string | null> {
+  return Object.fromEntries(campos.filter((c) => c.tipo !== 'check' && c.tipo !== 'formas').map((c) => {
+    const reglas = [...(c.opcional ? [] : [obligatorio]), ...(c.maximo ? [maximo(c.maximo)] : []), ...(c.tipo === 'email' ? [correo] : []), ...(c.regla ? [c.regla(m)] : [])];
+    return [c.clave, revisar(m[c.clave], ...reglas)];
+  }));
+}
 
 const CONFIGS: Record<string, ConfigFicha> = {
   clientes: {
@@ -102,15 +117,15 @@ const CONFIGS: Record<string, ConfigFicha> = {
     ],
     campos: [
       { clave: 'tipo', etiqueta: 'admin.campo.tipo_cliente', tipo: 'select', opciones: 'tipos' },
-      { clave: 'nombre', etiqueta: 'perfil.nombre', tipo: 'texto' },
-      { clave: 'nifCif', etiqueta: 'admin.col.nif', tipo: 'texto' },
-      { clave: 'email', etiqueta: 'perfil.correo', tipo: 'email' },
-      { clave: 'telefono', etiqueta: 'admin.campo.telefono', tipo: 'texto', opcional: true },
-      { clave: 'direccion', etiqueta: 'admin.campo.direccion', tipo: 'texto', opcional: true },
-      { clave: 'ciudad', etiqueta: 'admin.campo.ciudad', tipo: 'texto', opcional: true },
-      { clave: 'codigoPostal', etiqueta: 'admin.campo.cp', tipo: 'texto', opcional: true },
+      { clave: 'nombre', etiqueta: 'perfil.nombre', tipo: 'texto', maximo: 150 },
+      { clave: 'nifCif', etiqueta: 'admin.col.nif', tipo: 'texto', maximo: 9, regla: (m) => (m['tipo'] === 'empresa' ? cif : dni) },
+      { clave: 'email', etiqueta: 'perfil.correo', tipo: 'email', maximo: 150 },
+      { clave: 'telefono', etiqueta: 'admin.campo.telefono', tipo: 'texto', opcional: true, maximo: 20, regla: () => telefono },
+      { clave: 'direccion', etiqueta: 'admin.campo.direccion', tipo: 'texto', opcional: true, maximo: 255 },
+      { clave: 'ciudad', etiqueta: 'admin.campo.ciudad', tipo: 'texto', opcional: true, maximo: 100 },
+      { clave: 'codigoPostal', etiqueta: 'admin.campo.cp', tipo: 'texto', opcional: true, maximo: 5, regla: () => codigoPostal },
       { clave: 'modalidadPago', etiqueta: 'admin.campo.modalidad', tipo: 'select', opciones: 'modalidades' },
-      { clave: 'diaCobro', etiqueta: 'admin.campo.dia_cobro', tipo: 'numero', visible: (m) => m['modalidadPago'] === 'acumulado' },
+      { clave: 'diaCobro', etiqueta: 'admin.campo.dia_cobro', tipo: 'numero', visible: (m) => m['modalidadPago'] === 'acumulado', regla: () => numero({ min: 1, max: 31 }) },
       { clave: 'especial', etiqueta: 'admin.campo.especial', tipo: 'check' },
       { clave: 'formasPago', etiqueta: 'admin.campo.formas', tipo: 'formas', opciones: 'formas', visible: (m) => !!m['especial'] },
     ],
@@ -137,10 +152,10 @@ const CONFIGS: Record<string, ConfigFicha> = {
       { etiqueta: 'admin.estado', valor: activo, estado: true },
     ],
     campos: [
-      { clave: 'nombre', etiqueta: 'perfil.nombre', tipo: 'texto' },
-      { clave: 'cif', etiqueta: 'admin.col.cif', tipo: 'texto' },
-      { clave: 'emailContacto', etiqueta: 'perfil.correo', tipo: 'email', opcional: true },
-      { clave: 'telefono', etiqueta: 'admin.campo.telefono', tipo: 'texto', opcional: true },
+      { clave: 'nombre', etiqueta: 'perfil.nombre', tipo: 'texto', maximo: 150 },
+      { clave: 'cif', etiqueta: 'admin.col.cif', tipo: 'texto', maximo: 9, regla: () => cif },
+      { clave: 'emailContacto', etiqueta: 'perfil.correo', tipo: 'email', opcional: true, maximo: 150 },
+      { clave: 'telefono', etiqueta: 'admin.campo.telefono', tipo: 'texto', opcional: true, maximo: 20, regla: () => telefono },
     ],
     nuevo: () => ({}),
     aModelo: copia,
@@ -154,7 +169,7 @@ const CONFIGS: Record<string, ConfigFicha> = {
       { etiqueta: 'perfil.nombre', valor: (f) => String(f['nombre']) },
       { etiqueta: 'admin.col.productos', valor: (f) => String(f['productos']), numero: true },
     ],
-    campos: [{ clave: 'nombre', etiqueta: 'perfil.nombre', tipo: 'texto' }],
+    campos: [{ clave: 'nombre', etiqueta: 'perfil.nombre', tipo: 'texto', maximo: 50 }],
     nuevo: () => ({}),
     aModelo: copia,
     nombre: (f) => String(f['nombre']),
@@ -172,11 +187,11 @@ const CONFIGS: Record<string, ConfigFicha> = {
       { etiqueta: 'admin.estado', valor: activo, estado: true },
     ],
     campos: [
-      { clave: 'nombre', etiqueta: 'perfil.nombre', tipo: 'texto' },
-      { clave: 'cif', etiqueta: 'admin.col.cif', tipo: 'texto' },
-      { clave: 'email', etiqueta: 'perfil.correo', tipo: 'email', opcional: true },
-      { clave: 'telefono', etiqueta: 'admin.campo.telefono', tipo: 'texto', opcional: true },
-      { clave: 'direccion', etiqueta: 'admin.campo.direccion', tipo: 'texto', opcional: true },
+      { clave: 'nombre', etiqueta: 'perfil.nombre', tipo: 'texto', maximo: 150 },
+      { clave: 'cif', etiqueta: 'admin.col.cif', tipo: 'texto', maximo: 9, regla: () => cif },
+      { clave: 'email', etiqueta: 'perfil.correo', tipo: 'email', opcional: true, maximo: 150 },
+      { clave: 'telefono', etiqueta: 'admin.campo.telefono', tipo: 'texto', opcional: true, maximo: 20, regla: () => telefono },
+      { clave: 'direccion', etiqueta: 'admin.campo.direccion', tipo: 'texto', opcional: true, maximo: 255 },
     ],
     nuevo: () => ({}),
     aModelo: copia,
@@ -196,20 +211,20 @@ const CONFIGS: Record<string, ConfigFicha> = {
       { etiqueta: 'admin.estado', valor: activo, estado: true },
     ],
     campos: [
-      { clave: 'sku', etiqueta: 'admin.col.referencia', tipo: 'texto' },
-      { clave: 'nombre', etiqueta: 'perfil.nombre', tipo: 'texto' },
+      { clave: 'sku', etiqueta: 'admin.col.referencia', tipo: 'texto', maximo: 50 },
+      { clave: 'nombre', etiqueta: 'perfil.nombre', tipo: 'texto', maximo: 150 },
       { clave: 'idCategoria', etiqueta: 'admin.campo.categoria', tipo: 'select', opciones: 'categorias', opcional: true },
       { clave: 'idProveedor', etiqueta: 'admin.campo.proveedor', tipo: 'select', opciones: 'proveedores' },
-      { clave: 'precio', etiqueta: 'admin.campo.precio', tipo: 'decimal' },
-      { clave: 'ivaPorcentaje', etiqueta: 'admin.campo.iva', tipo: 'decimal' },
-      { clave: 'stockMinimo', etiqueta: 'admin.campo.stock_minimo', tipo: 'numero', opcional: true },
-      { clave: 'pesoKg', etiqueta: 'admin.campo.peso', tipo: 'decimal' },
-      { clave: 'altoCm', etiqueta: 'admin.campo.alto', tipo: 'decimal', opcional: true },
-      { clave: 'anchoCm', etiqueta: 'admin.campo.ancho', tipo: 'decimal', opcional: true },
-      { clave: 'largoCm', etiqueta: 'admin.campo.largo', tipo: 'decimal', opcional: true },
-      { clave: 'imagenUrl', etiqueta: 'admin.campo.imagen', tipo: 'texto', opcional: true },
+      { clave: 'precio', etiqueta: 'admin.campo.precio', tipo: 'decimal', regla: () => numero({ min: 0, max: 100_000, decimales: 2 }) },
+      { clave: 'ivaPorcentaje', etiqueta: 'admin.campo.iva', tipo: 'decimal', regla: () => numero({ min: 0, max: 100, decimales: 2 }) },
+      { clave: 'stockMinimo', etiqueta: 'admin.campo.stock_minimo', tipo: 'numero', opcional: true, regla: () => numero({ min: 0, max: 1_000_000 }) },
+      { clave: 'pesoKg', etiqueta: 'admin.campo.peso', tipo: 'decimal', regla: () => medida },
+      { clave: 'altoCm', etiqueta: 'admin.campo.alto', tipo: 'decimal', opcional: true, regla: () => medida },
+      { clave: 'anchoCm', etiqueta: 'admin.campo.ancho', tipo: 'decimal', opcional: true, regla: () => medida },
+      { clave: 'largoCm', etiqueta: 'admin.campo.largo', tipo: 'decimal', opcional: true, regla: () => medida },
+      { clave: 'imagenUrl', etiqueta: 'admin.campo.imagen', tipo: 'texto', opcional: true, maximo: 255, regla: () => imagen },
       { clave: 'fragil', etiqueta: 'admin.campo.fragil', tipo: 'check' },
-      { clave: 'descripcion', etiqueta: 'admin.campo.descripcion', tipo: 'area', opcional: true },
+      { clave: 'descripcion', etiqueta: 'admin.campo.descripcion', tipo: 'area', opcional: true, maximo: 5000 },
     ],
     nuevo: () => ({ ivaPorcentaje: 21, fragil: false, idCategoria: null, idProveedor: null }),
     aModelo: async (f, http) => {
@@ -245,7 +260,7 @@ export function euros(n: number): string {
 @Component({
   selector: 'app-fichas',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, T, Aviso, EstadoVista, EtiquetaEstado, Paginador],
+  imports: [FormsModule, RouterLink, T, Aviso, CampoError, EstadoVista, EtiquetaEstado, Paginador],
   template: `
     @let c = config();
     <div class="cabecera-ficha">
@@ -278,14 +293,14 @@ export function euros(n: number): string {
                   <label [for]="'c-' + campo.clave">{{ campo.etiqueta | t }} @if (campo.opcional) {<span class="secundario">{{ 'comun.campo.opcional' | t }}</span>}</label>
                   @switch (campo.tipo) {
                     @case ('select') {
-                      <select [id]="'c-' + campo.clave" [name]="campo.clave" [(ngModel)]="m[campo.clave]" (ngModelChange)="tocar()">
+                      <select [id]="'c-' + campo.clave" [name]="campo.clave" [campoError]="campo.clave" [errores]="errores" [(ngModel)]="m[campo.clave]" (ngModelChange)="tocar()">
                         @for (o of opciones()[campo.opciones!] ?? []; track o.valor) {<option [ngValue]="o.valor">{{ o.texto }}</option>}
                       </select>
                     }
-                    @case ('area') {<textarea [id]="'c-' + campo.clave" [name]="campo.clave" rows="4" [(ngModel)]="m[campo.clave]"></textarea>}
-                    @case ('numero') {<input [id]="'c-' + campo.clave" [name]="campo.clave" type="number" step="1" [(ngModel)]="m[campo.clave]" />}
-                    @case ('decimal') {<input [id]="'c-' + campo.clave" [name]="campo.clave" type="number" step="0.01" [(ngModel)]="m[campo.clave]" />}
-                    @default {<input [id]="'c-' + campo.clave" [name]="campo.clave" [type]="campo.tipo === 'email' ? 'email' : 'text'" autocomplete="off" [(ngModel)]="m[campo.clave]" />}
+                    @case ('area') {<textarea [id]="'c-' + campo.clave" [name]="campo.clave" rows="4" [campoError]="campo.clave" [errores]="errores" [attr.maxlength]="campo.maximo" [(ngModel)]="m[campo.clave]"></textarea>}
+                    @case ('numero') {<input [id]="'c-' + campo.clave" [name]="campo.clave" type="number" step="1" [campoError]="campo.clave" [errores]="errores" [(ngModel)]="m[campo.clave]" />}
+                    @case ('decimal') {<input [id]="'c-' + campo.clave" [name]="campo.clave" type="number" step="0.01" [campoError]="campo.clave" [errores]="errores" [(ngModel)]="m[campo.clave]" />}
+                    @default {<input [id]="'c-' + campo.clave" [name]="campo.clave" [type]="campo.tipo === 'email' ? 'email' : 'text'" autocomplete="off" [campoError]="campo.clave" [errores]="errores" [attr.maxlength]="campo.maximo" [(ngModel)]="m[campo.clave]" />}
                   }
                 </div>
               }
@@ -372,6 +387,7 @@ export class Fichas extends PantallaOficina<Fila[] | PaginaDe<Fila>> {
   protected readonly filas = computed(() => { const d = this.datos(); return !d ? [] : Array.isArray(d) ? d : d.elementos; });
   protected readonly modelo = signal<Modelo | null>(null);
   protected readonly editando = signal<Fila | null>(null);
+  protected readonly errores = new Errores();
   protected readonly opciones = signal<Record<string, Opcion[]>>({});
   /** Cambia al tocar un select o un check, para que se vuelva a mirar qué campos se ven. */
   private readonly version = signal(0);
@@ -412,6 +428,7 @@ export class Fichas extends PantallaOficina<Fila[] | PaginaDe<Fila>> {
     const c = this.config();
     this.errorAccion.set(null);
     this.hecho.set(null);
+    this.errores.limpiar();
     try {
       if (c.opciones && !Object.keys(this.opciones()).length) this.opciones.set(await c.opciones(this.http));
       this.modelo.set(f ? await c.aModelo(f, this.http) : c.nuevo());
@@ -440,6 +457,7 @@ export class Fichas extends PantallaOficina<Fila[] | PaginaDe<Fila>> {
     const c = this.config();
     const m = this.modelo()!;
     const f = this.editando();
+    if (!this.errores.comprobar(erroresFicha(this.camposVisibles(), m))) return;
     // Los campos vacíos van como null, no como texto vacío
     const cuerpo = Object.fromEntries(Object.entries(m).map(([k, v]) => [k, v === '' ? null : v]));
     const ok = await this.accion(async () => {
@@ -478,7 +496,7 @@ interface ProductoDetalle {
 @Component({
   selector: 'app-producto-admin',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CurrencyPipe, DatePipe, FormsModule, RouterLink, T, Aviso, EstadoVista, EtiquetaEstado],
+  imports: [CurrencyPipe, DatePipe, FormsModule, RouterLink, T, Aviso, CampoError, EstadoVista, EtiquetaEstado],
   template: `
     <a routerLink="/admin/productos" class="volver">{{ 'admin.productos.volver' | t }}</a>
     @if (hecho(); as h) {<app-aviso tipo="exito" [titulo]="h" />}
@@ -508,9 +526,9 @@ interface ProductoDetalle {
             </fieldset>
             <div class="formulario__fila">
               <div><label for="cantidad">{{ (tipo === 'entrada' ? 'admin.stock.unidades' : 'admin.stock.real') | t }}</label>
-                <input id="cantidad" name="cantidad" type="number" min="0" step="1" [(ngModel)]="cantidad" /></div>
+                <input id="cantidad" name="cantidad" type="number" min="0" step="1" [(ngModel)]="cantidad" campoError="cantidad" [errores]="errores" /></div>
               <div><label for="motivo">{{ 'admin.stock.motivo' | t }} @if (tipo === 'entrada') {<span class="secundario">{{ 'comun.campo.opcional' | t }}</span>}</label>
-                <input id="motivo" name="motivo" [(ngModel)]="motivo" autocomplete="off" /></div>
+                <input id="motivo" name="motivo" maxlength="255" [(ngModel)]="motivo" autocomplete="off" campoError="motivo" [errores]="errores" /></div>
             </div>
             <div class="formulario__acciones"><button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">{{ 'admin.stock.guardar' | t }}</button></div>
           </form>
@@ -546,6 +564,7 @@ interface ProductoDetalle {
 export class ProductoAdminFicha extends PantallaOficina<ProductoDetalle> {
   readonly id = input.required<string>();
   protected readonly puedeEditar = inject(SesionServicio).tienePermiso('productos', 'editar');
+  protected readonly errores = new Errores();
   protected tipo: 'entrada' | 'ajuste' = 'entrada';
   protected cantidad: number | null = null;
   protected motivo = '';
@@ -561,7 +580,11 @@ export class ProductoAdminFicha extends PantallaOficina<ProductoDetalle> {
 
   protected async mover(p: ProductoDetalle): Promise<void> {
     const cantidad = Number(this.cantidad);
-    if (!Number.isInteger(cantidad) || cantidad < 0 || this.cantidad === null) return this.errorAccion.set(t('admin.stock.falta_cantidad'));
+    const bien = this.errores.comprobar({
+      cantidad: revisar(this.cantidad, obligatorio, this.tipo === 'entrada' ? numero({ min: 1, max: 100_000 }) : numero({ min: 0, max: 1_000_000 })),
+      motivo: this.tipo === 'ajuste' ? revisar(this.motivo, obligatorio) : null,
+    });
+    if (!bien) return;
     const ok = await this.accion(
       () => firstValueFrom(this.http.post(`/api/admin/productos/${p.resumen.id}/stock`, { tipo: this.tipo, cantidad, motivo: this.motivo.trim() || null })),
       t('admin.stock.hecho'),

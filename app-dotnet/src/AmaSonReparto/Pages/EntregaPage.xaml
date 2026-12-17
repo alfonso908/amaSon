@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Confirmar una entrega al llegar al destino (se abre desde el Mapa).
+     Cliente: QR del paquete + DNI + firma. Punto de recogida: QR del paquete + QR del punto. -->
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:controles="clr-namespace:AmaSonReparto.Controles"
+             x:Class="AmaSonReparto.Pages.EntregaPage"
+             BackgroundColor="{StaticResource FondoSuave}"
+             Title="Entrega">
+
+    <Grid RowDefinitions="Auto,*,Auto,Auto" Padding="16" RowSpacing="14">
+
+        <!-- Botón para volver al mapa y cabecera verde: tipo de entrega, código y dirección -->
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+        <controles:BotonVolver VerticalOptions="Start" />
+        <Border Grid.Column="1" Style="{StaticResource TarjetaMarca}">
+            <VerticalStackLayout Spacing="6">
+                <Border Style="{StaticResource Chip}" BackgroundColor="{StaticResource Boton}">
+                    <Label x:Name="TipoLabel" Style="{StaticResource TextoChip}" />
+                </Border>
+                <Label x:Name="DestinoLabel" FontSize="24" FontFamily="BricolageBold" TextColor="{StaticResource Base}" />
+                <Label x:Name="DireccionLabel" FontSize="15" TextColor="{StaticResource Boton}" />
+            </VerticalStackLayout>
+        </Border>
+        </Grid>
+
+        <ScrollView Grid.Row="1">
+            <VerticalStackLayout Spacing="14">
+                <!-- Paso actual: qué hay que escanear o escribir -->
+                <Label x:Name="PasoLabel" FontSize="18" FontFamily="BricolageSemiBold" TextColor="{StaticResource Marca}" />
+
+                <!-- La cámara (solo en Android); se crea desde el código -->
+                <Border x:Name="MarcoCamara" HeightRequest="300" StrokeThickness="0" BackgroundColor="Black" IsVisible="False">
+                    <Border.StrokeShape>
+                        <RoundRectangle CornerRadius="20" />
+                    </Border.StrokeShape>
+                </Border>
+
+                <!-- Escribir el código a mano (si el QR está dañado, o en el PC sin cámara) / el DNI -->
+                <Grid x:Name="Escribir" ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                    <Border BackgroundColor="{StaticResource Base}" Stroke="{StaticResource Borde}" StrokeThickness="1" Padding="14,0">
+                        <Border.StrokeShape>
+                            <RoundRectangle CornerRadius="14" />
+                        </Border.StrokeShape>
+                        <Entry x:Name="CodigoEntry" HeightRequest="48" Completed="OnUsarClicked" TextTransform="Uppercase" />
+                    </Border>
+                    <Button Grid.Column="1" Text="Aceptar" Clicked="OnUsarClicked"
+                            BackgroundColor="{StaticResource Marca}" TextColor="{StaticResource Base}"
+                            FontFamily="BricolageBold" CornerRadius="14" HeightRequest="48" Padding="18,0" />
+                </Grid>
+
+                <!-- Lo que ya se ha comprobado -->
+                <Label x:Name="PaqueteOkLabel" FontSize="15" TextColor="{StaticResource Marca}" IsVisible="False" />
+                <Label x:Name="SegundoOkLabel" FontSize="15" TextColor="{StaticResource Marca}" IsVisible="False" />
+                <Label x:Name="ErrorLabel" FontSize="15" TextColor="{StaticResource Aviso}" IsVisible="False" />
+            </VerticalStackLayout>
+        </ScrollView>
+
+        <!-- Firma de quien recoge el paquete. Fuera del ScrollView: si no, al firmar se movería la pantalla -->
+        <VerticalStackLayout x:Name="ZonaFirma" Grid.Row="2" Spacing="6" IsVisible="False">
+            <Border BackgroundColor="{StaticResource Base}" Stroke="{StaticResource Borde}" StrokeThickness="1">
+                <Border.StrokeShape>
+                    <RoundRectangle CornerRadius="14" />
+                </Border.StrokeShape>
+                <controles:PanelFirma x:Name="Firma" HeightRequest="200" Cambiada="OnFirmaCambiada"
+                                      SemanticProperties.Description="Recuadro para firmar" />
+            </Border>
+            <Button Text="Borrar firma" Clicked="OnBorrarFirmaClicked" HorizontalOptions="End"
+                    BackgroundColor="Transparent" TextColor="{StaticResource Marca}"
+                    FontFamily="BricolageBold" HeightRequest="40" Padding="12,0" />
+        </VerticalStackLayout>
+
+        <!-- Cancelar solo ocupa lo que su texto; Confirmar, el resto (en el móvil no caben dos mitades) -->
+        <Grid Grid.Row="3" ColumnDefinitions="Auto,*" ColumnSpacing="10">
+            <Button Text="Cancelar" Clicked="OnCancelarClicked"
+                    BackgroundColor="{StaticResource Base}" TextColor="{StaticResource Marca}"
+                    BorderColor="{StaticResource Borde}" BorderWidth="1"
+                    FontFamily="BricolageBold" CornerRadius="22" HeightRequest="48" Padding="20,0" />
+            <Button x:Name="ConfirmarButton" Grid.Column="1" Text="Confirmar entrega" Clicked="OnConfirmarClicked"
+                    IsEnabled="False"
+                    BackgroundColor="{StaticResource Boton}" TextColor="{StaticResource Marca}"
+                    FontFamily="BricolageBold" CornerRadius="22" HeightRequest="48" />
+        </Grid>
+    </Grid>
+</ContentPage>

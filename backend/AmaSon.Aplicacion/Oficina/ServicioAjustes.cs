@@ -57,6 +57,7 @@ public sealed class ServicioAjustes(AmasonContext bd)
             if (!decimal.TryParse(valor, NumberStyles.Number, CultureInfo.InvariantCulture, out var n) || n < 0)
                 throw new ExcepcionNegocio(400, "Tiene que ser un número igual o mayor que 0.");
             if (!anterior.Contains('.') && n != Math.Floor(n)) throw new ExcepcionNegocio(400, "Tiene que ser un número entero.");
+            if (clave.StartsWith("iva_") && n > 100) throw new ExcepcionNegocio(400, "El IVA va de 0 a 100 %.");
             return valor;
         }
         if (anterior is "true" or "false")
@@ -65,8 +66,8 @@ public sealed class ServicioAjustes(AmasonContext bd)
             return TimeOnly.TryParseExact(valor, "HH:mm", out _) ? valor : throw new ExcepcionNegocio(400, "Escribe la hora como 08:00.");
         if (clave.StartsWith("departamento_") && !await bd.Departamento.AnyAsync(d => d.Nombre == valor, ct))
             throw new ExcepcionNegocio(400, "Escribe el nombre de un departamento que exista.");
-        if (clave.StartsWith("email_") && !System.Net.Mail.MailAddress.TryCreate(valor, out _))
-            throw new ExcepcionNegocio(400, "El correo no es válido.");
+        if (clave.StartsWith("email_") && !Validaciones.EsEmail(valor)) throw new ExcepcionNegocio(400, "El correo no es válido.");
+        if (clave.StartsWith("telefono_")) return Validaciones.TelefonoLimpio(valor)!;
         return valor;
     }
 

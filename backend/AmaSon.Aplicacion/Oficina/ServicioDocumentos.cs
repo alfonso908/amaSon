@@ -108,7 +108,7 @@ public sealed class ServicioDocumentos(AmasonContext bd, AlmacenAdjuntos almacen
         if (limpio.Length > 150) throw new ExcepcionNegocio(400, "El nombre puede tener como mucho 150 caracteres.");
         var t = tipo ?? "otro";
         if (!Tipos.Contains(t)) throw new ExcepcionNegocio(400, "Elige el tipo de documento.");
-        ComprobarFichero(fichero, tamano);
+        Ficheros.ComprobarDocumento(fichero, tamano, contenido);
         var dep = departamento ?? q.Departamento ?? throw new ExcepcionNegocio(400, "Elige el departamento.");
         if (!q.VeTodos && dep != q.Departamento) throw new ExcepcionNegocio(403, "Solo puedes subir documentos a tu departamento.");
         if (!await bd.Departamento.AnyAsync(d => d.IdDepartamento == dep, ct)) throw new ExcepcionNegocio(400, "Ese departamento no existe.");
@@ -156,7 +156,7 @@ public sealed class ServicioDocumentos(AmasonContext bd, AlmacenAdjuntos almacen
     {
         var d = await DeAsync(yo, id, ct);
         if (d.Eliminado) throw new ExcepcionNegocio(409, "Ese documento está eliminado.");
-        ComprobarFichero(fichero, tamano);
+        Ficheros.ComprobarDocumento(fichero, tamano, contenido);
         // La versión nueva se queda en la misma carpeta que la anterior
         var ruta = await almacen.GuardarAsync(contenido, fichero, ct, d.RutaFichero[..d.RutaFichero.LastIndexOf('/')]);
         try
@@ -315,14 +315,6 @@ public sealed class ServicioDocumentos(AmasonContext bd, AlmacenAdjuntos almacen
         var q = await QuienAsync(yo, ct);
         return await Visibles(q).FirstOrDefaultAsync(d => d.IdDocumento == id, ct)
             ?? throw new ExcepcionNegocio(404, "No existe ese documento o no es de tu departamento.");
-    }
-
-    private static void ComprobarFichero(string fichero, long tamano)
-    {
-        if (tamano <= 0) throw new ExcepcionNegocio(400, "Elige un fichero. Si lo has elegido, está vacío.");
-        if (tamano > TamanoMaximo) throw new ExcepcionNegocio(400, "El fichero puede tener como mucho 10 MB.");
-        if (!Extensiones.Contains(Path.GetExtension(fichero).ToLowerInvariant()))
-            throw new ExcepcionNegocio(400, "Ese tipo de fichero no se puede subir. Valen PDF, documentos de Office u OpenOffice, texto, CSV, imágenes y ZIP.");
     }
 
     /// <summary>El departamento que se pide, o el suyo. Solo Dirección o el nivel total entran en los de otros.</summary>

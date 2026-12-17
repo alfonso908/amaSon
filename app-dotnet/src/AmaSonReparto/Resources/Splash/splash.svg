@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Pantalla de carga: el mismo logo sobre el verde de marca -->
+<svg width="456" height="456" viewBox="0 0 456 456" version="1.1" xmlns="http://www.w3.org/2000/svg">
+    <g transform="translate(228 228) scale(1.15) translate(-192 -192)">
+        <path d="M 255 88 H 178 A 50 50 0 0 0 178 188 H 214 A 49 49 0 0 1 214 286 H 120"
+              fill="none" stroke="#F3F6EF" stroke-width="46" stroke-linecap="round" stroke-linejoin="round" />
+        <circle cx="272" cy="86" r="32" fill="#C8F04B" />
+    </g>
+</svg>

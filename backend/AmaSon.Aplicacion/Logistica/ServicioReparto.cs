@@ -6,11 +6,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AmaSon.Aplicacion.Logistica;
 
-/// <param name="Tipo">paquete (entregar) o devolucion (recoger).</param>
+/// <param name="Tipo">paquete (entregar), devolucion (recoger) o recogida (un paquete que está en el almacén de un vendedor o en casa de quien lo envía: se recoge escaneando su QR).</param>
+/// <param name="Franja">De una recogida a domicilio: manana o tarde.</param>
 /// <param name="Punto">Nombre del punto de recogida donde se deja o se recoge, si lo hay.</param>
 public sealed record ParadaReparto(
     string Tipo, int Id, int Orden, string Numero, string Estado, string TipoEntrega, string Destinatario, string Direccion,
-    string? Telefono, string? Punto, TimeOnly? HoraEstimada, double? Latitud, double? Longitud);
+    string? Telefono, string? Punto, TimeOnly? HoraEstimada, double? Latitud, double? Longitud, string? Franja = null);
 
 public sealed record AvisoReparto(int Id, string? ClaveTexto, string? Parametros, string Mensaje, string? Numero, DateTime Fecha);
 
@@ -51,6 +52,7 @@ public sealed class ServicioReparto(AmasonContext bd, ServicioMapa mapa, Almacen
         var ruta = await bd.Ruta.AsNoTracking().AsSplitQuery()
             .Include(r => r.IdVehiculoNavigation)
             .Include(r => r.Paquete).ThenInclude(p => p.IdPuntoNavigation)
+            .Include(r => r.Paquete).ThenInclude(p => p.IdEmpresaNavigation)
             .Include(r => r.Devolucion).ThenInclude(d => d.IdPaqueteNavigation)
             .Include(r => r.Devolucion).ThenInclude(d => d.IdPuntoNavigation)
             .Where(r => r.IdRepartidor == yo && r.Fecha == hoy)
@@ -75,6 +77,10 @@ public sealed class ServicioReparto(AmasonContext bd, ServicioMapa mapa, Almacen
                 d.OrdenRuta ?? 0, d.IdPaqueteNavigation.NumeroSeguimiento, d.Estado, "recogida", d.IdPaqueteNavigation.NombreDestinatario,
                 d.IdPuntoNavigation is { } pd ? $"{pd.Direccion}, {pd.CodigoPostal}" : $"{d.IdPaqueteNavigation.DireccionDestino}, {d.IdPaqueteNavigation.CpDestino}",
                 d.IdPaqueteNavigation.TelefonoDestino, d.IdPuntoNavigation?.NombreComercial, null, null, null))))
+            .Concat(ruta.Paquete.Where(p => p.OrdenRecogida is not null).Select(p => (OrdenRuta: p.OrdenRecogida, P: Punto(p.OrdenRecogida), Parada: new ParadaReparto(
+                TipoParada.Recogida, p.IdPaquete, p.OrdenRecogida!.Value, p.NumeroSeguimiento, ServicioRutas.EstadoRecogida(p), "recogida",
+                ServicioRutas.QuienLoDa(p), $"{p.DireccionOrigen}, {p.CpOrigen}", p.NombreOrigen is null ? p.IdEmpresaNavigation.Telefono : p.TelefonoOrigen,
+                null, null, null, null, p.FranjaRecogida))))
             .OrderBy(x => x.OrdenRuta ?? short.MaxValue)
             .Select(x => x.Parada with { Latitud = x.P?.Item1, Longitud = x.P?.Item2 })
             .ToList();
@@ -98,7 +104,8 @@ public sealed class ServicioReparto(AmasonContext bd, ServicioMapa mapa, Almacen
         foreach (var p in paquetes.Where(p => p.Estado == "enviado"))
             await EventoAsync(p.IdPaquete, "en_reparto", yo, idRuta, "sistema", ct);
         if (transaccion is not null) await transaccion.CommitAsync(ct);
-        return new ResultadoInicio(paquetes.Where(p => p.Estado == "en_preparacion").Select(p => p.NumeroSeguimiento).ToList());
+        // Lo que hay que pasar a recoger no se queda atrás: se carga por el camino
+        return new ResultadoInicio(paquetes.Where(p => p.Estado == "en_preparacion" && p.OrdenRecogida is null).Select(p => p.NumeroSeguimiento).ToList());
     }
 
     /// <summary>
@@ -229,6 +236,10 @@ public sealed class ServicioReparto(AmasonContext bd, ServicioMapa mapa, Almacen
             await EventoAsync(d.IdPaquete, "devuelto", yo, idRuta, "sistema", ct);
         var sinEntregar = await bd.Paquete.AsNoTracking().Where(p => p.IdRuta == idRuta && p.Estado == "en_reparto")
             .OrderBy(p => p.OrdenRuta).Select(p => p.NumeroSeguimiento).ToListAsync(ct);
+        // Lo que no se ha podido recoger vuelve a quedar sin ruta para pasar otro día
+        await bd.Paquete.Where(p => p.IdRuta == idRuta && p.Estado == "en_preparacion" && p.OrdenRecogida != null).ExecuteUpdateAsync(p => p
+            .SetProperty(x => x.IdRuta, (int?)null).SetProperty(x => x.OrdenRuta, (short?)null).SetProperty(x => x.OrdenRecogida, (short?)null)
+            .SetProperty(x => x.HoraEstimada, (TimeOnly?)null), ct);
         if (transaccion is not null) await transaccion.CommitAsync(ct);
         return new ResultadoFin(sinEntregar, recogidas.Count);
     }

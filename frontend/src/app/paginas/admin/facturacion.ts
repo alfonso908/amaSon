@@ -8,6 +8,8 @@ import { mensajeDeError } from '../../core/errores';
 import { ClienteEncontrado } from '../../core/modelos';
 import { SesionServicio } from '../../core/sesion';
 import { T, t } from '../../core/textos';
+import { maximo, numero, obligatorio, revisar } from '../../core/validar';
+import { CampoError, Errores } from '../../ui/error-campo';
 import { Aviso } from '../../ui/aviso';
 import { Confirmacion } from '../../ui/confirmacion';
 import { EstadoVista } from '../../ui/estado-vista';
@@ -302,7 +304,7 @@ export class Facturas extends PantallaOficina<PaginaDe<FacturaAdmin>> {
 @Component({
   selector: 'app-factura',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CurrencyPipe, DatePipe, DecimalPipe, FormsModule, RouterLink, T, Aviso, EstadoVista, EtiquetaEstado, DestinoArchivos],
+  imports: [CurrencyPipe, DatePipe, DecimalPipe, FormsModule, RouterLink, T, Aviso, CampoError, EstadoVista, EtiquetaEstado, DestinoArchivos],
   template: `
     <a routerLink="/admin/facturas" class="volver">{{ 'admin.facturas.volver' | t }}</a>
     @if (hecho(); as h) {<app-aviso tipo="exito" [titulo]="h" />}
@@ -373,7 +375,7 @@ export class Facturas extends PantallaOficina<PaginaDe<FacturaAdmin>> {
           @if (f.puedeRegistrarPago && puedePagos) {
             <form class="formulario__fila nuevo-pago" (submit)="$event.preventDefault(); registrar(f)" aria-labelledby="t-registrar">
               <h3 id="t-registrar">{{ 'admin.pago.registrar' | t }}</h3>
-              <div><label for="importe">{{ 'mis_pedidos.importe' | t }}</label><input id="importe" name="importe" type="number" min="0.01" step="0.01" [(ngModel)]="importe" /></div>
+              <div><label for="importe">{{ 'mis_pedidos.importe' | t }}</label><input id="importe" name="importe" type="number" min="0.01" step="0.01" [max]="f.pendiente" [(ngModel)]="importe" campoError="importe" [errores]="errores" /></div>
               <div><label for="metodo">{{ 'mis_pedidos.metodo' | t }}</label>
                 <select id="metodo" name="metodo" [(ngModel)]="metodo">
                   @for (m of metodos; track m) {<option [value]="m">{{ 'mis_pedidos.metodo.' + m | t }}</option>}
@@ -405,6 +407,7 @@ export class FacturaFicha extends PantallaOficina<FacturaDetalle> {
   protected readonly puedeArchivar = this.sesion.tienePermiso('documentos', 'editar');
   private readonly destino = viewChild<DestinoArchivos>('destino');
   protected readonly metodos = ['transferencia', 'efectivo', 'tarjeta'];
+  protected readonly errores = new Errores();
   protected importe: number | null = null;
   protected metodo = 'transferencia';
 
@@ -452,7 +455,7 @@ export class FacturaFicha extends PantallaOficina<FacturaDetalle> {
 
   protected async registrar(f: FacturaDetalle): Promise<void> {
     const importe = Number(this.importe);
-    if (!(importe > 0)) return this.errorAccion.set(t('admin.pago.falta_importe'));
+    if (!this.errores.comprobar({ importe: revisar(this.importe, obligatorio, numero({ min: 0.01, max: f.pendiente, decimales: 2 })) })) return;
     const ok = await this.confirmacion.preguntar({
       titulo: t('admin.pago.registrar'),
       mensaje: t('admin.pago.registrar.mensaje', { importe: importe.toFixed(2), numero: f.resumen.numero, metodo: t('mis_pedidos.metodo.' + this.metodo) }),
@@ -748,7 +751,7 @@ interface LineaManual {
 @Component({
   selector: 'app-factura-manual',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CurrencyPipe, FormsModule, RouterLink, T, Aviso, DestinoArchivos],
+  imports: [CurrencyPipe, FormsModule, RouterLink, T, Aviso, CampoError, DestinoArchivos],
   template: `
     <a routerLink="/admin/facturas" class="volver">{{ 'admin.facturas.volver' | t }}</a>
     <h1>{{ 'factura_manual.titulo' | t }}</h1>
@@ -789,7 +792,7 @@ interface LineaManual {
             <input [id]="'fm-c' + i" [name]="'c' + i" maxlength="200" autocomplete="off" role="combobox" aria-autocomplete="list"
                    [attr.aria-expanded]="abierta() === i && sugerencias().length > 0" [attr.aria-controls]="'fm-s' + i"
                    [attr.aria-activedescendant]="abierta() === i && activa() >= 0 ? 'fm-s' + i + '-' + activa() : null"
-                   [attr.aria-describedby]="'fm-ayuda-c'" [(ngModel)]="l.concepto"
+                   aria-describedby="fm-ayuda-c" [(ngModel)]="l.concepto" [campoError]="'c' + i" [errores]="errores"
                    (ngModelChange)="sugerir(i, $event)" (keydown)="teclas(i, $event)" (blur)="cerrarLuego()" />
             @if (abierta() === i && sugerencias().length) {
               <ul class="sugerencias" role="listbox" [id]="'fm-s' + i" [attr.aria-label]="'factura_manual.sugerencias' | t">
@@ -803,9 +806,9 @@ interface LineaManual {
               </ul>
             }
           </div>
-          <div><label [for]="'fm-n' + i">{{ 'factura_manual.cantidad' | t }}</label><input [id]="'fm-n' + i" [name]="'n' + i" type="number" min="0.01" step="0.01" [(ngModel)]="l.cantidad" /></div>
-          <div><label [for]="'fm-p' + i">{{ 'factura_manual.precio' | t }}</label><input [id]="'fm-p' + i" [name]="'p' + i" type="number" min="0" step="0.01" [(ngModel)]="l.precioUnitario" /></div>
-          <div><label [for]="'fm-i' + i">{{ 'factura_manual.iva' | t }}</label><input [id]="'fm-i' + i" [name]="'i' + i" type="number" min="0" max="100" step="0.01" [(ngModel)]="l.ivaPorcentaje" /></div>
+          <div><label [for]="'fm-n' + i">{{ 'factura_manual.cantidad' | t }}</label><input [id]="'fm-n' + i" [name]="'n' + i" type="number" min="0.01" step="0.01" [(ngModel)]="l.cantidad" [campoError]="'n' + i" [errores]="errores" /></div>
+          <div><label [for]="'fm-p' + i">{{ 'factura_manual.precio' | t }}</label><input [id]="'fm-p' + i" [name]="'p' + i" type="number" min="0" step="0.01" [(ngModel)]="l.precioUnitario" [campoError]="'p' + i" [errores]="errores" /></div>
+          <div><label [for]="'fm-i' + i">{{ 'factura_manual.iva' | t }}</label><input [id]="'fm-i' + i" [name]="'i' + i" type="number" min="0" max="100" step="0.01" [(ngModel)]="l.ivaPorcentaje" [campoError]="'i' + i" [errores]="errores" /></div>
           @if (lineas().length > 1) {
             <button type="button" class="boton boton--texto" (click)="quitar(i)" [attr.aria-label]="'factura_manual.quitar_n' | t: { n: i + 1 }">{{ 'factura_manual.quitar' | t }}</button>
           }
@@ -871,6 +874,7 @@ export class FacturaManual {
   private readonly destino = viewChild<DestinoArchivos>('destino');
   protected archivar = this.puedeArchivar;
   protected texto = '';
+  protected readonly errores = new Errores();
   protected formaPago = 'efectivo';
   protected observaciones = '';
 
@@ -925,6 +929,7 @@ export class FacturaManual {
   /** Rellena la línea con el concepto, el precio sin IVA y el IVA de lo elegido; se pueden cambiar después. */
   protected elegirConcepto(i: number, s: ConceptoFactura): void {
     this.lineas.update((ls) => ls.map((l, j) => (j === i ? { ...l, concepto: s.concepto, precioUnitario: s.precio, ivaPorcentaje: s.ivaPorcentaje } : l)));
+    this.errores.limpiar();
     this.cerrar();
   }
 
@@ -945,6 +950,7 @@ export class FacturaManual {
 
   protected quitar(i: number): void {
     this.lineas.update((ls) => ls.filter((_, j) => j !== i));
+    this.errores.limpiar();   // los errores van por número de línea
   }
 
   protected async buscar(): Promise<void> {
@@ -965,8 +971,14 @@ export class FacturaManual {
     const c = this.cliente();
     if (!c) return this.errorAccion.set(t('factura_manual.falta_cliente'));
     const lineas = this.lineas();
-    if (lineas.some((l) => !l.concepto.trim() || !l.cantidad || l.cantidad <= 0 || l.precioUnitario == null || l.precioUnitario < 0))
-      return this.errorAccion.set(t('factura_manual.falta_linea'));
+    const revisados = lineas.flatMap((l, i) => [
+      ['c' + i, revisar(l.concepto, obligatorio, maximo(200))],
+      ['n' + i, revisar(l.cantidad, obligatorio, numero({ min: 0.01, max: 100_000, decimales: 2 }))],
+      ['p' + i, revisar(l.precioUnitario, obligatorio, numero({ min: 0, max: 1_000_000, decimales: 2 }))],
+      ['i' + i, revisar(l.ivaPorcentaje, numero({ min: 0, max: 100, decimales: 2 }))],
+    ]);
+    if (!this.errores.comprobar(Object.fromEntries(revisados))) return;
+    if (!(this.total() > 0)) return this.errorAccion.set(t('validar.total_cero'));
     this.ocupado.set(true);
     try {
       const r = await firstValueFrom(this.http.post<Creado>('/api/admin/facturas/manual', {

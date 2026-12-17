@@ -9,8 +9,23 @@ import { Aviso } from '../../ui/aviso';
 import { Confirmacion } from '../../ui/confirmacion';
 import { CarpetasCorreo, CorreoServicio, ETIQUETA_DESTINATARIO, tamano } from './correo-comun';
 import { T, t } from '../../core/textos';
+import { CampoError, Errores } from '../../ui/error-campo';
 
 const MAX_FICHERO = 10 * 1024 * 1024;
+const MAX_CORREO = 20 * 1024 * 1024;
+const PROGRAMAS = /\.(exe|msi|bat|cmd|com|scr|pif|ps1|vbs|vbe|js|jse|wsf|wsh|hta|jar|dll|lnk|reg|cpl|apk)$/i;
+
+/** Qué falla en los ficheros elegidos, o null. "ya" es lo que ocupan los que el correo ya lleva. */
+export function errorAdjuntos(ficheros: Pick<File, 'name' | 'size'>[], ya = 0): string | null {
+  const nombres = (l: Pick<File, 'name'>[]) => ({ nombres: l.map((f) => f.name).join(', ') });
+  const grandes = ficheros.filter((f) => f.size > MAX_FICHERO);
+  if (grandes.length) return t('correo_escribir.error.grande', nombres(grandes));
+  const vacios = ficheros.filter((f) => f.size === 0);
+  if (vacios.length) return t('validar.adjunto_vacio', nombres(vacios));
+  const programas = ficheros.filter((f) => PROGRAMAS.test(f.name));
+  if (programas.length) return t('validar.adjunto_programa', nombres(programas));
+  return ficheros.reduce((n, f) => n + f.size, ya) > MAX_CORREO ? t('validar.adjuntos_total') : null;
+}
 
 /**
  * Escribir, responder o seguir un borrador. Cada destinatario lleva su etiqueta (Pertenece, En la lista, No pertenece)
@@ -19,7 +34,7 @@ const MAX_FICHERO = 10 * 1024 * 1024;
 @Component({
   selector: 'app-escribir',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, Aviso, CarpetasCorreo, T],
+  imports: [FormsModule, Aviso, CampoError, CarpetasCorreo, T],
   template: `
     <div class="correo">
       <app-carpetas-correo class="carpetas" />
@@ -73,7 +88,7 @@ const MAX_FICHERO = 10 * 1024 * 1024;
                   }
                 </ul>
               }
-              <input id="para" name="para" type="text" autocomplete="off" aria-describedby="para-ayuda"
+              <input id="para" name="para" type="text" autocomplete="off" aria-describedby="para-ayuda" campoError="para" [errores]="errores"
                      [ngModel]="texto()" (ngModelChange)="escribiendo($event)"
                      (keydown.enter)="$event.preventDefault(); anadir(texto())" (keydown.comma)="$event.preventDefault(); anadir(texto())"
                      (blur)="anadirAlSalir()" />
@@ -93,18 +108,18 @@ const MAX_FICHERO = 10 * 1024 * 1024;
 
             <div class="campo">
               <label for="asunto">{{ 'correo_escribir.asunto' | t }}</label>
-              <input id="asunto" name="asunto" type="text" maxlength="255" [(ngModel)]="asunto" />
+              <input id="asunto" name="asunto" type="text" maxlength="200" [(ngModel)]="asunto" campoError="asunto" [errores]="errores" />
             </div>
 
             <div class="campo">
               <label for="cuerpo">{{ 'contacto.mensaje' | t }}</label>
-              <textarea id="cuerpo" name="cuerpo" rows="12" [(ngModel)]="cuerpo"></textarea>
+              <textarea id="cuerpo" name="cuerpo" rows="12" maxlength="60000" [(ngModel)]="cuerpo"></textarea>
             </div>
 
             <div class="campo">
               <label for="adjuntos">{{ 'correo.adjuntos' | t }} <span class="secundario">{{ 'comun.campo.opcional' | t }}</span></label>
               <p class="ayuda" id="adjuntos-ayuda">{{ 'correo_escribir.adjuntos.ayuda' | t }}</p>
-              <input id="adjuntos" type="file" multiple aria-describedby="adjuntos-ayuda" (change)="adjuntar($event)" [disabled]="subiendo()" />
+              <input id="adjuntos" type="file" multiple aria-describedby="adjuntos-ayuda" campoError="adjuntos" [errores]="errores" (change)="adjuntar($event)" [disabled]="subiendo()" />
               @if (subiendo()) {<p role="status" class="secundario">{{ 'correo_escribir.subiendo' | t }}</p>}
               @if (adjuntos().length) {
                 <ul class="adjuntos">
@@ -197,6 +212,7 @@ export class Escribir {
     return validos.some((d) => d.tipo === 'en_lista') && validos.some((d) => d.tipo === 'pertenece');
   });
   protected readonly ocupado = computed(() => this.enviando() || this.subiendo() || this.guardando());
+  protected readonly errores = new Errores();
   private esRespuestaATodos = false;
   /** Si es una respuesta, el correo al que responde: así queda en el mismo hilo. */
   private respuestaA: number | null = null;
@@ -277,6 +293,7 @@ export class Escribir {
     const nuevos = valor.split(/[,;\s]+/).map((e) => e.trim()).filter((e) => e.length > 0);
     this.texto.set('');
     this.sugerencias.set([]);
+    this.errores.quitar('para');
     if (nuevos.length) await this.comprobar([...this.destinatarios().map((d) => d.email), ...nuevos]);
   }
 
@@ -335,11 +352,7 @@ export class Escribir {
     campo.value = '';
     if (!ficheros.length) return;
     this.error.set(null);
-    const grandes = ficheros.filter((f) => f.size > MAX_FICHERO);
-    if (grandes.length) {
-      this.error.set(t('correo_escribir.error.grande', { nombres: grandes.map((f) => f.name).join(', ') }));
-      return;
-    }
+    if (!this.errores.comprobar({ adjuntos: errorAdjuntos(ficheros, this.adjuntos().reduce((n, a) => n + a.tamanoBytes, 0)) })) return;
     this.subiendo.set(true);
     try {
       // Los adjuntos van en el borrador: si no hay, se crea
@@ -372,20 +385,13 @@ export class Escribir {
     this.guardado.set(null);
     if (this.texto().trim()) await this.anadir(this.texto());
     const lista = this.destinatarios();
-    if (!lista.length) {
-      this.error.set(t('correo_escribir.error.sin_destinatarios'));
-      return;
-    }
+    const para = lista.length ? null : t('correo_escribir.error.sin_destinatarios');
+    if (!this.errores.comprobar({ para, asunto: this.asunto.trim() ? null : t('correo_escribir.error.sin_asunto') })) return;
     const noValen = lista.filter((d) => !d.puedeEnviar);
     if (noValen.length) {
       this.error.set(t('correo_escribir.error.quita', { emails: this.listaEmails(noValen) }));
       return;
     }
-    if (!this.asunto.trim()) {
-      this.error.set(t('correo_escribir.error.sin_asunto'));
-      return;
-    }
-
     const fuera = lista.filter((d) => d.externo);
     if (fuera.length) {
       const dentro = lista.length - fuera.length;

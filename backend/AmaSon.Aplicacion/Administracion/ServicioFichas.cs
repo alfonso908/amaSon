@@ -107,7 +107,7 @@ public sealed class ServicioFichas(AmasonContext bd)
             throw new ExcepcionNegocio(400, tipo == "particular" ? "Revisa el DNI o NIE." : "Revisa el CIF.");
         if (!Validaciones.EsEmail(d.Email)) throw new ExcepcionNegocio(400, "Escribe un correo válido.");
         var cp = Validaciones.Limpio(d.CodigoPostal);
-        if (cp is not null && !Validaciones.EsCodigoPostal(cp)) throw new ExcepcionNegocio(400, "El código postal tiene 5 cifras.");
+        if (cp is not null && !Validaciones.EsCodigoPostal(cp)) throw new ExcepcionNegocio(400, "El código postal no es válido: son 5 cifras, por ejemplo 28013.");
         var modalidad = d.ModalidadPago ?? "inmediato";
         if (modalidad is not ("inmediato" or "acumulado")) throw new ExcepcionNegocio(400, "Elige la modalidad de pago.");
         if (modalidad == "acumulado" && d.DiaCobro is not (>= 1 and <= 31))
@@ -119,7 +119,7 @@ public sealed class ServicioFichas(AmasonContext bd)
         c.Nombre = nombre;
         c.NifCif = nif;
         c.Email = d.Email!.Trim();
-        c.Telefono = Texto(d.Telefono, 20, "el teléfono");
+        c.Telefono = Validaciones.TelefonoLimpio(d.Telefono);
         c.Direccion = Texto(d.Direccion, 255, "la dirección");
         c.Ciudad = Texto(d.Ciudad, 100, "la ciudad");
         c.CodigoPostal = cp;
@@ -177,7 +177,7 @@ public sealed class ServicioFichas(AmasonContext bd)
         e.Nombre = Texto(d.Nombre, 150, "el nombre", obligatorio: true)!;
         e.Cif = cif;
         e.EmailContacto = email;
-        e.Telefono = Texto(d.Telefono, 20, "el teléfono");
+        e.Telefono = Validaciones.TelefonoLimpio(d.Telefono);
     }
 
     // ---- Categorías ----
@@ -229,7 +229,7 @@ public sealed class ServicioFichas(AmasonContext bd)
         p.Nombre = Texto(d.Nombre, 150, "el nombre", obligatorio: true)!;
         p.Cif = cif;
         p.Email = email;
-        p.Telefono = Texto(d.Telefono, 20, "el teléfono");
+        p.Telefono = Validaciones.TelefonoLimpio(d.Telefono);
         p.Direccion = Texto(d.Direccion, 255, "la dirección");
         await bd.SaveChangesAsync(ct);
         return p.IdProveedor;

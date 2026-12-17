@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Pestaña "Mi QR" del punto de recogida: el código que escanea el repartidor
+     al dejar un paquete en la tienda (así se confirma que lo ha dejado en el punto correcto). -->
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:controles="clr-namespace:AmaSonReparto.Controles"
+             x:Class="AmaSonReparto.Pages.QrPuntoPage"
+             Shell.NavBarIsVisible="False"
+             Title="Mi QR">
+
+    <ScrollView>
+        <VerticalStackLayout Padding="16,24" Spacing="16">
+            <!-- Título con el botón para volver atrás -->
+            <HorizontalStackLayout Spacing="12" Margin="4,0,0,0">
+                <controles:BotonVolver />
+                <Label Text="Mi QR" Style="{StaticResource Titulo}" VerticalOptions="Center" />
+            </HorizontalStackLayout>
+
+            <Border Style="{StaticResource Tarjeta}" Padding="18,24">
+                <VerticalStackLayout Spacing="18">
+                    <VerticalStackLayout Spacing="2" HorizontalOptions="Center">
+                        <Label x:Name="NombreLabel" FontSize="22" FontFamily="BricolageBold"
+                               HorizontalTextAlignment="Center" />
+                        <Label x:Name="DireccionLabel" Style="{StaticResource Subtitulo}"
+                               HorizontalTextAlignment="Center" />
+                    </VerticalStackLayout>
+
+                    <!-- Marco lima con el QR dentro (el QR se crea desde el código) -->
+                    <Border x:Name="MarcoQr"
+                            HorizontalOptions="Center"
+                            BackgroundColor="{StaticResource Boton}"
+                            StrokeThickness="0"
+                            StrokeShape="RoundRectangle 24"
+                            Padding="10">
+                        <Border BackgroundColor="{StaticResource Base}" StrokeThickness="0"
+                                StrokeShape="RoundRectangle 14" Padding="8">
+                            <ContentView x:Name="ContenedorQr" WidthRequest="220" HeightRequest="220" />
+                        </Border>
+                    </Border>
+
+                    <!-- El código en texto, por si el repartidor tiene que escribirlo a mano -->
+                    <Border Style="{StaticResource Chip}" HorizontalOptions="Center" Padding="16,6">
+                        <Label x:Name="CodigoLabel" Style="{StaticResource TextoChip}" FontSize="16"
+                               CharacterSpacing="1.5" />
+                    </Border>
+
+                    <ActivityIndicator x:Name="Cargando" Color="{StaticResource Marca}"
+                                       IsRunning="False"
+                                       IsVisible="{Binding IsRunning, Source={x:Reference Cargando}}" />
+                    <Label x:Name="ErrorLabel" IsVisible="False" TextColor="{StaticResource Aviso}"
+                           HorizontalTextAlignment="Center" />
+                    <Button x:Name="ReintentarButton" Text="Volver a cargar" IsVisible="False"
+                            Style="{StaticResource BotonMarca}" HorizontalOptions="Center"
+                            Clicked="OnReintentarClicked" />
+                </VerticalStackLayout>
+            </Border>
+
+            <Border Style="{StaticResource Tarjeta}">
+                <VerticalStackLayout Spacing="6">
+                    <Label Text="Cómo se usa" Style="{StaticResource Seccion}" />
+                    <Label Style="{StaticResource Subtitulo}"
+                           Text="Cuando el repartidor te deje un paquete, enséñale este QR. Él escanea primero el QR del paquete y después este: así queda registrado que el paquete está en tu punto." />
+                </VerticalStackLayout>
+            </Border>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

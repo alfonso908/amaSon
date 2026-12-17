@@ -24,6 +24,11 @@ import { FichaProducto } from './paginas/tienda/tienda';
 import { ilustracionDe } from './ui/ilustracion-producto';
 import { tamano } from './paginas/correo/correo-comun';
 import { rellenar, t, TextosServicio } from './core/textos';
+import { cif, codigoPostal, correo, dia, dni, fecha, maximo, numero, obligatorio, periodo, revisar, telefono } from './core/validar';
+import { Informes, reglasAjuste } from './paginas/oficina';
+import { errorAdjuntos } from './paginas/correo/escribir';
+import { errorFotos, Vender } from './paginas/vendedor';
+import { Enviar, precioEnvio } from './paginas/enviar';
 
 /** Los textos de verdad están en database/textos.sql; aquí solo los que usan estas pruebas. */
 const TEXTOS: Record<string, string> = {
@@ -455,5 +460,172 @@ describe('El QR del pedido', () => {
     f.detectChanges();
     await f.whenStable();
     expect((f.nativeElement as HTMLElement).querySelector<HTMLInputElement>('#numero-seguimiento')!.value).toBe('AMS000000050');
+  });
+});
+
+describe('Validaciones de los formularios', () => {
+  it('un campo vacío solo falla si es obligatorio', () => {
+    expect(revisar('  ', obligatorio, telefono)).toBe('Rellena este campo.');
+    expect(revisar('', telefono)).toBeNull();
+    expect(revisar(0, obligatorio, numero({ min: 0 }))).toBeNull();
+  });
+
+  it('los datos de una persona o empresa se comprueban como en la API', () => {
+    for (const [regla, buenos, malos] of [
+      [dni, ['12345678Z', 'x1234567l'], ['12345678A', '1234567Z']],
+      [cif, ['B28000016', 'a28100002'], ['I28000016', 'B2800001']],
+      [telefono, ['600 123 456', '+34 600123456', '91-123.45.67'], ['12345', '600abc123', '1234567890123456']],
+      [codigoPostal, ['28013', '01001', '52001'], ['2801', '53000', '00123']],
+      [correo, ['ana@correo.es'], ['ana@correo', 'ana correo@x.es']],
+      [maximo(3), ['abc'], ['abcd']],
+    ] as const) {
+      for (const b of buenos) expect(revisar(b, regla)).withContext(b).toBeNull();
+      for (const m of malos) expect(revisar(m, regla)).withContext(m).not.toBeNull();
+    }
+  });
+
+  it('los números tienen límites y decimales', () => {
+    expect(revisar('3,25', numero({ decimales: 2 }))).toBeNull();
+    expect(revisar(3.255, numero({ decimales: 2 }))).toBe('validar.decimales');
+    expect(revisar(2.5, numero())).toBe('validar.entero');
+    expect(revisar('tres', numero())).toBe('validar.numero');
+    expect(revisar(101, numero({ min: 0, max: 100 }))).toBe('validar.entre');
+    expect(revisar(0, numero({ min: 1 }))).toBe('validar.min');
+  });
+
+  it('el periodo de un informe no puede ir al revés, ser futuro ni pasar de un año', () => {
+    expect(periodo(dia(-30), dia(), true)).toEqual({ desde: null, hasta: null });
+    expect(periodo('', dia(), true).desde).toBe('Rellena este campo.');
+    expect(periodo(dia(-1), dia(-5), true).hasta).toBe('validar.periodo_orden');
+    expect(periodo(dia(-1), dia(1), true).hasta).toBe('validar.fecha_hasta');
+    expect(periodo(dia(-400), dia(), true).hasta).toBe('validar.periodo_largo');
+    expect(periodo('', dia(1))).toEqual({ desde: null, hasta: null });   // en un filtro las fechas son opcionales
+    expect(revisar('2026-02-31x', fecha())).toBe('validar.fecha');
+  });
+
+  it('los adjuntos no pueden estar vacíos, ser programas ni pasar de 20 MB entre todos', () => {
+    const mb = 1024 * 1024;
+    expect(errorAdjuntos([{ name: 'a.pdf', size: 9 * mb }], 5 * mb)).toBeNull();
+    expect(errorAdjuntos([{ name: 'a.pdf', size: 11 * mb }])).toBe('correo_escribir.error.grande');
+    expect(errorAdjuntos([{ name: 'a.pdf', size: 0 }])).toBe('validar.adjunto_vacio');
+    expect(errorAdjuntos([{ name: 'a.pdf.exe', size: 10 }])).toBe('validar.adjunto_programa');
+    expect(errorAdjuntos([{ name: 'a.pdf', size: 9 * mb }], 12 * mb)).toBe('validar.adjuntos_total');
+  });
+
+  it('cada ajuste se comprueba según lo que es', () => {
+    const falla = (clave: string, anterior: string, v: string) => revisar(v, ...reglasAjuste(clave, anterior)) !== null;
+    expect(falla('dias_entrega', '3', '2.5')).toBeTrue();
+    expect(falla('coste_envio_punto', '2.95', '3,25')).toBeFalse();
+    expect(falla('iva_general', '21', '121')).toBeTrue();
+    expect(falla('hora_inicio_reparto', '08:00', '25:00')).toBeTrue();
+    expect(falla('email_contacto', 'a@b.es', 'a@b')).toBeTrue();
+    expect(falla('direccion_empresa', 'Calle 1', 'Calle 2')).toBeFalse();
+  });
+
+  it('con un error no se envía: sale junto a su campo y se quita al corregirlo', async () => {
+    configurar(perfil({ permisos: [{ codigo: 'informes', modulo: 'administracion', nivel: 'editar' }] }));
+    const control = TestBed.inject(HttpTestingController);
+    const f = TestBed.createComponent(Informes);
+    f.detectChanges();
+    control.expectOne('/api/informes').flush([]);
+    await f.whenStable();
+    f.detectChanges();
+    const hasta = (f.nativeElement as HTMLElement).querySelector<HTMLInputElement>('#inf-hasta')!;
+    hasta.value = '2020-01-01';
+    hasta.dispatchEvent(new Event('input'));
+    (f.nativeElement as HTMLElement).querySelector('form')!.dispatchEvent(new Event('submit'));
+    f.detectChanges();
+    await f.whenStable();
+    control.expectNone((r) => r.method === 'POST');
+    expect(hasta.getAttribute('aria-invalid')).toBe('true');
+    const aviso = hasta.nextElementSibling!;
+    expect(aviso.textContent).toBe('validar.periodo_orden');
+    expect(hasta.getAttribute('aria-describedby')).toBe(aviso.id);
+
+    hasta.value = dia();
+    hasta.dispatchEvent(new Event('input'));
+    f.detectChanges();
+    await f.whenStable();
+    expect(hasta.hasAttribute('aria-invalid')).toBeFalse();
+    expect(hasta.nextElementSibling).toBeNull();
+  });
+});
+
+describe('Vender en amaSón', () => {
+  const abrir = async (solicitud: object) => {
+    configurar(perfil({ rol: 'cliente', esEmpleado: false, esEmpresa: true, idCliente: 4, permisos: [] }));
+    const control = TestBed.inject(HttpTestingController);
+    const f = TestBed.createComponent(Vender);
+    f.detectChanges();
+    control.expectOne('/api/vendedor/solicitud').flush({ descripcion: null, direccion: 'Calle 1', ciudad: 'Madrid', codigoPostal: '28013', fecha: null, motivoRechazo: null, activa: true, ...solicitud });
+    return { f, control, html: f.nativeElement as HTMLElement };
+  };
+
+  it('sin aprobar no pide ni enseña productos', async () => {
+    const { f, control, html } = await abrir({ estado: 'pendiente', fecha: '2026-12-17T10:00:00' });
+    await f.whenStable();
+    f.detectChanges();
+    control.expectNone('/api/vendedor/productos');
+    expect(html.querySelector('form')).toBeNull();
+    expect(html.querySelector('.pestanas')).toBeNull();
+  });
+
+  it('un producto no se publica sin decir en qué almacén está', async () => {
+    const { f, control, html } = await abrir({ estado: 'aprobada' });
+    await new Promise((r) => setTimeout(r));
+    control.expectOne('/api/vendedor/productos').flush([]);
+    control.expectOne('/api/vendedor/pedidos').flush([]);
+    await new Promise((r) => setTimeout(r));
+    f.detectChanges();
+    html.querySelector<HTMLButtonElement>('.boton--principal')!.click();
+    f.detectChanges();
+    control.expectOne('/api/tienda/categorias').flush([]);
+    html.querySelector('form')!.dispatchEvent(new Event('submit'));
+    await f.whenStable();
+    f.detectChanges();
+    control.expectNone((r) => r.method === 'POST');
+    expect(html.querySelector('fieldset .error-campo')!.textContent).toBe('vender.origen.falta');
+  });
+
+  it('las fotos tienen su formato, su tamaño y su máximo', () => {
+    expect(errorFotos([{ name: 'a.JPG', size: 10 }, { name: 'b.webp', size: 10 }])).toBeNull();
+    expect(errorFotos([{ name: 'a.gif', size: 10 }])).toBe('vender.fotos.no_vale');
+    expect(errorFotos([{ name: 'a.png', size: 6 * 1024 * 1024 }])).toBe('vender.fotos.no_vale');
+    expect(errorFotos([{ name: 'a.png', size: 10 }], 6)).toBe('vender.fotos.muchas');
+  });
+});
+
+describe('Enviar un paquete', () => {
+  it('el precio se redondea como en la API', () => {
+    expect(precioEnvio(4.5, 0, 21).total).toBeCloseTo(5.45, 5);
+    expect(precioEnvio(4.5, 2, 21).total).toBeCloseTo(7.87, 5);
+    expect(precioEnvio(1.5, 0, 21).iva).toBe(0.32);   // 0,315 sube
+  });
+
+  it('con recogida pide el día y la franja, y propone la dirección guardada', async () => {
+    configurar(perfil({ rol: 'cliente', esEmpleado: false, idCliente: 1, permisos: [] }));
+    const control = TestBed.inject(HttpTestingController);
+    const f = TestBed.createComponent(Enviar);
+    f.detectChanges();
+    control.expectOne('/api/tienda/envios/opciones').flush({
+      tarifas: [{ id: 1, tipo: 'carta', tamano: 'S', pesoMaxKg: 0.1, precio: 1.5 }, { id: 3, tipo: 'paquete', tamano: 'S', pesoMaxKg: 2, precio: 4.5 }],
+      costeRecogida: 0, ivaPorcentaje: 21, almacen: 'Calle 2, 28045 Madrid', recogidaDesde: dia(1), recogidaHasta: dia(14), nombre: 'Lucía', telefono: '600111222',
+      direcciones: [{ id: 1, direccion: 'Calle de Alcalá 120', ciudad: 'Madrid', codigoPostal: '28009' }],
+    });
+    await new Promise((r) => setTimeout(r));
+    f.detectChanges();
+    await f.whenStable();
+    f.detectChanges();
+    const html = f.nativeElement as HTMLElement;
+    expect(html.querySelector<HTMLInputElement>('#o-dir')!.value).toBe('Calle de Alcalá 120');
+    expect(html.querySelectorAll('#e-tamano option').length).toBe(2);   // "Elige" y la de paquete
+    html.querySelector<HTMLInputElement>('[name=recoger]')!.click();
+    f.detectChanges();
+    html.querySelector('form')!.dispatchEvent(new Event('submit'));
+    await new Promise((r) => setTimeout(r));
+    f.detectChanges();
+    control.expectNone((r) => r.method === 'POST');
+    for (const id of ['e-tamano', 'e-peso', 'd-nombre', 'd-cp', 'e-dia', 'e-franja']) expect(html.querySelector('#' + id)!.getAttribute('aria-invalid')).withContext(id).toBe('true');
+    expect(html.querySelector('#o-dir')!.hasAttribute('aria-invalid')).toBeFalse();
   });
 });

@@ -1,0 +1,117 @@
+# Pruebas rápidas de la API desde VS Code: pulsa "Send Request" encima de cada petición.
+# Antes arranca la API:  dotnet run --project src/AmaSonApi --launch-profile http
+
+@api = http://localhost:5164
+
+# Cuentas reales de la base de datos. Escribe aquí la contraseña para probar, pero NO la subas a Git.
+@password = ESCRIBE_LA_CONTRASEÑA
+
+### Login de administrador → 200 con "rol": "Administrador"
+POST {{api}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "carlos.ruiz@amason.com",
+  "password": "{{password}}"
+}
+
+### Login correcto (repartidor) → 200 con "rol": "Repartidor"
+POST {{api}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "javier.lopez@amason.com",
+  "password": "{{password}}"
+}
+
+### Login con contraseña incorrecta → 401
+POST {{api}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "javier.lopez@amason.com",
+  "password": "mal"
+}
+
+# 1. Haz el login de arriba y copia el "token" de la respuesta aquí:
+@token = PEGA_AQUI_EL_TOKEN
+
+### Furgoneta y entregas pendientes, con el orden planificado si está disponible
+GET {{api}}/api/reparto/ruta-actual
+Authorization: Bearer {{token}}
+
+### Navegación hasta la primera entrega del recorrido
+GET {{api}}/api/rutas/mia
+Authorization: Bearer {{token}}
+
+### Navegación a un paquete asignado desde una posición GPS (cambia el 3 por un paquete de tu ruta)
+GET {{api}}/api/rutas/mia?idPaquete=3&lat=36.7213&lon=-4.4214
+Authorization: Bearer {{token}}
+
+# ---- Administrador: haz el login de administrador y copia su token aquí ----
+@tokenAdmin = PEGA_AQUI_EL_TOKEN_DEL_ADMIN
+
+### Rutas actuales de todos los repartidores (un repartidor recibe 403)
+GET {{api}}/api/admin/rutas
+Authorization: Bearer {{tokenAdmin}}
+
+### Repartidores, también los dados de baja, con el resumen de su ruta
+GET {{api}}/api/admin/repartidores
+Authorization: Bearer {{tokenAdmin}}
+
+### Alta de un repartidor → 201 (409 si el email ya existe)
+POST {{api}}/api/admin/repartidores
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{
+  "nombre": "Eva",
+  "apellidos": "Ruiz Martín",
+  "email": "eva.ruiz@amason.com",
+  "password": "secreta123"
+}
+
+### Dar de baja a un repartidor (cambia el 7 por su id; no podrá iniciar sesión) → 204. Con "activo": true se reactiva
+PUT {{api}}/api/admin/repartidores/7/activo
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{
+  "activo": false
+}
+
+### Pedidos de los clientes, el más reciente primero
+GET {{api}}/api/admin/pedidos
+Authorization: Bearer {{tokenAdmin}}
+
+### Un pedido con sus productos, el cliente y los paquetes → 200 (404 si no existe)
+GET {{api}}/api/admin/pedidos/2
+Authorization: Bearer {{tokenAdmin}}
+
+### Puntos de recogida, con cuántos paquetes tienen en el punto y en camino
+GET {{api}}/api/admin/puntos
+Authorization: Bearer {{tokenAdmin}}
+
+### Alta de un punto de recogida → 201 (409 si el email o el CIF ya existen). Luego puede entrar en la app
+POST {{api}}/api/admin/puntos
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{
+  "nombre": "Papelería Soho",
+  "cif": "B29123456",
+  "direccion": "Calle Tomás Heredia 8",
+  "codigoPostal": "29001",
+  "ciudad": "Málaga",
+  "telefono": "952111222",
+  "horario": "L-V 10:00-20:00",
+  "email": "soho@papeleria.es",
+  "password": "soho12345"
+}
+
+# ---- Punto de recogida: haz el login con la cuenta de un punto y copia su token aquí ----
+@tokenPunto = PEGA_AQUI_EL_TOKEN_DEL_PUNTO
+
+### Datos del punto, su código QR y sus paquetes (un repartidor o el administrador reciben 403)
+GET {{api}}/api/punto
+Authorization: Bearer {{tokenPunto}}

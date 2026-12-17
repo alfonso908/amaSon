@@ -280,6 +280,22 @@ CREATE TABLE empresa (
     CONSTRAINT fk_empresa_cliente FOREIGN KEY (id_cliente) REFERENCES cliente (id_cliente)
 ) ENGINE=InnoDB;
 
+-- Empresas que venden sus productos en la tienda: su solicitud y, al aprobarla, su permiso para vender
+CREATE TABLE vendedor (
+    id_cliente        INT           NOT NULL PRIMARY KEY,   -- la cuenta de empresa que lo pide
+    descripcion       VARCHAR(1000) NOT NULL,               -- qué quiere vender
+    direccion_almacen VARCHAR(255)  NOT NULL,               -- de dónde salen los productos que no guarda amaSón
+    ciudad_almacen    VARCHAR(100)  NOT NULL,
+    cp_almacen        VARCHAR(5)    NOT NULL,
+    estado            ENUM('pendiente', 'aprobada', 'rechazada') NOT NULL DEFAULT 'pendiente',
+    motivo_rechazo    VARCHAR(255)  NULL,
+    fecha_solicitud   DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    fecha_revision    DATETIME      NULL,
+    revisado_por      INT           NULL,
+    CONSTRAINT fk_vendedor_cliente  FOREIGN KEY (id_cliente)   REFERENCES cliente (id_cliente),
+    CONSTRAINT fk_vendedor_revisado FOREIGN KEY (revisado_por) REFERENCES empleado (id_usuario)
+) ENGINE=InnoDB;
+
 -- ---------------------------------------------------------------------
 -- 3 · Proveedores, productos, reseñas y carrito
 -- ---------------------------------------------------------------------
@@ -307,9 +323,9 @@ CREATE TABLE producto (
     descripcion  TEXT,
     id_categoria INT           NULL,
     imagen_url   VARCHAR(255)  NULL,
-    precio       DECIMAL(10,2) NULL,   -- solo productos propios, sin IVA
+    precio       DECIMAL(10,2) NULL,   -- productos propios y de vendedores aprobados, sin IVA
     iva_porcentaje DECIMAL(5,2) NOT NULL DEFAULT 21.00,
-    stock        INT           NULL,   -- solo productos propios
+    stock        INT           NULL,   -- productos propios y de vendedores aprobados
     stock_minimo INT           NULL,   -- solo productos propios
     peso_kg      DECIMAL(6,2)  NOT NULL,
     alto_cm      DECIMAL(6,2),
@@ -318,6 +334,7 @@ CREATE TABLE producto (
     fragil       BOOLEAN       NOT NULL DEFAULT FALSE,
     activo       BOOLEAN       NOT NULL DEFAULT TRUE,
     id_proveedor INT           NULL,   -- solo productos propios
+    origen_envio ENUM('amason', 'vendedor') NOT NULL DEFAULT 'amason',   -- en qué almacén está: de ahí sale el envío
     UNIQUE KEY uq_producto_empresa_sku (id_empresa, sku),
     CONSTRAINT fk_producto_empresa   FOREIGN KEY (id_empresa)   REFERENCES empresa (id_empresa),
     CONSTRAINT fk_producto_categoria FOREIGN KEY (id_categoria) REFERENCES categoria (id_categoria),
@@ -579,6 +596,14 @@ CREATE TABLE paquete (
     entregado_en         ENUM('domicilio', 'punto_recogida') NULL,   -- dónde lo dejó realmente el repartidor
     dni_receptor         VARCHAR(9)   NULL,
     firma_url            VARCHAR(255) NULL,
+    direccion_origen     VARCHAR(255) NULL,   -- almacén del vendedor donde se recoge; vacío: sale del almacén de amaSón
+    cp_origen            VARCHAR(5)   NULL,
+    orden_recogida       SMALLINT     NULL,   -- parada de la ruta en la que se recoge en ese almacén o en casa de quien lo envía
+    contenido            ENUM('carta', 'regalo', 'otro') NULL,   -- solo en los envíos que contrata un cliente
+    nombre_origen        VARCHAR(150) NULL,   -- quién lo envía (en direccion_origen y cp_origen, desde dónde)
+    telefono_origen      VARCHAR(20)  NULL,
+    fecha_recogida       DATE         NULL,   -- recogida a domicilio contratada; vacía en un envío: lo lleva al almacén
+    franja_recogida      ENUM('manana', 'tarde') NULL,
     CONSTRAINT fk_paquete_empresa FOREIGN KEY (id_empresa) REFERENCES empresa (id_empresa),
     CONSTRAINT fk_paquete_cliente FOREIGN KEY (id_cliente) REFERENCES cliente (id_cliente),
     CONSTRAINT fk_paquete_pedido  FOREIGN KEY (id_pedido)  REFERENCES pedido (id_pedido),
@@ -590,6 +615,11 @@ CREATE TABLE paquete (
     CONSTRAINT chk_paquete_punto_real     CHECK (entregado_en IS NULL OR entregado_en = 'domicilio' OR id_punto IS NOT NULL),
     CONSTRAINT chk_paquete_entregado      CHECK (estado <> 'entregado' OR entregado_en IS NOT NULL)   -- un paquete entregado debe decir dónde
 ) ENGINE=InnoDB;
+
+-- En qué paquete va cada producto: un pedido con productos de varios almacenes lleva varios
+ALTER TABLE linea_pedido
+    ADD COLUMN id_paquete INT NULL,
+    ADD CONSTRAINT fk_linea_paquete FOREIGN KEY (id_paquete) REFERENCES paquete (id_paquete);
 
 CREATE TABLE evento_seguimiento (
     id_evento  BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -1868,7 +1898,16 @@ BEGIN
     END IF;
 END//
 
--- Precio, stock, stock mínimo y proveedor: obligatorios en productos propios y prohibidos en los de otras empresas
+-- ¿Es una empresa con permiso para vender en la tienda?
+CREATE FUNCTION fn_empresa_vende(p_id_empresa INT)
+RETURNS BOOLEAN READS SQL DATA
+BEGIN
+    RETURN EXISTS (SELECT 1 FROM empresa e JOIN vendedor v ON v.id_cliente = e.id_cliente
+                   WHERE e.id_empresa = p_id_empresa AND v.estado = 'aprobada');
+END//
+
+-- Precio, stock y proveedor: obligatorios en productos propios. Los de otras empresas solo llevan precio y stock
+-- (los dos) si la empresa es vendedora aprobada, y nunca stock mínimo ni proveedor
 CREATE TRIGGER trg_producto_propio_ins BEFORE INSERT ON producto
 FOR EACH ROW
 BEGIN
@@ -1876,7 +1915,8 @@ BEGIN
         IF NEW.precio IS NULL OR NEW.stock IS NULL OR NEW.id_proveedor IS NULL THEN
             SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.producto.propio_requiere_precio';
         END IF;
-    ELSEIF NEW.precio IS NOT NULL OR NEW.stock IS NOT NULL OR NEW.stock_minimo IS NOT NULL OR NEW.id_proveedor IS NOT NULL THEN
+    ELSEIF NEW.stock_minimo IS NOT NULL OR NEW.id_proveedor IS NOT NULL OR (NEW.precio IS NULL) <> (NEW.stock IS NULL)
+       OR (NEW.precio IS NOT NULL AND NOT fn_empresa_vende(NEW.id_empresa)) THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.producto.ajeno_sin_precio';
     END IF;
 END//
@@ -1888,7 +1928,8 @@ BEGIN
         IF NEW.precio IS NULL OR NEW.stock IS NULL OR NEW.id_proveedor IS NULL THEN
             SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.producto.propio_requiere_precio';
         END IF;
-    ELSEIF NEW.precio IS NOT NULL OR NEW.stock IS NOT NULL OR NEW.stock_minimo IS NOT NULL OR NEW.id_proveedor IS NOT NULL THEN
+    ELSEIF NEW.stock_minimo IS NOT NULL OR NEW.id_proveedor IS NOT NULL OR (NEW.precio IS NULL) <> (NEW.stock IS NULL)
+       OR (NEW.precio IS NOT NULL AND NOT fn_empresa_vende(NEW.id_empresa)) THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.producto.ajeno_sin_precio';
     END IF;
 END//
@@ -1915,11 +1956,20 @@ BEGIN
                    WHERE pr.id_producto = p_id_producto AND e.tipo = 'propia');
 END//
 
--- Stock: solo productos propios y nunca por debajo de 0
+-- ¿Se vende en la tienda (propio o de un vendedor) y por tanto tiene stock?
+CREATE FUNCTION fn_es_producto_de_tienda(p_id_producto INT)
+RETURNS BOOLEAN READS SQL DATA
+BEGIN
+    RETURN EXISTS (SELECT 1 FROM producto pr JOIN empresa e ON e.id_empresa = pr.id_empresa
+                   WHERE pr.id_producto = p_id_producto
+                     AND (e.tipo = 'propia' OR (pr.precio IS NOT NULL AND pr.stock IS NOT NULL)));
+END//
+
+-- Stock: solo productos de la tienda y nunca por debajo de 0
 CREATE TRIGGER trg_movimiento_validar BEFORE INSERT ON movimiento_stock
 FOR EACH ROW
 BEGIN
-    IF NOT fn_es_producto_propio(NEW.id_producto) THEN
+    IF NOT fn_es_producto_de_tienda(NEW.id_producto) THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.stock.solo_productos_propios';
     END IF;
     IF (SELECT stock FROM producto WHERE id_producto = NEW.id_producto) + NEW.cantidad < 0 THEN
@@ -2024,11 +2074,11 @@ BEGIN
     END IF;
 END//
 
--- Pedidos: solo se venden productos propios y activos, y solo en pedidos de compra
+-- Pedidos: solo se venden productos de la tienda y activos, y solo en pedidos de compra
 CREATE TRIGGER trg_linea_pedido_validar BEFORE INSERT ON linea_pedido
 FOR EACH ROW
 BEGIN
-    IF NOT fn_es_producto_propio(NEW.id_producto)
+    IF NOT fn_es_producto_de_tienda(NEW.id_producto)
        OR NOT (SELECT activo FROM producto WHERE id_producto = NEW.id_producto) THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'error.pedido.solo_productos_propios';
     END IF;

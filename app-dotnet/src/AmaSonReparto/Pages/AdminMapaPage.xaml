@@ -1,0 +1,202 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Pestaña "Rutas" del administrador: todas las rutas en un mapa, cada una de un color y las terminadas en tonos claros,
+     con las furgonetas moviéndose en tiempo real y los puntos de recogida y los sitios donde se ha dejado cada paquete (tócalos para ver sus datos).
+     Abajo, una tarjeta por ruta. Tocar la tarjeta, o la línea en el mapa, acerca el mapa a esa ruta. -->
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:controles="clr-namespace:AmaSonReparto.Controles"
+             xmlns:mapsui="clr-namespace:Mapsui.UI.Maui;assembly=Mapsui.UI.Maui"
+             xmlns:pages="clr-namespace:AmaSonReparto.Pages"
+             x:Class="AmaSonReparto.Pages.AdminMapaPage"
+             Shell.NavBarIsVisible="False"
+             Title="Rutas">
+
+    <Grid>
+        <mapsui:MapControl x:Name="Mapa" />
+
+        <!-- Arriba: resumen del día y botón para recargar; debajo, el aviso de desvío -->
+        <VerticalStackLayout x:Name="Cabecera" VerticalOptions="Start" Margin="12" Spacing="8">
+            <Border Padding="16,14"
+                    Style="{StaticResource TarjetaMarca}">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                    <controles:BotonVolver VerticalOptions="Start" />
+                    <VerticalStackLayout Grid.Column="1" Spacing="4" VerticalOptions="Center">
+                        <Label Text="Rutas"
+                               FontSize="22" FontFamily="BricolageBold"
+                               TextColor="{StaticResource Base}" />
+                        <Label x:Name="ResumenLabel"
+                               Text="Cargando rutas…"
+                               FontSize="14"
+                               FontFamily="BricolageSemiBold"
+                               TextColor="{StaticResource Boton}" />
+                        <Label x:Name="DirectoLabel"
+                               FontSize="13"
+                               TextColor="{StaticResource Base}" />
+                    </VerticalStackLayout>
+                    <!-- Solo el icono: en el móvil el ancho es para el resumen -->
+                    <Button x:Name="RecargarButton"
+                            Grid.Column="2"
+                            Text="↻"
+                            SemanticProperties.Description="Recargar las rutas"
+                            Style="{StaticResource BotonPrincipal}"
+                            Clicked="OnRecargarClicked"
+                            FontSize="20"
+                            WidthRequest="44"
+                            HeightRequest="44"
+                            MinimumHeightRequest="44"
+                            CornerRadius="22"
+                            Padding="0"
+                            VerticalOptions="Start" />
+                </Grid>
+            </Border>
+
+            <!-- Aviso: alguna furgoneta se ha salido de su ruta. Al tocarlo, el mapa se acerca a ella -->
+            <Border x:Name="DesvioBorder"
+                    IsVisible="False"
+                    BackgroundColor="{StaticResource Aviso}"
+                    StrokeThickness="0"
+                    StrokeShape="RoundRectangle 18"
+                    Padding="14,10">
+                <Border.Shadow>
+                    <Shadow />
+                </Border.Shadow>
+                <Border.GestureRecognizers>
+                    <TapGestureRecognizer Tapped="OnDesvioTocado" />
+                </Border.GestureRecognizers>
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                    <Label Text="⚠" FontSize="22" TextColor="{StaticResource Marca}" VerticalOptions="Center" />
+                    <VerticalStackLayout Grid.Column="1" Spacing="0" VerticalOptions="Center">
+                        <Label x:Name="DesvioTitulo" FontSize="15" FontFamily="BricolageBold"
+                               TextColor="{StaticResource Marca}" LineBreakMode="TailTruncation" />
+                        <Label x:Name="DesvioDetalle" FontSize="13" TextColor="{StaticResource Marca}"
+                               LineBreakMode="TailTruncation" />
+                    </VerticalStackLayout>
+                </Grid>
+            </Border>
+        </VerticalStackLayout>
+
+        <!-- Abajo: una tarjeta por ruta, con el color de su línea en el mapa -->
+        <VerticalStackLayout x:Name="Pie" VerticalOptions="End" Margin="0,0,0,12" Spacing="8">
+            <Button x:Name="VerTodasButton"
+                    Text="Ver todas las rutas"
+                    Style="{StaticResource BotonSecundario}"
+                    Clicked="OnVerTodasClicked"
+                    IsVisible="False"
+                    HorizontalOptions="Center"
+                    HeightRequest="40"
+                    CornerRadius="20"
+                    Padding="18,0">
+                <Button.Shadow>
+                    <Shadow />
+                </Button.Shadow>
+            </Button>
+
+            <!-- Fila que se desliza de lado. Su altura es la de las tarjetas (no una fija),
+                 así en el móvil no se recortan aunque alguna lleve un aviso -->
+            <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Never">
+                <HorizontalStackLayout x:Name="Tarjetas" Spacing="10" Padding="12,4,12,12">
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate x:DataType="pages:TarjetaRuta">
+                            <Border WidthRequest="250"
+                                    VerticalOptions="End"
+                                    Style="{StaticResource Tarjeta}"
+                                    Padding="16,14"
+                                    Stroke="{Binding ColorBorde}"
+                                    StrokeThickness="{Binding GrosorBorde}">
+                                <!-- Tocar la tarjeta acerca el mapa a su ruta -->
+                                <Border.GestureRecognizers>
+                                    <TapGestureRecognizer Tapped="OnTarjetaTocada" CommandParameter="{Binding .}" />
+                                </Border.GestureRecognizers>
+                                <VerticalStackLayout Spacing="8">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                                        <!-- Punto del color de la ruta -->
+                                        <Ellipse Fill="{Binding Pincel}" WidthRequest="12" HeightRequest="12"
+                                                 VerticalOptions="Center" />
+                                        <Label Grid.Column="1"
+                                               Text="{Binding Repartidor}"
+                                               FontSize="16" FontFamily="BricolageBold"
+                                               LineBreakMode="TailTruncation"
+                                               VerticalOptions="Center" />
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                        <Label Text="{Binding Furgoneta}" Style="{StaticResource Subtitulo}" FontSize="13"
+                                               VerticalOptions="Center" />
+                                        <Border Grid.Column="1" Style="{StaticResource Chip}"
+                                                BackgroundColor="{Binding ColorEstado}">
+                                            <Label Text="{Binding Estado}" Style="{StaticResource TextoChip}"
+                                                   TextColor="{Binding ColorTextoEstado}" />
+                                        </Border>
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                        <ProgressBar Style="{StaticResource Progreso}"
+                                                     Progress="{Binding Avance}"
+                                                     ProgressColor="{Binding Color}"
+                                                     VerticalOptions="Center" />
+                                        <Label Grid.Column="1" Text="{Binding Progreso}"
+                                               FontSize="13" FontFamily="BricolageSemiBold" />
+                                    </Grid>
+                                    <Label Text="{Binding Aviso}"
+                                           IsVisible="{Binding HayAviso}"
+                                           FontSize="12"
+                                           MaxLines="2"
+                                           LineBreakMode="TailTruncation"
+                                           TextColor="{StaticResource Aviso}" />
+                                </VerticalStackLayout>
+                            </Border>
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </HorizontalStackLayout>
+            </ScrollView>
+        </VerticalStackLayout>
+
+        <!-- Datos de la entrega o del punto de recogida que se ha tocado: un globo encima de su marca, que se mueve con el mapa
+             (el código le pone la posición) -->
+        <VerticalStackLayout x:Name="EntregaGlobo"
+                             IsVisible="False"
+                             InputTransparent="True"
+                             CascadeInputTransparent="False"
+                             HorizontalOptions="Start"
+                             VerticalOptions="Start"
+                             WidthRequest="270">
+            <Border Style="{StaticResource Tarjeta}" Padding="14,10">
+                <VerticalStackLayout Spacing="2">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                        <Ellipse x:Name="EntregaPunto" WidthRequest="12" HeightRequest="12" VerticalOptions="Center" />
+                        <Label x:Name="EntregaTitulo" Grid.Column="1" FontSize="14" FontFamily="BricolageBold"
+                               VerticalOptions="Center" />
+                        <Button Grid.Column="2" Text="✕"
+                                SemanticProperties.Description="Cerrar los datos"
+                                Style="{StaticResource BotonSuave}"
+                                Clicked="OnEntregaCerrarClicked"
+                                FontSize="13"
+                                WidthRequest="36" HeightRequest="36" MinimumHeightRequest="36" MinimumWidthRequest="36"
+                                CornerRadius="18" Padding="0" />
+                    </Grid>
+                    <Label x:Name="EntregaDireccion" FontSize="14" FontFamily="BricolageSemiBold"
+                           MaxLines="2" LineBreakMode="TailTruncation" />
+                    <Label x:Name="EntregaHora" Style="{StaticResource Subtitulo}" FontSize="12" />
+                    <Label x:Name="EntregaDestinatario" FontSize="13" LineBreakMode="TailTruncation" />
+                    <Label x:Name="EntregaRepartidor" FontSize="13" LineBreakMode="TailTruncation" />
+                    <Label x:Name="EntregaCodigo" Style="{StaticResource Subtitulo}" FontSize="12"
+                           LineBreakMode="MiddleTruncation" />
+                    <Label x:Name="EntregaAproximada" IsVisible="False" Style="{StaticResource Subtitulo}" FontSize="12"
+                           Text="Posición no guardada: es la de la dirección." />
+                    <HorizontalStackLayout Spacing="8" Margin="0,6,0,0">
+                        <Button x:Name="EntregaPedidoButton" Text="Ver pedido"
+                                Style="{StaticResource BotonMarca}"
+                                Clicked="OnEntregaPedidoClicked"
+                                FontSize="13" HeightRequest="40" MinimumHeightRequest="40" CornerRadius="20" Padding="16,0" />
+                        <Button x:Name="EntregaSiguienteButton"
+                                SemanticProperties.Description="Ver lo siguiente de este sitio"
+                                Style="{StaticResource BotonSecundario}"
+                                Clicked="OnEntregaSiguienteClicked"
+                                FontSize="13" HeightRequest="40" MinimumHeightRequest="40" CornerRadius="20" Padding="16,0" />
+                    </HorizontalStackLayout>
+                </VerticalStackLayout>
+            </Border>
+            <!-- El pico que señala la marca -->
+            <Polygon Points="0,0 20,0 10,10" Fill="White" WidthRequest="20" HeightRequest="10"
+                     HorizontalOptions="Center" Margin="0,-1,0,0" InputTransparent="True" />
+        </VerticalStackLayout>
+    </Grid>
+</ContentPage>

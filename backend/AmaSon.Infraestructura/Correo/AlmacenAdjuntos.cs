@@ -37,7 +37,7 @@ public sealed class AlmacenAdjuntos(IConfiguration config) : IAsyncDisposable
     {
         var extension = Path.GetExtension(nombre);
         if (extension.Length > 10 || extension.Any(c => !char.IsLetterOrDigit(c) && c != '.')) extension = "";
-        var ruta = $"{carpeta}/{Guid.NewGuid():N}{extension.ToLowerInvariant()}";
+        var ruta = Segura($"{carpeta}/{Guid.NewGuid():N}{extension.ToLowerInvariant()}");
         await SubirAsync(contenido, ruta, ct);
         return ruta;
     }
@@ -45,6 +45,7 @@ public sealed class AlmacenAdjuntos(IConfiguration config) : IAsyncDisposable
     /// <summary>El contenido del fichero, o null si ya no está.</summary>
     public async Task<byte[]?> LeerAsync(string ruta, CancellationToken ct = default)
     {
+        Segura(ruta);
         if (!ConFtp) return File.Exists(Local(ruta)) ? await File.ReadAllBytesAsync(Local(ruta), ct) : null;
         return await ConFtpAsync(async ftp =>
         {
@@ -56,12 +57,14 @@ public sealed class AlmacenAdjuntos(IConfiguration config) : IAsyncDisposable
 
     public async Task<bool> ExisteAsync(string ruta, CancellationToken ct = default)
     {
+        Segura(ruta);
         if (!ConFtp) return File.Exists(Local(ruta));
         return await ConFtpAsync(ftp => ftp.FileExists(ruta, ct), ct);
     }
 
     public async Task BorrarAsync(string ruta, CancellationToken ct = default)
     {
+        Segura(ruta);
         if (!ConFtp)
         {
             if (File.Exists(Local(ruta))) File.Delete(Local(ruta));
@@ -77,6 +80,7 @@ public sealed class AlmacenAdjuntos(IConfiguration config) : IAsyncDisposable
     /// <summary>Todas las carpetas que hay debajo de una (rutas relativas a ella, con /). Vacío si no existe.</summary>
     public async Task<List<string>> CarpetasAsync(string ruta, CancellationToken ct = default)
     {
+        Segura(ruta);
         if (!ConFtp)
             return Directory.Exists(Local(ruta))
                 ? Directory.EnumerateDirectories(Local(ruta), "*", SearchOption.AllDirectories)
@@ -100,6 +104,7 @@ public sealed class AlmacenAdjuntos(IConfiguration config) : IAsyncDisposable
 
     public async Task CrearCarpetaAsync(string ruta, CancellationToken ct = default)
     {
+        Segura(ruta);
         if (!ConFtp)
         {
             Directory.CreateDirectory(Local(ruta));
@@ -116,6 +121,8 @@ public sealed class AlmacenAdjuntos(IConfiguration config) : IAsyncDisposable
     /// <summary>Mueve o renombra un fichero o una carpeta (con lo que tenga dentro).</summary>
     public async Task MoverAsync(string de, string a, bool esCarpeta, CancellationToken ct = default)
     {
+        Segura(de);
+        Segura(a);
         if (!ConFtp)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Local(a))!);
@@ -136,6 +143,7 @@ public sealed class AlmacenAdjuntos(IConfiguration config) : IAsyncDisposable
     /// <summary>Borra una carpeta con sus subcarpetas. Quien llama comprueba antes que no queda ningún fichero que se use.</summary>
     public async Task BorrarCarpetaAsync(string ruta, CancellationToken ct = default)
     {
+        Segura(ruta);
         if (!ConFtp)
         {
             if (Directory.Exists(Local(ruta))) Directory.Delete(Local(ruta), true);
@@ -157,7 +165,7 @@ public sealed class AlmacenAdjuntos(IConfiguration config) : IAsyncDisposable
         await using var ftp = await ConectarAsync(ct);
         var subidos = 0;
         // Solo las carpetas de ficheros: en la misma carpeta están las claves de cifrado, que no salen de este ordenador
-        foreach (var fichero in new[] { "adjuntos", "documentos", "firmas" }.Select(c => Path.Combine(Base, c)).Where(Directory.Exists)
+        foreach (var fichero in new[] { "adjuntos", "documentos", "firmas", "productos" }.Select(c => Path.Combine(Base, c)).Where(Directory.Exists)
                      .SelectMany(c => Directory.EnumerateFiles(c, "*", SearchOption.AllDirectories)))
         {
             var ruta = Path.GetRelativePath(Base, fichero).Replace(Path.DirectorySeparatorChar, '/');
@@ -241,6 +249,15 @@ public sealed class AlmacenAdjuntos(IConfiguration config) : IAsyncDisposable
     {
         while (libres.TryTake(out var ftp)) await ftp.DisposeAsync();
     }
+
+    /// <summary>
+    /// Una ruta nunca puede salir de la carpeta de los ficheros. Quien llama ya limpia los nombres: esto es por si algún
+    /// día se le escapa uno a alguien.
+    /// </summary>
+    public static string Segura(string ruta) =>
+        string.IsNullOrWhiteSpace(ruta) || ruta.Contains('\\') || ruta.Contains('\0') || ruta.Split('/').Any(x => x.Trim() is "." or "..")
+            ? throw new InvalidOperationException("La ruta del fichero no es válida.")
+            : ruta;
 
     private string Local(string ruta) => Path.Combine(Base, ruta.Replace('/', Path.DirectorySeparatorChar));
 

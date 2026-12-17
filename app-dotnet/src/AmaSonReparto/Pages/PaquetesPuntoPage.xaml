@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Pestaña "Paquetes" del punto de recogida: los que ya tiene guardados (esperando al cliente)
+     los que vienen de camino y los terminados hace poco.
+     Al tocar uno se abren todos sus cambios de estado. -->
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:controles="clr-namespace:AmaSonReparto.Controles"
+             xmlns:pages="clr-namespace:AmaSonReparto.Pages"
+             x:Class="AmaSonReparto.Pages.PaquetesPuntoPage"
+             Shell.NavBarIsVisible="False"
+             Title="Paquetes">
+
+    <RefreshView x:Name="Refresco" Refreshing="OnRefrescando" RefreshColor="{StaticResource Marca}">
+        <CollectionView x:Name="Lista" SelectionMode="None">
+            <CollectionView.Header>
+                <VerticalStackLayout Padding="16,24,16,8" Spacing="16">
+                    <!-- Título con el botón para volver atrás -->
+                    <HorizontalStackLayout Spacing="12" Margin="4,0,0,0">
+                        <controles:BotonVolver />
+                        <Label Text="Paquetes" Style="{StaticResource Titulo}" VerticalOptions="Center" />
+                    </HorizontalStackLayout>
+
+                    <!-- Cabecera verde: nombre y dirección del punto -->
+                    <Border Style="{StaticResource TarjetaMarca}">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+                            <Border Style="{StaticResource Avatar}" BackgroundColor="{StaticResource Boton}"
+                                    WidthRequest="52" HeightRequest="52" StrokeShape="RoundRectangle 16">
+                                <Image Source="tab_pedidos.png" WidthRequest="26" HeightRequest="26"
+                                       HorizontalOptions="Center" VerticalOptions="Center" />
+                            </Border>
+                            <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                                <Label x:Name="NombreLabel" Text="Tu punto de recogida"
+                                       FontSize="22" FontFamily="BricolageBold" TextColor="{StaticResource Base}" />
+                                <Label x:Name="DireccionLabel" FontSize="14" FontFamily="BricolageSemiBold"
+                                       TextColor="{StaticResource Boton}" />
+                            </VerticalStackLayout>
+                        </Grid>
+                    </Border>
+
+                    <!-- Dos cifras: los que esperan al cliente y los que vienen de camino -->
+                    <Grid x:Name="Cifras" ColumnDefinitions="*,*" ColumnSpacing="10" IsVisible="False">
+                        <Border Style="{StaticResource Tarjeta}" Padding="16,12">
+                            <VerticalStackLayout Spacing="0">
+                                <Label x:Name="EnPuntoLabel" Style="{StaticResource Cifra}" />
+                                <Label Text="En el punto" Style="{StaticResource Subtitulo}" FontSize="13" />
+                            </VerticalStackLayout>
+                        </Border>
+                        <Border Grid.Column="1" Style="{StaticResource Tarjeta}" Padding="16,12">
+                            <VerticalStackLayout Spacing="0">
+                                <Label x:Name="EnCaminoLabel" Style="{StaticResource Cifra}" />
+                                <Label Text="En camino" Style="{StaticResource Subtitulo}" FontSize="13" />
+                            </VerticalStackLayout>
+                        </Border>
+                    </Grid>
+
+                    <!-- Errores o lista vacía -->
+                    <Border x:Name="AvisoBorder" IsVisible="False" Style="{StaticResource Tarjeta}">
+                        <Label x:Name="AvisoLabel" Style="{StaticResource Subtitulo}" />
+                    </Border>
+                    <Button x:Name="ReintentarButton" Text="Volver a cargar" IsVisible="False"
+                            Style="{StaticResource BotonMarca}" HorizontalOptions="Start"
+                            Clicked="OnReintentarClicked" />
+
+                    <Label x:Name="SeccionLabel" Text="Toca un envío para ver sus cambios" Style="{StaticResource Seccion}"
+                           Margin="4,4,0,0" IsVisible="False" />
+                </VerticalStackLayout>
+            </CollectionView.Header>
+
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="pages:FilaPaquetePunto">
+                    <Grid Padding="16,4,16,10">
+                        <Border Style="{StaticResource Tarjeta}" Padding="16,14">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Tapped="OnPaqueteTocado" />
+                            </Border.GestureRecognizers>
+                            <!-- El estado va debajo del texto: en el móvil no cabe a la derecha sin partir el código -->
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+                                <!-- Icono: verde si ya está en el punto, suave si viene de camino -->
+                                <Border Style="{StaticResource Avatar}" WidthRequest="44" HeightRequest="44" VerticalOptions="Start"
+                                        StrokeShape="RoundRectangle 14" BackgroundColor="{Binding ColorIcono}">
+                                    <Label Text="{Binding Icono}" Style="{StaticResource TextoAvatar}" FontSize="18"
+                                           TextColor="{Binding ColorTextoIcono}" />
+                                </Border>
+                                <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                                    <Label Text="{Binding Codigo}" FontSize="16" FontFamily="BricolageBold" />
+                                    <Label Text="{Binding Detalle}" Style="{StaticResource Subtitulo}" FontSize="13" />
+                                    <Border Style="{StaticResource Chip}" Margin="0,6,0,0"
+                                            BackgroundColor="{Binding ColorEstado}">
+                                        <Label Text="{Binding Estado}" Style="{StaticResource TextoChip}" />
+                                    </Border>
+                                    <Label Text="{Binding TextoAbrir}" IsVisible="{Binding HayCambios}" Margin="0,8,0,0"
+                                           FontSize="13" FontFamily="BricolageSemiBold" TextColor="{StaticResource Marca}" />
+
+                                    <!-- Cambios de estado, del más reciente al más antiguo -->
+                                    <VerticalStackLayout IsVisible="{Binding Abierto}" Spacing="8" Margin="0,8,0,0"
+                                                         BindableLayout.ItemsSource="{Binding Cambios}">
+                                        <BindableLayout.ItemTemplate>
+                                            <DataTemplate x:DataType="pages:FilaCambio">
+                                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                                                    <BoxView WidthRequest="10" HeightRequest="10" CornerRadius="5" Margin="0,5,0,0"
+                                                             VerticalOptions="Start" Color="{Binding Color}" />
+                                                    <VerticalStackLayout Grid.Column="1">
+                                                        <Label Text="{Binding Estado}" FontSize="14" FontFamily="BricolageSemiBold" />
+                                                        <Label Text="{Binding Fecha}" Style="{StaticResource Subtitulo}" FontSize="12" />
+                                                    </VerticalStackLayout>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </BindableLayout.ItemTemplate>
+                                    </VerticalStackLayout>
+                                </VerticalStackLayout>
+                            </Grid>
+                        </Border>
+                    </Grid>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+
+            <CollectionView.Footer>
+                <BoxView HeightRequest="16" Color="Transparent" />
+            </CollectionView.Footer>
+        </CollectionView>
+    </RefreshView>
+</ContentPage>
