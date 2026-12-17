@@ -304,6 +304,8 @@ export interface CategoriaTienda {
   id: number;
   nombre: string;
   productos: number;
+  /** Foto de uno de sus productos; null si ninguno tiene. */
+  imagenUrl: string | null;
 }
 
 export interface ResenaVista {

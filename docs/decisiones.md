@@ -324,3 +324,10 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - Las líneas de las rutas siguen las calles con OpenRouteService (servidor `api.heigit.org`, el mismo que la app del repartidor). La clave va en el `.env` como `ORS_CLAVE`, nunca en Git.
 - Solo cambia el dibujo: `ruta.recorrido_previsto` sigue guardando almacén, paradas y vuelta, y con eso se calculan las horas, los km y los desvíos.
 - El trazado se guarda en memoria 12 horas. Si no hay clave o el servicio falla, se dibujan líneas rectas entre paradas y no se vuelve a intentar en 5 minutos, para no gastar el cupo.
+
+## Portada: paralaje y acordeón de categorías (17/12)
+
+- En la franja de arriba, tres cajas de amaSón se mueven a distinta velocidad al bajar. Están de fondo, con poca opacidad, para no competir con el buscador del envío. No salen en móvil ni con «reducir movimiento».
+- Las categorías llevan la foto de uno de sus productos (`imagenUrl` en `/api/tienda/categorias`, el primero que tenga foto). En pantallas anchas forman un acordeón: se abre la que se señala con el ratón o el teclado. Los paneles se solapan y solo se mueven con `transform`, así no se recalcula la página en cada fotograma.
+- Con más de seis categorías no caben las tiras cerradas, así que se muestran en cuadrícula. En móvil también van en cuadrícula, con el nombre debajo de la foto.
+- No se usa ninguna librería: son unas líneas de CSS y un `requestAnimationFrame`.

@@ -16,7 +16,8 @@ public sealed record ProductoTienda(
 
 public sealed record PaginaProductos(int Total, int Pagina, int PorPagina, List<ProductoTienda> Productos);
 
-public sealed record CategoriaTienda(int Id, string Nombre, int Productos);
+/// <param name="ImagenUrl">La foto de uno de sus productos, para la portada; null si ninguno tiene.</param>
+public sealed record CategoriaTienda(int Id, string Nombre, int Productos, string? ImagenUrl);
 
 public sealed record ImagenVista(string Url, string? Texto);
 
@@ -46,10 +47,16 @@ public sealed class ServicioCatalogo(AmasonContext bd)
 
     public async Task<List<CategoriaTienda>> CategoriasAsync(CancellationToken ct = default) =>
         await bd.Categoria.AsNoTracking()
-            .Select(c => new { c.IdCategoria, c.Nombre, N = c.Producto.Count(p => p.IdEmpresaNavigation.Activa != false && p.Activo != false && p.Precio != null) })
+            .Select(c => new
+            {
+                c.IdCategoria, c.Nombre,
+                N = c.Producto.Count(p => p.IdEmpresaNavigation.Activa != false && p.Activo != false && p.Precio != null),
+                Foto = c.Producto.Where(p => p.IdEmpresaNavigation.Activa != false && p.Activo != false && p.Precio != null && p.ImagenUrl != null)
+                    .OrderBy(p => p.IdProducto).Select(p => p.ImagenUrl).FirstOrDefault(),
+            })
             .Where(c => c.N > 0)
             .OrderBy(c => c.Nombre)
-            .Select(c => new CategoriaTienda(c.IdCategoria, c.Nombre, c.N))
+            .Select(c => new CategoriaTienda(c.IdCategoria, c.Nombre, c.N, c.Foto))
             .ToListAsync(ct);
 
     public async Task<PaginaProductos> BuscarAsync(FiltroProductos f, CancellationToken ct = default)
