@@ -17,13 +17,19 @@ public sealed record TrabajadorCorreo(int Id, string Nombre, string Email);
 
 /// <param name="SolicitadoPor">Trabajador que pidió añadirlo, si lo pidió alguien.</param>
 /// <param name="Motivo">Por qué se pidió.</param>
+/// <param name="Rol">Rol de la cuenta de amaSón que ya tiene con ese correo (o a la que está enlazado); null si no tiene.
+/// Sin cuenta, para aprobarlo hay que darle un rol.</param>
 public sealed record ContactoVista(
     int Id, string Email, string? Nombre, string Origen, string Estado, DateTime FechaAlta,
     string? RevisadoPor, DateTime? FechaRevision, string? ParecidoA, List<RetenidoVista> Retenidos,
-    string? SolicitadoPor = null, string? Motivo = null);
+    string? SolicitadoPor = null, string? Motivo = null, string? Rol = null);
 
-/// <param name="Alta">Vacío: solo se aprueba el correo. "cliente": además se le crea su cuenta de cliente con ese correo.
-/// "empleado": además se le crea su cuenta nombre@amason.com con el rol elegido (Empleado lleva los datos).</param>
+/// <summary>Cómo se da de alta a un contacto que aún no tiene cuenta, para poder aprobarlo.</summary>
+/// <param name="Alta">"cliente": se le crea su cuenta de cliente con ese correo. "empleado": se le crea su cuenta
+/// nombre@amason.com con el rol elegido (Empleado lleva los datos).</param>
+public sealed record AltaContacto(string? Alta, PeticionRegistroCliente? Cliente = null, PeticionEmpleado? Empleado = null);
+
+/// <param name="Alta">Igual que en <see cref="AltaContacto"/>. Es obligatorio salvo que el correo ya sea de una cuenta de amaSón.</param>
 public sealed record PeticionContacto(string? Email, string? Nombre, string? Alta = null, PeticionRegistroCliente? Cliente = null, PeticionEmpleado? Empleado = null);
 
 public sealed record PeticionSolicitudContacto(string? Email, string? Nombre, string? Motivo);
@@ -48,10 +54,20 @@ public sealed class ServicioListaConfianza(AmasonContext bd, ServicioDestinatari
             .Include(c => c.SolicitadoPorNavigation).ThenInclude(e => e!.IdUsuarioNavigation)
             .Include(c => c.MensajeRetenido).ThenInclude(r => r.IdDestinatarioNavigation).ThenInclude(e => e!.IdUsuarioNavigation)
             .Include(c => c.MensajeRetenido).ThenInclude(r => r.Adjunto)
+            .Include(c => c.IdUsuarioNavigation).ThenInclude(u => u!.IdRolNavigation)
             .Where(c => estado == null || c.Estado == estado)
             .OrderBy(c => c.Estado == "pendiente" ? 0 : 1).ThenByDescending(c => c.FechaAlta)
             .ToListAsync(ct);
         var empleados = await destinatarios.CorreosEmpleadosAsync(ct);
+        // Los que no están enlazados pueden tener ya una cuenta con ese correo (por ejemplo, llegó un correo suyo)
+        var sueltos = contactos.Where(c => c.IdUsuario is null && c.IdCliente is null).Select(c => c.EmailBase).ToList();
+        var cuentas = (await bd.Usuario.AsNoTracking().Where(u => sueltos.Contains(u.EmailBase))
+                .Select(u => new { u.EmailBase, Rol = u.IdRolNavigation.Nombre }).ToListAsync(ct))
+            .GroupBy(u => u.EmailBase!).ToDictionary(g => g.Key, g => g.First().Rol);
+        string? Rol(ContactoExterno c) =>
+            c.IdCliente is not null ? ServicioRegistro.RolCliente
+            : c.IdUsuarioNavigation is { } u ? u.IdRolNavigation.Nombre
+            : c.EmailBase is not null && cuentas.TryGetValue(c.EmailBase, out var r) ? r : null;
         return contactos.Select(c => new ContactoVista(
             c.IdContactoExterno, c.Email, c.Nombre, c.Origen, c.Estado, c.FechaAlta,
             c.RevisadoPorNavigation is { } r ? $"{r.IdUsuarioNavigation.Nombre} {r.IdUsuarioNavigation.Apellidos}".Trim() : null,
@@ -61,20 +77,43 @@ public sealed class ServicioListaConfianza(AmasonContext bd, ServicioDestinatari
                     r.IdDestinatarioNavigation?.IdUsuarioNavigation is { } u ? $"{u.Nombre} {u.Apellidos}".Trim() : r.DireccionPara,
                     r.Asunto, r.Cuerpo ?? "", r.FechaRecepcion, r.Adjunto.Count, r.IdDestinatario is null)).ToList(),
             c.SolicitadoPorNavigation is { } s ? $"{s.IdUsuarioNavigation.Nombre} {s.IdUsuarioNavigation.Apellidos}".Trim() : null,
-            c.Motivo)).ToList();
+            c.Motivo, Rol(c))).ToList();
     }
 
     /// <param name="estado">aprobado, rechazado o revocado. Los triggers deciden qué cambios son posibles.</param>
-    public async Task CambiarEstadoAsync(int id, string estado, int yo, CancellationToken ct = default)
+    /// <param name="alta">Al aprobar a alguien que no tiene cuenta de amaSón es obligatorio: se le da de alta con ese rol
+    /// a la vez que se aprueba. Todo o nada: si el alta falla, el contacto se queda como estaba.</param>
+    public async Task CambiarEstadoAsync(int id, string estado, int yo, CancellationToken ct = default, AltaContacto? alta = null)
     {
         if (estado is not ("aprobado" or "rechazado" or "revocado")) throw new ExcepcionNegocio(400, "Solo se puede aprobar, rechazar o revocar.");
         var c = await bd.ContactoExterno.FirstOrDefaultAsync(c => c.IdContactoExterno == id, ct)
                 ?? throw new ExcepcionNegocio(404, "No se ha encontrado ese contacto.");
         if (c.Estado == estado) throw new ExcepcionNegocio(409, $"El contacto ya está {estado}.");
         if (estado == "rechazado" && c.Estado == "aprobado") throw new ExcepcionNegocio(409, "Un contacto aprobado no se rechaza: se revoca.");
+        var conAlta = Validaciones.Limpio(alta?.Alta) is not null;
+        if (conAlta && estado != "aprobado") throw new ExcepcionNegocio(400, "Solo se da de alta a alguien al aprobarlo.");
+
+        await using var transaccion = conAlta && bd.Database.CurrentTransaction is null ? await bd.Database.BeginTransactionAsync(ct) : null;
+        if (estado == "aprobado" && c.IdUsuario is null && c.IdCliente is null)
+        {
+            if (await CuentaDeAsync(c.EmailBase, ct) is { } cuenta)
+            {
+                if (conAlta) throw new ExcepcionNegocio(409, "Ese correo ya es de una cuenta de amaSón: se aprueba con el rol que ya tiene.");
+                Enlazar(c, cuenta);
+            }
+            else
+            {
+                if (!conAlta) throw new ExcepcionNegocio(400, "Elige el rol que tendrá esta persona: sin rol no se aprueba.");
+                var (idUsuario, idCliente, nombre) = await DarDeAltaAsync(c.Email, alta!, yo, ct);
+                (c.IdUsuario, c.IdCliente) = (idUsuario, idCliente);
+                c.Nombre ??= Recortar(nombre);
+            }
+        }
+        else if (conAlta) throw new ExcepcionNegocio(409, "Este contacto ya tiene cuenta en amaSón: se aprueba con el rol que ya tiene.");
         c.Estado = estado;
         c.RevisadoPor = yo;
         await bd.SaveChangesAsync(ct);
+        if (transaccion is not null) await transaccion.CommitAsync(ct);
     }
 
     /// <summary>Trabajadores que pueden recibir correo de fuera: a ellos se puede entregar un retenido.</summary>
@@ -93,39 +132,26 @@ public sealed class ServicioListaConfianza(AmasonContext bd, ServicioDestinatari
         await bd.Database.ExecuteSqlInterpolatedAsync($"CALL sp_entregar_retenido({idRetenido}, {idTrabajador})", ct);
 
     /// <summary>
-    /// Añade a mano un contacto y lo deja aprobado. Con un rol, además le da de alta de verdad: como cliente (su cuenta
-    /// es ese correo) o como empleado (cuenta nombre@amason.com). Todo o nada: si falla el alta, no se añade el contacto.
+    /// Añade a mano un contacto y lo deja aprobado. Igual que al aprobar, tiene que tener un rol: si el correo aún no es
+    /// de ninguna cuenta, se le da de alta como cliente (su cuenta es ese correo) o como empleado (cuenta nombre@amason.com).
+    /// Todo o nada: si falla el alta, no se añade el contacto.
     /// </summary>
     public async Task<int> AnadirAsync(PeticionContacto p, int yo, CancellationToken ct = default)
     {
         var email = await EmailContactoAsync(p.Email, ct);
         if (await bd.ContactoExterno.AnyAsync(c => c.EmailBase == email, ct))
             throw new ExcepcionNegocio(409, "Ese correo ya está en la lista de confianza: búscalo y cambia su estado.");
+        var conAlta = Validaciones.Limpio(p.Alta) is not null;
+        if (!conAlta && await CuentaDeAsync(email, ct) is null)
+            throw new ExcepcionNegocio(400, "Elige el rol que tendrá esta persona: sin rol no se añade.");
         await using var transaccion = bd.Database.CurrentTransaction is null ? await bd.Database.BeginTransactionAsync(ct) : null;
-        int? idEmpleado = null;
-        switch (Validaciones.Limpio(p.Alta))
-        {
-            case null:
-                break;
-            case "cliente":
-                if (!await permisos.TieneAsync(yo, "clientes", NivelPermiso.Editar, ct))
-                    throw new ExcepcionNegocio(403, "Para dar de alta a un cliente necesitas el permiso de editar clientes.");
-                var datos = p.Cliente ?? throw new ExcepcionNegocio(400, "Faltan los datos del cliente.");
-                await registro.RegistrarClienteAsync(datos with { Email = p.Email!.Trim() }, ct, desdeOficina: true);
-                break;
-            case "empleado":
-                if (!await permisos.TieneAsync(yo, "empleados", NivelPermiso.Editar, ct))
-                    throw new ExcepcionNegocio(403, "Para dar de alta a un empleado necesitas el permiso de editar empleados.");
-                idEmpleado = await empleados.CrearAsync(yo, p.Empleado ?? throw new ExcepcionNegocio(400, "Faltan los datos del empleado."), ct);
-                break;
-            default:
-                throw new ExcepcionNegocio(400, "Elige cómo se da de alta: solo el correo, como cliente o como empleado.");
-        }
+        (int? IdUsuario, int? IdCliente, string? Nombre) alta = conAlta
+            ? await DarDeAltaAsync(p.Email!, new AltaContacto(p.Alta, p.Cliente, p.Empleado), yo, ct) : default;
         var contacto = await NuevoContactoAsync(p.Email!, p.Nombre, email, ct);
-        if (idEmpleado is not null)
+        if (alta.IdUsuario is not null && alta.IdCliente is null)
         {
-            contacto.IdUsuario = idEmpleado;
-            contacto.Nombre ??= p.Empleado is { } e ? $"{e.Nombre} {e.Apellidos}".Trim() : null;
+            contacto.IdUsuario = alta.IdUsuario;
+            contacto.Nombre ??= alta.Nombre;
         }
         bd.ContactoExterno.Add(contacto);
         await bd.SaveChangesAsync(ct);   // el trigger rechaza los correos de empleados
@@ -192,14 +218,57 @@ public sealed class ServicioListaConfianza(AmasonContext bd, ServicioDestinatari
     /// <summary>Contacto pendiente, enlazado con su cliente o su cuenta si es de la aplicación.</summary>
     private async Task<ContactoExterno> NuevoContactoAsync(string email, string? nombrePedido, string emailBase, CancellationToken ct)
     {
-        var usuario = await bd.Usuario.AsNoTracking().Include(u => u.Cliente).FirstOrDefaultAsync(u => u.EmailBase == emailBase, ct);
+        var usuario = await CuentaDeAsync(emailBase, ct);
         var nombre = nombrePedido?.Trim() is { Length: > 0 } n ? n : usuario is null ? null : $"{usuario.Nombre} {usuario.Apellidos}".Trim();
-        return new ContactoExterno
+        var contacto = new ContactoExterno
         {
             Email = email.Trim().ToLowerInvariant(), Nombre = nombre?.Length > 150 ? nombre[..150] : nombre,
             Origen = usuario?.Cliente is not null ? "cliente" : "manual",
-            IdCliente = usuario?.Cliente?.IdCliente, IdUsuario = usuario?.Cliente is null ? usuario?.IdUsuario : null,
             Estado = "pendiente", FechaAlta = DateTime.Now,
         };
+        if (usuario is not null) Enlazar(contacto, usuario);
+        return contacto;
+    }
+
+    private static string? Recortar(string? nombre) => nombre is { Length: > 150 } ? nombre[..150] : nombre;
+
+    /// <summary>La cuenta de amaSón que ya usa ese correo, si hay alguna (con su ficha de cliente si lo es).</summary>
+    private Task<Usuario?> CuentaDeAsync(string? emailBase, CancellationToken ct) =>
+        emailBase is null ? Task.FromResult<Usuario?>(null)
+            : bd.Usuario.AsNoTracking().Include(u => u.Cliente).FirstOrDefaultAsync(u => u.EmailBase == emailBase, ct);
+
+    /// <summary>Un cliente se enlaza por su ficha de cliente; cualquier otra cuenta, por el usuario.</summary>
+    private static void Enlazar(ContactoExterno c, Usuario cuenta)
+    {
+        c.IdCliente = cuenta.Cliente?.IdCliente;
+        c.IdUsuario = cuenta.Cliente is null ? cuenta.IdUsuario : null;
+        c.Nombre ??= Recortar($"{cuenta.Nombre} {cuenta.Apellidos}".Trim());
+    }
+
+    /// <summary>
+    /// Crea la cuenta de quien aún no tiene una, con el rol elegido: cliente (entra con ese correo) o empleado
+    /// (cuenta nombre@amason.com). Hace falta el permiso de editar clientes o empleados. No guarda la transacción:
+    /// la abre y la confirma quien lo llama, para que el contacto y la cuenta vayan juntos.
+    /// </summary>
+    /// <returns>Con qué se enlaza el contacto (el usuario del empleado o la ficha del cliente) y su nombre.</returns>
+    private async Task<(int? IdUsuario, int? IdCliente, string? Nombre)> DarDeAltaAsync(string email, AltaContacto alta, int yo, CancellationToken ct)
+    {
+        switch (Validaciones.Limpio(alta.Alta))
+        {
+            case "cliente":
+                if (!await permisos.TieneAsync(yo, "clientes", NivelPermiso.Editar, ct))
+                    throw new ExcepcionNegocio(403, "Para dar de alta a un cliente necesitas el permiso de editar clientes.");
+                var datos = alta.Cliente ?? throw new ExcepcionNegocio(400, "Faltan los datos del cliente.");
+                var idUsuario = await registro.RegistrarClienteAsync(datos with { Email = email.Trim() }, ct, desdeOficina: true);
+                var cliente = await bd.Cliente.AsNoTracking().Where(x => x.IdUsuario == idUsuario).Select(x => new { x.IdCliente, x.Nombre }).FirstAsync(ct);
+                return (null, cliente.IdCliente, cliente.Nombre);
+            case "empleado":
+                if (!await permisos.TieneAsync(yo, "empleados", NivelPermiso.Editar, ct))
+                    throw new ExcepcionNegocio(403, "Para dar de alta a un empleado necesitas el permiso de editar empleados.");
+                var e = alta.Empleado ?? throw new ExcepcionNegocio(400, "Faltan los datos del empleado.");
+                return (await empleados.CrearAsync(yo, e, ct), null, $"{e.Nombre} {e.Apellidos}".Trim());
+            default:
+                throw new ExcepcionNegocio(400, "Elige el rol: cliente o uno de los roles de empleado.");
+        }
     }
 }

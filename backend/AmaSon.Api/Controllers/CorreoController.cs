@@ -9,7 +9,9 @@ namespace AmaSon.Api.Controllers;
 
 public sealed record PeticionCarpeta(string Carpeta);
 public sealed record PeticionDirecciones(List<string> Direcciones);
-public sealed record PeticionEstadoContacto(string Estado);
+/// <summary>Para aprobar a alguien sin cuenta de amaSón hay que darle un rol (Alta con sus datos), a la vez.</summary>
+public sealed record PeticionEstadoContacto(string Estado, string? Alta = null, AmaSon.Aplicacion.Registro.PeticionRegistroCliente? Cliente = null,
+    AmaSon.Aplicacion.Oficina.PeticionEmpleado? Empleado = null);
 
 /// <summary>
 /// Webmail. Con "correo" (leer) se lee y se ordena el correo propio; con "correo" (editar), se escribe.
@@ -169,7 +171,7 @@ public sealed class ListaConfianzaController(ServicioListaConfianza lista) : Con
     [Permiso("lista_confianza", NivelPermiso.Editar)]
     public async Task<IActionResult> CambiarEstado(int id, PeticionEstadoContacto p, CancellationToken ct)
     {
-        await lista.CambiarEstadoAsync(id, p.Estado, User.IdUsuario()!.Value, ct);
+        await lista.CambiarEstadoAsync(id, p.Estado, User.IdUsuario()!.Value, ct, new AltaContacto(p.Alta, p.Cliente, p.Empleado));
         return NoContent();
     }
 
