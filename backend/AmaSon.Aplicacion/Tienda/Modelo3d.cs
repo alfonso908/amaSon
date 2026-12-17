@@ -33,6 +33,12 @@ public static class GeneradorModelo3d
         if (!fotos.ContainsKey(Delante)) throw new ArgumentException("Falta la foto de delante.");
         var siluetas = fotos.ToDictionary(f => f.Key, f => Silueta.De(f.Value));
 
+        // Sin foto de arriba ni de abajo no se sabe el fondo del producto: se simula con su silueta de frente
+        var delante = siluetas[Delante];
+        var forma = siluetas.ContainsKey(Arriba) || siluetas.ContainsKey(Abajo) || delante.Lleno > 0.9 ? Forma.Caja
+            : Math.Abs(ancho - largo) <= 0.15 * Math.Max(ancho, largo) ? Forma.Torno
+            : Forma.Inflado;
+
         var celda = Math.Max(ancho, Math.Max(alto, largo)) / Resolucion;
         int nx = Math.Max(2, (int)Math.Round(ancho / celda)), ny = Math.Max(2, (int)Math.Round(alto / celda)), nz = Math.Max(2, (int)Math.Round(largo / celda));
 
@@ -44,7 +50,13 @@ public static class GeneradorModelo3d
         {
             double ux = (i - 0.5) / nx, uy = (j - 0.5) / ny, uz = (k - 0.5) / nz;
             var dentro = Ve(siluetas, Delante, ux, 1 - uy) && Ve(siluetas, Detras, 1 - ux, 1 - uy)
-                         && Ve(siluetas, Arriba, ux, uz) && Ve(siluetas, Abajo, ux, 1 - uz);
+                         && Ve(siluetas, Arriba, ux, uz) && Ve(siluetas, Abajo, ux, 1 - uz)
+                         && forma switch
+                         {
+                             Forma.Torno => siluetas[Delante].Fila(1 - uy) is var (l, r) && Math.Pow(ux - (l + r) / 2, 2) + Math.Pow(uz - 0.5, 2) <= Math.Pow((r - l) / 2, 2),
+                             Forma.Inflado => Math.Abs(uz - 0.5) * 2 <= siluetas[Delante].Grosor(ux, 1 - uy),
+                             _ => true,
+                         };
             campo[i, j, k] = dentro ? 1 : 0;
         }
         campo = Suavizar(campo);
@@ -60,6 +72,13 @@ public static class GeneradorModelo3d
         return new Modelo3d(ancho, alto, largo, Base64(posiciones.ToArray()), Base64(caras.ToArray()),
             siluetas.ToDictionary(s => s.Key, s => s.Value.Recorte));
     }
+
+    /// <summary>
+    /// Cómo se da fondo a un producto del que solo se ve el frente. Caja: la silueta llena su rectángulo (cajas, sobres, libros)
+    /// y se estira tal cual. Torno: es redondo (ancho y fondo parecidos, como una lámpara o una botella) y cada fila de la
+    /// silueta se gira sobre su centro. Inflado: lo demás; es más grueso en el centro de la silueta y se afina hacia el borde.
+    /// </summary>
+    private enum Forma { Caja, Torno, Inflado }
 
     /// <summary>Si en esa vista el punto (u, v) del recorte cae en el producto. Una vista que no está no quita nada.</summary>
     private static bool Ve(Dictionary<string, Silueta> siluetas, string vista, double u, double v) =>
@@ -156,12 +175,61 @@ public static class GeneradorModelo3d
     {
         private readonly bool[,] mascara;
         private readonly int x0, y0, x1, y1;
+        private float[,]? distancias;
+        private float distanciaMaxima;
         public Recorte Recorte { get; }
+
+        /// <summary>Parte del recorte que ocupa el producto: cerca de 1 si es rectangular.</summary>
+        public double Lleno { get; }
 
         private Silueta(bool[,] mascara, int x0, int y0, int x1, int y1, int ancho, int alto)
         {
             (this.mascara, this.x0, this.y0, this.x1, this.y1) = (mascara, x0, y0, x1, y1);
             Recorte = new Recorte((double)x0 / ancho, (double)y0 / alto, (double)(x1 + 1) / ancho, (double)(y1 + 1) / alto);
+            var llenos = 0;
+            for (var y = y0; y <= y1; y++) for (var x = x0; x <= x1; x++) if (mascara[x, y]) llenos++;
+            Lleno = (double)llenos / ((x1 - x0 + 1) * (y1 - y0 + 1));
+        }
+
+        /// <summary>Dónde empieza y acaba el producto en la fila v (en fracciones del recorte); null si en esa fila no hay.</summary>
+        public (double L, double R)? Fila(double v)
+        {
+            var y = y0 + (int)Math.Clamp(Math.Floor(v * (y1 - y0 + 1)), 0, y1 - y0);
+            int l = -1, r = -1;
+            for (var x = x0; x <= x1; x++)
+                if (mascara[x, y]) { if (l < 0) l = x; r = x; }
+            return l < 0 ? null : ((double)(l - x0) / (x1 - x0 + 1), (double)(r - x0 + 1) / (x1 - x0 + 1));
+        }
+
+        /// <summary>
+        /// Grosor del producto en (u, v), de 0 a 1 del fondo total: con perfil redondo según lo lejos que esté del borde de la
+        /// silueta, 1 en el punto más alejado y 0 fuera.
+        /// </summary>
+        public double Grosor(double u, double v)
+        {
+            if (distancias is null) Distancias();
+            var x = x0 + (int)Math.Clamp(Math.Floor(u * (x1 - x0 + 1)), 0, x1 - x0);
+            var y = y0 + (int)Math.Clamp(Math.Floor(v * (y1 - y0 + 1)), 0, y1 - y0);
+            var d = distancias![x, y] / distanciaMaxima;
+            return d <= 0 ? 0 : Math.Sqrt(1 - (1 - d) * (1 - d));
+        }
+
+        /// <summary>Distancia de cada píxel del producto al fondo (chaflán 3-4, en dos pasadas).</summary>
+        private void Distancias()
+        {
+            int w = mascara.GetLength(0), h = mascara.GetLength(1);
+            var d = new float[w, h];
+            float En(int x, int y) => x < 0 || y < 0 || x >= w || y >= h ? 0 : d[x, y];
+            for (var y = 0; y < h; y++)
+            for (var x = 0; x < w; x++)
+                d[x, y] = !mascara[x, y] ? 0 : Math.Min(Math.Min(En(x - 1, y) + 3, En(x, y - 1) + 3), Math.Min(En(x - 1, y - 1) + 4, En(x + 1, y - 1) + 4));
+            for (var y = h - 1; y >= 0; y--)
+            for (var x = w - 1; x >= 0; x--)
+                if (mascara[x, y])
+                    d[x, y] = Math.Min(d[x, y], Math.Min(Math.Min(En(x + 1, y) + 3, En(x, y + 1) + 3), Math.Min(En(x + 1, y + 1) + 4, En(x - 1, y + 1) + 4)));
+            var maxima = 1f;
+            foreach (var v in d) maxima = Math.Max(maxima, v);
+            (distancias, distanciaMaxima) = (d, maxima);
         }
 
         /// <summary>(u, v) en fracciones del recorte, con v hacia abajo como en la foto.</summary>

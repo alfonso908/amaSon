@@ -42,6 +42,17 @@ public class Modelo3dTests
     }
 
     [Fact]
+    public void Con_solo_la_foto_de_delante_lo_redondo_se_gira_y_lo_demas_se_infla()
+    {
+        // Un círculo de frente: si es tan ancho como hondo, una esfera (4/3·π·5³ ≈ 524); si es plano, un elipsoide (4/3·π·5·5·2 ≈ 209)
+        var circulo = new Dictionary<string, byte[]> { [GeneradorModelo3d.Delante] = Foto((x, y) => Math.Pow(x - 0.5, 2) + Math.Pow(y - 0.5, 2) < 0.16) };
+        var (pos, caras) = Malla(GeneradorModelo3d.Generar(10, 10, 10, circulo));
+        Assert.InRange(Volumen(pos, caras), 524 * 0.85, 524 * 1.1);
+        (pos, caras) = Malla(GeneradorModelo3d.Generar(10, 10, 4, circulo));
+        Assert.InRange(Volumen(pos, caras), 209 * 0.8, 209 * 1.15);
+    }
+
+    [Fact]
     public void Al_quitar_el_fondo_liso_queda_un_png_transparente_alrededor_del_producto()
     {
         var foto = Foto((x, y) => Math.Pow(x - 0.5, 2) + Math.Pow(y - 0.5, 2) < 0.09);
