@@ -174,10 +174,17 @@ public class MarketplaceBdTests(ApiAmason api) : IClassFixture<ApiAmason>
         await bd.SaveChangesAsync();
         foreach (var id in new[] { 1, enCasa, enAmason }) await carrito.CambiarAsync(Lucia, new(id, 2), "domicilio");
         var pedidos = s.GetRequiredService<ServicioPedidos>();
+        var antes = DateTime.Now.AddSeconds(-1);
         var idPedido = (await pedidos.CrearAsync(Lucia, new("domicilio", 1, null, null, "Lucía", "600111222", "efectivo", null, null))).IdPedido;
         bd.ChangeTracker.Clear();
         var paquetes = await bd.Paquete.AsNoTracking().Include(p => p.LineaPedido).Where(p => p.IdPedido == idPedido).OrderBy(p => p.IdPaquete).ToListAsync();
         Assert.Equal(2, paquetes.Count);
+
+        // Logística se entera en su campana: un aviso por paquete, y el del almacén del vendedor dice dónde recogerlo
+        var avisos = await bd.Alerta.AsNoTracking().Where(a => a.IdPaquete != null && paquetes.Select(p => p.IdPaquete).Contains(a.IdPaquete.Value)).ToListAsync();
+        Assert.Equal(2, avisos.Count);
+        Assert.All(avisos, a => Assert.NotNull(a.IdDepartamento));
+        Assert.Contains("Calle del Almacén 5", avisos.Single(a => a.IdPaquete == paquetes[1].IdPaquete).Mensaje);
         Assert.Null(paquetes[0].DireccionOrigen);
         Assert.Equal([1, enAmason], paquetes[0].LineaPedido.Select(l => l.IdProducto).Order());
         Assert.Equal(("Calle del Almacén 5, Madrid", "28045", empresa.IdEmpresa), (paquetes[1].DireccionOrigen, paquetes[1].CpOrigen, paquetes[1].IdEmpresa));
@@ -238,6 +245,13 @@ public class MarketplaceBdTests(ApiAmason api) : IClassFixture<ApiAmason>
         Assert.Equal("recogida", (await reparto.HoyAsync(Pedro)).Ruta!.Paradas.Single(p => p.Tipo == TipoParada.Recogida).Estado);
         bd.ChangeTracker.Clear();
         Assert.Equal("en_reparto", (await productos.PedidosAsync(ModaSur)).Single(v => v.IdProducto == enCasa).EstadoEnvio);
+
+        // El programa del vendedor pregunta qué hay de nuevo: sus dos ventas y el paso a reparto, en orden
+        var novedades = await productos.NovedadesAsync(ModaSur, antes);
+        Assert.Equal(new[] { enAmason, enCasa }.Order(), novedades.Cambios.Where(c => c.Tipo == "pedido").Select(c => c.IdProducto!.Value).Order());
+        Assert.Contains(novedades.Cambios, c => c.Tipo == "envio" && c.Estado == "en_reparto" && c.NumeroSeguimiento == paquetes[1].NumeroSeguimiento);
+        Assert.Equal(novedades.Cambios.Max(c => c.Fecha), novedades.Hasta);
+        Assert.Empty((await productos.NovedadesAsync(ModaSur, novedades.Hasta)).Cambios);
     }
 
     [FactBd]

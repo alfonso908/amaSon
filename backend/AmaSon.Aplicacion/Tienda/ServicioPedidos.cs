@@ -93,6 +93,12 @@ public sealed class ServicioPedidos(
         FormularioRedsys? formulario = null;
         if (pagoAhora is not null)
             formulario = await IniciarPagoAsync(pagoAhora, pedido.IdPedido, ct);
+        else
+        {
+            // Sin pago con tarjeta en el momento, logística ya puede prepararlo
+            await AvisarLogisticaAsync(pedido.IdPedido, ct);
+            await bd.SaveChangesAsync(ct);
+        }
         if (transaccion is not null) await transaccion.CommitAsync(ct);
         return new PedidoCreado(pedido.IdPedido, formulario);
     }
@@ -262,6 +268,7 @@ public sealed class ServicioPedidos(
             // Un envío pagado queda confirmado: no hay stock que revisar y ya puede entrar en una ruta
             if (r.Autorizada && await bd.Pedido.FirstOrDefaultAsync(x => x.IdPedido == idPedido && x.Tipo == "envio" && x.Estado == "pendiente", ct) is { } envio)
                 envio.Estado = "en_curso";
+            if (r.Autorizada) await AvisarLogisticaAsync(idPedido, ct);
             await bd.SaveChangesAsync(ct);
             if (r.Autorizada) await Cobros.CerrarFacturaSiPagadaAsync(bd, idPedido, ct);
         }
@@ -270,6 +277,28 @@ public sealed class ServicioPedidos(
         return t.Estado == "autorizada"
             ? new ResultadoPago(idPedido, true, "Pago hecho. Hemos recibido tu pedido.", seguimiento)
             : new ResultadoPago(idPedido, false, "El banco no ha aceptado el pago. El pedido está guardado: puedes volver a intentarlo desde Mis pedidos.");
+    }
+
+    /// <summary>
+    /// Aviso en la campana de logística por cada paquete de un pedido que ya se puede preparar: el número de seguimiento
+    /// y, si sale del almacén de un vendedor o de casa de un particular, que hay que pasar a recogerlo. No guarda: lo hace quien llama.
+    /// </summary>
+    private async Task AvisarLogisticaAsync(int idPedido, CancellationToken ct)
+    {
+        var departamento = await bd.Departamento
+            .Where(d => bd.Configuracion.Any(c => c.Clave == "departamento_alertas_reparto" && c.Valor == d.Nombre))
+            .Select(d => (int?)d.IdDepartamento).FirstOrDefaultAsync(ct);
+        if (departamento is null) return;
+        var paquetes = await bd.Paquete.AsNoTracking().Where(x => x.IdPedido == idPedido)
+            .Select(x => new { x.IdPaquete, x.NumeroSeguimiento, x.DireccionOrigen, x.CpOrigen }).ToListAsync(ct);
+        foreach (var x in paquetes)
+            bd.Alerta.Add(new Alerta
+            {
+                IdDepartamento = departamento, Tipo = "cambio_estado_paquete", IdPaquete = x.IdPaquete, Fecha = DateTime.Now,
+                Mensaje = x.DireccionOrigen is null
+                    ? $"Pedido {idPedido}: el paquete {x.NumeroSeguimiento} está listo para preparar en el almacén."
+                    : $"Pedido {idPedido}: hay que recoger el paquete {x.NumeroSeguimiento} en {x.DireccionOrigen} ({x.CpOrigen}).",
+            });
     }
 
     public async Task<List<PedidoResumen>> MisPedidosAsync(int idUsuario, CancellationToken ct = default)

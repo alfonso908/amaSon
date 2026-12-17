@@ -73,6 +73,11 @@ public sealed class VendedorController(ServicioVendedores vendedores, ServicioPr
     [HttpGet("pedidos")]
     public Task<List<LineaPedidoVendedor>> Pedidos(CancellationToken ct) => productos.PedidosAsync(Yo, ct);
 
+    /// <summary>Pedidos nuevos y pasos de sus envíos desde una fecha, para el programa de la empresa (docs/api-empresas.md).</summary>
+    [HttpGet("novedades")]
+    public Task<AmaSon.Aplicacion.Colaboradores.Novedades> Novedades([FromQuery] DateTime? desde, CancellationToken ct) =>
+        productos.NovedadesAsync(Yo, desde, ct);
+
     /// <summary>Foto de un producto, para la tienda. Nunca cambia (cada una tiene su nombre), así que el navegador la guarda.</summary>
     [HttpGet("/api/tienda/fotos/{nombre}")]
     [AllowAnonymous]

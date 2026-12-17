@@ -1,4 +1,5 @@
 using AmaSon.Aplicacion.Administracion;
+using AmaSon.Aplicacion.Colaboradores;
 using AmaSon.Aplicacion.Comun;
 using AmaSon.Dominio.Entidades;
 using AmaSon.Infraestructura.Correo;
@@ -154,6 +155,30 @@ public sealed class ServicioProductosVendedor(AmasonContext bd, AlmacenAdjuntos 
                 suyo ? "vendedor" : "amason", l.Paquete?.FechaEstimada, l.Paquete?.FechaEntrega,
                 suyo && l.Paquete!.Estado == "en_preparacion" ? l.Paquete.CodigoQr : null);
         }).ToList();
+    }
+
+    /// <summary>
+    /// Lo nuevo para el programa del vendedor desde una fecha (marketplace → empresa): los pedidos de sus productos
+    /// y cada paso del envío de esos pedidos (logística → marketplace). Sin datos del comprador.
+    /// </summary>
+    public async Task<Novedades> NovedadesAsync(int yo, DateTime? desde, CancellationToken ct = default)
+    {
+        var empresa = await EmpresaAsync(yo, ct);
+        var d = Novedades.Desde(desde);
+        var pedidos = await bd.LineaPedido.AsNoTracking()
+            .Where(l => l.IdProductoNavigation.IdEmpresa == empresa && l.IdPedidoNavigation.Fecha > d)
+            .OrderBy(l => l.IdPedidoNavigation.Fecha).Take(Novedades.Maximo)
+            .Select(l => new Novedad("pedido", l.IdPedidoNavigation.Fecha, l.IdPedidoNavigation.Estado,
+                l.IdPaqueteNavigation != null ? l.IdPaqueteNavigation.NumeroSeguimiento : null, l.IdPedido, l.IdProducto,
+                l.IdProductoNavigation.Nombre, l.Cantidad, null))
+            .ToListAsync(ct);
+        var envios = await bd.EventoSeguimiento.AsNoTracking()
+            .Where(e => e.Fecha > d && e.IdPaqueteNavigation.LineaPedido.Any(l => l.IdProductoNavigation.IdEmpresa == empresa))
+            .OrderBy(e => e.Fecha).Take(Novedades.Maximo)
+            .Select(e => new Novedad("envio", e.Fecha, e.Estado, e.IdPaqueteNavigation.NumeroSeguimiento, e.IdPaqueteNavigation.IdPedido,
+                null, null, null, e.Ciudad))
+            .ToListAsync(ct);
+        return Novedades.De(d, pedidos, envios);
     }
 
     /// <summary>La empresa de quien tiene la sesión, si está aprobada para vender y activa.</summary>

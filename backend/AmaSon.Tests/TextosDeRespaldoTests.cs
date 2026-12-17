@@ -19,3 +19,24 @@ public class TextosDeRespaldoTests
         Assert.False(string.IsNullOrWhiteSpace(textos["lista_confianza.aprobar.titulo"].En));
     }
 }
+
+public class NovedadesTests
+{
+    [Fact]
+    public void Si_una_lista_llega_al_maximo_se_corta_en_su_ultima_fecha_para_no_saltarse_nada()
+    {
+        var t0 = new DateTime(2026, 12, 1);
+        var llenos = Enumerable.Range(1, AmaSon.Aplicacion.Colaboradores.Novedades.Maximo)
+            .Select(i => new AmaSon.Aplicacion.Colaboradores.Novedad("pedido", t0.AddMinutes(i), "pendiente", null)).ToList();
+        var envios = new List<AmaSon.Aplicacion.Colaboradores.Novedad>
+        {
+            new("envio", t0.AddMinutes(3), "enviado", "A"), new("envio", t0.AddYears(1), "entregado", "B"),
+        };
+
+        var n = AmaSon.Aplicacion.Colaboradores.Novedades.De(t0, llenos, envios);
+        Assert.Equal(t0.AddMinutes(AmaSon.Aplicacion.Colaboradores.Novedades.Maximo), n.Hasta);
+        Assert.Contains(n.Cambios, c => c.NumeroSeguimiento == "A");
+        Assert.DoesNotContain(n.Cambios, c => c.NumeroSeguimiento == "B");   // sale en la siguiente consulta
+        Assert.Equal(t0, AmaSon.Aplicacion.Colaboradores.Novedades.De(t0).Hasta);
+    }
+}

@@ -301,3 +301,9 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - El formulario «Añadir una dirección» acepta también correos que ya están en la lista. Si están pendientes (pidieron contacto), rechazados o revocados, darles de alta los aprueba con el rol elegido y su solicitud deja de estar pendiente.
 - Si ya tenían cuenta en amaSón, se aprueban con el rol que tenían y el elegido no se usa; la web lo dice al terminar.
 - Si ya están aprobados sin cuenta, se les da el rol. Solo se avisa (409) si ya están aprobados y con su rol.
+
+## Marketplace conectado por API (17/12)
+
+- Los programas de las empresas entran con la cuenta de su empresa y el token de siempre, sin claves de API aparte, así que el esquema no cambia.
+- amaSón no llama a las empresas (sin webhooks). Ellas consultan `GET /api/vendedor/novedades` y `GET /api/empresa/novedades` con `desde`, y reciben los pedidos nuevos y los pasos del envío. La guía está en docs/api-empresas.md.
+- Al pagarse un pedido, o al crearse si no se paga con tarjeta, logística recibe en su campana un aviso por paquete. Va al departamento de `departamento_alertas_reparto`, con tipo `cambio_estado_paquete`, porque el ENUM de alerta no tiene otro mejor y no se toca el esquema. El aviso dice si hay que recogerlo en el almacén del vendedor.
