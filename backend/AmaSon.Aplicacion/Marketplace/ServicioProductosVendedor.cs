@@ -1,5 +1,7 @@
 using AmaSon.Aplicacion.Administracion;
+using AmaSon.Aplicacion.Colaboradores;
 using AmaSon.Aplicacion.Comun;
+using AmaSon.Aplicacion.Tienda;
 using AmaSon.Dominio.Entidades;
 using AmaSon.Infraestructura.Correo;
 using AmaSon.Infraestructura.Datos;
@@ -7,19 +9,21 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AmaSon.Aplicacion.Marketplace;
 
-public sealed record FotoVendedor(int Id, string Url);
+/// <param name="Vista">delante, detras, arriba o abajo (de ellas sale el modelo 3D); null si es una foto más.</param>
+public sealed record FotoVendedor(int Id, string Url, string? Vista);
 
 public sealed record ProductoVendedor(
     int Id, string Sku, string Nombre, string? Descripcion, int? IdCategoria, decimal Precio, decimal IvaPorcentaje, int Stock, decimal PesoKg,
-    string OrigenEnvio, bool Activo, List<FotoVendedor> Fotos);
+    string OrigenEnvio, bool Activo, List<FotoVendedor> Fotos, decimal? AltoCm = null, decimal? AnchoCm = null, decimal? LargoCm = null);
 
 /// <param name="Sku">Su referencia. Si no la pone, se le da una.</param>
 /// <param name="Precio">Sin IVA.</param>
 /// <param name="StockVisto">Al editar, el stock que tenía delante: solo se aplica la diferencia, para no pisar lo que se haya vendido entretanto.</param>
 /// <param name="OrigenEnvio">amason (lo guarda amaSón) o vendedor (sale de su almacén).</param>
+/// <param name="AltoCm">Las medidas, obligatorias: con ellas y las cuatro fotos se genera el modelo 3D.</param>
 public sealed record DatosProductoVendedor(
     string? Sku, string? Nombre, string? Descripcion, int? IdCategoria, decimal? Precio, decimal? IvaPorcentaje, int? Stock, int? StockVisto,
-    decimal? PesoKg, string? OrigenEnvio);
+    decimal? PesoKg, string? OrigenEnvio, decimal? AltoCm = null, decimal? AnchoCm = null, decimal? LargoCm = null);
 
 /// <param name="EstadoEnvio">El del paquete en el que va.</param>
 /// <param name="CodigoQr">Solo si sale de su almacén y todavía no se ha recogido: es la etiqueta que tiene que pegar.</param>
@@ -81,10 +85,14 @@ public sealed class ServicioProductosVendedor(AmasonContext bd, AlmacenAdjuntos 
         await bd.SaveChangesAsync(ct);
     }
 
-    public async Task<FotoVendedor> SubirFotoAsync(int yo, int id, string nombre, long tamano, Stream contenido, CancellationToken ct = default)
+    /// <param name="vista">delante, detras, arriba o abajo: sustituye a la que hubiera de ese lado. Sin vista es una foto más.</param>
+    public async Task<FotoVendedor> SubirFotoAsync(int yo, int id, string nombre, long tamano, Stream contenido, CancellationToken ct = default, string? vista = null)
     {
         var p = await MioAsync(yo, id, ct);
-        if (p.ImagenProducto.Count >= MaximoFotos) throw new ExcepcionNegocio(409, $"Cada producto puede tener como mucho {MaximoFotos} fotos.");
+        var lado = vista is null ? -1 : Array.IndexOf(ServicioModelos3d.Vistas, vista);
+        if (vista is not null && lado < 0) throw new ExcepcionNegocio(400, "La foto tiene que ser de delante, detrás, arriba o abajo.");
+        var anterior = lado < 0 ? null : p.ImagenProducto.FirstOrDefault(i => i.Orden == lado + 1);
+        if (anterior is null && p.ImagenProducto.Count >= MaximoFotos) throw new ExcepcionNegocio(409, $"Cada producto puede tener como mucho {MaximoFotos} fotos.");
         if (tamano <= 0) throw new ExcepcionNegocio(400, "La foto está vacía.");
         if (tamano > TamanoMaximoFoto) throw new ExcepcionNegocio(400, "Cada foto puede ocupar como mucho 5 MB.");
         var extension = Path.GetExtension(nombre).ToLowerInvariant();
@@ -94,15 +102,20 @@ public sealed class ServicioProductosVendedor(AmasonContext bd, AlmacenAdjuntos 
         var ruta = await almacen.GuardarAsync(contenido, nombre, ct, CarpetaFotos);
         try
         {
-            var foto = new ImagenProducto
+            // Las vistas van en el orden 1 a 4; las demás fotos, detrás
+            var orden = lado >= 0 ? lado + 1 : Math.Max(ServicioModelos3d.Vistas.Length, p.ImagenProducto.Select(i => (int)i.Orden).DefaultIfEmpty(0).Max()) + 1;
+            if (anterior is not null)
             {
-                IdProducto = id, Url = "/api/tienda/fotos/" + ruta[(CarpetaFotos.Length + 1)..],
-                Orden = (short)(p.ImagenProducto.Select(i => (int)i.Orden).DefaultIfEmpty(0).Max() + 1), TextoAlternativo = p.Nombre,
-            };
+                bd.ImagenProducto.Remove(anterior);
+                await bd.SaveChangesAsync(ct);
+            }
+            var foto = new ImagenProducto { IdProducto = id, Url = "/api/tienda/fotos/" + ruta[(CarpetaFotos.Length + 1)..], Orden = (short)orden, TextoAlternativo = p.Nombre };
             bd.ImagenProducto.Add(foto);
-            p.ImagenUrl ??= foto.Url;   // la primera es la que sale en la lista
+            // La de delante es la que sale en la lista; si no hay, la primera que se suba
+            if (lado == 0 || p.ImagenUrl is null || p.ImagenUrl == anterior?.Url) p.ImagenUrl = foto.Url;
             await bd.SaveChangesAsync(ct);
-            return new FotoVendedor(foto.IdImagenProducto, foto.Url);
+            if (anterior is not null) await almacen.BorrarAsync($"{CarpetaFotos}/{anterior.Url[(anterior.Url.LastIndexOf('/') + 1)..]}", CancellationToken.None);
+            return new FotoVendedor(foto.IdImagenProducto, foto.Url, lado >= 0 ? vista : null);
         }
         catch
         {
@@ -156,6 +169,30 @@ public sealed class ServicioProductosVendedor(AmasonContext bd, AlmacenAdjuntos 
         }).ToList();
     }
 
+    /// <summary>
+    /// Lo nuevo para el programa del vendedor desde una fecha (marketplace → empresa): los pedidos de sus productos
+    /// y cada paso del envío de esos pedidos (logística → marketplace). Sin datos del comprador.
+    /// </summary>
+    public async Task<Novedades> NovedadesAsync(int yo, DateTime? desde, CancellationToken ct = default)
+    {
+        var empresa = await EmpresaAsync(yo, ct);
+        var d = Novedades.Desde(desde);
+        var pedidos = await bd.LineaPedido.AsNoTracking()
+            .Where(l => l.IdProductoNavigation.IdEmpresa == empresa && l.IdPedidoNavigation.Fecha > d)
+            .OrderBy(l => l.IdPedidoNavigation.Fecha).Take(Novedades.Maximo)
+            .Select(l => new Novedad("pedido", l.IdPedidoNavigation.Fecha, l.IdPedidoNavigation.Estado,
+                l.IdPaqueteNavigation != null ? l.IdPaqueteNavigation.NumeroSeguimiento : null, l.IdPedido, l.IdProducto,
+                l.IdProductoNavigation.Nombre, l.Cantidad, null))
+            .ToListAsync(ct);
+        var envios = await bd.EventoSeguimiento.AsNoTracking()
+            .Where(e => e.Fecha > d && e.IdPaqueteNavigation.LineaPedido.Any(l => l.IdProductoNavigation.IdEmpresa == empresa))
+            .OrderBy(e => e.Fecha).Take(Novedades.Maximo)
+            .Select(e => new Novedad("envio", e.Fecha, e.Estado, e.IdPaqueteNavigation.NumeroSeguimiento, e.IdPaqueteNavigation.IdPedido,
+                null, null, null, e.Ciudad))
+            .ToListAsync(ct);
+        return Novedades.De(d, pedidos, envios);
+    }
+
     /// <summary>La empresa de quien tiene la sesión, si está aprobada para vender y activa.</summary>
     private async Task<int> EmpresaAsync(int yo, CancellationToken ct) =>
         await bd.Empresa.Where(e => e.IdClienteNavigation!.IdUsuario == yo && e.IdClienteNavigation.Activo != false && e.Activa != false
@@ -184,6 +221,9 @@ public sealed class ServicioProductosVendedor(AmasonContext bd, AlmacenAdjuntos 
         if (d.Stock is not (>= 0 and <= 100000)) throw new ExcepcionNegocio(400, "Escribe cuántas unidades tienes (entre 0 y 100.000).");
         if (d.PesoKg is not (>= 0.01m and < 10000) || decimal.Round(d.PesoKg.Value, 2) != d.PesoKg)
             throw new ExcepcionNegocio(400, "Escribe el peso en kg, con dos decimales como mucho.");
+        foreach (var medida in new[] { d.AltoCm, d.AnchoCm, d.LargoCm })
+            if (medida is not (>= 0.1m and < 10000) || decimal.Round(medida.Value, 2) != medida)
+                throw new ExcepcionNegocio(400, "Escribe el alto, el ancho y el largo en cm, con dos decimales como mucho.");
         if (d.OrigenEnvio is not ("amason" or "vendedor")) throw new ExcepcionNegocio(400, "Elige si el producto está en un almacén de amaSón o en el tuyo.");
         if (d.IdCategoria is { } c && !await bd.Categoria.AnyAsync(x => x.IdCategoria == c, ct)) throw new ExcepcionNegocio(400, "Esa categoría no existe.");
         if (await bd.Producto.AnyAsync(x => x.IdEmpresa == p.IdEmpresa && x.Sku == sku && x.IdProducto != p.IdProducto, ct))
@@ -196,6 +236,7 @@ public sealed class ServicioProductosVendedor(AmasonContext bd, AlmacenAdjuntos 
         p.Precio = d.Precio;
         p.IvaPorcentaje = iva;
         p.PesoKg = d.PesoKg.Value;
+        (p.AltoCm, p.AnchoCm, p.LargoCm) = (d.AltoCm, d.AnchoCm, d.LargoCm);
         p.OrigenEnvio = d.OrigenEnvio;
         return d.Stock.Value;
     }
@@ -210,5 +251,7 @@ public sealed class ServicioProductosVendedor(AmasonContext bd, AlmacenAdjuntos 
 
     private static ProductoVendedor Vista(Producto p) => new(p.IdProducto, p.Sku, p.Nombre, p.Descripcion, p.IdCategoria, p.Precio ?? 0, p.IvaPorcentaje,
         p.Stock ?? 0, p.PesoKg, p.OrigenEnvio, p.Activo != false,
-        p.ImagenProducto.OrderBy(i => i.Orden).Select(i => new FotoVendedor(i.IdImagenProducto, i.Url)).ToList());
+        p.ImagenProducto.OrderBy(i => i.Orden)
+            .Select(i => new FotoVendedor(i.IdImagenProducto, i.Url, i.Orden <= ServicioModelos3d.Vistas.Length ? ServicioModelos3d.Vistas[i.Orden - 1] : null)).ToList(),
+        p.AltoCm, p.AnchoCm, p.LargoCm);
 }

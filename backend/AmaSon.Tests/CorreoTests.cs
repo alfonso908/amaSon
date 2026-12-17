@@ -226,7 +226,8 @@ public class CorreoTests(ApiAmason api) : IClassFixture<ApiAmason>
         Assert.Equal("pendiente", nuevo.Estado);
         await Assert.ThrowsAsync<ExcepcionNegocio>(() =>
             correo.EnviarAsync(3, null, new PeticionCorreo(["alguien.nuevo@ejemplo.com"], "Re: De alguien nuevo", "Hola")));
-        await lista.CambiarEstadoAsync(nuevo.IdContactoExterno, "aprobado", 2);
+        var comoEmpleado = new AmaSon.Aplicacion.Oficina.PeticionEmpleado("Alguien", "Nuevo", null, null, $"alguien.{Guid.NewGuid():N}"[..20], null, "Provisional1", 8, null);
+        await lista.CambiarEstadoAsync(nuevo.IdContactoExterno, "aprobado", 2, default, new AltaContacto("empleado", null, comoEmpleado));
         var revocar = await Assert.ThrowsAsync<ExcepcionNegocio>(() => lista.CambiarEstadoAsync(nuevo.IdContactoExterno, "rechazado", 2));
         Assert.Equal(409, revocar.Estado);
 
@@ -327,7 +328,7 @@ public class CorreoTests(ApiAmason api) : IClassFixture<ApiAmason>
         var sufijo = Guid.NewGuid().ToString("N")[..6];
 
         var cliente = new PeticionRegistroCliente("particular", "Rosa", "Prieto", dni, "", "Provisional1", null, "Calle Sol 3", "Málaga", "29001", null);
-        var idCliente = await lista.AnadirAsync(new PeticionContacto($"rosa.{sufijo}@example.com", null, "cliente", cliente), 2);
+        var idCliente = (await lista.AnadirAsync(new PeticionContacto($"rosa.{sufijo}@example.com", null, "cliente", cliente), 2)).Id;
         var contacto = await bd.ContactoExterno.AsNoTracking().SingleAsync(c => c.IdContactoExterno == idCliente);
         Assert.Equal("aprobado", contacto.Estado);
         Assert.NotNull(contacto.IdCliente);
@@ -336,7 +337,7 @@ public class CorreoTests(ApiAmason api) : IClassFixture<ApiAmason>
         Assert.Null(usuario.FechaAceptacionPrivacidad);
 
         var empleado = new AmaSon.Aplicacion.Oficina.PeticionEmpleado("Iván", "Soto", null, null, $"ivan.{sufijo}", null, "Provisional1", 8, "Comercial");
-        var idEmpleado = await lista.AnadirAsync(new PeticionContacto($"ivan.{sufijo}@example.com", null, "empleado", null, empleado), 2);
+        var idEmpleado = (await lista.AnadirAsync(new PeticionContacto($"ivan.{sufijo}@example.com", null, "empleado", null, empleado), 2)).Id;
         var deEmpleado = await bd.ContactoExterno.AsNoTracking().SingleAsync(c => c.IdContactoExterno == idEmpleado);
         Assert.Equal("Iván Soto", deEmpleado.Nombre);
         Assert.True(await bd.Empleado.AnyAsync(e => e.IdUsuario == deEmpleado.IdUsuario && e.IdUsuarioNavigation.Email == $"ivan.{sufijo}@amason.com"));
@@ -346,6 +347,161 @@ public class CorreoTests(ApiAmason api) : IClassFixture<ApiAmason>
             new PeticionContacto($"otro.{sufijo}@example.com", null, "cliente", cliente with { NifCif = "123" }), 2));
         Assert.Equal(400, mala.Estado);
         Assert.False(await bd.ContactoExterno.AnyAsync(c => c.Email == $"otro.{sufijo}@example.com"));
+
+        // Sin rol no se añade (salvo que el correo ya sea de una cuenta: entonces se enlaza con ella)
+        var sinRol = await Assert.ThrowsAsync<ExcepcionNegocio>(() => lista.AnadirAsync(new PeticionContacto($"sinrol.{sufijo}@example.com", null), 2));
+        Assert.Equal(400, sinRol.Estado);
+        Assert.False(await bd.ContactoExterno.AnyAsync(c => c.Email == $"sinrol.{sufijo}@example.com"));
+    }
+
+    [FactBd]
+    public async Task Para_aprobar_a_alguien_sin_cuenta_hay_que_darle_un_rol_a_la_vez()
+    {
+        using var ambito = api.Services.CreateScope();
+        var (bd, _) = await PrepararAsync(ambito);
+        var recepcion = ambito.ServiceProvider.GetRequiredService<ServicioRecepcion>();
+        var lista = ambito.ServiceProvider.GetRequiredService<ServicioListaConfianza>();
+        var registro = ambito.ServiceProvider.GetRequiredService<ServicioRegistro>();
+        await using var t = await bd.Database.BeginTransactionAsync();
+        var cuenta = await bd.CuentaCorreo.FirstAsync(c => c.Activa == true);
+        var sufijo = Guid.NewGuid().ToString("N")[..6];
+        async Task<AmaSon.Dominio.Entidades.ContactoExterno> PendienteAsync(string email)
+        {
+            await recepcion.ImportarAsync(cuenta, new CorreoEntrante(1, $"<{Guid.NewGuid():N}@fuera>", email, null, "Hola", "Texto",
+                DateTime.Now, [], ["amason.empresa+carlos@gmail.com"]));
+            return await bd.ContactoExterno.AsNoTracking().SingleAsync(c => c.Email == email);
+        }
+        async Task<string> EstadoAsync(int id) => (await bd.ContactoExterno.AsNoTracking().SingleAsync(c => c.IdContactoExterno == id)).Estado;
+
+        // Alguien sin cuenta: sin rol no se aprueba, y si el alta falla tampoco
+        var nuevo = await PendienteAsync($"nuevo.{sufijo}@example.com");
+        Assert.Null((await lista.ListarAsync("pendiente")).Single(c => c.Id == nuevo.IdContactoExterno).Rol);
+        Assert.Equal(400, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => lista.CambiarEstadoAsync(nuevo.IdContactoExterno, "aprobado", 2))).Estado);
+        var malo = new PeticionRegistroCliente("particular", "Nuria", "Gil", "123", "", "Provisional1", null, "Calle Luna 1", "Cádiz", "11001", null);
+        Assert.Equal(400, (await Assert.ThrowsAsync<ExcepcionNegocio>(() =>
+            lista.CambiarEstadoAsync(nuevo.IdContactoExterno, "aprobado", 2, default, new AltaContacto("cliente", malo)))).Estado);
+        Assert.Equal("pendiente", await EstadoAsync(nuevo.IdContactoExterno));
+        Assert.False(await bd.Usuario.AnyAsync(u => u.Email == $"nuevo.{sufijo}@example.com"));
+
+        // Con el rol, se le da de alta y se aprueba a la vez
+        var n = Random.Shared.Next(10_000_000, 99_999_999);
+        var bueno = malo with { NifCif = $"{n}{"TRWAGMYFPDXBNJZSQVHLCKE"[n % 23]}" };
+        await lista.CambiarEstadoAsync(nuevo.IdContactoExterno, "aprobado", 2, default, new AltaContacto("cliente", bueno));
+        var aprobado = await bd.ContactoExterno.AsNoTracking().SingleAsync(c => c.IdContactoExterno == nuevo.IdContactoExterno);
+        Assert.Equal("aprobado", aprobado.Estado);
+        Assert.NotNull(aprobado.IdCliente);
+        Assert.Equal("Cliente", (await lista.ListarAsync("aprobado")).Single(c => c.Id == nuevo.IdContactoExterno).Rol);
+
+        // Alguien que ya tiene cuenta con ese correo se aprueba con el rol que tiene, sin darle otro
+        var cliente = new PeticionRegistroCliente("empresa", "Sur Envíos SL", null, "B12345674", $"sur.{sufijo}@example.com", "Provisional1",
+            null, "Calle Mar 2", "Huelva", "21001", null);
+        await registro.RegistrarClienteAsync(cliente, default, desdeOficina: true);
+        var conCuenta = await PendienteAsync($"sur.{sufijo}@example.com");
+        var empleado = new AmaSon.Aplicacion.Oficina.PeticionEmpleado("Sur", "Envíos", null, null, $"sur.{sufijo}", null, "Provisional1", 8, null);
+        Assert.Equal(409, (await Assert.ThrowsAsync<ExcepcionNegocio>(() =>
+            lista.CambiarEstadoAsync(conCuenta.IdContactoExterno, "aprobado", 2, default, new AltaContacto("empleado", null, empleado)))).Estado);
+        await lista.CambiarEstadoAsync(conCuenta.IdContactoExterno, "aprobado", 2);
+        Assert.Equal("aprobado", await EstadoAsync(conCuenta.IdContactoExterno));
+    }
+
+    [FactBd]
+    public async Task Dar_de_alta_desde_arriba_a_quien_ya_esta_en_la_lista_lo_aprueba_y_su_solicitud_deja_de_estar_pendiente()
+    {
+        using var ambito = api.Services.CreateScope();
+        var (bd, _) = await PrepararAsync(ambito);
+        var lista = ambito.ServiceProvider.GetRequiredService<ServicioListaConfianza>();
+        await using var t = await bd.Database.BeginTransactionAsync();
+        var sufijo = Guid.NewGuid().ToString("N")[..6];
+        var n = Random.Shared.Next(10_000_000, 99_999_999);
+        var cliente = new PeticionRegistroCliente("particular", "Marta", "Ruiz", $"{n}{"TRWAGMYFPDXBNJZSQVHLCKE"[n % 23]}", "", "Provisional1", null, "Calle Sol 5", "Sevilla", "41001", null);
+
+        // Un trabajador pidió el contacto: darle de alta con rol lo aprueba, sin el error de que ya está en la lista
+        var email = $"marta.{sufijo}@example.com";
+        var pedido = await lista.SolicitarAsync(3, new PeticionSolicitudContacto(email, "Marta Ruiz", "Proveedora"));
+        var alta = await lista.AnadirAsync(new PeticionContacto(email, null, "cliente", cliente), 2);
+        Assert.Equal((pedido, false), (alta.Id, alta.ConSuRol));
+        Assert.DoesNotContain(await lista.ListarAsync("pendiente"), c => c.Id == pedido);
+        var aprobado = (await lista.ListarAsync("aprobado")).Single(c => c.Id == pedido);
+        Assert.Equal("Cliente", aprobado.Rol);
+        Assert.Equal("aprobado", (await lista.MisSolicitudesAsync(3)).Single(c => c.Id == pedido).Estado);
+
+        // Ya aprobado y con su rol: se avisa, sin cambiar nada
+        Assert.Equal(409, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => lista.AnadirAsync(new PeticionContacto(email, null, "cliente", cliente), 2))).Estado);
+
+        // Quitado de la lista (revocado): volver a darlo de alta lo aprueba otra vez con el rol que ya tenía
+        await lista.CambiarEstadoAsync(pedido, "revocado", 2);
+        var otraVez = await lista.AnadirAsync(new PeticionContacto(email, null, "cliente", cliente), 2);
+        Assert.Equal((pedido, true), (otraVez.Id, otraVez.ConSuRol));
+        Assert.Equal("aprobado", (await bd.ContactoExterno.AsNoTracking().SingleAsync(c => c.IdContactoExterno == pedido)).Estado);
+        Assert.Equal(1, await bd.Usuario.CountAsync(u => u.Email == email));
+    }
+
+    [FactBd]
+    public async Task A_un_aprobado_sin_cuenta_se_le_da_un_rol_y_al_revocarlo_conserva_su_cuenta()
+    {
+        using var ambito = api.Services.CreateScope();
+        var (bd, _) = await PrepararAsync(ambito);
+        var lista = ambito.ServiceProvider.GetRequiredService<ServicioListaConfianza>();
+        await using var t = await bd.Database.BeginTransactionAsync();
+        var sufijo = Guid.NewGuid().ToString("N")[..6];
+
+        // Como los que se aprobaron cuando se podía añadir solo el correo: aprobado y sin cuenta
+        var viejo = new AmaSon.Dominio.Entidades.ContactoExterno
+        {
+            Email = $"alfonso.{sufijo}@example.com", Origen = "manual", Estado = "aprobado", RevisadoPor = 2, FechaAlta = DateTime.Now,
+        };
+        bd.ContactoExterno.Add(viejo);
+        await bd.SaveChangesAsync();
+        // Darle de alta desde arriba sin sus datos no hace nada: hacen falta los datos del rol
+        Assert.Equal(400, (await Assert.ThrowsAsync<ExcepcionNegocio>(() =>
+            lista.AnadirAsync(new PeticionContacto(viejo.Email, null, "cliente"), 2))).Estado);
+
+        var empleado = new AmaSon.Aplicacion.Oficina.PeticionEmpleado("Alfonso", "Mata", null, null, $"alfonso.{sufijo}", null, "Provisional1", 8, null);
+        Assert.Equal(400, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => lista.DarRolAsync(viejo.IdContactoExterno, new AltaContacto(null), 2))).Estado);
+        await lista.DarRolAsync(viejo.IdContactoExterno, new AltaContacto("empleado", null, empleado), 2);
+        var conRol = await bd.ContactoExterno.AsNoTracking().SingleAsync(c => c.IdContactoExterno == viejo.IdContactoExterno);
+        Assert.Equal("aprobado", conRol.Estado);
+        Assert.Equal("Ventas", (await lista.ListarAsync("aprobado")).Single(c => c.Id == viejo.IdContactoExterno).Rol);
+        Assert.Equal(409, (await Assert.ThrowsAsync<ExcepcionNegocio>(() =>
+            lista.DarRolAsync(viejo.IdContactoExterno, new AltaContacto("empleado", null, empleado), 2))).Estado);
+
+        // Revocar solo quita el correo: la cuenta sigue activa, y al volver a aprobarlo recupera su rol sin pedir nada
+        await lista.CambiarEstadoAsync(viejo.IdContactoExterno, "revocado", 2);
+        Assert.True(await bd.Usuario.AnyAsync(u => u.IdUsuario == conRol.IdUsuario && u.Activo == true));
+        Assert.Equal(409, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => lista.DarRolAsync(viejo.IdContactoExterno, new AltaContacto("cliente"), 2))).Estado);
+        await lista.CambiarEstadoAsync(viejo.IdContactoExterno, "aprobado", 2);
+        var deNuevo = await bd.ContactoExterno.AsNoTracking().SingleAsync(c => c.IdContactoExterno == viejo.IdContactoExterno);
+        Assert.Equal(("aprobado", conRol.IdUsuario), (deNuevo.Estado, deNuevo.IdUsuario));
+    }
+
+    [FactBd]
+    public async Task Dar_de_alta_desde_arriba_a_un_revocado_sin_cuenta_le_da_el_rol_elegido()
+    {
+        using var ambito = api.Services.CreateScope();
+        var (bd, _) = await PrepararAsync(ambito);
+        var lista = ambito.ServiceProvider.GetRequiredService<ServicioListaConfianza>();
+        await using var t = await bd.Database.BeginTransactionAsync();
+        var sufijo = Guid.NewGuid().ToString("N")[..6];
+
+        // Como Alfonso: llegó un correo suyo, se aprobó y luego se revocó; nunca tuvo cuenta
+        var revocado = new AmaSon.Dominio.Entidades.ContactoExterno
+        {
+            Email = $"alfonso.bajo.{sufijo}@example.com", Nombre = "Alfonso", Origen = "correo_recibido", Estado = "revocado", RevisadoPor = 2, FechaAlta = DateTime.Now,
+        };
+        bd.ContactoExterno.Add(revocado);
+        await bd.SaveChangesAsync();
+
+        // Sin rol no se puede, y nada cambia
+        Assert.Equal(400, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => lista.AnadirAsync(new PeticionContacto(revocado.Email, null), 2))).Estado);
+        Assert.Equal("revocado", (await bd.ContactoExterno.AsNoTracking().SingleAsync(c => c.IdContactoExterno == revocado.IdContactoExterno)).Estado);
+
+        // Con el rol de Logística: se le da de alta y se aprueba el mismo contacto (no se crea otro)
+        var logistica = new AmaSon.Aplicacion.Oficina.PeticionEmpleado("Alfonso", "Mata", null, null, $"alfonso.mata.{sufijo}", null, "Provisional1", 4, null);
+        var alta = await lista.AnadirAsync(new PeticionContacto(revocado.Email, null, "empleado", null, logistica), 2);
+        Assert.Equal((revocado.IdContactoExterno, false), (alta.Id, alta.ConSuRol));
+        Assert.Equal("aprobado", (await bd.ContactoExterno.AsNoTracking().SingleAsync(c => c.IdContactoExterno == alta.Id)).Estado);
+        Assert.Equal("Logistica", (await lista.ListarAsync("aprobado")).Single(c => c.Id == alta.Id).Rol);
+        Assert.Equal(1, await bd.ContactoExterno.CountAsync(c => c.Email == revocado.Email));
     }
 
     [FactBd]

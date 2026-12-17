@@ -1,5 +1,6 @@
 using AmaSon.Aplicacion.Comun;
 using AmaSon.Infraestructura.Datos;
+using AmaSon.Infraestructura.Geo;
 using Microsoft.EntityFrameworkCore;
 
 namespace AmaSon.Aplicacion.Logistica;
@@ -20,7 +21,7 @@ public sealed record VehiculoMapa(int Id, string Matricula, string Tipo, string 
 public sealed record Mapa(DateOnly Fecha, double DesvioMaxKm, List<RutaMapa> Rutas, List<VehiculoMapa> Vehiculos);
 
 /// <summary>Panel de logística: dónde está cada furgoneta, qué le queda por entregar y si se ha salido de su ruta.</summary>
-public sealed class ServicioMapa(AmasonContext bd, ServicioPosiciones posiciones)
+public sealed class ServicioMapa(AmasonContext bd, ServicioPosiciones posiciones, TrazadoCalles calles)
 {
     public async Task<Mapa> DelDiaAsync(DateOnly fecha, CancellationToken ct = default)
     {
@@ -58,6 +59,8 @@ public sealed class ServicioMapa(AmasonContext bd, ServicioPosiciones posiciones
                         $"{p.DireccionDestino}, {p.CpDestino}", p.HoraEstimada, parada?.Item1, parada?.Item2);
                 })]);
         }).ToList();
+        // La línea de cada ruta, por las calles (como en la app del repartidor)
+        lista = [.. await Task.WhenAll(lista.Select(async r => r with { RecorridoPrevisto = await calles.PorCallesAsync(r.RecorridoPrevisto, ct) }))];
 
         var vehiculos = await bd.Vehiculo.AsNoTracking().OrderBy(v => v.IdVehiculo)
             .Select(v => new VehiculoMapa(v.IdVehiculo, v.Matricula, v.Tipo, v.Estado, v.CapacidadKg)).ToListAsync(ct);

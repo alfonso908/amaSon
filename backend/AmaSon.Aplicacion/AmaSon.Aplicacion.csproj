@@ -10,6 +10,13 @@
     <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.25.0" />
     <PackageReference Include="QuestPDF" Version="2026.9.2" />
+    <PackageReference Include="SkiaSharp" Version="4.159.0" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Copia de respaldo de los textos: lo que aún no esté cargado en la base sale de aquí -->
+    <EmbeddedResource Include="..\..\database\textos.sql" LogicalName="textos.sql" />
   </ItemGroup>
 
   <PropertyGroup>

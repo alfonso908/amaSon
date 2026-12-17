@@ -272,6 +272,8 @@ export interface ContactoExterno {
   /** Quién pidió añadirlo y por qué, si lo pidió un trabajador. */
   solicitadoPor: string | null;
   motivo: string | null;
+  /** Rol de la cuenta de amaSón que ya tiene; null si no tiene (para aprobarlo hay que darle uno). */
+  rol: string | null;
 }
 
 // Tienda

@@ -44,7 +44,7 @@ public sealed class MarketplaceTests : IDisposable
 
     private static PeticionVenta Peticion(string? cp = "28013") => new("Ropa de trabajo", "Calle del Almacén 5", "Madrid", cp);
     private static DatosProductoVendedor Chaleco(int stock = 10, int? visto = null, string origen = "vendedor", decimal? precio = 20) =>
-        new(null, "Chaleco", "Reflectante", null, precio, 21, stock, visto, 0.5m, origen);
+        new(null, "Chaleco", "Reflectante", null, precio, 21, stock, visto, 0.5m, origen, 30, 20, 2);
 
     private async Task AprobarAsync(int vendedora = Vendedora)
     {
@@ -128,6 +128,36 @@ public sealed class MarketplaceTests : IDisposable
     }
 
     [Fact]
+    public async Task Con_la_foto_de_cada_lado_y_las_medidas_la_tienda_da_su_modelo_3d()
+    {
+        await AprobarAsync();
+        Assert.Equal(400, await Estado(() => Productos.CrearAsync(Vendedora, Chaleco() with { LargoCm = null })));
+        var id = await Productos.CrearAsync(Vendedora, Chaleco());
+        var web = api.CreateClient();
+        Assert.Equal(HttpStatusCode.NotFound, (await web.GetAsync($"/api/tienda/productos/{id}/modelo")).StatusCode);
+
+        // Una foto más va detrás de las cuatro vistas; la de delante pasa a ser la principal
+        var otra = await Productos.SubirFotoAsync(Vendedora, id, "otra.png", Png.Length, new MemoryStream(Png));
+        var delante = await Productos.SubirFotoAsync(Vendedora, id, "d.png", Png.Length, new MemoryStream(Png), vista: "delante");
+        var arriba = await Productos.SubirFotoAsync(Vendedora, id, "a.png", Png.Length, new MemoryStream(Png), vista: "arriba");
+        Assert.Equal(400, await Estado(() => Productos.SubirFotoAsync(Vendedora, id, "x.png", Png.Length, new MemoryStream(Png), vista: "lado")));
+        // Otra de arriba sustituye a la que había
+        var arriba2 = await Productos.SubirFotoAsync(Vendedora, id, "a2.png", Png.Length, new MemoryStream(Png), vista: "arriba");
+        var mio = (await Productos.ListarAsync(Vendedora)).Single();
+        Assert.Equal([("delante", delante.Url), ("arriba", arriba2.Url), (null, otra.Url)], mio.Fotos.Select(f => (f.Vista, f.Url)));
+        Assert.Equal((30m, 20m, 2m), (mio.AltoCm!.Value, mio.AnchoCm!.Value, mio.LargoCm!.Value));
+        Assert.Equal(HttpStatusCode.NotFound, (await web.GetAsync(arriba.Url)).StatusCode);
+        Assert.Equal(delante.Url, (await Servicio<ServicioCatalogo>().FichaAsync(id, null)).Producto.ImagenUrl);
+
+        var respuesta = await web.GetAsync($"/api/tienda/productos/{id}/modelo");
+        Assert.True(respuesta.IsSuccessStatusCode, await respuesta.Content.ReadAsStringAsync());
+        var modelo = await respuesta.Content.ReadFromJsonAsync<ModeloProducto>();
+        Assert.Equal((20d, 30d, 2d), (modelo!.Modelo.Ancho, modelo.Modelo.Alto, modelo.Modelo.Largo));
+        Assert.Equal(new Dictionary<string, string> { ["delante"] = delante.Url, ["arriba"] = arriba2.Url }, modelo.Fotos);
+        Assert.NotEmpty(Convert.FromBase64String(modelo.Modelo.Caras));
+    }
+
+    [Fact]
     public async Task La_api_pide_sesion_y_el_permiso_de_empresas()
     {
         Assert.Equal(HttpStatusCode.Unauthorized, (await api.CreateClient().GetAsync("/api/vendedor/productos")).StatusCode);
@@ -143,7 +173,7 @@ public class MarketplaceBdTests(ApiAmason api) : IClassFixture<ApiAmason>
     private const int ModaSur = 14, Lucia = 11, Laura = 2, Carlos = 3, Pedro = 7;
 
     private static DatosProductoVendedor Datos(string nombre, int stock, string origen, int? visto = null) =>
-        new(null, nombre, null, null, 20, 21, stock, visto, 0.5m, origen);
+        new(null, nombre, null, null, 20, 21, stock, visto, 0.5m, origen, 30, 20, 2);
 
     [FactBd]
     public async Task El_envio_sale_del_almacen_que_dice_el_producto()
@@ -174,10 +204,17 @@ public class MarketplaceBdTests(ApiAmason api) : IClassFixture<ApiAmason>
         await bd.SaveChangesAsync();
         foreach (var id in new[] { 1, enCasa, enAmason }) await carrito.CambiarAsync(Lucia, new(id, 2), "domicilio");
         var pedidos = s.GetRequiredService<ServicioPedidos>();
+        var antes = DateTime.Now.AddSeconds(-1);
         var idPedido = (await pedidos.CrearAsync(Lucia, new("domicilio", 1, null, null, "Lucía", "600111222", "efectivo", null, null))).IdPedido;
         bd.ChangeTracker.Clear();
         var paquetes = await bd.Paquete.AsNoTracking().Include(p => p.LineaPedido).Where(p => p.IdPedido == idPedido).OrderBy(p => p.IdPaquete).ToListAsync();
         Assert.Equal(2, paquetes.Count);
+
+        // Logística se entera en su campana: un aviso por paquete, y el del almacén del vendedor dice dónde recogerlo
+        var avisos = await bd.Alerta.AsNoTracking().Where(a => a.IdPaquete != null && paquetes.Select(p => p.IdPaquete).Contains(a.IdPaquete.Value)).ToListAsync();
+        Assert.Equal(2, avisos.Count);
+        Assert.All(avisos, a => Assert.NotNull(a.IdDepartamento));
+        Assert.Contains("Calle del Almacén 5", avisos.Single(a => a.IdPaquete == paquetes[1].IdPaquete).Mensaje);
         Assert.Null(paquetes[0].DireccionOrigen);
         Assert.Equal([1, enAmason], paquetes[0].LineaPedido.Select(l => l.IdProducto).Order());
         Assert.Equal(("Calle del Almacén 5, Madrid", "28045", empresa.IdEmpresa), (paquetes[1].DireccionOrigen, paquetes[1].CpOrigen, paquetes[1].IdEmpresa));
@@ -238,6 +275,13 @@ public class MarketplaceBdTests(ApiAmason api) : IClassFixture<ApiAmason>
         Assert.Equal("recogida", (await reparto.HoyAsync(Pedro)).Ruta!.Paradas.Single(p => p.Tipo == TipoParada.Recogida).Estado);
         bd.ChangeTracker.Clear();
         Assert.Equal("en_reparto", (await productos.PedidosAsync(ModaSur)).Single(v => v.IdProducto == enCasa).EstadoEnvio);
+
+        // El programa del vendedor pregunta qué hay de nuevo: sus dos ventas y el paso a reparto, en orden
+        var novedades = await productos.NovedadesAsync(ModaSur, antes);
+        Assert.Equal(new[] { enAmason, enCasa }.Order(), novedades.Cambios.Where(c => c.Tipo == "pedido").Select(c => c.IdProducto!.Value).Order());
+        Assert.Contains(novedades.Cambios, c => c.Tipo == "envio" && c.Estado == "en_reparto" && c.NumeroSeguimiento == paquetes[1].NumeroSeguimiento);
+        Assert.Equal(novedades.Cambios.Max(c => c.Fecha), novedades.Hasta);
+        Assert.Empty((await productos.NovedadesAsync(ModaSur, novedades.Hasta)).Cambios);
     }
 
     [FactBd]

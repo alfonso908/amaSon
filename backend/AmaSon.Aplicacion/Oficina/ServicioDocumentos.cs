@@ -129,6 +129,28 @@ public sealed class ServicioDocumentos(AmasonContext bd, AlmacenAdjuntos almacen
         }
     }
 
+    /// <summary>
+    /// Guarda en Archivos un fichero que genera la aplicación (por ejemplo, el PDF de una factura) en la carpeta elegida.
+    /// Si ya hay uno con ese nombre en esa carpeta, se guarda como versión nueva de ese documento en vez de duplicarlo.
+    /// </summary>
+    public async Task<int> GuardarGeneradoAsync(int yo, string nombre, string tipo, int? departamento, string? carpeta, byte[] contenido, string fichero,
+        CancellationToken ct = default)
+    {
+        var q = await QuienAsync(yo, ct);
+        var dep = departamento ?? q.Departamento ?? throw new ExcepcionNegocio(400, "Elige el departamento.");
+        var destino = Ruta(dep, Carpeta(carpeta)) + "/";
+        var mismos = await bd.Documento.AsNoTracking()
+            .Where(d => d.Nombre == nombre && d.Tipo == tipo && d.IdDepartamento == dep && !d.Eliminado && d.RutaFichero.StartsWith(destino))
+            .Select(d => new { d.IdDocumento, d.RutaFichero }).ToListAsync(ct);
+        var ya = mismos.FirstOrDefault(d => !d.RutaFichero[destino.Length..].Contains('/'));   // en esa carpeta, no en una de dentro
+        if (ya is not null)
+        {
+            await NuevaVersionAsync(yo, ya.IdDocumento, new MemoryStream(contenido), fichero, contenido.LongLength, ct);
+            return ya.IdDocumento;
+        }
+        return await SubirAsync(yo, nombre, tipo, dep, new MemoryStream(contenido), fichero, contenido.LongLength, ct, carpeta);
+    }
+
     /// <summary>Un fichero nuevo es una versión nueva: el trigger sube el número y guarda la anterior en documento_version.</summary>
     public async Task<int> NuevaVersionAsync(int yo, int id, Stream contenido, string fichero, long tamano, CancellationToken ct = default)
     {

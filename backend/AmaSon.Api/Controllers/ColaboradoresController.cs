@@ -38,6 +38,11 @@ public sealed class EmpresaController(ServicioEmpresa empresa) : ControllerBase
 {
     [HttpGet("facturas")]
     public Task<FacturasEmpresa> Facturas(CancellationToken ct) => empresa.FacturasAsync(User.IdUsuario()!.Value, ct);
+
+    /// <summary>Pasos del seguimiento de sus paquetes desde una fecha, para el programa de la empresa (docs/api-empresas.md).</summary>
+    [HttpGet("novedades")]
+    public Task<Novedades> Novedades([FromQuery] DateTime? desde, CancellationToken ct) =>
+        empresa.NovedadesAsync(User.IdUsuario()!.Value, desde, ct);
 }
 
 /// <summary>Altas de puntos de recogida, desde logística.</summary>

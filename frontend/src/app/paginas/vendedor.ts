@@ -29,7 +29,13 @@ interface SolicitudVenta {
 interface Foto {
   id: number;
   url: string;
+  /** Lado del producto (de ellas sale el modelo 3D) o null si es una foto más. */
+  vista: Vista | null;
 }
+
+/** Las cuatro fotos que hacen falta para generar el modelo 3D del producto. */
+const VISTAS = ['delante', 'detras', 'arriba', 'abajo'] as const;
+type Vista = (typeof VISTAS)[number];
 
 type Origen = 'amason' | 'vendedor';
 
@@ -46,6 +52,9 @@ interface ProductoVendedor {
   origenEnvio: Origen;
   activo: boolean;
   fotos: Foto[];
+  altoCm: number | null;
+  anchoCm: number | null;
+  largoCm: number | null;
 }
 
 interface LineaVendida {
@@ -76,6 +85,7 @@ export function errorFotos(ficheros: Pick<File, 'name' | 'size'>[], ya = 0): str
 const fichaVacia = () => ({
   sku: '', nombre: '', descripcion: '', idCategoria: null as number | null, precio: null as number | null, ivaPorcentaje: 21, stock: null as number | null,
   pesoKg: null as number | null, origenEnvio: '' as Origen | '',
+  altoCm: null as number | null, anchoCm: null as number | null, largoCm: null as number | null,
 });
 
 /**
@@ -145,6 +155,12 @@ const fichaVacia = () => ({
                       <input id="v-peso" name="peso" type="number" min="0.01" step="0.01" [(ngModel)]="ficha.pesoKg" campoError="pesoKg" [errores]="errores" /></div>
                   </div>
                   <div class="formulario__fila">
+                    @for (m of medidas; track m) {
+                      <div class="campo"><label [for]="'v-' + m">{{ 'vender.medida.' + m.slice(0, -2) | t }}</label>
+                        <input [id]="'v-' + m" [name]="m" type="number" min="0.1" step="0.01" [(ngModel)]="ficha[m]" [campoError]="m" [errores]="errores" /></div>
+                    }
+                  </div>
+                  <div class="formulario__fila">
                     <div class="campo"><label for="v-cat">{{ 'admin.campo.categoria' | t }}</label>
                       <select id="v-cat" name="categoria" [(ngModel)]="ficha.idCategoria">
                         <option [ngValue]="null">{{ 'admin.sin_categoria' | t }}</option>
@@ -161,11 +177,25 @@ const fichaVacia = () => ({
                     }
                     @if (errores.de('origen'); as e) {<p class="error-campo" role="alert">{{ e }}</p>}
                   </fieldset>
+                  <fieldset>
+                    <legend>{{ 'vender.vistas' | t }}</legend>
+                    <p class="pequeno secundario" id="v-vistas-ayuda">{{ 'vender.vistas.ayuda' | t }}</p>
+                    <div class="vistas">
+                      @for (v of vistas; track v) {
+                        <div class="campo vista">
+                          <label [for]="'v-vista-' + v">{{ 'vender.vista.' + v | t }}</label>
+                          @if (fotoDe(v); as f) {<app-imagen-producto [url]="f.url" [nombre]="ficha.nombre" />}
+                          <input [id]="'v-vista-' + v" type="file" accept=".jpg,.jpeg,.png,.webp" aria-describedby="v-vistas-ayuda"
+                                 (change)="elegirVista(v, $event)" [campoError]="'vista_' + v" [errores]="errores" />
+                        </div>
+                      }
+                    </div>
+                  </fieldset>
                   <div class="campo">
                     <label for="v-fotos">{{ 'vender.fotos' | t }} <span class="secundario">{{ 'comun.campo.opcional' | t }}</span></label>
-                    @if (editando()?.fotos?.length) {
+                    @if (otrasFotos().length) {
                       <ul class="fotos">
-                        @for (f of editando()!.fotos; track f.id; let n = $index) {
+                        @for (f of otrasFotos(); track f.id; let n = $index) {
                           <li><app-imagen-producto [url]="f.url" [nombre]="ficha.nombre" />
                             <button type="button" class="boton boton--texto" [disabled]="ocupado()" (click)="borrarFoto(f)">{{ 'vender.fotos.borrar' | t }}<span class="solo-lectores"> {{ n + 1 }}</span></button></li>
                         }
@@ -269,6 +299,8 @@ const fichaVacia = () => ({
     .producto__acciones { display: flex; flex-wrap: wrap; gap: 0.5rem; }
     .opcion { display: flex; gap: 0.625rem; align-items: flex-start; min-height: 44px; padding-block: 0.375rem; cursor: pointer; }
     .opcion input { flex: none; margin-top: 0.2rem; }
+    .vistas { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: 1rem; }
+    .vista app-imagen-producto { max-width: 8rem; }
     .fotos { display: grid; grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr)); gap: 0.75rem; }
     @media (max-width: 40rem) {
       .producto { grid-template-columns: 4.5rem minmax(0, 1fr); }
@@ -281,6 +313,10 @@ export class Vender {
   private readonly confirmacion = inject(Confirmacion);
 
   protected readonly origenes: Origen[] = ['amason', 'vendedor'];
+  protected readonly vistas = VISTAS;
+  protected readonly medidas = ['altoCm', 'anchoCm', 'largoCm'] as const;
+  /** Las fotos de cada lado elegidas en el formulario, que se suben al guardar. */
+  private vistasElegidas: Partial<Record<Vista, File>> = {};
   protected readonly solicitud = signal<SolicitudVenta | null>(null);
   protected readonly productos = signal<ProductoVendedor[]>([]);
   protected readonly pedidos = signal<LineaVendida[]>([]);
@@ -352,12 +388,29 @@ export class Vender {
     this.errorAccion.set(null);
     this.hecho.set(null);
     this.ficha = p
-      ? { sku: p.sku, nombre: p.nombre, descripcion: p.descripcion ?? '', idCategoria: p.idCategoria, precio: p.precio, ivaPorcentaje: p.ivaPorcentaje, stock: p.stock, pesoKg: p.pesoKg, origenEnvio: p.origenEnvio }
+      ? { sku: p.sku, nombre: p.nombre, descripcion: p.descripcion ?? '', idCategoria: p.idCategoria, precio: p.precio, ivaPorcentaje: p.ivaPorcentaje, stock: p.stock, pesoKg: p.pesoKg, origenEnvio: p.origenEnvio,
+          altoCm: p.altoCm, anchoCm: p.anchoCm, largoCm: p.largoCm }
       : fichaVacia();
     this.editando.set(p);
+    this.vistasElegidas = {};
     this.abierto.set(true);
     if (!this.categorias().length)
       this.http.get<{ id: number; nombre: string }[]>('/api/tienda/categorias').subscribe({ next: (c) => this.categorias.set(c), error: () => undefined });
+  }
+
+  /** La foto de ese lado que ya tiene el producto. */
+  protected fotoDe(v: Vista): Foto | undefined {
+    return this.editando()?.fotos.find((f) => f.vista === v);
+  }
+
+  protected otrasFotos(): Foto[] {
+    return this.editando()?.fotos.filter((f) => !f.vista) ?? [];
+  }
+
+  protected elegirVista(v: Vista, e: Event): void {
+    const fichero = (e.target as HTMLInputElement).files?.[0];
+    if (fichero) this.vistasElegidas[v] = fichero;
+    else delete this.vistasElegidas[v];
   }
 
   protected cerrar(): void {
@@ -372,7 +425,14 @@ export class Vender {
     const bien = this.errores.comprobar({
       nombre: revisar(f.nombre, obligatorio), precio: revisar(f.precio, obligatorio, numero({ min: 0.01, max: 100_000, decimales: 2 })),
       stock: revisar(f.stock, obligatorio, numero({ min: 0, max: 100_000 })), pesoKg: revisar(f.pesoKg, obligatorio, numero({ min: 0.01, max: 9999.99, decimales: 2 })),
-      fotos: errorFotos(fotos, antes?.fotos.length ?? 0), origen: f.origenEnvio ? null : t('vender.origen.falta'),
+      fotos: errorFotos(fotos, VISTAS.length + this.otrasFotos().length), origen: f.origenEnvio ? null : t('vender.origen.falta'),
+      ...Object.fromEntries(this.medidas.map((m) => [m, revisar(f[m], obligatorio, numero({ min: 0.1, max: 9999.99, decimales: 2 }))])),
+      // Las cuatro fotos son obligatorias: sin ellas no se puede generar el modelo 3D
+      ...Object.fromEntries(VISTAS.map((v) => {
+        const elegida = this.vistasElegidas[v];
+        const error = elegida ? errorFotos([elegida]) : this.fotoDe(v) ? null : t('vender.vista.falta');
+        return ['vista_' + v, error];
+      })),
     });
     if (!bien) return;
     // Al editar va también el stock que se veía: la API solo aplica la diferencia y no pisa lo vendido entretanto
@@ -382,6 +442,11 @@ export class Vender {
       if (antes) await firstValueFrom(this.http.put(`/api/vendedor/productos/${id}`, cuerpo));
       else id = (await firstValueFrom(this.http.post<{ id: number }>('/api/vendedor/productos', cuerpo))).id;
       try {
+        for (const [vista, foto] of Object.entries(this.vistasElegidas)) {
+          const datos = new FormData();
+          datos.append('fichero', foto, foto.name);
+          await firstValueFrom(this.http.post(`/api/vendedor/productos/${id}/fotos`, datos, { params: { vista } }));
+        }
         for (const foto of fotos) {
           const datos = new FormData();
           datos.append('fichero', foto, foto.name);

@@ -26,6 +26,10 @@ if (!builder.Environment.IsEnvironment("Testing"))
         if (ArchivoEnv.Valor(builder.Environment.ContentRootPath, env) is { } valor)
             builder.Configuration[$"Ftp:{clave}"] = valor;
 
+// La clave de las rutas por calles (OpenRouteService), la misma que usa la app móvil
+if (!builder.Environment.IsEnvironment("Testing") && ArchivoEnv.Valor(builder.Environment.ContentRootPath, "ORS_CLAVE") is { } ors)
+    builder.Configuration["OpenRouteService:ApiKey"] = ors;
+
 builder.Services.AddAplicacion(builder.Configuration);
 // Un campo con un formato que no es el suyo (letras en un número, una fecha a medias) o un fichero que no llega
 builder.Services.AddControllers().ConfigureApiBehaviorOptions(o => o.InvalidModelStateResponseFactory = _ =>
@@ -61,6 +65,8 @@ if (args is ["subir-ficheros-ftp"])
 
 // Falla al arrancar, y no en el primer login, si falta el secreto de JWT
 app.Services.GetRequiredService<IOptions<OpcionesJwt>>().Value.ClaveFirma();
+// Deja abierta una conexión con el FTP para que la primera pantalla de archivos no espere a conectarse
+_ = app.Services.GetRequiredService<AmaSon.Infraestructura.Correo.AlmacenAdjuntos>().CalentarAsync();
 
 app.UseMiddleware<CajaNegraMiddleware>();
 app.UseMiddleware<ErroresMiddleware>();

@@ -32,6 +32,12 @@ public sealed class TiendaController(ServicioCatalogo catalogo, ServicioCarrito 
     [AllowAnonymous]
     public Task<FichaProducto> Producto(int id, CancellationToken ct) => catalogo.FichaAsync(id, User.IdUsuario(), ct);
 
+    /// <summary>El producto en 3D, generado de sus fotos (delante, detrás, arriba y abajo) y sus medidas.</summary>
+    [HttpGet("productos/{id:int}/modelo")]
+    [AllowAnonymous]
+    [SinCajaNegra]
+    public Task<ModeloProducto> Modelo(int id, [FromServices] ServicioModelos3d modelos, CancellationToken ct) => modelos.ModeloAsync(id, ct);
+
     [HttpPut("productos/{id:int}/resena")]
     [Authorize]
     [Accion("valorar_producto", "resena")]
