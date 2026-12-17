@@ -26,6 +26,10 @@ if (!builder.Environment.IsEnvironment("Testing"))
         if (ArchivoEnv.Valor(builder.Environment.ContentRootPath, env) is { } valor)
             builder.Configuration[$"Ftp:{clave}"] = valor;
 
+// La clave de las rutas por calles (OpenRouteService), la misma que usa la app móvil
+if (!builder.Environment.IsEnvironment("Testing") && ArchivoEnv.Valor(builder.Environment.ContentRootPath, "ORS_CLAVE") is { } ors)
+    builder.Configuration["OpenRouteService:ApiKey"] = ors;
+
 builder.Services.AddAplicacion(builder.Configuration);
 // Un campo con un formato que no es el suyo (letras en un número, una fecha a medias) o un fichero que no llega
 builder.Services.AddControllers().ConfigureApiBehaviorOptions(o => o.InvalidModelStateResponseFactory = _ =>

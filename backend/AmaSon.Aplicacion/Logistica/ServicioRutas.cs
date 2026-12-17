@@ -64,7 +64,7 @@ public sealed record PruebaEntrega(
 /// mientras están planificadas. Las direcciones se sitúan en el mapa con Nominatim al proponer o añadir una parada;
 /// las coordenadas de cada parada quedan en ruta.recorrido_previsto (punto 0 el almacén, punto i la parada i).
 /// </summary>
-public sealed class ServicioRutas(AmasonContext bd, GeocodificadorNominatim geo, AlmacenAdjuntos almacen)
+public sealed class ServicioRutas(AmasonContext bd, GeocodificadorNominatim geo, AlmacenAdjuntos almacen, TrazadoCalles calles)
 {
     private static readonly string[] Disponibilidades = ["disponible", "baja", "vacaciones"];
 
@@ -95,6 +95,7 @@ public sealed class ServicioRutas(AmasonContext bd, GeocodificadorNominatim geo,
                 r.RevisadaPorNavigation is { } rev ? Nombre(rev.IdUsuarioNavigation) : null, paradas,
                 rec?.Puntos.Select(x => new[] { x.Lat, x.Lng }).ToArray() ?? []);
         }).ToList();
+        lista = [.. await Task.WhenAll(lista.Select(async r => r with { Recorrido = await calles.PorCallesAsync(r.Recorrido, ct) }))];
 
         var paquetes = await PaquetesSinRuta(fecha).AsNoTracking().OrderBy(p => p.IdPaquete).ToListAsync(ct);
         var devoluciones = await DevolucionesSinRuta().AsNoTracking().Include(d => d.IdPaqueteNavigation).Include(d => d.IdPuntoNavigation)

@@ -2,6 +2,7 @@ using AmaSon.Aplicacion.Comun;
 using AmaSon.Dominio.Entidades;
 using AmaSon.Infraestructura.Correo;
 using AmaSon.Infraestructura.Datos;
+using AmaSon.Infraestructura.Geo;
 using Microsoft.EntityFrameworkCore;
 
 namespace AmaSon.Aplicacion.Logistica;
@@ -40,7 +41,7 @@ public sealed record ResultadoFin(List<string> SinEntregar, int DevolucionesReci
 /// El repartidor solo trabaja con su ruta de hoy. Cada escaneo del QR registra un evento de seguimiento
 /// (los triggers cambian el estado del paquete y comprueban que el cambio es posible).
 /// </summary>
-public sealed class ServicioReparto(AmasonContext bd, ServicioMapa mapa, AlmacenAdjuntos almacen)
+public sealed class ServicioReparto(AmasonContext bd, ServicioMapa mapa, AlmacenAdjuntos almacen, TrazadoCalles calles)
 {
     public const int MaxBytesFirma = 300 * 1024;
     private static readonly string[] TiposIncidencia = ["ausente", "direccion_incorrecta", "rechazado", "danado", "perdido", "otro"];
@@ -86,7 +87,8 @@ public sealed class ServicioReparto(AmasonContext bd, ServicioMapa mapa, Almacen
             .ToList();
 
         return new RepartoHoy(new RutaReparto(ruta.IdRuta, ruta.Fecha, ruta.Estado, ruta.RevisadaPor is not null, ruta.IdVehiculoNavigation.Matricula,
-            ruta.HoraInicio, ruta.HoraFin, (double?)ruta.DistanciaKm, rec?.Puntos.Select(x => new[] { x.Lat, x.Lng }).ToArray() ?? [], paradas), avisos);
+            ruta.HoraInicio, ruta.HoraFin, (double?)ruta.DistanciaKm,
+            await calles.PorCallesAsync(rec?.Puntos.Select(x => new[] { x.Lat, x.Lng }).ToArray() ?? [], ct), paradas), avisos);
     }
 
     /// <summary>Sale la ruta: los paquetes ya cargados (escaneados) pasan a "en reparto".</summary>

@@ -46,6 +46,11 @@ public static class DependenciasInfraestructura
             c.Timeout = TimeSpan.FromSeconds(5);
             c.DefaultRequestHeaders.UserAgent.ParseAdd("amason-app/1.0");   // Nominatim exige identificar la aplicación
         });
+        servicios.AddHttpClient<TrazadoCalles>(c =>
+        {
+            c.BaseAddress = new Uri((config["OpenRouteService:Url"] ?? "https://api.heigit.org/").TrimEnd('/') + "/");
+            c.Timeout = TimeSpan.FromSeconds(8);
+        });
         return servicios;
     }
 }
