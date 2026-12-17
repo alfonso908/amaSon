@@ -72,8 +72,8 @@ public sealed class ServicioMapa(AmasonContext bd, ServicioPosiciones posiciones
                    ?? throw new ExcepcionNegocio(404, "No existe esa ruta.");
         if (ruta.Estado != "planificada")
             throw new ExcepcionNegocio(409, "Esta ruta ya ha salido o está finalizada.");
-        if (ruta.Fecha != DateOnly.FromDateTime(DateTime.Now))
-            throw new ExcepcionNegocio(409, "Solo se pueden iniciar las rutas de hoy.");
+        if (ruta.Fecha > DateOnly.FromDateTime(DateTime.Now))
+            throw new ExcepcionNegocio(409, "Esta ruta es de otro día: todavía no se puede iniciar.");
         if (ruta.IdVehiculoNavigation.Estado != "disponible")
             throw new ExcepcionNegocio(409, $"La furgoneta {ruta.IdVehiculoNavigation.Matricula} no está disponible: cambia el vehículo de la ruta.");
         if (ruta.IdRepartidorNavigation.Disponibilidad is { } d && d != "disponible")

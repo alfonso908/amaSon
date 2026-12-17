@@ -37,10 +37,10 @@ public sealed record ResultadoInicio(List<string> SinCargar);
 public sealed record ResultadoFin(List<string> SinEntregar, int DevolucionesRecibidas);
 
 /// <summary>
-/// El repartidor solo trabaja con su ruta de hoy. Cada escaneo del QR registra un evento de seguimiento
+/// El repartidor trabaja con su ruta de hoy, y antes con las atrasadas: las de otro día en las que queda algo por hacer. Cada escaneo del QR registra un evento de seguimiento
 /// (los triggers cambian el estado del paquete y comprueban que el cambio es posible).
 /// </summary>
-public sealed class ServicioReparto(AmasonContext bd, ServicioMapa mapa, AlmacenAdjuntos almacen)
+public sealed class ServicioReparto(AmasonContext bd, ServicioMapa mapa, AlmacenAdjuntos almacen, AvisoPuntoRecogida aviso)
 {
     public const int MaxBytesFirma = 300 * 1024;
     private static readonly string[] TiposIncidencia = ["ausente", "direccion_incorrecta", "rechazado", "danado", "perdido", "otro"];
@@ -55,8 +55,11 @@ public sealed class ServicioReparto(AmasonContext bd, ServicioMapa mapa, Almacen
             .Include(r => r.Paquete).ThenInclude(p => p.IdEmpresaNavigation)
             .Include(r => r.Devolucion).ThenInclude(d => d.IdPaqueteNavigation)
             .Include(r => r.Devolucion).ThenInclude(d => d.IdPuntoNavigation)
-            .Where(r => r.IdRepartidor == yo && r.Fecha == hoy)
-            .OrderBy(r => r.Estado == "en_curso" ? 0 : r.Estado == "planificada" ? 1 : 2).ThenBy(r => r.IdRuta)
+            .Where(r => r.IdRepartidor == yo && (r.Fecha == hoy || (r.Fecha < hoy && r.Estado != "finalizada"
+                && (r.Paquete.Any(p => p.Estado == "en_preparacion" || p.Estado == "enviado" || p.Estado == "en_reparto")
+                    || r.Devolucion.Any(d => d.Estado == "pendiente" || d.Estado == "recogida") || r.Estado == "en_curso"))))
+            // La que ya está en la calle hoy, las atrasadas (antes las que ya salieron) y la de hoy
+            .OrderBy(r => r.Estado == "finalizada" ? 4 : r.Fecha == hoy ? (r.Estado == "en_curso" ? 0 : 3) : r.Estado == "en_curso" ? 1 : 2).ThenBy(r => r.Fecha).ThenBy(r => r.IdRuta)
             .FirstOrDefaultAsync(ct);
 
         var avisos = await bd.Alerta.AsNoTracking()
@@ -130,7 +133,7 @@ public sealed class ServicioReparto(AmasonContext bd, ServicioMapa mapa, Almacen
             await RecogerAsync(idDevolucion, yo, ct);
             return new ResultadoEscaneo(paquete.IdPaquete, paquete.NumeroSeguimiento, "pendiente", "recogida");
         }
-        if (paquete.IdRutaNavigation is not { } ruta || ruta.IdRepartidor != yo || ruta.Fecha != hoy)
+        if (paquete.IdRutaNavigation is not { } ruta || ruta.IdRepartidor != yo || ruta.Fecha > hoy)
             throw new ExcepcionNegocio(409, $"El paquete {paquete.NumeroSeguimiento} no está en tu ruta de hoy.");
         if (paquete.Estado == "cancelado")
             throw new ExcepcionNegocio(409, $"El paquete {paquete.NumeroSeguimiento} está CANCELADO. No lo entregues: devuélvelo al almacén.");
@@ -150,6 +153,7 @@ public sealed class ServicioReparto(AmasonContext bd, ServicioMapa mapa, Almacen
         foreach (var estado in pasos)
             await EventoAsync(paquete.IdPaquete, estado, yo, ruta.IdRuta, "escaneo_qr", ct);
         if (transaccion is not null) await transaccion.CommitAsync(ct);
+        if (pasos[^1] == "en_punto_recogida") await aviso.EnviarAsync(paquete.IdPaquete);
         return new ResultadoEscaneo(paquete.IdPaquete, paquete.NumeroSeguimiento, anterior, pasos[^1]);
     }
 
@@ -205,7 +209,7 @@ public sealed class ServicioReparto(AmasonContext bd, ServicioMapa mapa, Almacen
         var hoy = Hoy;
         var d = await bd.Devolucion.Include(x => x.IdRutaNavigation).FirstOrDefaultAsync(x => x.IdDevolucion == idDevolucion, ct)
                 ?? throw new ExcepcionNegocio(404, "No existe esa devolución.");
-        if (d.IdRutaNavigation is not { } ruta || ruta.IdRepartidor != yo || ruta.Fecha != hoy)
+        if (d.IdRutaNavigation is not { } ruta || ruta.IdRepartidor != yo || ruta.Fecha > hoy)
             throw new ExcepcionNegocio(409, "Esa devolución no está en tu ruta de hoy.");
         if (ruta.Estado != "en_curso") throw new ExcepcionNegocio(409, "Empieza la ruta antes de recoger.");
         if (d.Estado != "pendiente") throw new ExcepcionNegocio(409, "Esa devolución ya está recogida.");
@@ -258,7 +262,7 @@ public sealed class ServicioReparto(AmasonContext bd, ServicioMapa mapa, Almacen
     {
         var ruta = await bd.Ruta.FirstOrDefaultAsync(r => r.IdRuta == idRuta && r.IdRepartidor == yo, ct)
                    ?? throw new ExcepcionNegocio(404, "Esa ruta no es tuya.");
-        if (ruta.Fecha != Hoy) throw new ExcepcionNegocio(409, "Esa ruta no es de hoy.");
+        if (ruta.Fecha > Hoy) throw new ExcepcionNegocio(409, "Esa ruta es de otro día.");
         return ruta;
     }
 
@@ -267,7 +271,7 @@ public sealed class ServicioReparto(AmasonContext bd, ServicioMapa mapa, Almacen
         var hoy = Hoy;
         var paquete = await bd.Paquete.AsNoTracking().Include(p => p.IdRutaNavigation).FirstOrDefaultAsync(p => p.IdPaquete == idPaquete, ct)
                       ?? throw new ExcepcionNegocio(404, "No existe ese paquete.");
-        if (paquete.IdRutaNavigation is not { } ruta || ruta.IdRepartidor != yo || ruta.Fecha != hoy)
+        if (paquete.IdRutaNavigation is not { } ruta || ruta.IdRepartidor != yo || ruta.Fecha > hoy)
             throw new ExcepcionNegocio(409, "Ese paquete no está en tu ruta de hoy.");
         if (ruta.Estado != "en_curso") throw new ExcepcionNegocio(409, "Empieza la ruta antes de entregar.");
         return paquete;
