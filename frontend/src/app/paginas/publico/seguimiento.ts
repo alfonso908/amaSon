@@ -179,7 +179,7 @@ export class Seguimiento {
     if (!v) return [];
     const m: Marcador[] = [];
     if (v.latitud !== null && v.longitud !== null)
-      m.push({ id: 'envio', lat: v.latitud, lng: v.longitud, titulo: t(v.estado === 'en_reparto' ? 'seguimiento.furgoneta' : 'seguimiento.ultima_ubicacion'), tipo: v.estado === 'en_reparto' ? 'vehiculo' : 'destacado' });
+      m.push({ id: 'envio', lat: v.latitud, lng: v.longitud, titulo: t(v.estado === 'en_reparto' ? 'seguimiento.furgoneta' : 'seguimiento.ultima_ubicacion'), tipo: v.estado === 'en_reparto' ? 'furgoneta' : 'destacado' });
     if (m.length && v.punto?.latitud && v.punto.longitud)
       m.push({ id: 'punto', lat: v.punto.latitud, lng: v.punto.longitud, titulo: v.punto.nombre });
     return m;

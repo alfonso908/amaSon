@@ -43,6 +43,8 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **Hora estimada.** Con cada posición se recalcula `paquete.hora_estimada` de los paquetes en reparto: km que faltan hasta su parada a `velocidad_media_kmh`, más `minutos_por_parada` por cada entrega anterior. La parada de un paquete es el punto `orden_ruta` del recorrido. El cliente la ve en el seguimiento, con o sin sesión (no revela la ubicación).
 - **Iniciar ruta.** Logística puede dar salida a una ruta planificada de hoy si su vehículo está disponible y el repartidor no está de baja ni de vacaciones. Cambiar los paquetes a "en reparto" y entregarlos es de la fase de reparto.
 - **Tiempo real.** El mapa pide las posiciones cada 5 segundos. Es suficiente para esta escala y evita añadir SignalR.
+- **El mapa, como el de la app móvil.** Un color por ruta; las finalizadas, en tonos claros y línea discontinua. Al elegir una ruta (en su tarjeta o en el mapa) se acerca a ella y las demás se apagan. Las entregas hechas, las paradas y los puntos de recogida enseñan sus datos en un globo al tocarlos. Las furgonetas solo salen si el día es hoy y hoy han enviado su posición. Los dibujos y colores están en `frontend/src/app/ui/mapa-iconos.ts`.
+- **Rutas atrasadas.** El mapa de un día enseña solo las rutas de ese día; el de hoy, también las de días anteriores que tienen algo por entregar o recoger.
 
 ## Fase 4: correo de la empresa
 

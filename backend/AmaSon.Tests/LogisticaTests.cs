@@ -70,6 +70,38 @@ public class LogisticaTests(ApiAmason api) : IClassFixture<ApiAmason>
     }
 
     [FactBd]
+    public async Task El_mapa_trae_las_entregas_hechas_los_puntos_de_recogida_y_hoy_las_rutas_atrasadas()
+    {
+        using var ambito = api.Services.CreateScope();
+        var s = ambito.ServiceProvider;
+        var bd = s.GetRequiredService<AmasonContext>();
+        await using var transaccion = await bd.Database.BeginTransactionAsync();
+        var mapa = s.GetRequiredService<ServicioMapa>();
+        var hoy = DateOnly.FromDateTime(DateTime.Now);
+        // La ruta 1, con paquetes sin entregar, es de ayer; la 3, ya finalizada, también
+        await bd.Ruta.Where(r => r.IdRuta == 1 || r.IdRuta == 3).ExecuteUpdateAsync(r => r.SetProperty(x => x.Fecha, hoy.AddDays(-1)));
+
+        var deHoy = await mapa.DelDiaAsync(hoy);
+        var deAyer = await mapa.DelDiaAsync(hoy.AddDays(-1));
+        var deManana = await mapa.DelDiaAsync(hoy.AddDays(1));
+
+        Assert.True(Assert.Single(deHoy.Rutas, r => r.Id == 1).Atrasada);
+        Assert.DoesNotContain(deHoy.Rutas, r => r.Id == 3);
+        Assert.DoesNotContain(deManana.Rutas, r => r.Id == 1);
+        var hecha = Assert.Single(deAyer.Rutas, r => r.Id == 3);
+        Assert.False(hecha.Atrasada);
+        var entrega = Assert.Single(hecha.Paradas, p => p.NumeroSeguimiento == "AMS000000001").Entrega!;
+        Assert.Equal((40.4205, -3.6835, false), (Math.Round(entrega.Latitud, 4), Math.Round(entrega.Longitud, 4), entrega.Aproximada));
+        Assert.Equal([40.3925, -3.695], deAyer.Almacen);
+        // El paquete 3 se dejó en el punto 16; solo salen los puntos aprobados y activos
+        var punto = Assert.Single((await mapa.DelDiaAsync(new DateOnly(2026, 11, 28))).Rutas, r => r.Id == 4).Paradas[0];
+        Assert.Equal("Kiosco Sol", punto.Punto);
+        Assert.Equal(40.4168, punto.Entrega!.Latitud, 4);
+        Assert.Contains(deHoy.Puntos!, p => p.Id == 16);
+        Assert.DoesNotContain(deHoy.Puntos!, p => p.Id is 19 or 20);
+    }
+
+    [FactBd]
     public async Task El_simulador_mueve_la_furgoneta_avisa_si_se_desvia_y_recalcula_la_hora()
     {
         using var ambito = api.Services.CreateScope();
