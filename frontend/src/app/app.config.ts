@@ -3,7 +3,8 @@ import { registerLocaleData } from '@angular/common';
 import localeEs from '@angular/common/locales/es';
 import localeEn from '@angular/common/locales/en';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
-import { TitleStrategy, provideRouter, withComponentInputBinding, withInMemoryScrolling } from '@angular/router';
+import { PreloadAllModules, TitleStrategy, provideRouter, withComponentInputBinding, withInMemoryScrolling, withPreloading } from '@angular/router';
+import { interceptorCache } from './core/cache';
 import { routes } from './app.routes';
 import { interceptorSesion } from './core/interceptor';
 import { interceptorActividad } from './ui/actividad';
@@ -16,9 +17,10 @@ registerLocaleData(localeEn);
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
-    provideRouter(routes, withComponentInputBinding(), withInMemoryScrolling({ scrollPositionRestoration: 'top' })),
+    // Las pantallas se descargan en segundo plano tras la primera: cambiar de pantalla no espera a la red
+    provideRouter(routes, withComponentInputBinding(), withInMemoryScrolling({ scrollPositionRestoration: 'top' }), withPreloading(PreloadAllModules)),
     { provide: TitleStrategy, useExisting: TituloTraducido },
-    provideHttpClient(withInterceptors([interceptorSesion, interceptorActividad])),
+    provideHttpClient(withInterceptors([interceptorCache, interceptorSesion, interceptorActividad])),
     { provide: LOCALE_ID, useFactory: () => inject(TextosServicio).idioma() },
     { provide: DEFAULT_CURRENCY_CODE, useValue: 'EUR' },
     // Los textos de las pantallas vienen de la base de datos: se cargan antes de enseñar nada

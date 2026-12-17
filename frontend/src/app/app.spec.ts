@@ -9,6 +9,7 @@ import { SesionServicio } from './core/sesion';
 import { conCategoria, conPermiso, conRol } from './core/guards';
 import { categoriasVisibles, ubicar } from './core/secciones';
 import { interceptorSesion } from './core/interceptor';
+import { interceptorCache } from './core/cache';
 import { mensajeDeError } from './core/errores';
 import { Perfil, Sesion } from './core/modelos';
 import { mensajeError } from './ui/campo';
@@ -627,5 +628,31 @@ describe('Enviar un paquete', () => {
     control.expectNone((r) => r.method === 'POST');
     for (const id of ['e-tamano', 'e-peso', 'd-nombre', 'd-cp', 'e-dia', 'e-franja']) expect(html.querySelector('#' + id)!.getAttribute('aria-invalid')).withContext(id).toBe('true');
     expect(html.querySelector('#o-dir')!.hasAttribute('aria-invalid')).toBeFalse();
+  });
+});
+
+describe('interceptorCache', () => {
+  it('repite una lectura reciente sin pedirla y la olvida tras un cambio', async () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(withInterceptors([interceptorCache])), provideHttpClientTesting()] });
+    const http = TestBed.inject(HttpClient);
+    const red = TestBed.inject(HttpTestingController);
+
+    const primera = firstValueFrom(http.get<{ n: number }>('/api/prueba-cache'));
+    red.expectOne('/api/prueba-cache').flush({ n: 1 });
+    expect((await primera).n).toBe(1);
+
+    const copia = await firstValueFrom(http.get<{ n: number }>('/api/prueba-cache'));
+    expect(copia.n).toBe(1);
+    copia.n = 99;   // editar lo recibido no cambia lo guardado
+    expect((await firstValueFrom(http.get<{ n: number }>('/api/prueba-cache'))).n).toBe(1);
+    red.expectNone('/api/prueba-cache');
+
+    const cambio = firstValueFrom(http.post('/api/otra-cosa', {}));
+    red.expectOne('/api/otra-cosa').flush({});
+    await cambio;
+    const tercera = firstValueFrom(http.get<{ n: number }>('/api/prueba-cache'));
+    red.expectOne('/api/prueba-cache').flush({ n: 2 });
+    expect((await tercera).n).toBe(2);
+    red.verify();
   });
 });
