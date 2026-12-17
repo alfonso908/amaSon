@@ -16,7 +16,7 @@ public sealed record PeticionRespuestaRedsys(string? Ds_SignatureVersion, string
 /// </summary>
 [ApiController]
 [Route("api/tienda")]
-public sealed class TiendaController(ServicioCatalogo catalogo, ServicioCarrito carrito, ServicioPedidos pedidos) : ControllerBase
+public sealed class TiendaController(ServicioCatalogo catalogo, ServicioCarrito carrito, ServicioPedidos pedidos, ServicioEnvios envios) : ControllerBase
 {
     private int Yo => User.IdUsuario()!.Value;
 
@@ -78,6 +78,21 @@ public sealed class TiendaController(ServicioCatalogo catalogo, ServicioCarrito 
     public async Task<PedidoCreado> Pedir(PeticionPedido p, CancellationToken ct)
     {
         var creado = await pedidos.CrearAsync(Yo, p, ct);
+        HttpContext.Items[ClavesContexto.IdAfectado] = (long)creado.IdPedido;
+        return creado;
+    }
+
+    /// <summary>Tarifas, recogida y direcciones para contratar un envío.</summary>
+    [HttpGet("envios/opciones")]
+    [Authorize]
+    public Task<OpcionesEnvio> OpcionesEnvio(CancellationToken ct) => envios.OpcionesAsync(Yo, ct);
+
+    [HttpPost("envios")]
+    [Authorize]
+    [Accion("contratar_envio", "pedido")]
+    public async Task<PedidoCreado> Enviar(PeticionEnvio p, CancellationToken ct)
+    {
+        var creado = await envios.CrearAsync(Yo, p, ct);
         HttpContext.Items[ClavesContexto.IdAfectado] = (long)creado.IdPedido;
         return creado;
     }

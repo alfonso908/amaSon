@@ -60,6 +60,7 @@ interface Enlace {
         <app-logo fondo="oscuro" [tamano]="32" />
         <ul>
           <li><a routerLink="/seguimiento">{{ 'comun.pie.seguir' | t }}</a></li>
+          <li><a routerLink="/enviar">{{ 'enviar.titulo' | t }}</a></li>
           <li><a routerLink="/puntos">{{ 'comun.menu.puntos' | t }}</a></li>
           <li><a routerLink="/contacto">{{ 'comun.menu.contacto' | t }}</a></li>
           <li><a routerLink="/sobre-nosotros">{{ 'comun.menu.sobre_nosotros' | t }}</a></li>

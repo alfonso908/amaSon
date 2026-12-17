@@ -101,11 +101,12 @@ const TIPOS_INCIDENCIA = ['ausente', 'direccion_incorrecta', 'rechazado', 'danad
                     <p class="parada__alerta">{{ 'reparto.parada_cancelada' | t }}</p>
                   }
                   <p>
-                    <strong>{{ (p.tipo === 'devolucion' ? 'rutas.recoger' : p.tipo === 'recogida' ? 'rutas.recoger_vendedor' : 'rutas.entregar') | t }}:</strong>
+                    <strong>{{ (p.tipo === 'devolucion' ? 'rutas.recoger' : p.tipo === 'recogida' ? 'rutas.recoger_paquete' : 'rutas.entregar') | t }}:</strong>
                     {{ p.destinatario }}@if (p.punto) {, {{ 'reparto.en_punto' | t: { punto: p.punto } }}}
                     <br />{{ p.direccion }}
                   </p>
                   <p class="pequeno secundario">
+                    @if (p.franja) { <strong>{{ 'enviar.franja.' + p.franja | t }}.</strong> &ngsp;}
                     @if (p.horaEstimada) { {{ 'mapa_logistica.llegada' | t: { hora: p.horaEstimada.slice(0, 5) } }} }
                     @if (p.telefono) { <a [href]="'tel:' + p.telefono">{{ 'reparto.llamar' | t: { telefono: p.telefono } }}</a> }
                   </p>

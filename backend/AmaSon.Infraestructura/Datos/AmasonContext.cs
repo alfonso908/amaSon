@@ -2087,6 +2087,19 @@ public partial class AmasonContext : DbContext
                 .HasMaxLength(255)
                 .HasColumnName("direccion_origen");
             entity.Property(e => e.OrdenRecogida).HasColumnName("orden_recogida");
+            entity.Property(e => e.Contenido)
+                .HasColumnType("enum('carta','regalo','otro')")
+                .HasColumnName("contenido");
+            entity.Property(e => e.NombreOrigen)
+                .HasMaxLength(150)
+                .HasColumnName("nombre_origen");
+            entity.Property(e => e.TelefonoOrigen)
+                .HasMaxLength(20)
+                .HasColumnName("telefono_origen");
+            entity.Property(e => e.FechaRecogida).HasColumnName("fecha_recogida");
+            entity.Property(e => e.FranjaRecogida)
+                .HasColumnType("enum('manana','tarde')")
+                .HasColumnName("franja_recogida");
             entity.Property(e => e.DireccionDestino)
                 .HasMaxLength(255)
                 .HasColumnName("direccion_destino");

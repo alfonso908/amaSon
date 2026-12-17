@@ -598,7 +598,12 @@ CREATE TABLE paquete (
     firma_url            VARCHAR(255) NULL,
     direccion_origen     VARCHAR(255) NULL,   -- almacén del vendedor donde se recoge; vacío: sale del almacén de amaSón
     cp_origen            VARCHAR(5)   NULL,
-    orden_recogida       SMALLINT     NULL,   -- parada de la ruta en la que se recoge en ese almacén
+    orden_recogida       SMALLINT     NULL,   -- parada de la ruta en la que se recoge en ese almacén o en casa de quien lo envía
+    contenido            ENUM('carta', 'regalo', 'otro') NULL,   -- solo en los envíos que contrata un cliente
+    nombre_origen        VARCHAR(150) NULL,   -- quién lo envía (en direccion_origen y cp_origen, desde dónde)
+    telefono_origen      VARCHAR(20)  NULL,
+    fecha_recogida       DATE         NULL,   -- recogida a domicilio contratada; vacía en un envío: lo lleva al almacén
+    franja_recogida      ENUM('manana', 'tarde') NULL,
     CONSTRAINT fk_paquete_empresa FOREIGN KEY (id_empresa) REFERENCES empresa (id_empresa),
     CONSTRAINT fk_paquete_cliente FOREIGN KEY (id_cliente) REFERENCES cliente (id_cliente),
     CONSTRAINT fk_paquete_pedido  FOREIGN KEY (id_pedido)  REFERENCES pedido (id_pedido),

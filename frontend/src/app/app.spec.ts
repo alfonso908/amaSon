@@ -28,6 +28,7 @@ import { cif, codigoPostal, correo, dia, dni, fecha, maximo, numero, obligatorio
 import { Informes, reglasAjuste } from './paginas/oficina';
 import { errorAdjuntos } from './paginas/correo/escribir';
 import { errorFotos, Vender } from './paginas/vendedor';
+import { Enviar, precioEnvio } from './paginas/enviar';
 
 /** Los textos de verdad están en database/textos.sql; aquí solo los que usan estas pruebas. */
 const TEXTOS: Record<string, string> = {
@@ -591,5 +592,40 @@ describe('Vender en amaSón', () => {
     expect(errorFotos([{ name: 'a.gif', size: 10 }])).toBe('vender.fotos.no_vale');
     expect(errorFotos([{ name: 'a.png', size: 6 * 1024 * 1024 }])).toBe('vender.fotos.no_vale');
     expect(errorFotos([{ name: 'a.png', size: 10 }], 6)).toBe('vender.fotos.muchas');
+  });
+});
+
+describe('Enviar un paquete', () => {
+  it('el precio se redondea como en la API', () => {
+    expect(precioEnvio(4.5, 0, 21).total).toBeCloseTo(5.45, 5);
+    expect(precioEnvio(4.5, 2, 21).total).toBeCloseTo(7.87, 5);
+    expect(precioEnvio(1.5, 0, 21).iva).toBe(0.32);   // 0,315 sube
+  });
+
+  it('con recogida pide el día y la franja, y propone la dirección guardada', async () => {
+    configurar(perfil({ rol: 'cliente', esEmpleado: false, idCliente: 1, permisos: [] }));
+    const control = TestBed.inject(HttpTestingController);
+    const f = TestBed.createComponent(Enviar);
+    f.detectChanges();
+    control.expectOne('/api/tienda/envios/opciones').flush({
+      tarifas: [{ id: 1, tipo: 'carta', tamano: 'S', pesoMaxKg: 0.1, precio: 1.5 }, { id: 3, tipo: 'paquete', tamano: 'S', pesoMaxKg: 2, precio: 4.5 }],
+      costeRecogida: 0, ivaPorcentaje: 21, almacen: 'Calle 2, 28045 Madrid', recogidaDesde: dia(1), recogidaHasta: dia(14), nombre: 'Lucía', telefono: '600111222',
+      direcciones: [{ id: 1, direccion: 'Calle de Alcalá 120', ciudad: 'Madrid', codigoPostal: '28009' }],
+    });
+    await new Promise((r) => setTimeout(r));
+    f.detectChanges();
+    await f.whenStable();
+    f.detectChanges();
+    const html = f.nativeElement as HTMLElement;
+    expect(html.querySelector<HTMLInputElement>('#o-dir')!.value).toBe('Calle de Alcalá 120');
+    expect(html.querySelectorAll('#e-tamano option').length).toBe(2);   // "Elige" y la de paquete
+    html.querySelector<HTMLInputElement>('[name=recoger]')!.click();
+    f.detectChanges();
+    html.querySelector('form')!.dispatchEvent(new Event('submit'));
+    await new Promise((r) => setTimeout(r));
+    f.detectChanges();
+    control.expectNone((r) => r.method === 'POST');
+    for (const id of ['e-tamano', 'e-peso', 'd-nombre', 'd-cp', 'e-dia', 'e-franja']) expect(html.querySelector('#' + id)!.getAttribute('aria-invalid')).withContext(id).toBe('true');
+    expect(html.querySelector('#o-dir')!.hasAttribute('aria-invalid')).toBeFalse();
   });
 });

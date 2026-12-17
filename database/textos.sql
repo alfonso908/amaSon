@@ -2186,8 +2186,55 @@ INSERT INTO t_texto VALUES
     ('vendedores.rechazada', 'admin_vendedores', 'mensaje', 'Solicitud de {nombre} rechazada.', 'Application from {nombre} rejected.'),
     ('seccion.vendedores.texto', 'area', 'parrafo', 'Solicitudes para vender en la tienda.', 'Applications to sell in the shop.'),
     ('producto.vendido_por', 'producto', 'etiqueta', 'Vendido por {empresa}', 'Sold by {empresa}'),
-    ('rutas.recoger_vendedor', 'rutas_dia', 'etiqueta', 'Recoger en el almacén del vendedor', 'Collect from the sellers warehouse'),
+    ('rutas.recoger_paquete', 'rutas_dia', 'etiqueta', 'Recoger un paquete', 'Collect a parcel'),
     ('rutas.sale_de', 'rutas_dia', 'etiqueta', 'Hay que recogerlo en {origen}', 'To be collected from {origen}');
+
+-- Envíos que contrata un cliente y su recogida a domicilio
+INSERT IGNORE INTO pantalla (codigo, nombre, area, plataforma, ruta, orden) VALUES
+    ('enviar',            'Contratar un envío', 'cliente', 'web', '/enviar', 44);
+
+INSERT INTO t_texto VALUES
+    ('enviar.titulo', 'enviar', 'titulo', 'Enviar un paquete', 'Send a parcel'),
+    ('enviar.entrada', 'enviar', 'parrafo', 'Cartas, regalos o lo que necesites. Lo recogemos en tu casa o lo llevas a nuestro almacén, y sigues el envío hasta que llega.', 'Letters, gifts or whatever you need. We collect it from your home or you bring it to our warehouse, and you can track it until it arrives.'),
+    ('enviar.que', 'enviar', 'titulo', '1. Qué envías', '1. What you are sending'),
+    ('enviar.contenido.carta', 'enviar', 'etiqueta', 'Carta', 'Letter'),
+    ('enviar.contenido.regalo', 'enviar', 'etiqueta', 'Regalo', 'Gift'),
+    ('enviar.contenido.otro', 'enviar', 'etiqueta', 'Otro', 'Other'),
+    ('enviar.tamano', 'enviar', 'etiqueta', 'Tamaño', 'Size'),
+    ('enviar.tamano.falta', 'enviar', 'error', 'Elige el tamaño.', 'Choose the size.'),
+    ('enviar.tarifa', 'enviar', 'etiqueta', '{tamano}, hasta {peso} kg: {precio} sin IVA', '{tamano}, up to {peso} kg: {precio} excl. VAT'),
+    ('enviar.elige', 'enviar', 'etiqueta', 'Elige', 'Choose'),
+    ('enviar.peso', 'enviar', 'etiqueta', 'Peso (kg)', 'Weight (kg)'),
+    ('enviar.origen', 'enviar', 'titulo', '2. Quién lo envía', '2. Sender'),
+    ('enviar.guardada', 'enviar', 'etiqueta', 'Usar una de mis direcciones', 'Use one of my addresses'),
+    ('enviar.destino', 'enviar', 'titulo', '3. Quién lo recibe', '3. Recipient'),
+    ('enviar.email.ayuda', 'enviar', 'ayuda', 'Si lo escribes, le avisaremos de los cambios del envío.', 'If you enter it, we will notify them of shipping updates.'),
+    ('enviar.como', 'enviar', 'titulo', '4. Cómo nos lo das', '4. How you give it to us'),
+    ('enviar.como.falta', 'enviar', 'error', 'Elige si pasamos a recogerlo o lo traes tú.', 'Choose whether we collect it or you bring it.'),
+    ('enviar.recoger', 'enviar', 'etiqueta', 'Pasad a recogerlo', 'Collect it from me'),
+    ('enviar.recoger.gratis', 'enviar', 'ayuda', 'Un repartidor pasa por la dirección de quien lo envía, sin coste.', 'A driver comes to the sender''s address, free of charge.'),
+    ('enviar.recoger.coste', 'enviar', 'ayuda', 'Un repartidor pasa por la dirección de quien lo envía. Cuesta {precio} sin IVA.', 'A driver comes to the sender''s address. It costs {precio} excl. VAT.'),
+    ('enviar.llevar', 'enviar', 'etiqueta', 'Lo llevo yo', 'I will bring it'),
+    ('enviar.llevar.texto', 'enviar', 'ayuda', 'Tráelo a {direccion}.', 'Bring it to {direccion}.'),
+    ('enviar.dia', 'enviar', 'etiqueta', 'Día de la recogida', 'Collection day'),
+    ('enviar.franja', 'enviar', 'etiqueta', 'Franja', 'Time slot'),
+    ('enviar.franja.manana', 'enviar', 'etiqueta', 'Por la mañana, de 9:00 a 14:00', 'Morning, 9:00 to 14:00'),
+    ('enviar.franja.tarde', 'enviar', 'etiqueta', 'Por la tarde, de 15:00 a 20:00', 'Afternoon, 15:00 to 20:00'),
+    ('enviar.recogida', 'enviar', 'etiqueta', 'Recogida', 'Collection'),
+    ('enviar.resumen', 'enviar', 'titulo', 'Resumen', 'Summary'),
+    ('enviar.resumen.vacio', 'enviar', 'mensaje', 'Elige el tamaño para ver el precio.', 'Choose the size to see the price.'),
+    ('enviar.pagar', 'enviar', 'boton', 'Pagar y contratar', 'Pay and book'),
+    ('enviar.pagar.texto', 'enviar', 'ayuda', 'Pagas con tarjeta en la página segura del banco. Al volver tendrás tu número de seguimiento.', 'You pay by card on the bank''s secure page. When you return you will have your tracking number.'),
+    ('enviar.acepto', 'enviar', 'parrafo', 'Al contratarlo aceptas los', 'By booking you accept the'),
+    ('mis_pedidos.es_envio', 'mis_pedidos', 'etiqueta', 'Envío', 'Shipment'),
+    ('mis_pedidos.envio.desde', 'mis_pedidos', 'etiqueta', 'desde {direccion}', 'from {direccion}'),
+    ('mis_pedidos.envio.recogida', 'mis_pedidos', 'parrafo', 'Pasaremos a recogerlo el {fecha}. {franja}.', 'We will collect it on {fecha}. {franja}.'),
+    ('mis_pedidos.envio.llevar', 'mis_pedidos', 'parrafo', 'Tráelo a nuestro almacén para que salga de viaje.', 'Bring it to our warehouse so it can set off.'),
+    ('mis_pedidos.envio.etiqueta', 'mis_pedidos', 'parrafo', 'Imprime la etiqueta con su QR y pégala en el paquete.', 'Print the label with its QR code and stick it on the parcel.'),
+    ('mis_pedidos.envio.codigo', 'mis_pedidos', 'etiqueta', 'Código de entrega (dáselo a quien lo recibe, se lo pedirá el repartidor):', 'Delivery code (give it to the recipient, the driver will ask for it):'),
+    ('mis_pedidos.envio.sin_pagar', 'mis_pedidos', 'aviso', 'El envío no se pondrá en marcha hasta que esté pagado.', 'The shipment will not start until it is paid.'),
+    ('pedido_resultado.envio', 'pedido_resultado', 'parrafo', 'Tu envío está contratado. Su número de seguimiento es', 'Your shipment is booked. Its tracking number is'),
+    ('rutas.lo_trae', 'rutas_dia', 'etiqueta', 'Lo trae el cliente al almacén', 'The customer brings it to the warehouse');
 
 -- Se pasa todo a las tablas de textos
 INSERT IGNORE INTO texto (clave, id_pantalla, tipo)

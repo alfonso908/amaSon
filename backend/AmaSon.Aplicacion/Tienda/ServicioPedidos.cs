@@ -21,7 +21,8 @@ public sealed record PeticionPedido(
 /// <param name="Pago">Si hay que pagar ahora con tarjeta: el formulario que el navegador envía a REDSYS.</param>
 public sealed record PedidoCreado(int IdPedido, FormularioRedsys? Pago);
 
-public sealed record ResultadoPago(int IdPedido, bool Autorizado, string Mensaje);
+/// <param name="Seguimiento">El número del envío contratado, si lo pagado es un envío.</param>
+public sealed record ResultadoPago(int IdPedido, bool Autorizado, string Mensaje, string? Seguimiento = null);
 
 public sealed record DireccionCliente(int Id, string Direccion, string Ciudad, string CodigoPostal, string? Provincia, bool Principal);
 
@@ -37,11 +38,14 @@ public sealed record DevolucionVista(string Estado, DateTime Fecha, string? Moti
 
 public sealed record PeticionDevolucion(string? NumeroSeguimiento, string? Motivo);
 
+/// <summary>De un envío contratado: qué es, desde dónde sale y cuándo se recoge. Sin fecha, lo lleva el cliente al almacén.</summary>
+public sealed record OrigenVista(string Contenido, string? Nombre, string Direccion, DateOnly? FechaRecogida, string? FranjaRecogida);
+
 /// <param name="Devolver">Cómo se puede devolver, si se puede: "domicilio" (lo recoge un repartidor) o "punto_recogida" (lo lleva el cliente).</param>
 /// <param name="CodigoQr">El QR que nace con el pedido y lo acompaña hasta la entrega (y la devolución). Null si está cancelado o ya devuelto.</param>
 public sealed record PaqueteVista(
     string NumeroSeguimiento, string Estado, string TipoEntrega, string Destino, string? CodigoRecogida, DateTime? FechaEstimada,
-    DevolucionVista? Devolucion = null, string? Devolver = null, string? CodigoQr = null);
+    DevolucionVista? Devolucion = null, string? Devolver = null, string? CodigoQr = null, OrigenVista? Origen = null);
 
 public sealed record PagoVista(int Id, decimal Importe, string Metodo, string Estado, int? NumeroPlazo, DateOnly? FechaPrevista, DateTime Fecha);
 
@@ -255,11 +259,16 @@ public sealed class ServicioPedidos(
             t.IdPagoNavigation.Estado = r.Autorizada ? "pagado" : "fallido";
             t.IdPagoNavigation.ReferenciaRedsys = r.Orden;
             t.IdPagoNavigation.Fecha = DateTime.Now;
+            // Un envío pagado queda confirmado: no hay stock que revisar y ya puede entrar en una ruta
+            if (r.Autorizada && await bd.Pedido.FirstOrDefaultAsync(x => x.IdPedido == idPedido && x.Tipo == "envio" && x.Estado == "pendiente", ct) is { } envio)
+                envio.Estado = "en_curso";
             await bd.SaveChangesAsync(ct);
             if (r.Autorizada) await Cobros.CerrarFacturaSiPagadaAsync(bd, idPedido, ct);
         }
+        var seguimiento = t.Estado != "autorizada" ? null
+            : await bd.Paquete.Where(x => x.IdPedido == idPedido && x.IdPedidoNavigation!.Tipo == "envio").Select(x => x.NumeroSeguimiento).FirstOrDefaultAsync(ct);
         return t.Estado == "autorizada"
-            ? new ResultadoPago(idPedido, true, "Pago hecho. Hemos recibido tu pedido.")
+            ? new ResultadoPago(idPedido, true, "Pago hecho. Hemos recibido tu pedido.", seguimiento)
             : new ResultadoPago(idPedido, false, "El banco no ha aceptado el pago. El pedido está guardado: puedes volver a intentarlo desde Mis pedidos.");
     }
 
@@ -289,7 +298,7 @@ public sealed class ServicioPedidos(
                     x.IdPuntoNavigation is { } pt ? $"{pt.NombreComercial}, {pt.Direccion}, {pt.Ciudad}" : $"{x.DireccionDestino} ({x.CpDestino})",
                     x.Estado is "entregado" or "cancelado" or "devuelto" ? null : x.CodigoRecogida, x.FechaEstimada,
                     devolucion is null ? null : new DevolucionVista(devolucion.Estado, devolucion.FechaSolicitud, devolucion.Motivo, devolucion.IdPuntoNavigation?.NombreComercial),
-                    devolver, x.Estado is "cancelado" or "devuelto" ? null : x.CodigoQr);
+                    devolver, x.Estado is "cancelado" or "devuelto" ? null : x.CodigoQr, OrigenDe(x));
             }).ToList(),
             pedido.Pago.OrderBy(x => x.NumeroPlazo ?? 0).ThenBy(x => x.IdPago)
                 .Select(x => new PagoVista(x.IdPago, x.Importe, x.Metodo, x.Estado, x.NumeroPlazo, x.FechaPrevista, x.Fecha)).ToList(),
@@ -319,6 +328,9 @@ public sealed class ServicioPedidos(
         await bd.SaveChangesAsync(ct);
         return devolucion.IdDevolucion;
     }
+
+    internal static OrigenVista? OrigenDe(Paquete p) => p.Contenido is null ? null
+        : new(p.Contenido, p.NombreOrigen, $"{p.DireccionOrigen} ({p.CpOrigen})", p.FechaRecogida, p.FranjaRecogida);
 
     /// <summary>Se devuelve por donde se recibió. Null si no se puede: no está entregado, no es una compra o ya tiene devolución.</summary>
     private static string? ComoDevolver(Pedido pedido, Paquete paquete, Devolucion? devolucion) =>
@@ -426,7 +438,7 @@ public sealed class ServicioPedidos(
         }
     }
 
-    private async Task<FormularioRedsys> IniciarPagoAsync(Pago pago, int idPedido, CancellationToken ct)
+    internal async Task<FormularioRedsys> IniciarPagoAsync(Pago pago, int idPedido, CancellationToken ct)
     {
         var t = new TransaccionRedsys
         {
@@ -481,7 +493,7 @@ public sealed class ServicioPedidos(
                ?? throw new ExcepcionNegocio(404, "No se ha encontrado ese pedido.");
     }
 
-    private async Task<Cliente> ClienteAsync(int idUsuario, CancellationToken ct) =>
+    internal async Task<Cliente> ClienteAsync(int idUsuario, CancellationToken ct) =>
         await bd.Cliente.FirstOrDefaultAsync(c => c.IdUsuario == idUsuario && c.Activo != false, ct)
         ?? throw new ExcepcionNegocio(403, "Solo los clientes pueden comprar en la tienda.");
 
@@ -523,7 +535,7 @@ public sealed class ServicioPedidos(
     }
 
     /// <summary>AMS y 9 cifras, el siguiente al último. shortcut: dos pedidos a la vez pueden chocar (el índice único lo para con un 409); con mucho tráfico, usar una secuencia.</summary>
-    private async Task<string> NuevoNumeroSeguimientoAsync(CancellationToken ct)
+    internal async Task<string> NuevoNumeroSeguimientoAsync(CancellationToken ct)
     {
         var ultimo = await bd.Paquete.Where(x => x.NumeroSeguimiento.StartsWith("AMS")).OrderByDescending(x => x.NumeroSeguimiento)
             .Select(x => x.NumeroSeguimiento).FirstOrDefaultAsync(ct);

@@ -390,6 +390,8 @@ export interface PedidoCreado {
 export interface ResultadoPago {
   idPedido: number;
   autorizado: boolean;
+  /** El número del envío, si lo pagado es un envío contratado. */
+  seguimiento: string | null;
   mensaje: string;
 }
 
@@ -417,6 +419,8 @@ export interface PaquetePedido {
   /** Cómo se puede devolver: lo recogen en casa o lo lleva el cliente a un punto. Null si no se puede. */
   devolver: TipoEntrega | null;
   codigoQr: string | null;
+  /** De un envío contratado: qué es, desde dónde sale y cuándo se recoge (sin fecha, lo lleva el cliente). */
+  origen: { contenido: string; nombre: string | null; direccion: string; fechaRecogida: string | null; franjaRecogida: string | null } | null;
 }
 
 export interface PedidoDetalle {
@@ -473,7 +477,7 @@ export interface Reclamacion {
 
 // Fase 7: rutas del día y reparto
 
-/** recogida: pasar por el almacén de un vendedor a por un paquete antes de entregarlo. */
+/** recogida: pasar a por un paquete al almacén de un vendedor o a casa de quien lo envía. */
 export type TipoParada = 'paquete' | 'devolucion' | 'recogida';
 
 export interface ParadaPlan {
@@ -489,6 +493,8 @@ export interface ParadaPlan {
   pesoKg: number;
   latitud: number | null;
   longitud: number | null;
+  /** De una recogida a domicilio: manana o tarde. */
+  franja: string | null;
 }
 
 export interface RutaPlan {
@@ -514,8 +520,12 @@ export interface PendientePlan {
   destinatario: string;
   direccion: string;
   pesoKg: number;
-  /** Almacén del vendedor donde hay que recogerlo, si no está en el de amaSón. */
+  /** Dónde hay que recogerlo, si no está en el almacén de amaSón. */
   origen: string | null;
+  fechaRecogida: string | null;
+  franja: string | null;
+  /** Lo lleva el cliente al almacén. */
+  loTrae: boolean;
 }
 
 export interface RepartidorPlan {
@@ -580,6 +590,8 @@ export interface ParadaReparto {
   horaEstimada: string | null;
   latitud: number | null;
   longitud: number | null;
+  /** De una recogida a domicilio: manana o tarde. */
+  franja: string | null;
 }
 
 export interface AvisoReparto {

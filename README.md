@@ -155,7 +155,7 @@ Para el FTP con un programa (FileZilla Client): `localhost`, puerto 2121, "Requi
 
 ## 4b. Actualizar una base de datos que ya existe
 
-El marketplace necesita una tabla y columnas nuevas. En una base de datos con el esquema v11 que ya esté en uso, ejecuta `database/marketplace.sql` **antes** de arrancar la API: sin él, la tienda no carga. No borra ni cambia datos y se puede repetir. Después, ejecuta `database/textos.sql` para los textos. Las instalaciones nuevas no lo necesitan.
+En una base de datos con el esquema v11 que ya esté en uso, ejecuta en este orden `database/marketplace.sql` y `database/envios.sql` **antes** de arrancar la API: sin ellos, la tienda y las rutas no cargan. No borran ni cambian datos y se pueden repetir. Después, ejecuta `database/textos.sql` para los textos. Las instalaciones nuevas no lo necesitan.
 
 ## 4c. Vincular una empresa colaboradora
 
@@ -232,6 +232,7 @@ Todos tienen la contraseña **`Amason2026!`** (solo para desarrollo). Se entra c
 | GET | `/api/punto` | Puntos de recogida aprobados: paquetes en espera, devoluciones y comisiones de su punto |
 | POST | `/api/punto/entregar`, `/api/punto/devoluciones` | Puntos aprobados, solo paquetes de su punto (entrega con código, DNI y firma) |
 | GET | `/api/empresa/facturas` | Empresas colaboradoras: sus facturas y el próximo cobro acumulado |
+| GET, POST | `/api/tienda/envios/opciones`, `/api/tienda/envios` | Clientes: tarifas y contratar un envío, con recogida a domicilio si se quiere |
 | GET, POST | `/api/vendedor/solicitud` | Cuentas de empresa: pedir vender en la tienda y ver cómo va |
 | GET, POST, PUT | `/api/vendedor/productos` (+ `/{id}`, `/{id}/activo`, `/{id}/fotos`) | Empresas aprobadas para vender: sus productos y sus fotos |
 | GET | `/api/vendedor/pedidos` | Empresas aprobadas para vender: los pedidos de sus productos con el estado del envío |

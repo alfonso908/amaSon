@@ -33,7 +33,7 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **Fuente y mapas.** Red Hat Display se sirve desde la propia aplicación (`@fontsource`), sin pedirla a Google. Los mapas usan las teselas públicas de OpenStreetMap.
 - **Contacto.** La página muestra los datos de `configuracion` (`email_contacto`, `telefono_contacto`, `direccion_empresa`), sin formulario: el correo se hace en la fase del webmail.
 - **Un solo inicio de sesión.** No hay un acceso aparte para empleados: todos entran por la misma pantalla y la aplicación los lleva a su área según el rol que devuelve la API. El perfil muestra el tipo de cuenta, el rol y el departamento.
-- **Sin "Enviar un paquete".** Los clientes no envían paquetes desde la web: amaSón reparte los productos de su tienda y los de las empresas colaboradoras.
+- **Sin "Enviar un paquete".** Al principio los clientes no enviaban paquetes desde la web. Cambió con PB-74: ver "Envíos de particulares y recogida a domicilio".
 
 ## Fase 3: simulador y mapa de logística
 
@@ -264,3 +264,14 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **Rutas.** Un paquete que está en el almacén de un vendedor añade una parada de recogida (`paquete.orden_recogida`) siempre antes de su entrega. El repartidor la completa escaneando el QR, que el vendedor imprime desde sus pedidos. Se quita con su paquete.
 - **Pedidos del vendedor.** Ve qué se ha vendido, el importe y el estado del envío, sin los datos del comprador. De lo que sale de su almacén, el seguimiento sí muestra el destino, como el de cualquier empresa colaboradora.
 - **Qué falta.** No hay liquidación: el cliente paga a amaSón y no se calcula lo que se debe a cada vendedor ni una comisión por venta.
+
+## Envíos de particulares y recogida a domicilio (PB-74 y PB-75) (17/12)
+
+- **Qué es.** Un pedido de tipo `envio` con su paquete. En Enviar un paquete se elige carta, regalo u otro, el tamaño (las tarifas de `tarifa`, con su peso máximo), quién lo envía y quién lo recibe. Pueden usarlo todos los clientes, también las empresas.
+- **Precio y pago.** La tarifa más la recogida, si la hay, más el IVA general. Solo con tarjeta, por REDSYS. Sin las claves del comercio se usa la pasarela simulada, como en la tienda.
+- **Cuándo se pone en marcha.** Al pagarlo pasa solo a "en curso": no hay stock que revisar. Hasta entonces no aparece en las rutas. Al volver del pago se enseña el número de seguimiento.
+- **Recogida.** Se elige un día, de mañana a dentro de 14 días, y una franja: por la mañana (9 a 14) o por la tarde (15 a 20). Es la misma parada de recogida que la de los vendedores. Sale en "Sin ruta" desde su día, no antes. En la ruta, las recogidas de la mañana van lo primero y las de la tarde, al final; la hora de las entregas cuenta la espera.
+- **Si no se pudo recoger**, al terminar la ruta vuelve a quedar sin ruta para pasar otro día.
+- **Sin recogida**, el cliente lo lleva al almacén. Logística ve "Lo trae el cliente": si no ha llegado al cargar, queda sin escanear y la ruta sale sin él.
+- **Cuánto cuesta la recogida.** Lo dice el ajuste `coste_recogida`, que empieza en 0 porque el precio está por decidir.
+- **Cancelar.** Sin pagar, lo cancela el cliente. Ya pagado, lo cancela la oficina y se le devuelve el dinero.

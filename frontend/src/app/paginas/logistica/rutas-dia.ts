@@ -24,7 +24,7 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
 @Component({
   selector: 'app-rutas-dia',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, DecimalPipe, Aviso, EstadoVista, EtiquetaEstado, Mapa, T],
+  imports: [FormsModule, DatePipe, DecimalPipe, Aviso, EstadoVista, EtiquetaEstado, Mapa, T],
   template: `
     <div class="cabecera">
       <div>
@@ -111,6 +111,7 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
                         <span>{{ p.destinatario }}, {{ p.direccion }}</span>
                         <span class="pequeno secundario">
                           {{ quePasa(p.tipo) | t }}.
+                          @if (p.franja) { {{ 'enviar.franja.' + p.franja | t }}. }
                           @if (p.horaEstimada) { {{ 'mapa_logistica.llegada' | t: { hora: p.horaEstimada.slice(0, 5) } }}. }
                           {{ p.pesoKg | number: '1.0-2' }} kg
                         </span>
@@ -185,7 +186,9 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
                   @for (p of d.sinRuta; track p.tipo + p.id) {
                     <tr>
                       <td>{{ p.numero }}</td>
-                      <td>{{ quePasa(p.tipo) | t }}@if (p.origen) {<br /><span class="pequeno">{{ 'rutas.sale_de' | t: { origen: p.origen } }}</span>}</td>
+                      <td>{{ quePasa(p.tipo) | t }}@if (p.origen) {<br /><span class="pequeno">{{ 'rutas.sale_de' | t: { origen: p.origen } }}</span>}
+                        @if (p.fechaRecogida) {<br /><span class="pequeno">{{ p.fechaRecogida | date: 'dd/MM/yyyy' }}@if (p.franja) {, {{ 'enviar.franja.' + p.franja | t }}}</span>}
+                        @if (p.loTrae) {<br /><span class="pequeno">{{ 'rutas.lo_trae' | t }}</span>}</td>
                       <td>{{ p.destinatario }}, {{ p.direccion }}</td>
                       <td>{{ p.pesoKg | number: '1.0-2' }} kg</td>
                       @if (planificadas().length && puede('rutas')) {
@@ -355,7 +358,7 @@ export class RutasDia {
   protected readonly cambios = signal<Record<number, { rep?: number; veh?: number }>>({});
 
   protected quePasa(tipo: TipoParada): string {
-    return { paquete: 'rutas.entregar', devolucion: 'rutas.recoger', recogida: 'rutas.recoger_vendedor' }[tipo];
+    return { paquete: 'rutas.entregar', devolucion: 'rutas.recoger', recogida: 'rutas.recoger_paquete' }[tipo];
   }
 
   protected readonly pestanas = ['rutas', 'sin_ruta', 'flota'] as const;

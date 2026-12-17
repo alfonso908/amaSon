@@ -40,6 +40,7 @@ export const routes: Routes = [
 
       { path: 'cuenta', title: 'titulo.cuenta', canActivate: [conRol('cliente', 'puntorecogida')], loadComponent: () => import('./paginas/cuenta').then((m) => m.Cuenta) },
       { path: 'cuenta/empresa', title: 'empresa.titulo', canActivate: [conRol('cliente')], loadComponent: () => import('./paginas/colaboradores').then((m) => m.EmpresaFacturas) },
+      { path: 'enviar', title: 'enviar.titulo', canActivate: [conRol('cliente')], loadComponent: () => import('./paginas/enviar').then((m) => m.Enviar) },
       { path: 'cuenta/vender', title: 'vender.titulo', canActivate: [conRol('cliente')], loadComponent: () => import('./paginas/vendedor').then((m) => m.Vender) },
       { path: 'punto', title: 'punto.titulo', canActivate: [conRol('puntorecogida')], loadComponent: () => import('./paginas/punto/punto').then((m) => m.Punto) },
       { path: 'cuenta/pedidos', title: 'titulo.mis_pedidos', canActivate: [conRol('cliente')], loadComponent: () => compra().then((m) => m.MisPedidos) },
