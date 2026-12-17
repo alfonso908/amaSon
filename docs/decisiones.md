@@ -318,3 +318,9 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - Para leer las fotos se usa SkiaSharp (licencia MIT). ImageSharp 4 pide una clave de licencia para compilar en Release, y la 3.1 tiene vulnerabilidades conocidas al decodificar imágenes, que aquí suben los vendedores.
 - En la web se usa Three.js, que solo se descarga en la ficha de un producto con modelo (unos 155 KB). El objeto se gira entero en cualquier dirección con el ratón, el dedo o las flechas. Al aparecer da una vuelta, salvo con «reducir movimiento».
 - Los productos que ya había tienen una sola foto, de catálogo y con fondo, así que no tienen modelo hasta que alguien suba sus cuatro fotos.
+
+## Rutas por calles en el mapa de la web (17/12)
+
+- Las líneas de las rutas siguen las calles con OpenRouteService (servidor `api.heigit.org`, el mismo que la app del repartidor). La clave va en el `.env` como `ORS_CLAVE`, nunca en Git.
+- Solo cambia el dibujo: `ruta.recorrido_previsto` sigue guardando almacén, paradas y vuelta, y con eso se calculan las horas, los km y los desvíos.
+- El trazado se guarda en memoria 12 horas. Si no hay clave o el servicio falla, se dibujan líneas rectas entre paradas y no se vuelve a intentar en 5 minutos, para no gastar el cupo.
