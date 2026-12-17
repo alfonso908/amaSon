@@ -11,6 +11,15 @@
         <!-- Reservar el área visible evita que la ficha tape la posición o la atribución. -->
         <mapsui:MapControl Grid.Row="1" x:Name="Mapa" />
 
+        <!-- Encima del mapa, para tenerlos a mano también sin paneles. A la izquierda: a la derecha va la atribución -->
+        <HorizontalStackLayout Grid.Row="1" Margin="8" Spacing="8" HorizontalOptions="Start" VerticalOptions="End"
+                               InputTransparent="True" CascadeInputTransparent="False">
+            <Button x:Name="SoloMapaButton" Text="Solo mapa" Clicked="OnSoloMapaClicked" Style="{StaticResource BotonSecundario}"
+                    FontSize="14" HeightRequest="40" MinimumHeightRequest="40" Padding="12,0" />
+            <Button x:Name="Camara" Text="Centrar" IsVisible="False" Clicked="CambiarCamara" Style="{StaticResource BotonSecundario}"
+                    FontSize="14" HeightRequest="40" MinimumHeightRequest="40" Padding="12,0" />
+        </HorizontalStackLayout>
+
         <!-- Las herramientas de desarrollo no ocupan espacio en la ficha de reparto. -->
         <Button Grid.Row="1" x:Name="DevButton" IsVisible="False" Text="DEV" Margin="10"
                 HorizontalOptions="End" VerticalOptions="Start" Style="{StaticResource BotonMarca}"
@@ -38,20 +47,20 @@
         <Border x:Name="PanelIndicacion"
                 VerticalOptions="Start"
                 Margin="0"
-                Padding="16,14"
+                Padding="12,8"
                 BackgroundColor="{StaticResource Marca}"
                 StrokeThickness="0">
             <Border.StrokeShape>
                 <RoundRectangle CornerRadius="0" />
             </Border.StrokeShape>
 
-            <Grid ColumnDefinitions="40,*,Auto" ColumnSpacing="10">
+            <Grid ColumnDefinitions="32,*,Auto" ColumnSpacing="10">
                 <controles:BotonVolver Grid.Column="2" VerticalOptions="Start" />
                 <!-- Flecha de la maniobra y, en las rotondas, qué salida tomar -->
                 <VerticalStackLayout VerticalOptions="Center" Spacing="0">
                     <Label x:Name="FlechaLabel"
                            Text="↑"
-                           FontSize="40"
+                           FontSize="30"
                            TextColor="{StaticResource Boton}"
                            HorizontalOptions="Center" />
                     <Label x:Name="SalidaLabel"
@@ -65,55 +74,52 @@
                 <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
                     <Label x:Name="DistanciaManiobraLabel"
                            Text="Cargando ruta…"
-                           FontSize="26"
+                           FontSize="20"
                            FontFamily="RedHatBold"
                            TextColor="{StaticResource Base}" />
-                    <Label x:Name="InstruccionLabel" MaxLines="3" LineBreakMode="TailTruncation"
-                           FontSize="16"
+                    <Label x:Name="InstruccionLabel" MaxLines="2" LineBreakMode="TailTruncation"
+                           FontSize="14"
                            TextColor="{StaticResource Base}" />
-                    <Label x:Name="LuegoLabel" MaxLines="2" LineBreakMode="TailTruncation"
-                           FontSize="13"
+                    <Label x:Name="LuegoLabel" MaxLines="1" LineBreakMode="TailTruncation"
+                           FontSize="12"
                            TextColor="{StaticResource Boton}"
                            IsVisible="False" />
                 </VerticalStackLayout>
             </Grid>
         </Border>
 
-        <Border x:Name="Ficha" Grid.Row="2" Padding="16,12"
+        <Border x:Name="Ficha" Grid.Row="2" Padding="12,8"
                 BackgroundColor="{StaticResource Base}" Stroke="{StaticResource Borde}"
                 StrokeThickness="1">
             <ScrollView x:Name="AccionesScroll">
-                <VerticalStackLayout Spacing="8">
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                        <VerticalStackLayout Spacing="2" VerticalOptions="Center">
-                            <Label x:Name="FurgonetaLabel" Style="{StaticResource Subtitulo}" />
-                            <Label x:Name="RestanteLabel" FontSize="18" FontFamily="RedHatBold"
-                                   TextColor="{StaticResource Marca}" />
-                        </VerticalStackLayout>
-                        <Button Grid.Column="1" x:Name="Camara" Text="Centrar" IsVisible="False"
-                                Style="{StaticResource AccionRuta}" Clicked="CambiarCamara" />
-                    </Grid>
+                <VerticalStackLayout Spacing="6">
+                    <VerticalStackLayout Spacing="0">
+                        <Label x:Name="FurgonetaLabel" Style="{StaticResource Subtitulo}" FontSize="12"
+                               MaxLines="1" LineBreakMode="TailTruncation" />
+                        <Label x:Name="RestanteLabel" FontSize="16" FontFamily="RedHatBold"
+                               TextColor="{StaticResource Marca}" />
+                    </VerticalStackLayout>
                     <Border x:Name="Proximidad" IsVisible="False" Padding="12,6"
                             BackgroundColor="{StaticResource Marca}" StrokeThickness="0" StrokeShape="RoundRectangle 8">
                         <Label x:Name="ProximidadLabel" FontSize="16" FontFamily="RedHatBold"
                                TextColor="{StaticResource Boton}" />
                     </Border>
-                    <Label x:Name="DestinoLabel" FontSize="17" FontFamily="RedHatMedium"
+                    <Label x:Name="DestinoLabel" FontSize="15" MaxLines="2" LineBreakMode="TailTruncation" FontFamily="RedHatMedium"
                            TextColor="{StaticResource Marca}" />
                     <Label x:Name="RedLabel" FontSize="14" FontFamily="RedHatMedium" IsVisible="False"
                            TextColor="{StaticResource Error}" />
                     <Label x:Name="GpsLabel" FontSize="14" TextColor="{StaticResource Error}" IsVisible="False"/>
-                    <VerticalStackLayout x:Name="AccionesParada" Spacing="8">
+                    <VerticalStackLayout x:Name="AccionesParada" Spacing="6">
                         <Grid x:Name="Atajos" ColumnDefinitions="*,*,*" ColumnSpacing="6" IsVisible="False">
-                            <Button Text="Copiar" Style="{StaticResource AccionRuta}" Clicked="Copiar"
+                            <Button Text="Copiar" Style="{StaticResource AccionRuta}" MinimumHeightRequest="40" Clicked="Copiar"
                                     SemanticProperties.Description="Copiar dirección de la parada"/>
-                            <Button Grid.Column="1" Text="Navegar" Style="{StaticResource AccionRuta}" Clicked="Navegar"
+                            <Button Grid.Column="1" Text="Navegar" Style="{StaticResource AccionRuta}" MinimumHeightRequest="40" Clicked="Navegar"
                                     SemanticProperties.Description="Abrir en mapas del dispositivo"/>
-                            <Button Grid.Column="2" x:Name="Mas" Text="Más" Style="{StaticResource AccionRuta}"
+                            <Button Grid.Column="2" x:Name="Mas" Text="Más" Style="{StaticResource AccionRuta}" MinimumHeightRequest="40"
                                     Clicked="VerOpciones" SemanticProperties.Description="Opciones de GPS y tema del mapa"/>
                         </Grid>
                         <Grid x:Name="Opciones" IsVisible="False">
-                            <Button x:Name="TemaMapa" Style="{StaticResource AccionRuta}"
+                            <Button x:Name="TemaMapa" Style="{StaticResource AccionRuta}" MinimumHeightRequest="40"
                                     Clicked="CambiarTema" Text="Mapa automático" />
                         </Grid>
                         <Button x:Name="ReintentarButton" Text="Reintentar" Style="{StaticResource BotonMarca}"

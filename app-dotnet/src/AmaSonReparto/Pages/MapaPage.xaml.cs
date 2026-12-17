@@ -87,6 +87,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
             _manteniendoPantalla = false;
         }
     }
+    private bool _avisado;                 // Ya se han enseñado los paneles por el desvío o la llegada actual
     private bool _siguiendo;               // La cámara sigue a la furgoneta y gira con ella
     private DateTime _ultimoCalculo = DateTime.MinValue;
     private DateTime _ultimoEnvio = DateTime.MinValue;
@@ -94,7 +95,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     public MapaPage()
     {
         InitializeComponent();
-        SizeChanged += (_, _) => AccionesScroll.MaximumHeightRequest = Math.Max(120, Height * .48);
+        SizeChanged += (_, _) => AccionesScroll.MaximumHeightRequest = Math.Max(120, Height * .4);
         _vigilarGps = Dispatcher.CreateTimer();
         _vigilarGps.Interval = TimeSpan.FromSeconds(5);
         _vigilarGps.Tick += (_, _) =>
@@ -127,6 +128,15 @@ public partial class MapaPage : ContentPage, IQueryAttributable
             if (!_siguiendo) EncuadrarRuta();
             else if (_ultimaVista is { } vista) Enfocar(vista);
         };
+    }
+
+    // Esconde los paneles para ver solo el mapa, o los vuelve a enseñar
+    private void OnSoloMapaClicked(object? sender, EventArgs e) => MostrarPaneles(!Ficha.IsVisible);
+
+    private void MostrarPaneles(bool mostrar)
+    {
+        PanelIndicacion.IsVisible = Ficha.IsVisible = mostrar;
+        SoloMapaButton.Text = mostrar ? "Solo mapa" : "Mostrar paneles";
     }
 
     private void CambiarTema(object? sender, EventArgs e)
@@ -678,7 +688,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         if (Proximidad.IsVisible)
         {
             var portal = estado.MetrosRestantes <= 50 ? Navegacion.Portal(SinCodigoPostal(Direccion)) : null;
-            ProximidadLabel.FontSize = portal != null ? 24 : 16;
+            ProximidadLabel.FontSize = portal != null ? 20 : 15;
             var distancia = estado.HaLlegado ? "En destino" : $"A {Navegacion.FormatearDistancia(estado.MetrosRestantes)}";
             ProximidadLabel.Text = portal != null ? $"Portal {portal} · {distancia}" :
                 estado.HaLlegado ? "En destino" : $"Destino a {Navegacion.FormatearDistancia(estado.MetrosRestantes)}";
@@ -704,6 +714,10 @@ public partial class MapaPage : ContentPage, IQueryAttributable
             + (_ruta.DestinoExacto ? "" : " (aprox.)");
 
         if (ReintentarButton.IsVisible) return;
+        // Al desviarse o al llegar vuelven los paneles, una sola vez: si los esconde otra vez, se quedan escondidos
+        var avisar = estado.FueraDeRuta || estado.HaLlegado;
+        if (avisar && !_avisado) MostrarPaneles(true);
+        _avisado = avisar;
         if (estado.FueraDeRuta)
         {
             RestanteLabel.Text = "Tiempo por calcular";
@@ -767,6 +781,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     private void MostrarReintento(bool mostrar)
     {
         ReintentarButton.IsVisible = ReintentarButton.IsEnabled = mostrar;
+        if (mostrar) MostrarPaneles(true);
         ActualizarControlesSimulacion();
     }
 
@@ -1084,6 +1099,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         RestanteLabel.Text = "Esperando GPS";
         MostrarAviso("Guía en pausa", "Se reanudará al recuperar la ubicación.");
         GpsLabel.Text = "Sin señal GPS reciente";
+        if (!GpsLabel.IsVisible) MostrarPaneles(true);
         GpsLabel.IsVisible = true;
     }
 
