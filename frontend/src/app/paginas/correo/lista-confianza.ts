@@ -64,11 +64,11 @@ type Filtro = 'pendiente' | 'aprobado' | 'rechazado' | 'revocado' | '';
       </form>
     }
 
-    <!-- Aprobar: solo se aprueba dando un rol. Volver (o Esc) cierra sin tocar nada: el contacto sigue pendiente -->
+    <!-- Aprobar (o dar un rol a un aprobado sin cuenta): solo con un rol. Volver (o Esc) cierra sin tocar nada -->
     <dialog #ventanaAprobar class="ventana" aria-labelledby="aprobar-titulo" (cancel)="$event.preventDefault(); volverSinAprobar()">
       @if (aprobando(); as c) {
         <form (ngSubmit)="aprobar()" novalidate>
-          <h2 id="aprobar-titulo">{{ 'lista_confianza.aprobar.titulo' | t: { email: c.email } }}</h2>
+          <h2 id="aprobar-titulo">{{ (soloRol() ? 'lista_confianza.rol.titulo' : 'lista_confianza.aprobar.titulo') | t: { email: c.email } }}</h2>
           @if (c.parecidoA) {
             <app-aviso tipo="error" [titulo]="'lista_confianza.parecido' | t">
               {{ 'lista_confianza.parecido.texto' | t: { email: c.email, parecido: c.parecidoA } }}
@@ -77,17 +77,17 @@ type Filtro = 'pendiente' | 'aprobado' | 'rechazado' | 'revocado' | '';
           @if (c.rol) {
             <p>{{ 'lista_confianza.aprobar.ya_tiene' | t: { rol: c.rol } }}</p>
           } @else {
-            <p class="secundario">{{ 'lista_confianza.aprobar.intro' | t }}</p>
+            <p class="secundario">{{ (soloRol() ? 'lista_confianza.rol.intro' : 'lista_confianza.aprobar.intro') | t }}</p>
             <app-campos-alta prefijo="v-" [ficha]="ficha" [errores]="erroresVentana()" [roles]="roles()"
                              [puedeCliente]="puedeCliente" [puedeEmpleado]="puedeEmpleado"
                              (cambiaRol)="erroresVentana.set({}); errorVentana.set(null)" />
           }
-          <p class="pequeno secundario">{{ mensajeAprobar(c) }}</p>
+          @if (!soloRol()) {<p class="pequeno secundario">{{ mensajeAprobar(c) }}</p>}
           @if (errorVentana(); as e) {<app-aviso tipo="error" [titulo]="'comun.no_se_ha_podido' | t">{{ e }}</app-aviso>}
           <div class="acciones-ventana">
-            <button type="button" class="boton" (click)="volverSinAprobar()" [disabled]="ocupado()">{{ 'lista_confianza.aprobar.volver' | t }}</button>
+            <button type="button" class="boton" (click)="volverSinAprobar()" [disabled]="ocupado()">{{ (soloRol() ? 'lista_confianza.rol.volver' : 'lista_confianza.aprobar.volver') | t }}</button>
             <button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">
-              {{ (ocupado() ? 'comun.enviando' : c.rol ? 'lista_confianza.aprobar.con_su_rol' : 'lista_confianza.alta.crear') | t }}
+              {{ (ocupado() ? 'comun.enviando' : soloRol() ? 'lista_confianza.rol.crear' : c.rol ? 'lista_confianza.aprobar.con_su_rol' : 'lista_confianza.alta.crear') | t }}
             </button>
           </div>
         </form>
@@ -152,10 +152,13 @@ type Filtro = 'pendiente' | 'aprobado' | 'rechazado' | 'revocado' | '';
             @if (puedeEditar) {
               <div class="acciones">
                 @if (c.estado !== 'aprobado') {
-                  <button type="button" class="boton boton--principal" (click)="abrirAprobar(c)" [disabled]="ocupado()">{{ 'lista_confianza.aprobado' | t }}</button>
+                  <button type="button" class="boton boton--principal" (click)="abrirAprobar(c)" [disabled]="ocupado()">{{ (c.estado === 'revocado' ? 'lista_confianza.aprobar.otra_vez' : 'lista_confianza.aprobado') | t }}</button>
                 }
                 @if (c.estado === 'pendiente') {
                   <button type="button" class="boton boton--peligro" (click)="cambiar(c, 'rechazado')" [disabled]="ocupado()">{{ 'lista_confianza.rechazado' | t }}</button>
+                }
+                @if (c.estado === 'aprobado' && !c.rol) {
+                  <button type="button" class="boton boton--principal" (click)="abrirAprobar(c, true)" [disabled]="ocupado()">{{ 'lista_confianza.rol.boton' | t }}</button>
                 }
                 @if (c.estado === 'aprobado') {
                   <button type="button" class="boton boton--peligro" (click)="cambiar(c, 'revocado')" [disabled]="ocupado()">{{ 'lista_confianza.revocado' | t }}</button>
@@ -228,6 +231,8 @@ export class ListaConfianza {
 
   /** El contacto que se está aprobando en la ventana del rol, y lo que se escribe en ella. */
   protected readonly aprobando = signal<ContactoExterno | null>(null);
+  /** La ventana se abre para dar un rol a un aprobado sin cuenta (sin cambiar su estado), no para aprobar. */
+  protected readonly soloRol = signal(false);
   protected ficha: FichaAlta = fichaVacia();
   protected readonly erroresVentana = signal<Record<string, string>>({});
   protected readonly errorVentana = signal<string | null>(null);
@@ -284,7 +289,7 @@ export class ListaConfianza {
    * empleado) a la vez que se aprueba; a quien ya la tiene se le aprueba con su rol. Hasta que la API responde bien,
    * el contacto sigue pendiente (la API también lo exige).
    */
-  protected abrirAprobar(c: ContactoExterno): void {
+  protected abrirAprobar(c: ContactoExterno, soloRol = false): void {
     this.errorAccion.set(null);
     this.hecho.set(null);
     if (!c.rol && !this.puedeCliente && !(this.puedeEmpleado && this.roles().length)) {
@@ -292,9 +297,13 @@ export class ListaConfianza {
       return;
     }
     this.ficha = fichaVacia(c.email);
-    if (c.nombre) this.ficha.nombre = c.nombre;
+    // "Alfonso Mata Ruiz" → nombre "Alfonso", apellidos "Mata Ruiz" (se puede cambiar; si se elige empresa, se juntan)
+    const [nombre = '', ...apellidos] = (c.nombre ?? '').trim().split(/\s+/);
+    this.ficha.nombre = nombre;
+    this.ficha.apellidos = apellidos.join(' ');
     this.erroresVentana.set({});
     this.errorVentana.set(null);
+    this.soloRol.set(soloRol);
     this.aprobando.set(c);
     this.ventana().nativeElement.showModal();
   }
@@ -320,7 +329,8 @@ export class ListaConfianza {
     this.ocupado.set(true);
     this.errorVentana.set(null);
     try {
-      await firstValueFrom(this.http.put(`/api/lista-confianza/${c.id}/estado`, { estado: 'aprobado', ...(c.rol ? {} : cuerpoAlta(f)) }));
+      if (this.soloRol()) await firstValueFrom(this.http.post(`/api/lista-confianza/${c.id}/rol`, cuerpoAlta(f)));
+      else await firstValueFrom(this.http.put(`/api/lista-confianza/${c.id}/estado`, { estado: 'aprobado', ...(c.rol ? {} : cuerpoAlta(f)) }));
     } catch (e) {
       this.errorVentana.set(mensajeDeError(e));   // sigue pendiente y la ventana, abierta
       return;

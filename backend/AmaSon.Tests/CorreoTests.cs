@@ -405,6 +405,43 @@ public class CorreoTests(ApiAmason api) : IClassFixture<ApiAmason>
     }
 
     [FactBd]
+    public async Task A_un_aprobado_sin_cuenta_se_le_da_un_rol_y_al_revocarlo_conserva_su_cuenta()
+    {
+        using var ambito = api.Services.CreateScope();
+        var (bd, _) = await PrepararAsync(ambito);
+        var lista = ambito.ServiceProvider.GetRequiredService<ServicioListaConfianza>();
+        await using var t = await bd.Database.BeginTransactionAsync();
+        var sufijo = Guid.NewGuid().ToString("N")[..6];
+
+        // Como los que se aprobaron cuando se podía añadir solo el correo: aprobado y sin cuenta
+        var viejo = new AmaSon.Dominio.Entidades.ContactoExterno
+        {
+            Email = $"alfonso.{sufijo}@example.com", Origen = "manual", Estado = "aprobado", RevisadoPor = 2, FechaAlta = DateTime.Now,
+        };
+        bd.ContactoExterno.Add(viejo);
+        await bd.SaveChangesAsync();
+        Assert.Equal(409, (await Assert.ThrowsAsync<ExcepcionNegocio>(() =>
+            lista.AnadirAsync(new PeticionContacto(viejo.Email, null, "cliente"), 2))).Estado);
+
+        var empleado = new AmaSon.Aplicacion.Oficina.PeticionEmpleado("Alfonso", "Mata", null, null, $"alfonso.{sufijo}", null, "Provisional1", 8, null);
+        Assert.Equal(400, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => lista.DarRolAsync(viejo.IdContactoExterno, new AltaContacto(null), 2))).Estado);
+        await lista.DarRolAsync(viejo.IdContactoExterno, new AltaContacto("empleado", null, empleado), 2);
+        var conRol = await bd.ContactoExterno.AsNoTracking().SingleAsync(c => c.IdContactoExterno == viejo.IdContactoExterno);
+        Assert.Equal("aprobado", conRol.Estado);
+        Assert.Equal("Ventas", (await lista.ListarAsync("aprobado")).Single(c => c.Id == viejo.IdContactoExterno).Rol);
+        Assert.Equal(409, (await Assert.ThrowsAsync<ExcepcionNegocio>(() =>
+            lista.DarRolAsync(viejo.IdContactoExterno, new AltaContacto("empleado", null, empleado), 2))).Estado);
+
+        // Revocar solo quita el correo: la cuenta sigue activa, y al volver a aprobarlo recupera su rol sin pedir nada
+        await lista.CambiarEstadoAsync(viejo.IdContactoExterno, "revocado", 2);
+        Assert.True(await bd.Usuario.AnyAsync(u => u.IdUsuario == conRol.IdUsuario && u.Activo == true));
+        Assert.Equal(409, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => lista.DarRolAsync(viejo.IdContactoExterno, new AltaContacto("cliente"), 2))).Estado);
+        await lista.CambiarEstadoAsync(viejo.IdContactoExterno, "aprobado", 2);
+        var deNuevo = await bd.ContactoExterno.AsNoTracking().SingleAsync(c => c.IdContactoExterno == viejo.IdContactoExterno);
+        Assert.Equal(("aprobado", conRol.IdUsuario), (deNuevo.Estado, deNuevo.IdUsuario));
+    }
+
+    [FactBd]
     public async Task Nadie_lee_mueve_ni_marca_correos_ajenos()
     {
         using var ambito = api.Services.CreateScope();

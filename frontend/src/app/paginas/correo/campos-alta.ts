@@ -106,7 +106,7 @@ export function textoAltaHecha(n: FichaAlta): string {
         @if (n.alta === 'cliente') {
           <div>
             <label [for]="p + 'c-tipo'">{{ 'lista_confianza.alta.tipo' | t }}</label>
-            <select [id]="p + 'c-tipo'" name="ctipo" [(ngModel)]="n.tipo">
+            <select [id]="p + 'c-tipo'" name="ctipo" [(ngModel)]="n.tipo" (ngModelChange)="juntarRazonSocial()">
               <option value="particular">{{ 'lista_confianza.alta.particular' | t }}</option>
               <option value="empresa">{{ 'lista_confianza.alta.empresa' | t }}</option>
             </select>
@@ -207,6 +207,14 @@ export class CamposAlta {
 
   protected err(campo: string): string | null {
     return this.errores()[campo] ?? null;
+  }
+
+  /** Una empresa no tiene apellidos: si ya había (por ejemplo, del nombre del contacto), pasan a la razón social. */
+  protected juntarRazonSocial(): void {
+    const n = this.ficha();
+    if (n.tipo !== 'empresa' || !n.apellidos.trim()) return;
+    n.nombre = `${n.nombre} ${n.apellidos}`.trim();
+    n.apellidos = '';
   }
 
   /** La cuenta amaSón sale del nombre y el primer apellido (sin acentos) mientras no se escriba otra. */
