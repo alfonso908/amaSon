@@ -45,8 +45,8 @@
             <Border x:Name="AjustesMapa" Style="{StaticResource Tarjeta}" Padding="20" IsVisible="False">
                 <VerticalStackLayout Spacing="12">
                     <Label Text="Aspecto del mapa" Style="{StaticResource Seccion}" />
-                    <Grid x:Name="TemasMapa" ColumnDefinitions="*,*,*" ColumnSpacing="8">
-                        <Button Text="Automático" Padding="4,8" Clicked="OnTemaMapaClicked" />
+                    <Grid x:Name="TemasMapa" ColumnDefinitions="Auto,*,*" ColumnSpacing="8">
+                        <Button Text="Automático" Padding="12,8" Clicked="OnTemaMapaClicked" />
                         <Button Grid.Column="1" Text="Día" Padding="4,8" Clicked="OnTemaMapaClicked" />
                         <Button Grid.Column="2" Text="Noche" Padding="4,8" Clicked="OnTemaMapaClicked" />
                     </Grid>

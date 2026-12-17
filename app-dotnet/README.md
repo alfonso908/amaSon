@@ -239,7 +239,7 @@ Entra con la cuenta de un repartidor. **Inicio** enseña su ruta actual: la que 
 
 **Pedidos** muestra la matrícula y las entregas y recogidas de la ruta actual, con su estado. Las paradas pendientes conservan el orden del recorrido. Toca una para abrirla en **Mapa**. En Android se usa el GPS para seguir el trayecto y recalcularlo si te desvías.
 
-En **Mapa**, pulsa **Simular** para iniciar el trayecto. **Pausar** mantiene la furgoneta en su posición y **Reanudar** continúa desde ahí. **Reiniciar** vuelve al inicio del trayecto simulado y arranca de nuevo.
+En **Mapa**, pulsa **Simular** para iniciar el trayecto. **Pausar** mantiene la furgoneta en su posición y **Reanudar** continúa desde ahí. **Reiniciar** vuelve al inicio del trayecto simulado y arranca de nuevo. Durante la simulación también se puede entregar, o pulsar **El cliente no está**: se usa la posición simulada y, al confirmar, la simulación sigue sola hacia la siguiente parada. La entrega se guarda de verdad en la base y, a diferencia de las posiciones, no queda marcada como simulada.
 
 Con la ruta en curso, **Confirmar entrega** pide el QR del paquete y, según el destino:
 

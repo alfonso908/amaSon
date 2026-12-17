@@ -52,6 +52,8 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     private int? _paqueteActual;
     private (double Latitud, double Longitud)? _posicionGps;
     private CoordenadaDto? _origenTrasEntrega;
+    private EntregaPage? _entregaSimulada;  // Entrega abierta desde el simulador: usa la posición simulada
+    private bool _seguirSimulando;          // Al cargar la siguiente parada, seguir con el simulador desde la anterior
     private bool _cargando;
     private Navegacion? _navegacion;
     private MPoint[] _trazado = [];
@@ -184,7 +186,11 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         _posicionGps = null;
         _abriendoEntrega = false;
         EntregarButton.IsEnabled = true;
-        var origen = CalidadGps.Reciente(_ultimaLectura, DateTimeOffset.UtcNow) ? _origenTrasEntrega : null;
+        // Si se ha entregado simulando, se sigue desde ahí. Si solo se ha vuelto atrás, la simulación continúa donde estaba.
+        _seguirSimulando = _entregaSimulada is { Hecha: true };
+        var origen = _seguirSimulando
+            || (_entregaSimulada is null && CalidadGps.Reciente(_ultimaLectura, DateTimeOffset.UtcNow)) ? _origenTrasEntrega : null;
+        _entregaSimulada = null;
         _origenTrasEntrega = null;
         if (_posicionSimulada is null || origen is not null || _correoSimulacion != Preferences.Get("email", "")
             || (_paqueteSeleccionado is int elegido && elegido != _paqueteActual))
@@ -399,7 +405,13 @@ public partial class MapaPage : ContentPage, IQueryAttributable
                 _cargando = false;
         }
 
-        if (!token.IsCancellationRequested && _navegacion != null)
+        if (token.IsCancellationRequested || _navegacion == null) return;
+        if (_seguirSimulando)
+        {
+            _seguirSimulando = false;
+            ReiniciarSimulacion();
+        }
+        else
             await IniciarGpsAsync(token);
     }
 
@@ -562,7 +574,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
 
     private async void OnEntregarClicked(object? sender, EventArgs e)
     {
-        if (_abriendoEntrega || _cargando || _simulacion != EstadoSimulacion.Inactiva ||
+        if (_abriendoEntrega || _cargando ||
             _ruta is not { PermiteConfirmar: true, IdPaquete: int id } ruta || id <= 0)
             return;
 
@@ -570,7 +582,9 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         EntregarButton.IsEnabled = false;
         _paqueteSeleccionado = id;
         // Al cancelar se conserva la parada, nunca se toma el portal como posición GPS.
-        _origenTrasEntrega = GpsReciente && _posicionGps is { } gps ? new(gps.Latitud, gps.Longitud) : null;
+        var simulada = _simulacion != EstadoSimulacion.Inactiva ? _posicionSimulada : null;
+        _origenTrasEntrega = simulada != null ? new(simulada.Lat, simulada.Lon)
+            : GpsReciente && _posicionGps is { } gps ? new(gps.Latitud, gps.Longitud) : null;
         var pagina = new EntregaPage(ruta, async entrega =>
         {
             var (posicion, problema) = await UbicarEntregaAsync();
@@ -580,14 +594,16 @@ public partial class MapaPage : ContentPage, IQueryAttributable
             var error = await RutaRepartoClient.ConfirmarEntregaAsync(entrega);
             if (error is null) _paqueteSeleccionado = null;
             return error;
-        }, UbicarEntregaAsync); // Si el cliente no está, se sigue con el mismo paquete hacia el punto de recogida
+        }, UbicarEntregaAsync, simulada != null); // Si el cliente no está, se sigue con el mismo paquete hacia el punto de recogida
+        _entregaSimulada = simulada != null ? pagina : null;
         await Navigation.PushModalAsync(pagina);
     }
 
     // Dónde está el repartidor al entregar: la última posición si es reciente o, si no, una nueva
     private async Task<(CoordenadaDto? Posicion, string? Error)> UbicarEntregaAsync()
     {
-        if (_origenTrasEntrega is { } reciente && CalidadGps.Reciente(_ultimaLectura, DateTimeOffset.UtcNow))
+        if (_origenTrasEntrega is { } reciente
+            && (_entregaSimulada != null || CalidadGps.Reciente(_ultimaLectura, DateTimeOffset.UtcNow)))
             return (reciente, null);
 
         try
@@ -857,7 +873,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         _posicionGps = null;
         _simulacion = EstadoSimulacion.EnMarcha;
         GpsLabel.IsVisible = true;
-        GpsLabel.Text = "Simulación · Sin confirmación de entregas";
+        GpsLabel.Text = "Simulación · Las entregas se guardan de verdad";
         ActualizarControlesSimulacion();
         Seguir(true);
         if (_posicionSimulada is { } guardada)
@@ -935,7 +951,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     private void ActualizarControlesSimulacion()
     {
         var disponible = _navegacion is not null && !ReintentarButton.IsVisible;
-        EntregarButton.IsEnabled = _simulacion == EstadoSimulacion.Inactiva && !_abriendoEntrega
+        EntregarButton.IsEnabled = !_abriendoEntrega
             && (!ReintentarButton.IsVisible || _ruta is { Puntos.Count: < 2 });
 #if DEBUG
         DevButton.IsVisible = disponible && AccionesParada.IsVisible;

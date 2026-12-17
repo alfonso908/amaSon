@@ -22,10 +22,13 @@ public partial class EntregaPage : ContentPage
     private bool _enviando;
     private bool _visible;
 
+    // Entregado, o cambiado de destino porque el cliente no estaba
+    public bool Hecha { get; private set; }
+
     private bool EsCliente => _ruta.TipoEntrega == TipoEntrega.Cliente;
 
     public EntregaPage(RutaDto ruta, Func<ConfirmarEntregaRequest, Task<string?>> enviar,
-        Func<Task<(CoordenadaDto? Posicion, string? Error)>> ubicar)
+        Func<Task<(CoordenadaDto? Posicion, string? Error)>> ubicar, bool simulacion = false)
     {
         InitializeComponent();
         _ruta = ruta;
@@ -33,6 +36,7 @@ public partial class EntregaPage : ContentPage
         _ubicar = ubicar;
 
         TipoLabel.Text = EsCliente ? "Entrega a domicilio" : "Entrega en un punto de recogida";
+        if (simulacion) TipoLabel.Text += " · Simulación: se guarda de verdad";
         DestinoLabel.Text = ruta.Destino;
         DireccionLabel.Text = ruta.DireccionDestino;
         MostrarPaso();
@@ -204,6 +208,7 @@ public partial class EntregaPage : ContentPage
         ConfirmarButton.Text = "Confirmar entrega";
         if (error == null)
         {
+            Hecha = true;
             await Navigation.PopModalAsync();
             return;
         }
@@ -250,6 +255,7 @@ public partial class EntregaPage : ContentPage
                 MostrarError(error);
                 return;
             }
+            Hecha = true;
             await DisplayAlertAsync("Destino cambiado", $"Lleva el paquete a {punto.Nombre}. El mapa te guiará hasta allí.", "Entendido");
             await Navigation.PopModalAsync();
         }
