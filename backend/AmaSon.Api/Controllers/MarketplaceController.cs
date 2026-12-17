@@ -55,11 +55,11 @@ public sealed class VendedorController(ServicioVendedores vendedores, ServicioPr
     [HttpPost("productos/{id:int}/fotos")]
     [Accion("subir_foto", "producto")]
     [RequestSizeLimit(ServicioProductosVendedor.TamanoMaximoFoto + 64 * 1024)]
-    public async Task<FotoVendedor> SubirFoto(int id, IFormFile? fichero, CancellationToken ct)
+    public async Task<FotoVendedor> SubirFoto(int id, IFormFile? fichero, [FromQuery] string? vista, CancellationToken ct)
     {
         if (fichero is null) throw new ExcepcionNegocio(400, "Elige una foto de hasta 5 MB.");
         await using var contenido = fichero.OpenReadStream();
-        return await productos.SubirFotoAsync(Yo, id, fichero.FileName, fichero.Length, contenido, ct);
+        return await productos.SubirFotoAsync(Yo, id, fichero.FileName, fichero.Length, contenido, ct, vista);
     }
 
     [HttpDelete("productos/{id:int}/fotos/{idFoto:int}")]

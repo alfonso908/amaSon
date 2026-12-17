@@ -307,3 +307,14 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - Los programas de las empresas entran con la cuenta de su empresa y el token de siempre, sin claves de API aparte, así que el esquema no cambia.
 - amaSón no llama a las empresas (sin webhooks). Ellas consultan `GET /api/vendedor/novedades` y `GET /api/empresa/novedades` con `desde`, y reciben los pedidos nuevos y los pasos del envío. La guía está en docs/api-empresas.md.
 - Al pagarse un pedido, o al crearse si no se paga con tarjeta, logística recibe en su campana un aviso por paquete. Va al departamento de `departamento_alertas_reparto`, con tipo `cambio_estado_paquete`, porque el ENUM de alerta no tiene otro mejor y no se toca el esquema. El aviso dice si hay que recogerlo en el almacén del vendedor.
+
+## Modelo 3D de cada producto (17/12)
+
+- El backend genera solo el modelo 3D de cada producto a partir de sus fotos y sus medidas (alto, ancho y largo). Saca la silueta de cada foto y talla el volumen que encaja en todas (envolvente visual). Así un altavoz redondo sale redondo porque desde arriba se ve redondo.
+- Las fotos van en `imagen_producto` por orden: 1 delante, 2 detrás, 3 arriba y 4 abajo. Las demás fotos van del 5 en adelante. No cambia el esquema.
+- Cómo hacer las fotos: el producto entero sobre un fondo liso. La de arriba, con la parte de delante hacia abajo de la foto, y la de abajo, con la parte de delante hacia arriba. Los lados, que no tienen foto, toman el borde de las fotos de delante y de detrás.
+- El vendedor tiene que poner las medidas (la API las exige) y las cuatro fotos (las pide el formulario). Las fotos se suben en peticiones aparte después de crear el producto, así que la API no puede exigirlas al crearlo. Sin la foto de delante o sin medidas, la ficha enseña solo las fotos.
+- El modelo se genera la primera vez que se pide (`GET /api/tienda/productos/{id}/modelo`) y se guarda en memoria. Si cambian las fotos o las medidas, sale otro.
+- Para leer las fotos se usa SkiaSharp (licencia MIT). ImageSharp 4 pide una clave de licencia para compilar en Release, y la 3.1 tiene vulnerabilidades conocidas al decodificar imágenes, que aquí suben los vendedores.
+- En la web se usa Three.js, que solo se descarga en la ficha de un producto con modelo (unos 155 KB). El objeto se gira entero en cualquier dirección con el ratón, el dedo o las flechas. Al aparecer da una vuelta, salvo con «reducir movimiento».
+- Los productos que ya había tienen una sola foto, de catálogo y con fondo, así que no tienen modelo hasta que alguien suba sus cuatro fotos.
