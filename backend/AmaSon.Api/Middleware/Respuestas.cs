@@ -1,0 +1,25 @@
+using Microsoft.AspNetCore.Mvc;
+
+namespace AmaSon.Api.Middleware;
+
+/// <summary>Datos que una petición deja para la caja negra.</summary>
+public static class ClavesContexto
+{
+    public const string IdUsuario = "amason.idUsuario";
+    public const string IdAfectado = "amason.idAfectado";
+    public const string MensajeError = "amason.mensajeError";
+}
+
+public static class Respuestas
+{
+    /// <summary>Todos los errores salen igual: ProblemDetails con el mensaje para el usuario en "title".</summary>
+    public static async Task ErrorAsync(HttpContext contexto, int estado, string mensaje)
+    {
+        contexto.Items[ClavesContexto.MensajeError] = mensaje;
+        if (contexto.Response.HasStarted) return;
+        contexto.Response.Clear();
+        contexto.Response.StatusCode = estado;
+        await contexto.Response.WriteAsJsonAsync(new ProblemDetails { Status = estado, Title = mensaje },
+            options: null, contentType: "application/problem+json");
+    }
+}

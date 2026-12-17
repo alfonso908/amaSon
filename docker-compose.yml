@@ -1,0 +1,82 @@
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: amason-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Copia .env.example a .env}
+      MYSQL_DATABASE: amason
+      MYSQL_USER: ${MYSQL_USER:?Copia .env.example a .env}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Copia .env.example a .env}
+      TZ: Europe/Madrid
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_spanish_ci
+      - --log-bin-trust-function-creators=1
+      - --event-scheduler=ON   # tareas automáticas diarias del esquema (v8)
+    ports:
+      - "3306:3306"
+    volumes:
+      - ./database/amason_esquema_v11.sql:/amason/esquema.sql:ro
+      - ./database/01_esquema.sh:/docker-entrypoint-initdb.d/01_esquema.sh:ro
+      - ./database/datos_prueba.sql:/docker-entrypoint-initdb.d/02_datos_prueba.sql:ro
+      - ./database/textos.sql:/docker-entrypoint-initdb.d/03_textos.sql:ro
+      - mysql-datos:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  # Servidor FTP donde la API guarda adjuntos, documentos y firmas. Solo acepta conexiones cifradas (FTPS);
+  # el certificado lo genera él mismo al arrancar la primera vez.
+  ftp:
+    image: stilliard/pure-ftpd:latest
+    container_name: amason-ftp
+    restart: unless-stopped
+    environment:
+      PUBLICHOST: localhost
+      FTP_USER_NAME: ${FTP_USUARIO:?Copia .env.example a .env}
+      FTP_USER_PASS: ${FTP_PASSWORD:?Copia .env.example a .env}
+      FTP_USER_HOME: /home/ftpusers/amason
+      FTP_PASSIVE_PORTS: "30000:30009"
+      ADDED_FLAGS: "--tls=2"
+      TLS_CN: localhost
+      TLS_ORG: amason
+      TLS_C: ES
+      TLS_USE_DSAPRM: "true"
+    ports:
+      - "2121:21"   # el 21 suele estar ocupado en Windows (FileZilla Server, IIS)
+      - "30000-30009:30000-30009"
+    volumes:
+      - ftp-datos:/home/ftpusers
+
+  # Para ver la base de datos en el navegador: http://localhost:8080 (usuario y contraseña de MySQL del .env).
+  # En "Servidor" se puede poner mysql (la de docker) u otra base de datos.
+  phpmyadmin:
+    image: phpmyadmin:5
+    container_name: amason-phpmyadmin
+    restart: unless-stopped
+    environment:
+      PMA_HOST: mysql
+      PMA_ARBITRARY: 1
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      - mysql
+
+  # Para ver en el navegador los ficheros guardados en el FTP: http://localhost:8081. Solo lectura y solo desde
+  # este ordenador (los navegadores ya no abren direcciones ftp://).
+  ficheros:
+    image: filebrowser/filebrowser:v2
+    container_name: amason-ficheros
+    restart: unless-stopped
+    command: ["--noauth", "--root", "/srv", "--address", "0.0.0.0", "--port", "80", "--database", "/tmp/filebrowser.db"]
+    ports:
+      - "127.0.0.1:8081:80"
+    volumes:
+      - ftp-datos:/srv:ro
+
+volumes:
+  mysql-datos:
+  ftp-datos:

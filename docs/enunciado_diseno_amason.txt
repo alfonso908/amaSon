@@ -1,0 +1,244 @@
+Enunciado: diseño de la aplicación de amaSón
+
+Ahora que ya tenemos una primera idea con el boceto, toca diseñar la aplicación completa. Este enunciado explica para qué sirve cada parte de la aplicación, quién la usa y qué tiene que poder hacer en ella. No dice cómo colocar cada cosa en la pantalla: esas decisiones son vuestras.
+
+Tenéis que entregar todas las pantallas de la aplicación, en web y móvil, una guía de estilo y un prototipo navegable.
+
+El diseño se hace sobre la base de datos del enunciado "Base de datos de amaSón". Por eso, todo lo que aparezca en pantalla tiene que existir en esa base de datos. Si en algún momento una pantalla necesita un dato que no está, no lo inventéis: anotadlo y lo consultamos.
+
+1. La empresa y su problema
+
+amaSón es una subempresa de paquetería. Reparte paquetes de amaSón y de otras empresas (por ejemplo, una tienda como Zara), y además vende algunos productos propios en su tienda web. Trabaja con unas 50 personas entre oficina y reparto, tiene un almacén y atiende entre 200 y 300 clientes al mes.
+
+Hoy en día todo se lleva en hojas de Excel. Eso hace que se pierdan pedidos, paquetes y documentos, que nadie sepa con seguridad dónde está cada furgoneta y que se pierda mucho tiempo buscando un cliente o un producto. Además, las devoluciones funcionan mal y cada departamento trabaja por su cuenta.
+
+Lo que la empresa quiere es una única aplicación que resuelva todo esto. Las tres cosas que más le importan son:
+
+- Que cualquier paquete esté siempre localizado y que el cliente pueda saber por dónde va sin tener que llamar.
+- Que en la oficina encuentren rápido clientes, productos y pedidos.
+- Que cada persona vea solo la información que le corresponde.
+
+2. Identidad visual
+
+La empresa no tiene logo ni colores propios, y no tiene ninguna preferencia. El equipo ha elegido una paleta que hay que respetar en toda la aplicación:
+
+- Blanco (#FFFFFF): el color de fondo de las páginas.
+- Verde muy claro (#F3F6EF): para fondos suaves que separan zonas.
+- Verde oscuro (#0F3D2E): el color de la marca, para dar contraste.
+- Lima (#C8F04B): para las acciones principales, las que más queremos que se usen.
+- Melocotón (#FF9A76): para los avisos y las alertas.
+- Verde casi negro (#16241D): para los textos.
+- Gris verdoso (#5A6B62): para los textos secundarios.
+- Verde medio (#2F7A57): para los enlaces.
+- Gris claro (#E2E8DE): para las líneas y los bordes.
+
+La tipografía es Red Hat Display.
+
+La idea es que la aplicación se vea limpia, ordenada y profesional. El blanco es el protagonista y el verde se usa como acento: si una pantalla queda casi toda verde, hay que reducirlo. No se usan emojis ni degradados, y no se puede copiar el diseño ni el logo de ninguna otra marca (Amazon, UPS, GLS…).
+
+También tenéis que diseñar el logo de amaSón. Tiene que usar los colores de la paleta, transmitir la idea de que los paquetes siempre están localizados y verse bien en pequeño, tanto sobre fondo claro como sobre fondo oscuro.
+
+3. Quién usa la aplicación
+
+La aplicación la usan siete tipos de persona. Cada una entra en su propia zona y solo ve lo que necesita:
+
+- El visitante: alguien que entra en la web sin iniciar sesión. Puede mirar la tienda, usar el carrito, buscar puntos de recogida y seguir un paquete con su número.
+- El cliente particular: además de lo anterior, compra, envía cartas y paquetes, sigue sus pedidos, los cancela y los devuelve.
+- La empresa colaboradora: una empresa cuyos paquetes reparte amaSón, como una tienda. Consulta sus paquetes, paga sus facturas y hace peticiones a la oficina.
+- El punto colaborador: un kiosko o local donde los clientes recogen sus paquetes. Entrega paquetes, recibe devoluciones, imprime etiquetas y consulta lo que cobra por ello.
+- El repartidor: hace su ruta del día usando el móvil.
+- Logística: organiza el reparto. Controla las rutas, los vehículos, los repartidores y los puntos de recogida.
+- Administración: lleva la gestión de la empresa. Dentro hay varios perfiles: administrador, ventas, compras y contable.
+
+Los trabajadores no ven todo automáticamente. El administrador decide qué partes puede ver cada uno y con qué nivel: solo consultar, también editar, o control total. Un trabajador al que todavía no le han dado permisos solo ve un aviso que se lo explica.
+
+4. La web pública y el área del cliente
+
+Es la parte que ve cualquiera que entra en la web. Tiene un menú común con estas secciones: Inicio, Productos, Enviar, Seguimiento, Puntos de recogida, Contacto, Sobre nosotros, Área de empleado, Carrito y Mi cuenta.
+
+Inicio
+Es la primera impresión de la empresa. En pocos segundos tiene que quedar claro qué es amaSón y tiene que poder seguirse un paquete sin iniciar sesión, porque es lo que más va a buscar la gente. También debe llevar directamente a enviar un paquete, a los puntos de recogida y a las devoluciones, y mostrar los productos más vendidos de la tienda.
+
+Inicio de sesión y registro
+Cualquiera puede registrarse como cliente, ya sea particular o empresa, con su correo personal. Los kioskos y locales que quieran ser punto de recogida también pueden pedir el alta desde aquí. Su solicitud queda pendiente hasta que logística la revise, y la aplicación tiene que dejarles claro en qué estado está (pendiente, aprobada o rechazada). Las empresas colaboradoras, en cambio, no se registran solas: las da de alta la oficina. Si alguien olvida la contraseña, tiene que poder recuperarla.
+
+Los clientes y los puntos de recogida se registran siempre con su correo personal.
+
+Los trabajadores no se registran: sus cuentas las crea la empresa (ver "Las cuentas de los trabajadores", en el apartado 9). Entran desde "Área de empleado" con el usuario y la contraseña de la aplicación, nunca con los de Gmail. Los repartidores no tienen correo de empresa: entran con un nombre de usuario.
+
+Seguimiento
+Es una de las pantallas más importantes. Con el número de seguimiento, cualquier persona puede ver:
+
+- En qué estado está el paquete.
+- Por qué fases ha pasado (en preparación, enviado, en reparto, entregado), con la fecha, la hora y el lugar de cada una.
+- Dónde está en un mapa.
+- Cuándo está previsto que llegue.
+
+Por privacidad, quien no ha iniciado sesión solo ve la ciudad. El cliente que ha iniciado sesión ve además la ubicación exacta, su código de recogida (un número de 4 cifras que tendrá que dar al recibir el paquete) y el resto de sus pedidos, y puede cancelar el pedido si todavía no se ha entregado. También hay que pensar qué se ve cuando un paquete está cancelado o devuelto, o cuando se escribe un número que no existe.
+
+Productos
+En la tienda solo se venden los productos propios de amaSón. Hay que poder buscarlos, filtrarlos por categoría, valoración y disponibilidad, y ordenarlos por los más vendidos o por precio.
+
+Cada producto tiene su ficha, con su precio, la disponibilidad, el peso, las medidas, si es frágil y las reseñas de otros clientes. Desde la ficha se añade al carrito la cantidad que se quiera (por defecto, una unidad). Debajo aparecen productos parecidos, que se pueden añadir de uno en uno o varios a la vez. Los clientes que hayan comprado un producto pueden valorarlo.
+
+Carrito
+Muestra todo lo que el cliente ha añadido. Desde aquí puede cambiar las cantidades, quitar productos y marcar cuáles quiere comprar ahora, porque no tiene por qué comprarlo todo a la vez. El carrito funciona aunque no se haya iniciado sesión.
+
+Enviar
+Aquí el cliente envía una carta o un paquete a otra persona. Elige si es carta o paquete, indica el tamaño y el peso, escribe los datos de quien lo recibe y ve cuánto le cuesta según las tarifas de la empresa.
+
+Pago
+Es el último paso de una compra o un envío, y tiene que dar confianza. El cliente:
+
+- Elige si lo quiere recibir en casa o en un punto de recogida, y ve lo que cuesta cada opción. Si permite usar su ubicación, se le sugiere el punto más cercano o se rellena su dirección.
+- Revisa el resumen: productos, subtotal, gastos de envío, impuestos y total.
+- Elige cómo pagar. Con tarjeta se paga en la pasarela REDSYS, que de momento funciona en modo de pruebas. Algunos clientes pueden pagar a plazos, en una fecha concreta o en tres meses, pero esas opciones solo les aparecen si la oficina se las ha autorizado.
+
+Hay que pensar qué ve el cliente si el pago falla, y la confirmación final, que debe mostrarle su número de seguimiento.
+
+Puntos de recogida
+Muestra todos los puntos donde se pueden recoger paquetes, en un mapa y en un listado, con su dirección y su horario. Se pueden buscar por ciudad, por código postal o por cercanía.
+
+Mi cuenta
+Es el espacio personal del cliente. Aquí ve sus pedidos, sus datos, sus direcciones y los avisos que le ha mandado la aplicación (por ejemplo, que su paquete ha salido a reparto). Desde cada pedido, según en qué punto esté, puede ver el seguimiento, consultar su código de recogida, cancelarlo o devolverlo. Las devoluciones se pagan por REDSYS. El cliente particular no ve facturas, y la contraseña no se muestra nunca.
+
+Contacto y Sobre nosotros
+Información de la empresa y formas de contacto. No hay chat ni asistente virtual.
+
+5. El área de la empresa colaboradora
+
+Las empresas que envían sus paquetes con amaSón, como una tienda, necesitan su propio espacio. Lo usan sobre todo para atender a sus clientes cuando les preguntan por un pedido. En él tienen que poder:
+
+- Seguir cualquiera de sus paquetes. Ven lo mismo que el cliente, salvo el código de recogida, que es solo del destinatario.
+- Ver el listado de todos sus paquetes y en qué estado está cada uno.
+- Consultar sus facturas y pagar las pendientes. Algunas empresas no pagan cada envío por separado, sino que acumulan los cobros hasta un día fijo del mes, y esto tiene que entenderse bien.
+- Hacer peticiones a la oficina (por ejemplo, pedir un presupuesto) y ver la respuesta.
+- Consultar sus datos.
+
+6. El área del punto colaborador
+
+Los kioskos y locales que hacen de punto de recogida usan la aplicación en el mostrador, muchas veces con clientes esperando. Tiene que ser rápida y difícil de equivocarse. Necesitan:
+
+- Ver qué paquetes están esperando en su local.
+- Entregar un paquete. Lo buscan o escanean su código QR, el cliente da su código de recogida y su DNI (no hace falta que lo lleve encima) y firma en la pantalla. Si algún dato no coincide, el paquete no se puede entregar, y la aplicación tiene que explicar por qué.
+- Recibir las devoluciones que los clientes dejan en el local.
+- Imprimir las etiquetas de los paquetes y las devoluciones, con su código QR.
+- Consultar cuánto cobran por los paquetes que gestionan y qué tienen pendiente de cobro.
+- Hacer peticiones a la oficina.
+
+7. El área del repartidor
+
+El repartidor usa la aplicación solo desde el móvil, en la calle, muchas veces con prisa y con un paquete en la otra mano. Por eso tiene que poder usarse con una sola mano y entenderse de un vistazo. Necesita:
+
+- Ver su ruta del día: qué vehículo lleva, el recorrido en un mapa y la lista de paquetes en orden, con la dirección y la hora prevista de cada uno.
+- Marcar cuándo empieza y termina la ruta.
+- Escanear el código QR de cada paquete para actualizar su estado.
+- Entregar los paquetes, de la misma forma que en un punto de recogida.
+- Ver las devoluciones que tiene que recoger y marcarlas como recogidas.
+- Enterarse enseguida si un cliente cancela un pedido que lleva en la furgoneta. El aviso tiene que ser muy visible, para que no lo entregue y lo devuelva al almacén.
+- Hacer peticiones a la oficina.
+
+8. El área de logística
+
+Logística se encarga de que el reparto funcione. Hoy una sola persona organiza a mano las rutas de miles de paquetes. Con la aplicación, el sistema propone las rutas automáticamente según los vehículos y los repartidores disponibles. Logística tiene que poder:
+
+- Ver las rutas de cada día, revisarlas y ver qué paquetes no tienen ruta todavía.
+- Ver en un mapa dónde está cada vehículo en cada momento.
+- Recibir un aviso cuando un vehículo se aleja demasiado de su ruta. Desviarse unas calles es normal; lo que importa es detectar los desvíos grandes.
+- Usar un simulador que mueve furgonetas ficticias por sus rutas. La empresa quiere verlo funcionar antes de conectarlo a los vehículos reales.
+- Gestionar los vehículos (por ejemplo, saber cuáles están en el taller), la disponibilidad de los repartidores (si están de baja o de vacaciones) y los puntos de recogida.
+- Aprobar o rechazar a los kioskos y locales que piden ser punto de recogida.
+
+9. El área de administración
+
+Es la parte que usa la oficina para gestionar la empresa. Una cosa importante: administración trabaja casi todo a mano y quiere que siga siendo así. No quieren que la aplicación haga las cosas por ellos, sino tener la información ordenada y encontrarla rápido.
+
+En esta zona tiene que haber:
+
+- Un panel con lo importante del día: pedidos pendientes de revisar, correos sin leer, facturas sin pagar, reclamaciones, peticiones (con cuántas hay de cada etiqueta), contactos pendientes de aprobar y alertas.
+- Un buscador general para encontrar rápido cualquier cliente, producto, pedido o paquete.
+- Un correo de la empresa dentro de la propia aplicación, para que todos los trabajadores usen su dirección corporativa y no sus correos personales. Sirve para escribirse entre trabajadores y para escribir a clientes y colaboradores que ya estén dados de alta, nunca a direcciones desconocidas. Tiene que permitir adjuntos, borradores y carpetas. No hay chat. Se explica en detalle más abajo.
+- Una bandeja de peticiones. Las peticiones de empresas, puntos y repartidores llegan con una etiqueta que indica de qué tipo son: presupuesto, cambio de datos, incidencia u otro. Hay que poder filtrarlas por etiqueta y por estado, y contestarlas desde aquí.
+- La lista de confianza: los contactos de fuera de la empresa con los que se puede intercambiar correo. El jefe de administración los aprueba, los rechaza o los revoca (ver "El correo de la empresa", más abajo).
+- La gestión de pedidos, albaranes y facturas. Son tres cosas distintas y tienen que verse como tales. Los pedidos llegan por la web o por teléfono, y los que llegan por teléfono los registra un trabajador. Cada pedido lo revisa y lo confirma alguien de la oficina. La factura solo se puede hacer cuando el pedido se ha entregado, y cada factura corresponde a un solo albarán. También hay que poder registrar pagos, enviar enlaces de pago a los clientes y anular facturas.
+- La gestión de los reembolsos de las devoluciones.
+- El registro de las reclamaciones, que llegan por teléfono o por correo. De cada reclamación se genera un documento.
+- Las fichas de clientes, empresas, productos, categorías y proveedores, para darlos de alta, modificarlos y darlos de baja. A un cliente se le puede marcar como especial y autorizarle formas de pago especiales.
+- Alertas cuando queda poco stock de un producto, cuando alguien cambia datos importantes o cuando hay facturas sin pagar.
+- Un archivo de documentos de la empresa, organizado por departamentos, en el que se pueda ver quién ha entrado en cada documento y qué ha hecho.
+- Informes con el historial de pedidos y de ventas. Se guardan para poder volver a consultarlos y se pueden descargar.
+- La "caja negra": un registro de todo lo que ha pasado en el sistema cada día y de los errores que ha habido. Solo se puede consultar, nunca modificar.
+- La gestión de los trabajadores, sus permisos y los ajustes generales (tarifas, IVA, días de entrega y distancia máxima de desvío de una ruta). Las cuentas de los trabajadores se explican más abajo.
+
+Cada perfil de la oficina ve solo su parte: ventas no ve lo de compras, compras no ve lo de ventas, y contabilidad ve las dos cosas. De los paquetes, contabilidad solo necesita saber si se han entregado, no dónde están.
+
+El correo de la empresa
+
+Como es un proyecto, amaSón no tiene un dominio propio (del tipo @amason.com). Por eso, cada trabajador con correo tiene su propia cuenta de Gmail, con este formato:
+
+nombre.amason@gmail.com
+
+La cuenta del director general es amason.empresa@gmail.com.
+
+Ahora bien, el formato no sirve para saber quién es de la empresa: cualquiera puede crearse una cuenta de Gmail que lo imite. Por eso la aplicación nunca decide nada por la forma de un correo. Todo se comprueba contra la base de datos.
+
+Los trabajadores no usan Gmail directamente, sino el correo que hay dentro de la aplicación (un webmail). Las cuentas de Gmail las crea la empresa y los trabajadores nunca saben su contraseña. Así no pueden entrar en gmail.com y saltarse los controles. Por dentro, la aplicación envía y recibe los correos a través de la cuenta de Gmail de cada trabajador, pero el trabajador solo ve el webmail.
+
+Gmail permite añadir "+" y una palabra antes de la arroba (por ejemplo, juan.amason+ventas@gmail.com), y el correo llega igualmente a juan.amason@gmail.com. La aplicación puede añadir el departamento de esta forma para que se vea de un vistazo, pero es solo estético: no da permisos ni sirve para comprobar nada.
+
+Enviar
+Cuando un trabajador envía un correo, la aplicación comprueba cada destinatario:
+
+- Si es un trabajador de la empresa con la cuenta activa, se envía.
+- Si es un contacto de fuera aprobado en la lista de confianza, se envía. Para escribir fuera, además, el trabajador necesita que el administrador le haya dado permiso.
+- En cualquier otro caso, el correo no se envía, y la aplicación tiene que explicar por qué.
+
+El diseño tiene que mostrar claramente de qué tipo es cada destinatario mientras se escribe, con una etiqueta: "Pertenece" (trabajador), "En la lista" (contacto aprobado) o "No pertenece" (no se puede enviar). Antes de enviar un correo fuera de la empresa, la aplicación pide confirmación y deja claro quién lo va a recibir. El aviso tiene que ser más llamativo si lleva adjuntos, si mezcla trabajadores con gente de fuera o si se usa "Responder a todos".
+
+Recibir
+La aplicación revisa cada minuto las cuentas de los trabajadores:
+
+- Si el correo viene de un trabajador o de un contacto aprobado, llega a la bandeja de entrada.
+- Si viene de alguien que no está aprobado, no llega a la bandeja: queda retenido en "Pendientes", y el remitente aparece como contacto pendiente en la lista de confianza.
+
+Los correos que vienen de fuera llevan un aviso que lo indica, y se muestran siempre como texto simple, sin formato ni contenido incrustado, para que no puedan colar nada en la página. Si una dirección se parece mucho a la de un trabajador pero no lo es (por ejemplo, juan.amas0n@gmail.com), la aplicación avisa de ello.
+
+La lista de confianza
+Es la lista de direcciones de fuera de la empresa con las que se puede intercambiar correo. La gestiona el jefe de administración desde la web:
+
+- Ve los contactos pendientes, con el correo que enviaron, y puede aprobarlos o rechazarlos.
+- Al aprobar un contacto, los correos suyos que estaban retenidos se entregan en la bandeja de quien los recibió. Al rechazarlo, se descartan.
+- Puede revocar un contacto que ya estaba aprobado: a partir de ese momento ya no se le puede escribir y sus correos vuelven a quedar retenidos.
+- Cuando logística valida un punto de recogida, su correo se propone automáticamente para la lista, y el jefe de administración solo tiene que aprobarlo.
+
+Hay que poder filtrar los contactos por estado: pendiente, aprobado, rechazado o revocado.
+
+Las cuentas de los trabajadores
+
+Las cuentas de los trabajadores las crea siempre la empresa. Para un trabajador con correo:
+
+1. La empresa crea su cuenta de Gmail (nombre.amason@gmail.com) y genera una contraseña de aplicación, que es la que usa la aplicación para enviar y recibir sus correos. El trabajador no la conoce.
+2. El administrador da de alta al trabajador en la aplicación, con su departamento, su correo y los datos de su cuenta de Gmail, y le da un usuario y una contraseña para entrar en la aplicación.
+3. El trabajador entra siempre con ese usuario y esa contraseña, nunca con los de Gmail.
+
+Los repartidores no tienen cuenta de Gmail: el administrador les da un nombre de usuario y una contraseña para entrar en la aplicación desde el móvil.
+
+Como amaSón ya tiene unos 50 trabajadores, al principio habrá que dar de alta a todos. Es un trabajo pesado al empezar, pero después todo queda en orden. El diseño tiene que facilitarlo: el administrador debe poder dar de alta trabajadores de forma rápida y ver en qué punto está cada cuenta (activa, desactivada, con correo o sin correo). Cuando un trabajador se va o se desactiva su cuenta, deja de "pertenecer" a la empresa al momento y ya no puede enviar ni recibir correos.
+
+10. Requisitos para todas las pantallas
+
+- Todo tiene que funcionar bien en ordenador y en móvil.
+- Cada pantalla tiene que tener pensado qué se ve mientras carga, cuando no hay datos, cuando hay un error y cuando algo sale bien.
+- Las acciones que no se pueden deshacer (cancelar, dar de baja, anular, reembolsar…) siempre piden confirmación.
+- Los estados (de pedidos, paquetes, facturas, devoluciones…) se muestran siempre con texto, no solo con un color, y de la misma forma en toda la aplicación.
+- Los textos tienen que leerse bien: con suficiente contraste y con todos los campos de los formularios bien explicados.
+- La aplicación está en español, con las fechas y los importes en formato español.
+
+11. Qué tenéis que entregar
+
+- Todas las pantallas de las zonas de los apartados 4 a 9, en web y en móvil. El área del repartidor, solo en móvil.
+- La guía de estilo: logo, colores, tipografía, componentes (botones, campos, tarjetas, tablas…) y cómo se muestran los estados.
+- Un prototipo navegable con dos recorridos:
+   1. Un cliente que compra un producto y sigue su pedido.
+   2. Un pedido completo, desde que la oficina lo confirma hasta que se entrega y se factura.
+- Un documento con las decisiones que hayáis tomado y los datos que hayáis echado en falta en la base de datos.

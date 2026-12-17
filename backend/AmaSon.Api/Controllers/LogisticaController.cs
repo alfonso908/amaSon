@@ -1,0 +1,158 @@
+using AmaSon.Api.Middleware;
+using AmaSon.Api.Seguridad;
+using AmaSon.Aplicacion.Logistica;
+using AmaSon.Aplicacion.Permisos;
+using Microsoft.AspNetCore.Mvc;
+
+namespace AmaSon.Api.Controllers;
+
+public sealed record PeticionSimulador(bool Activo);
+
+[ApiController]
+[Route("api/logistica")]
+public sealed class LogisticaController(ServicioMapa mapa, ServicioSimulador simulador, ServicioRutas rutas) : ControllerBase
+{
+    private int Yo => User.IdUsuario()!.Value;
+
+    /// <summary>Rutas de un día, lo que queda sin ruta, repartidores y vehículos.</summary>
+    [HttpGet("planificacion")]
+    [Permiso("rutas", NivelPermiso.Leer)]
+    public Task<Planificacion> Planificacion([FromQuery] DateOnly? fecha, CancellationToken ct) =>
+        rutas.PlanificacionAsync(fecha ?? DateOnly.FromDateTime(DateTime.Now), ct);
+
+    [HttpPost("rutas/proponer")]
+    [Accion("proponer_rutas", "ruta")]
+    [Permiso("rutas", NivelPermiso.Editar)]
+    public Task<ResultadoPropuesta> Proponer([FromQuery] DateOnly? fecha, CancellationToken ct) =>
+        rutas.ProponerAsync(fecha ?? DateOnly.FromDateTime(DateTime.Now), ct);
+
+    [HttpPut("rutas/{id:int}")]
+    [Accion("cambiar_ruta", "ruta")]
+    [Permiso("rutas", NivelPermiso.Editar)]
+    public async Task<IActionResult> Cambiar(int id, PeticionCambioRuta p, CancellationToken ct)
+    {
+        await rutas.CambiarAsync(id, p, ct);
+        return NoContent();
+    }
+
+    [HttpPost("rutas/{id:int}/revisar")]
+    [Accion("revisar_ruta", "ruta")]
+    [Permiso("rutas", NivelPermiso.Editar)]
+    public async Task<IActionResult> Revisar(int id, CancellationToken ct)
+    {
+        await rutas.RevisarAsync(id, Yo, ct);
+        return NoContent();
+    }
+
+    [HttpDelete("rutas/{id:int}")]
+    [Accion("borrar_ruta", "ruta")]
+    [Permiso("rutas", NivelPermiso.Total)]
+    public async Task<IActionResult> Borrar(int id, CancellationToken ct)
+    {
+        await rutas.BorrarAsync(id, ct);
+        return NoContent();
+    }
+
+    [HttpPost("rutas/{id:int}/paradas")]
+    [Accion("anadir_parada", "ruta")]
+    [Permiso("rutas", NivelPermiso.Editar)]
+    public async Task<IActionResult> AnadirParada(int id, PeticionParada p, CancellationToken ct)
+    {
+        await rutas.AnadirParadaAsync(id, p, ct);
+        return NoContent();
+    }
+
+    [HttpPost("rutas/{id:int}/paradas/quitar")]
+    [Accion("quitar_parada", "ruta")]
+    [Permiso("rutas", NivelPermiso.Editar)]
+    public async Task<IActionResult> QuitarParada(int id, PeticionParada p, CancellationToken ct)
+    {
+        await rutas.QuitarParadaAsync(id, p, ct);
+        return NoContent();
+    }
+
+    [HttpPost("vehiculos/{id:int}/taller")]
+    [Accion("vehiculo_taller", "vehiculo")]
+    [Permiso("vehiculos", NivelPermiso.Editar)]
+    public async Task<IActionResult> Taller(int id, PeticionTaller p, CancellationToken ct)
+    {
+        await rutas.EntrarTallerAsync(id, p, Yo, ct);
+        return NoContent();
+    }
+
+    [HttpPost("vehiculos/{id:int}/taller/salida")]
+    [Accion("vehiculo_sale_taller", "vehiculo")]
+    [Permiso("vehiculos", NivelPermiso.Editar)]
+    public async Task<IActionResult> SalidaTaller(int id, PeticionSalidaTaller p, CancellationToken ct)
+    {
+        await rutas.SalirTallerAsync(id, p, ct);
+        return NoContent();
+    }
+
+    [HttpPut("repartidores/{id:int}/disponibilidad")]
+    [Accion("cambiar_disponibilidad", "empleado")]
+    [Permiso("repartidores", NivelPermiso.Editar)]
+    public async Task<IActionResult> Disponibilidad(int id, PeticionDisponibilidad p, CancellationToken ct)
+    {
+        await rutas.CambiarDisponibilidadAsync(id, p, ct);
+        return NoContent();
+    }
+
+    /// <summary>Prueba de entrega de un paquete (DNI de quien lo recogió, hora, lugar y firma).</summary>
+    [HttpGet("pruebas-entrega")]
+    [Accion("ver_prueba_entrega", "paquete")]
+    [Permiso("paquetes", NivelPermiso.Leer)]
+    public Task<PruebaEntrega> Prueba([FromQuery] string numero, CancellationToken ct) => rutas.PruebaAsync(numero ?? "", ct);
+
+    [HttpGet("paquetes/{id:int}/firma")]
+    [Accion("ver_firma", "paquete")]
+    [Permiso("paquetes", NivelPermiso.Leer)]
+    public async Task<IActionResult> Firma(int id, CancellationToken ct) => File(await rutas.FirmaAsync(id, ct), "image/png");
+
+    /// <summary>Rutas del día (hoy si no se indica) con posiciones, paradas y desvíos.</summary>
+    [HttpGet("mapa")]
+    [Permiso("rutas", NivelPermiso.Leer)]
+    public Task<Mapa> Mapa([FromQuery] DateOnly? fecha, CancellationToken ct) =>
+        mapa.DelDiaAsync(fecha ?? DateOnly.FromDateTime(DateTime.Now), ct);
+
+    [HttpPost("rutas/{id:int}/iniciar")]
+    [Accion("iniciar_ruta", "ruta")]
+    [Permiso("rutas", NivelPermiso.Editar)]
+    public async Task<IActionResult> Iniciar(int id, CancellationToken ct)
+    {
+        await mapa.IniciarRutaAsync(id, ct);
+        return NoContent();
+    }
+
+    [HttpGet("simulador")]
+    [Permiso("rutas", NivelPermiso.Leer)]
+    public Task<EstadoSimulador> Simulador(CancellationToken ct) => simulador.EstadoAsync(ct);
+
+    [HttpPost("simulador")]
+    [Permiso("rutas", NivelPermiso.Editar)]
+    [Accion("cambiar_simulador", "configuracion")]
+    public async Task<EstadoSimulador> CambiarSimulador(PeticionSimulador peticion, CancellationToken ct)
+    {
+        await simulador.ActivarAsync(peticion.Activo, User.IdUsuario()!.Value, ct);
+        return await simulador.EstadoAsync(ct);
+    }
+
+    /// <summary>Saca la furgoneta de su ruta unos pasos, para comprobar que llega el aviso.</summary>
+    [HttpPost("simulador/rutas/{id:int}/desvio")]
+    [Accion("simular_desvio", "ruta")]
+    [Permiso("rutas", NivelPermiso.Editar)]
+    public async Task<IActionResult> Desvio(int id, CancellationToken ct)
+    {
+        await simulador.ForzarDesvioAsync(id, ct);
+        return NoContent();
+    }
+
+    [HttpPost("simulador/rutas/{id:int}/reiniciar")]
+    [Accion("reiniciar_simulacion", "ruta")]
+    [Permiso("rutas", NivelPermiso.Editar)]
+    public async Task<IActionResult> Reiniciar(int id, CancellationToken ct)
+    {
+        await simulador.ReiniciarAsync(id, ct);
+        return NoContent();
+    }
+}
