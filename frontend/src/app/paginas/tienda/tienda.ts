@@ -15,6 +15,7 @@ import { Aviso } from '../../ui/aviso';
 import { EstadoVista } from '../../ui/estado-vista';
 import { EtiquetaEstado } from '../../ui/etiqueta-estado';
 import { ilustracionDe } from '../../ui/ilustracion-producto';
+import { Vista3d } from '../../ui/vista-3d';
 
 /** Foto del producto o, si no tiene (o no carga), su ilustración. */
 @Component({
@@ -330,7 +331,7 @@ export class Productos {
 @Component({
   selector: 'app-ficha-producto',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, FormsModule, CurrencyPipe, DecimalPipe, DatePipe, T, Aviso, EstadoVista, EtiquetaEstado, ImagenProducto, TarjetaProducto],
+  imports: [RouterLink, FormsModule, CurrencyPipe, DecimalPipe, DatePipe, T, Aviso, EstadoVista, EtiquetaEstado, ImagenProducto, TarjetaProducto, Vista3d],
   template: `
     <div class="contenedor pagina">
       <nav class="volver">
@@ -345,7 +346,12 @@ export class Productos {
           <article class="ficha">
             <div class="fotos">
               @let foto = f.imagenes[elegida()];
-              <app-imagen-producto class="foto" [url]="foto?.url ?? p.imagenUrl" [nombre]="p.nombre" [texto]="foto?.texto ?? null" />
+              @let fotos = urlsFotos(f.imagenes, p.imagenUrl);
+              @if (fotos.length) {
+                <app-vista-3d [fotos]="fotos" [elegida]="elegida()" [nombre]="p.nombre" />
+              } @else {
+                <app-imagen-producto class="foto" [url]="foto?.url ?? p.imagenUrl" [nombre]="p.nombre" [texto]="foto?.texto ?? null" />
+              }
               @if (f.imagenes.length > 1) {
                 <ul class="miniaturas" [attr.aria-label]="'producto.fotos' | t">
                   @for (i of f.imagenes; track i.url; let n = $index) {
@@ -547,6 +553,11 @@ export class Productos {
 })
 export class FichaProducto {
   readonly id = input.required<string>();
+
+  /** Las fotos de la galería o, si no hay, la principal: la vista 3D pone la elegida delante. */
+  protected urlsFotos(imagenes: { url: string }[], principal: string | null): string[] {
+    return imagenes.length ? imagenes.map((i) => i.url) : principal ? [principal] : [];
+  }
   private readonly http = inject(HttpClient);
   private readonly carrito = inject(CarritoServicio);
   private readonly sesion = inject(SesionServicio);
