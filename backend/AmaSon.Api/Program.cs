@@ -30,11 +30,6 @@ if (!builder.Environment.IsEnvironment("Testing"))
 if (!builder.Environment.IsEnvironment("Testing") && ArchivoEnv.Valor(builder.Environment.ContentRootPath, "ORS_CLAVE") is { } ors)
     builder.Configuration["OpenRouteService:ApiKey"] = ors;
 
-// Las fotos de catálogo de la web (frontend/public), para el 3D de los productos que solo tienen esa
-if (builder.Configuration["Tienda:CarpetaWeb"] is null
-    && Path.GetFullPath(Path.Combine(builder.Environment.ContentRootPath, "..", "..", "frontend", "public")) is var web && Directory.Exists(web))
-    builder.Configuration["Tienda:CarpetaWeb"] = web;
-
 builder.Services.AddAplicacion(builder.Configuration);
 // Un campo con un formato que no es el suyo (letras en un número, una fecha a medias) o un fichero que no llega
 builder.Services.AddControllers().ConfigureApiBehaviorOptions(o => o.InvalidModelStateResponseFactory = _ =>

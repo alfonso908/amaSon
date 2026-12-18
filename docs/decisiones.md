@@ -311,16 +311,11 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - amaSón no llama a las empresas (sin webhooks). Ellas consultan `GET /api/vendedor/novedades` y `GET /api/empresa/novedades` con `desde`, y reciben los pedidos nuevos y los pasos del envío. La guía está en docs/api-empresas.md.
 - Al pagarse un pedido, o al crearse si no se paga con tarjeta, logística recibe en su campana un aviso por paquete. Va al departamento de `departamento_alertas_reparto`, con tipo `cambio_estado_paquete`, porque el ENUM de alerta no tiene otro mejor y no se toca el esquema. El aviso dice si hay que recogerlo en el almacén del vendedor.
 
-## Modelo 3D de cada producto (17/12)
+## Vista 3D de los productos, retirada (18/12)
 
-- El backend genera solo el modelo 3D de cada producto a partir de sus fotos y sus medidas (alto, ancho y largo). Saca la silueta de cada foto y talla el volumen que encaja en todas (envolvente visual). Así un altavoz redondo sale redondo porque desde arriba se ve redondo.
-- Las fotos van en `imagen_producto` por orden: 1 delante, 2 detrás, 3 arriba y 4 abajo. Las demás fotos van del 5 en adelante. No cambia el esquema.
-- Cómo hacer las fotos: el producto entero sobre un fondo liso. La de arriba, con la parte de delante hacia abajo de la foto, y la de abajo, con la parte de delante hacia arriba. Los lados, que no tienen foto, toman el borde de las fotos de delante y de detrás.
-- El vendedor tiene que poner las medidas (la API las exige) y las cuatro fotos (las pide el formulario). Las fotos se suben en peticiones aparte después de crear el producto, así que la API no puede exigirlas al crearlo. Sin la foto de delante o sin medidas, la ficha enseña solo las fotos.
-- El modelo se genera la primera vez que se pide (`GET /api/tienda/productos/{id}/modelo`) y se guarda en memoria. Si cambian las fotos o las medidas, sale otro.
+- Del 17 al 18/12 la ficha tuvo un modelo 3D generado a partir de las fotos. Se quitó porque con fotos planas no se parecía al producto real. Para tenerlo haría falta un modelo hecho a propósito o un escaneo de cada producto.
+- Se quedan las fotos por lados, en `imagen_producto` por orden: 1 delante, 2 detrás, 3 arriba y 4 abajo, y las demás del 5 en adelante. Solo es obligatoria la de delante, que es la que sale en la tienda.
 - Para leer las fotos se usa SkiaSharp (licencia MIT). ImageSharp 4 pide una clave de licencia para compilar en Release, y la 3.1 tiene vulnerabilidades conocidas al decodificar imágenes, que aquí suben los vendedores.
-- En la web se usa Three.js, que solo se descarga en la ficha de un producto con modelo (unos 155 KB). El objeto se gira entero en cualquier dirección con el ratón, el dedo o las flechas. Al aparecer da una vuelta, salvo con «reducir movimiento».
-- Los productos que ya había tienen una sola foto, de catálogo y con fondo, así que no tienen modelo hasta que alguien suba sus cuatro fotos.
 
 ## Rutas por calles en el mapa de la web (17/12)
 
@@ -335,18 +330,15 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - Con más de seis categorías no caben las tiras cerradas, así que se muestran en cuadrícula. En móvil también van en cuadrícula, con el nombre debajo de la foto.
 - No se usa ninguna librería: son unas líneas de CSS y un `requestAnimationFrame`.
 
-## Fotos sin fondo y 3D con una sola foto (17/12)
+## Fotos sin fondo (17/12)
 
 - Al subir una foto (JPG, PNG o WebP), el backend quita el fondo y la guarda en PNG con el fondo transparente (como mucho 1600 px de lado). JPG no admite transparencia, por eso se guardan en PNG.
 - El fondo se quita sin librerías nuevas: es el color que más se repite en el borde de la foto, y se borra lo que se alcanza desde el borde con ese color. Si menos del 80 % del borde es de ese color (una foto con escena), la API rechaza la foto con un 400 que pide hacerla sobre un fondo liso. Se descartó un modelo de recorte (U²-Net en ONNX) por el tamaño y la dependencia.
-- Si un producto solo tiene foto de delante, el 3D extruye esa foto con sus medidas. Los productos de amaSón que solo tienen su foto de catálogo (`/img/productos`) la usan como foto de delante; el backend la lee de `Tienda:CarpetaWeb`, que por defecto es `frontend/public` del repositorio. Como son fotos con escena, su 3D es una caja de sus medidas con la foto delante.
 
-## Forma 3D con una sola foto y fotos de estudio (17/12)
+## Fotos de estudio (17/12)
 
-- Con solo la foto de delante, el backend recorta el producto y le da fondo según su forma. Caja: la silueta llena su rectángulo (cajas, sobres, libros). Torno: ancho y fondo parecidos y silueta simétrica (lámpara, botella); cada fila se gira sobre su centro. Inflado: lo demás; más grueso en el centro y más fino hacia el borde.
 - El fondo se sigue desde el borde de vecino en vecino, así que un fondo en degradado o una sombra suave también se quitan. Un hueco grande del color del fondo (dentro de un asa o una diadema) también es fondo; los brillos pequeños siguen siendo producto.
-- Se cambiaron por fotos de estudio de Unsplash (licencia libre, mismo nombre de archivo, así que `imagen_url` no cambia) las de agenda, altavoz, auriculares, bolígrafos, ratón y toallas. El resto sigue igual: las que ya tenían fondo liso, y las que tienen escena y no se encontró una foto de estudio que se pudiera recortar (báscula, alfombrilla, plástico de burbujas, guía, lámpara, batería, novela, camiseta, cuadernos, etiquetas, robot, taza y teclado); su 3D es una caja con la foto delante.
-- Con una sola foto el 3D es una aproximación: la parte de atrás repite la de delante y los laterales estiran sus bordes. Para que se vea de verdad por todos lados hay que subir las fotos de detrás, arriba y abajo.
+- Se cambiaron por fotos de estudio de Unsplash (licencia libre, mismo nombre de archivo, así que `imagen_url` no cambia) las de agenda, altavoz, auriculares, bolígrafos, ratón y toallas. El resto sigue igual.
 
 ## Proveedor en los productos (18/12)
 

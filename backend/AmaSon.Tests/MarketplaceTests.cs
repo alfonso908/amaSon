@@ -17,7 +17,7 @@ namespace AmaSon.Tests;
 public sealed class MarketplaceTests : IDisposable
 {
     private const int Vendedora = 50, OtraVendedora = 51, Oficina = ApiEnMemoria.UsuarioEmpleado;
-    private static readonly byte[] Png = Modelo3dTests.Foto((x, y) => x is > 0.3 and < 0.7 && y is > 0.2 and < 0.8);
+    private static readonly byte[] Png = FotosProductoTests.Foto((x, y) => x is > 0.3 and < 0.7 && y is > 0.2 and < 0.8);
     private readonly ApiEnMemoria api = new ApiEnMemoria().Sembrar();
     private readonly AmasonContext bd;
 
@@ -157,7 +157,7 @@ public sealed class MarketplaceTests : IDisposable
         // Se guarda sin el fondo: la esquina, transparente; el producto, igual
         using (var guardada = SkiaSharp.SKBitmap.Decode(await r.Content.ReadAsByteArrayAsync()))
             Assert.Equal((0, 255), (guardada.GetPixel(0, 0).Alpha, guardada.GetPixel(100, 100).Alpha));
-        var conEscena = Modelo3dTests.Foto((x, y) => (int)(x * 20 + y * 7) % 3 == 0);
+        var conEscena = FotosProductoTests.Foto((x, y) => (int)(x * 20 + y * 7) % 3 == 0);
         Assert.Equal(400, await Estado(() => Productos.SubirFotoAsync(Vendedora, id, "escena.png", conEscena.Length, new MemoryStream(conEscena))));
         Assert.Equal(HttpStatusCode.NotFound, (await web.GetAsync("/api/tienda/fotos/..%2F..%2Fclaves.png")).StatusCode);
 
@@ -168,13 +168,12 @@ public sealed class MarketplaceTests : IDisposable
     }
 
     [Fact]
-    public async Task Con_la_foto_de_cada_lado_y_las_medidas_la_tienda_da_su_modelo_3d()
+    public async Task Cada_lado_tiene_su_foto_y_la_de_delante_es_la_principal()
     {
         await AprobarAsync();
         Assert.Equal(400, await Estado(() => Productos.CrearAsync(Vendedora, Chaleco() with { LargoCm = null })));
         var id = await Productos.CrearAsync(Vendedora, Chaleco());
         var web = api.CreateClient();
-        Assert.Equal(HttpStatusCode.NotFound, (await web.GetAsync($"/api/tienda/productos/{id}/modelo")).StatusCode);
 
         // Una foto más va detrás de las cuatro vistas; la de delante pasa a ser la principal
         var otra = await Productos.SubirFotoAsync(Vendedora, id, "otra.png", Png.Length, new MemoryStream(Png));
@@ -188,13 +187,6 @@ public sealed class MarketplaceTests : IDisposable
         Assert.Equal((30m, 20m, 2m), (mio.AltoCm!.Value, mio.AnchoCm!.Value, mio.LargoCm!.Value));
         Assert.Equal(HttpStatusCode.NotFound, (await web.GetAsync(arriba.Url)).StatusCode);
         Assert.Equal(delante.Url, (await Servicio<ServicioCatalogo>().FichaAsync(id, null)).Producto.ImagenUrl);
-
-        var respuesta = await web.GetAsync($"/api/tienda/productos/{id}/modelo");
-        Assert.True(respuesta.IsSuccessStatusCode, await respuesta.Content.ReadAsStringAsync());
-        var modelo = await respuesta.Content.ReadFromJsonAsync<ModeloProducto>();
-        Assert.Equal((20d, 30d, 2d), (modelo!.Modelo.Ancho, modelo.Modelo.Alto, modelo.Modelo.Largo));
-        Assert.Equal(new Dictionary<string, string> { ["delante"] = delante.Url, ["arriba"] = arriba2.Url }, modelo.Fotos);
-        Assert.NotEmpty(Convert.FromBase64String(modelo.Modelo.Caras));
     }
 
     [Fact]

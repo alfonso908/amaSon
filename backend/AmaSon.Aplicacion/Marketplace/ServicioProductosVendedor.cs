@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AmaSon.Aplicacion.Marketplace;
 
-/// <param name="Vista">delante, detras, arriba o abajo (de ellas sale el modelo 3D); null si es una foto más.</param>
+/// <param name="Vista">delante, detras, arriba o abajo; null si es una foto más.</param>
 public sealed record FotoVendedor(int Id, string Url, string? Vista);
 
 public sealed record ProductoVendedor(
@@ -20,7 +20,7 @@ public sealed record ProductoVendedor(
 /// <param name="Precio">Sin IVA.</param>
 /// <param name="StockVisto">Al editar, el stock que tenía delante: solo se aplica la diferencia, para no pisar lo que se haya vendido entretanto.</param>
 /// <param name="OrigenEnvio">amason (lo guarda amaSón) o vendedor (sale de su almacén).</param>
-/// <param name="AltoCm">Las medidas, obligatorias: con ellas y las cuatro fotos se genera el modelo 3D.</param>
+/// <param name="AltoCm">Las medidas del producto, obligatorias.</param>
 public sealed record DatosProductoVendedor(
     string? Sku, string? Nombre, string? Descripcion, int? IdCategoria, decimal? Precio, decimal? IvaPorcentaje, int? Stock, int? StockVisto,
     decimal? PesoKg, string? OrigenEnvio, decimal? AltoCm = null, decimal? AnchoCm = null, decimal? LargoCm = null);
@@ -89,7 +89,7 @@ public sealed class ServicioProductosVendedor(AmasonContext bd, AlmacenAdjuntos 
     public async Task<FotoVendedor> SubirFotoAsync(int yo, int id, string nombre, long tamano, Stream contenido, CancellationToken ct = default, string? vista = null)
     {
         var p = await MioAsync(yo, id, ct);
-        var lado = vista is null ? -1 : Array.IndexOf(ServicioModelos3d.Vistas, vista);
+        var lado = vista is null ? -1 : Array.IndexOf(FotosProducto.Vistas, vista);
         if (vista is not null && lado < 0) throw new ExcepcionNegocio(400, "La foto tiene que ser de delante, detrás, arriba o abajo.");
         var anterior = lado < 0 ? null : p.ImagenProducto.FirstOrDefault(i => i.Orden == lado + 1);
         if (anterior is null && p.ImagenProducto.Count >= MaximoFotos) throw new ExcepcionNegocio(409, $"Cada producto puede tener como mucho {MaximoFotos} fotos.");
@@ -99,7 +99,7 @@ public sealed class ServicioProductosVendedor(AmasonContext bd, AlmacenAdjuntos 
         if (!ExtensionesFoto.Contains(extension) || !Ficheros.EsLoQueDice(extension, contenido))
             throw new ExcepcionNegocio(400, "Las fotos tienen que ser JPG, PNG o WebP.");
 
-        // Se guarda en PNG sin el fondo, para que el producto se vea limpio en la tienda y en el 3D
+        // Se guarda en PNG sin el fondo, para que el producto se vea limpio en la tienda
         var original = new MemoryStream();
         await contenido.CopyToAsync(original, ct);
         byte[] recortada;
@@ -115,7 +115,7 @@ public sealed class ServicioProductosVendedor(AmasonContext bd, AlmacenAdjuntos 
         try
         {
             // Las vistas van en el orden 1 a 4; las demás fotos, detrás
-            var orden = lado >= 0 ? lado + 1 : Math.Max(ServicioModelos3d.Vistas.Length, p.ImagenProducto.Select(i => (int)i.Orden).DefaultIfEmpty(0).Max()) + 1;
+            var orden = lado >= 0 ? lado + 1 : Math.Max(FotosProducto.Vistas.Length, p.ImagenProducto.Select(i => (int)i.Orden).DefaultIfEmpty(0).Max()) + 1;
             if (anterior is not null)
             {
                 bd.ImagenProducto.Remove(anterior);
@@ -264,6 +264,6 @@ public sealed class ServicioProductosVendedor(AmasonContext bd, AlmacenAdjuntos 
     private static ProductoVendedor Vista(Producto p) => new(p.IdProducto, p.Sku, p.Nombre, p.Descripcion, p.IdCategoria, p.Precio ?? 0, p.IvaPorcentaje,
         p.Stock ?? 0, p.PesoKg, p.OrigenEnvio, p.Activo != false,
         p.ImagenProducto.OrderBy(i => i.Orden)
-            .Select(i => new FotoVendedor(i.IdImagenProducto, i.Url, i.Orden <= ServicioModelos3d.Vistas.Length ? ServicioModelos3d.Vistas[i.Orden - 1] : null)).ToList(),
+            .Select(i => new FotoVendedor(i.IdImagenProducto, i.Url, i.Orden <= FotosProducto.Vistas.Length ? FotosProducto.Vistas[i.Orden - 1] : null)).ToList(),
         p.AltoCm, p.AnchoCm, p.LargoCm);
 }
