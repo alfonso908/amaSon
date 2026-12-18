@@ -31,6 +31,25 @@ internal sealed class RutaRepartoRepositoryMySql(MySqlDataSource mysql) : IRutaR
         return historial;
     }
 
+    public async Task<AlmacenRuta?> BuscarAlmacenAsync(int idRuta, CancellationToken cancellationToken)
+    {
+        const string sql = """
+            SELECT a.nombre, CONCAT_WS(', ', a.direccion, CONCAT_WS(' ', a.codigo_postal, a.ciudad)), a.latitud, a.longitud
+            FROM ruta r JOIN almacen a ON a.id_almacen = r.id_almacen
+            WHERE r.id_ruta = @ruta
+            """;
+        await using var conexion = await mysql.OpenConnectionAsync(cancellationToken);
+        await using var comando = new MySqlCommand(sql, conexion);
+        comando.Parameters.AddWithValue("@ruta", idRuta);
+        await using var lector = await comando.ExecuteReaderAsync(cancellationToken);
+        if (!await lector.ReadAsync(cancellationToken))
+            return null;
+
+        return new(lector.GetString(0), lector.GetString(1),
+            lector.IsDBNull(2) ? null : (double)lector.GetDecimal(2),
+            lector.IsDBNull(3) ? null : (double)lector.GetDecimal(3));
+    }
+
     public async Task<RutaRepartoDto?> BuscarActualAsync(int idRepartidor, CancellationToken cancellationToken)
     {
         const string sql = $"""

@@ -1,4 +1,5 @@
 using AmaSon.Shared;
+using AmaSon.Shared.Dtos;
 using AmaSonReparto.Pages;
 
 namespace AmaSonReparto;
@@ -169,13 +170,17 @@ public partial class AppShell : Shell
             var nuevas = devoluciones.Where(d => !d.Recogida && !Preferences.Get(Clave(d.Id), false)).ToArray();
             if (nuevas.Length > 0)
             {
-                var mensaje = nuevas.Length == 1 ? "Nueva devolución para recoger" : $"{nuevas.Length} nuevas devoluciones";
+                var mensaje = nuevas.Length == 1 ? "Nueva devolución para recoger" : $"{nuevas.Length} nuevas devoluciones para recoger";
+                var donde = string.Join("\n", nuevas.Select(d => $"• {d.Direccion}, {d.CodigoPostal}"
+                    + (d.Tipo == TipoEntrega.PuntoRecogida ? " (punto de recogida)" : "")));
 #if ANDROID
                 await NotificarAndroidAsync("recogidas", "Recogidas", 901, mensaje,
-                    "Consulta las recogidas pendientes en Inicio.", token);
-#else
-                await DisplayAlertAsync(mensaje, "Consulta las recogidas en Inicio.", "Entendido");
+                    "Recógela antes de volver al almacén. Está en tu ruta.", token);
 #endif
+                // También dentro de la app, para que no pase desapercibida: se ha añadido al final de la ruta
+                await DisplayAlertAsync(mensaje,
+                    $"{donde}\n\nSe ha añadido a tu ruta: recógela antes de volver al almacén (escanea la etiqueta del paquete).",
+                    "Entendido");
                 token.ThrowIfCancellationRequested();
                 foreach (var d in nuevas) Preferences.Set(Clave(d.Id), true);
             }
