@@ -97,24 +97,25 @@ public sealed class ServicioRegistro(AmasonContext bd, IPasswordHasher<Usuario> 
         return usuario.IdUsuario;
     }
 
+    public Task AvisarOficinaAsync(string empresa, bool quiereVender, CancellationToken ct) => quiereVender
+        ? AvisarAsync("empresas", "alerta.empresa_vender", new { empresa }, $"{empresa} pide vender en la tienda y espera tu aprobación.", ct)
+        : AvisarAsync("empresas", "alerta.empresa_nueva", new { empresa }, $"{empresa} se ha registrado como empresa y espera tu aprobación.", ct);
+
     /// <summary>
-    /// Una alerta para cada trabajador que puede aprobar empresas (permiso «empresas»), sea del departamento que sea.
+    /// Una alerta para cada trabajador que puede aprobar algo (tiene ese permiso para editar), sea del departamento que sea.
     /// No guarda: lo hace quien llama.
     /// </summary>
-    public async Task AvisarOficinaAsync(string empresa, bool quiereVender, CancellationToken ct)
+    private async Task AvisarAsync(string permiso, string clave, object parametros, string mensaje, CancellationToken ct)
     {
         var quienes = await bd.UsuarioPermiso
-            .Where(p => p.IdPermisoNavigation.Codigo == "empresas" && (p.Nivel == "editar" || p.Nivel == "total") && p.IdUsuarioNavigation.Activo != false)
+            .Where(p => p.IdPermisoNavigation.Codigo == permiso && (p.Nivel == "editar" || p.Nivel == "total") && p.IdUsuarioNavigation.Activo != false)
             .Select(p => p.IdUsuario).ToListAsync(ct);
         foreach (var id in quienes)
             bd.Alerta.Add(new Alerta
             {
                 // El ENUM de alerta no tiene un tipo para esto y no se toca el esquema
                 IdUsuario = id, Tipo = "cambio_datos", Fecha = DateTime.Now,
-                ClaveTexto = quiereVender ? "alerta.empresa_vender" : "alerta.empresa_nueva",
-                Parametros = JsonSerializer.Serialize(new { empresa }),
-                Mensaje = quiereVender ? $"{empresa} pide vender en la tienda y espera tu aprobación."
-                    : $"{empresa} se ha registrado como empresa y espera tu aprobación.",
+                ClaveTexto = clave, Parametros = JsonSerializer.Serialize(parametros), Mensaje = mensaje,
             });
     }
 
@@ -185,6 +186,7 @@ public sealed class ServicioRegistro(AmasonContext bd, IPasswordHasher<Usuario> 
             Estado = "pendiente",
             FechaSolicitud = DateTime.Now
         });
+        await AvisarAsync("puntos", "alerta.punto_nuevo", new { punto = nombre }, $"{nombre} pide ser punto de recogida y espera tu aprobación.", ct);
         await bd.SaveChangesAsync(ct);
         return usuario.IdUsuario;
     }

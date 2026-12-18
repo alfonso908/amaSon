@@ -357,7 +357,7 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 
 ## Avisos de empresas por aprobar (18/12)
 
-- Al registrarse una empresa o un proveedor, y al pedir vender después, reciben una alerta todos los trabajadores que pueden aprobarla (permiso `empresas` para editar), no un departamento: ventas y administración tienen ese permiso y una alerta solo va a uno. Es de tipo `cambio_datos` porque el ENUM de alerta no tiene otro mejor y no se toca el esquema.
+- Al registrarse una empresa o un proveedor, y al pedir vender después, reciben una alerta todos los trabajadores que pueden aprobarla (permiso `empresas` para editar), no un departamento: ventas y administración tienen ese permiso y una alerta solo va a uno. Igual con las solicitudes de puntos de recogida y el permiso `puntos`. Es de tipo `cambio_datos` porque el ENUM de alerta no tiene otro mejor y no se toca el esquema.
 - El panel del día cuenta las empresas por aprobar, así que no se pierden aunque alguien marque la alerta como leída.
 - Una empresa que no pide vender también se aprueba en «Empresas vendedoras»: se une a su empresa colaboradora, que antes solo se hacía con `vincular-empresa`. No se puede rechazar, porque no hay dónde guardarlo; si no es de fiar, se da de baja en Empresas.
 

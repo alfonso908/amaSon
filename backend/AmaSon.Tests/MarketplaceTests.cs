@@ -228,6 +228,8 @@ public class MarketplaceBdTests(ApiAmason api) : IClassFixture<ApiAmason>
         Assert.True(await bd.Alerta.AnyAsync(a => a.IdUsuario == Laura && a.Mensaje == "Textil Sur SL pide vender en la tienda y espera tu aprobación."));
         await registro.RegistrarClienteAsync(p with { Tipo = "empresa", Nombre = "Papel Sur SL", NifCif = "A46000006", Email = $"papel.{Guid.NewGuid():N}@example.com" });
         Assert.True(await bd.Alerta.AnyAsync(a => a.IdUsuario == Laura && a.Mensaje == "Papel Sur SL se ha registrado como empresa y espera tu aprobación."));
+        await registro.SolicitarPuntoAsync(new("Librería Feria", "B12345674", $"punto.{Guid.NewGuid():N}@example.com", "Provisional1", "600111222", "Calle Feria 5", "Sevilla", "41003", "L-V 10:00-14:00", true));
+        Assert.True(await bd.Alerta.AnyAsync(a => a.IdUsuario == Laura && a.Mensaje == "Librería Feria pide ser punto de recogida y espera tu aprobación."));
         Assert.Equal(403, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => productos.ListarAsync(yo))).Estado);   // hasta que se apruebe
         await vendedores.AprobarAsync(await bd.Cliente.Where(c => c.IdUsuario == yo).Select(c => c.IdCliente).SingleAsync(), Laura);
         Assert.Empty(await productos.ListarAsync(yo));

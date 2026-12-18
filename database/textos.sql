@@ -2286,6 +2286,7 @@ INSERT INTO t_texto VALUES
     ('vendedores.cuenta_aprobada', 'admin_vendedores', 'mensaje', 'La cuenta de {nombre} está aprobada.', 'The account of {nombre} is approved.'),
     ('admin.panel.empresas', 'admin_panel', 'etiqueta', 'Empresas por aprobar', 'Companies to approve'),
     ('alerta.empresa_nueva', 'admin_panel', 'mensaje', '{empresa} se ha registrado como empresa y espera tu aprobación.', '{empresa} has registered as a company and is waiting for your approval.'),
+    ('alerta.punto_nuevo', 'admin_panel', 'mensaje', '{punto} pide ser punto de recogida y espera tu aprobación.', '{punto} is applying to be a pickup point and is waiting for your approval.'),
     ('alerta.empresa_vender', 'admin_panel', 'mensaje', '{empresa} pide vender en la tienda y espera tu aprobación.', '{empresa} is applying to sell in the shop and is waiting for your approval.'),
     ('seccion.vendedores.texto', 'area', 'parrafo', 'Solicitudes para vender en la tienda.', 'Applications to sell in the shop.'),
     ('producto.proveedor', 'producto', 'etiqueta', 'Proveedor', 'Supplier'),
