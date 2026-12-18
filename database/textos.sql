@@ -327,6 +327,7 @@ INSERT INTO t_texto VALUES
   <li><strong>Redsys y entidades bancarias</strong>, para gestionar los pagos.</li>
   <li><strong>Google (Gmail)</strong>, para enviar y recibir correos.</li>
   <li><strong>OpenStreetMap</strong>, para mostrar mapas y localizar direcciones mediante Nominatim. Al abrir un mapa, recibe su dirección IP.</li>
+  <li><strong>OpenRouteService (HeiGIT, Alemania)</strong>, para localizar direcciones y calcular las rutas. Recibe la calle, el portal y el código postal, sin nombres.</li>
   <li><strong>Administraciones, juzgados y fuerzas de seguridad</strong>, cuando la ley lo exija.</li>
 </ul>
 <p>No vendemos sus datos. La base de datos se aloja en servidores propios.</p>
@@ -414,6 +415,7 @@ INSERT INTO t_texto VALUES
   <li><strong>Redsys and banks</strong>, to process payments.</li>
   <li><strong>Google (Gmail)</strong>, to send and receive emails.</li>
   <li><strong>OpenStreetMap</strong>, to show maps and find addresses through Nominatim. When you open a map, it receives your IP address.</li>
+  <li><strong>OpenRouteService (HeiGIT, Germany)</strong>, to find addresses and work out routes. It receives the street, number and postcode, without names.</li>
   <li><strong>Public authorities, courts and law enforcement</strong>, when required by law.</li>
 </ul>
 <p>We do not sell your data. The database is hosted on our own servers.</p>
@@ -2232,6 +2234,13 @@ INSERT INTO t_texto VALUES
     ('vendedores.aprobar.mensaje', 'admin_vendedores', 'mensaje', 'Podrá publicar productos en la tienda en cuanto la apruebes.', 'It will be able to publish products in the shop as soon as you approve it.'),
     ('vendedores.aprobada', 'admin_vendedores', 'mensaje', '{nombre} ya puede vender.', '{nombre} can now sell.'),
     ('vendedores.rechazada', 'admin_vendedores', 'mensaje', 'Solicitud de {nombre} rechazada.', 'Application from {nombre} rejected.'),
+    ('vendedores.entrada_todas', 'admin_vendedores', 'parrafo', 'Empresas recién registradas y empresas que piden vender en la tienda. Solo las aprobadas ven sus paquetes o publican productos.', 'Newly registered companies and companies applying to sell in the shop. Only approved ones see their parcels or publish products.'),
+    ('vendedores.solo_cuenta', 'admin_vendedores', 'parrafo', 'Cuenta de empresa. No ha pedido vender en la tienda.', 'Company account. It has not applied to sell in the shop.'),
+    ('vendedores.aprobar_cuenta.mensaje', 'admin_vendedores', 'mensaje', 'Verá los paquetes que repartimos para ella. Si quiere vender en la tienda, tendrá que pedirlo.', 'It will see the parcels we deliver for it. If it wants to sell in the shop, it will have to apply.'),
+    ('vendedores.cuenta_aprobada', 'admin_vendedores', 'mensaje', 'La cuenta de {nombre} está aprobada.', 'The account of {nombre} is approved.'),
+    ('admin.panel.empresas', 'admin_panel', 'etiqueta', 'Empresas por aprobar', 'Companies to approve'),
+    ('alerta.empresa_nueva', 'admin_panel', 'mensaje', '{empresa} se ha registrado como empresa y espera tu aprobación.', '{empresa} has registered as a company and is waiting for your approval.'),
+    ('alerta.empresa_vender', 'admin_panel', 'mensaje', '{empresa} pide vender en la tienda y espera tu aprobación.', '{empresa} is applying to sell in the shop and is waiting for your approval.'),
     ('seccion.vendedores.texto', 'area', 'parrafo', 'Solicitudes para vender en la tienda.', 'Applications to sell in the shop.'),
     ('producto.proveedor', 'producto', 'etiqueta', 'Proveedor', 'Supplier'),
     ('productos.de_proveedor', 'productos', 'titulo', 'Productos de {proveedor}', 'Products from {proveedor}'),
@@ -2273,6 +2282,11 @@ INSERT INTO t_texto VALUES
     ('enviar.recogida', 'enviar', 'etiqueta', 'Recogida', 'Collection'),
     ('enviar.resumen', 'enviar', 'titulo', 'Resumen', 'Summary'),
     ('enviar.resumen.vacio', 'enviar', 'mensaje', 'Elige el tamaño para ver el precio.', 'Choose the size to see the price.'),
+    ('enviar.pago', 'enviar', 'titulo', 'Cómo lo pagas', 'How you pay'),
+    ('enviar.pago.tarjeta', 'enviar', 'etiqueta', 'Ahora, con tarjeta', 'Now, by card'),
+    ('enviar.pago.cuenta', 'enviar', 'etiqueta', 'A la cuenta de la empresa', 'On the company account'),
+    ('enviar.pago.cuenta.texto', 'enviar', 'ayuda', 'Se cobra el {fecha}, tu día de cobro. Hasta entonces puedes pagarlo con tarjeta en Mis pedidos.', 'It is charged on {fecha}, your billing day. Until then you can pay it by card in My orders.'),
+    ('enviar.contratar', 'enviar', 'boton', 'Contratar envío', 'Book shipment'),
     ('enviar.pagar', 'enviar', 'boton', 'Pagar y contratar', 'Pay and book'),
     ('enviar.pagar.texto', 'enviar', 'ayuda', 'Pagas con tarjeta en la página segura del banco. Al volver tendrás tu número de seguimiento.', 'You pay by card on the bank''s secure page. When you return you will have your tracking number.'),
     ('enviar.acepto', 'enviar', 'parrafo', 'Al contratarlo aceptas los', 'By booking you accept the'),

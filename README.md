@@ -160,7 +160,7 @@ En una base de datos con el esquema v11 que ya esté en uso, ejecuta en este ord
 
 ## 4c. Vincular una empresa colaboradora
 
-Una empresa se registra sola en la web, pero no ve los paquetes que amaSón reparte por ella hasta que se vincula su cuenta. Comprueba antes que la cuenta es suya: verá los datos de todos los destinatarios.
+Una empresa se registra sola en la web, pero no ve los paquetes que amaSón reparte por ella hasta que la oficina la aprueba en **Ventas > Empresas vendedoras** (permiso de empresas). Quien puede aprobarla recibe un aviso en su campana. Comprueba antes que la cuenta es suya: verá los datos de todos los destinatarios. También se puede hacer con un comando:
 
 ```powershell
 dotnet run --project backend/AmaSon.Api -- vincular-empresa CIF_DE_LA_EMPRESA

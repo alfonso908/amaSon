@@ -56,6 +56,33 @@ public sealed class MarketplaceTests : IDisposable
     private static async Task<int> Estado(Func<Task> hacer) => (await Assert.ThrowsAsync<ExcepcionNegocio>(hacer)).Estado;
 
     [Fact]
+    public async Task Quien_puede_aprobar_recibe_el_aviso_y_una_empresa_que_no_vende_tambien_se_aprueba()
+    {
+        const int Ventas = 60, SoloLee = 61, DeBaja = 62;
+        var permiso = new Permiso { Codigo = "empresas", Modulo = "ventas", Descripcion = "Empresas" };
+        foreach (var (id, nivel, activo) in new[] { (Ventas, "editar", true), (SoloLee, "leer", true), (DeBaja, "total", false) })
+        {
+            bd.Usuario.Add(new Usuario { IdUsuario = id, Nombre = "Trabajador " + id, PasswordHash = "x", IdRol = 7, Activo = activo });
+            bd.UsuarioPermiso.Add(new UsuarioPermiso { IdUsuario = id, IdPermisoNavigation = permiso, Nivel = nivel });
+        }
+        bd.SaveChanges();
+        Assert.Equal(2, (await Servicio<ServicioPanel>().PanelAsync(Ventas)).EmpresasPorAprobar);   // las dos cuentas, sin pedir nada todavía
+
+        await Vendedores.SolicitarAsync(Vendedora, Peticion());
+        var aviso = await bd.Alerta.AsNoTracking().SingleAsync(a => a.ClaveTexto == "alerta.empresa_vender");
+        Assert.Equal((Ventas, "Empresa 50 pide vender en la tienda y espera tu aprobación."), (aviso.IdUsuario, aviso.Mensaje));
+
+        var pendientes = await Vendedores.ListarAsync("pendiente");
+        Assert.Null(pendientes.Single(v => v.Id == OtraVendedora).Descripcion);
+        Assert.Equal("Ropa de trabajo", pendientes.Single(v => v.Id == Vendedora).Descripcion);
+        await Vendedores.AprobarAsync(OtraVendedora, Oficina);
+        Assert.Equal(1, await bd.Empresa.CountAsync(e => e.IdCliente == OtraVendedora));
+        Assert.Equal(403, await Estado(() => Productos.ListarAsync(OtraVendedora)));   // ve sus paquetes, pero no vende
+        Assert.DoesNotContain(await Vendedores.ListarAsync("pendiente"), v => v.Id == OtraVendedora);
+        Assert.Equal(1, (await Servicio<ServicioPanel>().PanelAsync(Ventas)).EmpresasPorAprobar);
+    }
+
+    [Fact]
     public async Task Solo_vende_la_empresa_que_lo_pide_y_se_aprueba()
     {
         Assert.Equal(403, await Estado(() => Vendedores.SolicitarAsync(ApiEnMemoria.UsuarioCliente, Peticion())));   // un particular no
@@ -206,6 +233,9 @@ public class MarketplaceBdTests(ApiAmason api) : IClassFixture<ApiAmason>
         bd.ChangeTracker.Clear();
         var suya = await vendedores.MiaAsync(yo);
         Assert.Equal(("pendiente", "Camisetas", "Calle Feria 3"), (suya.Estado, suya.Descripcion, suya.Direccion));
+        Assert.True(await bd.Alerta.AnyAsync(a => a.IdUsuario == Laura && a.Mensaje == "Textil Sur SL pide vender en la tienda y espera tu aprobación."));
+        await registro.RegistrarClienteAsync(p with { Tipo = "empresa", Nombre = "Papel Sur SL", NifCif = "A46000006", Email = $"papel.{Guid.NewGuid():N}@example.com" });
+        Assert.True(await bd.Alerta.AnyAsync(a => a.IdUsuario == Laura && a.Mensaje == "Papel Sur SL se ha registrado como empresa y espera tu aprobación."));
         Assert.Equal(403, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => productos.ListarAsync(yo))).Estado);   // hasta que se apruebe
         await vendedores.AprobarAsync(await bd.Cliente.Where(c => c.IdUsuario == yo).Select(c => c.IdCliente).SingleAsync(), Laura);
         Assert.Empty(await productos.ListarAsync(yo));

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using AmaSon.Aplicacion.Autenticacion;
 using AmaSon.Aplicacion.Comun;
 using AmaSon.Dominio.Entidades;
@@ -91,8 +92,30 @@ public sealed class ServicioRegistro(AmasonContext bd, IPasswordHasher<Usuario> 
                 Estado = "pendiente", FechaSolicitud = DateTime.Now
             };
         bd.Cliente.Add(cliente);
+        if (tipo == "empresa" && !desdeOficina) await AvisarOficinaAsync(nombre, esProveedor, ct);
         await bd.SaveChangesAsync(ct);
         return usuario.IdUsuario;
+    }
+
+    /// <summary>
+    /// Una alerta para cada trabajador que puede aprobar empresas (permiso «empresas»), sea del departamento que sea.
+    /// No guarda: lo hace quien llama.
+    /// </summary>
+    public async Task AvisarOficinaAsync(string empresa, bool quiereVender, CancellationToken ct)
+    {
+        var quienes = await bd.UsuarioPermiso
+            .Where(p => p.IdPermisoNavigation.Codigo == "empresas" && (p.Nivel == "editar" || p.Nivel == "total") && p.IdUsuarioNavigation.Activo != false)
+            .Select(p => p.IdUsuario).ToListAsync(ct);
+        foreach (var id in quienes)
+            bd.Alerta.Add(new Alerta
+            {
+                // El ENUM de alerta no tiene un tipo para esto y no se toca el esquema
+                IdUsuario = id, Tipo = "cambio_datos", Fecha = DateTime.Now,
+                ClaveTexto = quiereVender ? "alerta.empresa_vender" : "alerta.empresa_nueva",
+                Parametros = JsonSerializer.Serialize(new { empresa }),
+                Mensaje = quiereVender ? $"{empresa} pide vender en la tienda y espera tu aprobación."
+                    : $"{empresa} se ha registrado como empresa y espera tu aprobación.",
+            });
     }
 
     /// <summary>La cuenta de empresa con ese CIF y su empresa colaboradora, si ya está dada de alta.</summary>

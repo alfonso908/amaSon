@@ -359,3 +359,9 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - La web busca las direcciones en OpenRouteService con la misma clave (`ORS_CLAVE`) y las mismas condiciones que la app del repartidor: mismo código postal, confianza de 0,8 o más y portal exacto o interpolado, o la calle. Solo se envían la calle, el portal y el código postal.
 - Si no hay clave, falla o no encuentra la dirección, se pregunta a Nominatim como antes: OpenRouteService no devuelve el código postal de algunos portales y esos paquetes se quedarían sin ruta.
 - El dibujo del fondo es de OpenStreetMap en las dos, web y app. OpenRouteService calcula rutas y direcciones, pero no da imágenes del mapa.
+
+## Avisos de empresas por aprobar (18/12)
+
+- Al registrarse una empresa o un proveedor, y al pedir vender después, reciben una alerta todos los trabajadores que pueden aprobarla (permiso `empresas` para editar), no un departamento: ventas y administración tienen ese permiso y una alerta solo va a uno. Es de tipo `cambio_datos` porque el ENUM de alerta no tiene otro mejor y no se toca el esquema.
+- El panel del día cuenta las empresas por aprobar, así que no se pierden aunque alguien marque la alerta como leída.
+- Una empresa que no pide vender también se aprueba en «Empresas vendedoras»: se une a su empresa colaboradora, que antes solo se hacía con `vincular-empresa`. No se puede rechazar, porque no hay dónde guardarlo; si no es de fiar, se da de baja en Empresas.
