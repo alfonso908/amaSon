@@ -97,6 +97,12 @@ public partial class EscanerPage : ContentPage
                 await despues();
             }
         }
+        catch (Exception error)
+        {
+            // Un fallo al comprobar el código no puede cerrar la app (esto corre en un async void de la cámara)
+            System.Diagnostics.Debug.WriteLine($"Escáner: {error}");
+            if (_visible) Avisar("No se pudo comprobar el código. Inténtalo de nuevo.", TipoAviso.Error);
+        }
         finally
         {
             _lectura.Anotar(texto, DateTimeOffset.UtcNow); // Sigue delante de la cámara: no repetirlo
@@ -122,7 +128,8 @@ public partial class EscanerPage : ContentPage
 
     private static void Vibrar()
     {
+        // Vibrar es solo un aviso: si el móvil no puede (o falta el permiso), se sigue sin vibrar
         try { HapticFeedback.Default.Perform(HapticFeedbackType.Click); }
-        catch (FeatureNotSupportedException) { }
+        catch (Exception) { }
     }
 }

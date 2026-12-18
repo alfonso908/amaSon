@@ -296,7 +296,8 @@ public partial class EntregaPage : ContentPage
 
     private static void Vibrar()
     {
+        // Vibrar es solo un aviso: si el móvil no puede (o falta el permiso), se sigue sin vibrar
         try { HapticFeedback.Default.Perform(HapticFeedbackType.Click); }
-        catch (FeatureNotSupportedException) { }
+        catch (Exception) { }
     }
 }
