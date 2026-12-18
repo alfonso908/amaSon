@@ -95,8 +95,9 @@ public sealed class ServicioPedidos(
             formulario = await IniciarPagoAsync(pagoAhora, pedido.IdPedido, ct);
         else
         {
-            // Sin pago con tarjeta en el momento, logística ya puede prepararlo
+            // Sin pago con tarjeta en el momento, logística ya puede prepararlo y la empresa que vende ya sabe que tiene una venta
             await AvisarLogisticaAsync(pedido.IdPedido, ct);
+            await AvisosEmpresa.VentaAsync(bd, pedido.IdPedido, ct);
             await bd.SaveChangesAsync(ct);
         }
         if (transaccion is not null) await transaccion.CommitAsync(ct);
@@ -258,6 +259,8 @@ public sealed class ServicioPedidos(
         var idPedido = t.IdPagoNavigation.IdPedido ?? 0;
         if (t.Estado == "iniciada")
         {
+            // La venta se avisa con el primer pago del pedido, no con cada plazo
+            var primerPago = !await bd.Pago.AnyAsync(x => x.IdPedido == idPedido && x.Estado == "pagado" && x.IdPago != t.IdPago, ct);
             t.Estado = r.Autorizada ? "autorizada" : "denegada";
             t.CodigoRespuesta = r.CodigoRespuesta;
             t.CodigoAutorizacion = r.CodigoAutorizacion;
@@ -272,6 +275,7 @@ public sealed class ServicioPedidos(
             if (r.Autorizada && await bd.Pedido.FirstOrDefaultAsync(x => x.IdPedido == idPedido && x.Tipo == "envio" && x.Estado == "pendiente", ct) is { } envio)
                 envio.Estado = "en_curso";
             if (r.Autorizada && !aCuenta) await AvisarLogisticaAsync(idPedido, ct);   // a cuenta ya se avisó al crearlo
+            if (r.Autorizada && !aCuenta && primerPago) await AvisosEmpresa.VentaAsync(bd, idPedido, ct);
             await bd.SaveChangesAsync(ct);
             if (r.Autorizada) await Cobros.CerrarFacturaSiPagadaAsync(bd, idPedido, ct);
         }
