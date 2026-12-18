@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Logotipo: paquete lima sobre verde oscuro -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="40dp"
+    android:height="40dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="@color/green_dark"
+        android:pathData="M10,0h28a10,10 0,0 1,10 10v28a10,10 0,0 1,-10 10h-28a10,10 0,0 1,-10 -10v-28a10,10 0,0 1,10 -10z" />
+    <path
+        android:fillColor="@color/lime"
+        android:pathData="M24,10L37,16.5L37,31.5L24,38L11,31.5L11,16.5Z" />
+    <path
+        android:strokeColor="@color/green_dark"
+        android:strokeWidth="2"
+        android:strokeLineJoin="round"
+        android:pathData="M11,16.5L24,23L37,16.5M24,23L24,38M17.5,13.25L30.5,19.75" />
+</vector>

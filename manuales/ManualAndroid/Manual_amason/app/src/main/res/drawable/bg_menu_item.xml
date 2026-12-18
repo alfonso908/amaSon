@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Elemento del menú lateral: el apartado actual va en verde oscuro -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_selected="true" android:state_focused="true">
+        <shape android:shape="rectangle">
+            <corners android:radius="@dimen/corner_control" />
+            <solid android:color="@color/green_dark" />
+            <stroke android:width="@dimen/focus_ring" android:color="@color/lime" />
+        </shape>
+    </item>
+    <item android:state_selected="true">
+        <shape android:shape="rectangle">
+            <corners android:radius="@dimen/corner_control" />
+            <solid android:color="@color/green_dark" />
+        </shape>
+    </item>
+    <item android:state_focused="true">
+        <shape android:shape="rectangle">
+            <corners android:radius="@dimen/corner_control" />
+            <solid android:color="@color/white" />
+            <stroke android:width="@dimen/focus_ring" android:color="@color/green_dark" />
+        </shape>
+    </item>
+    <item android:state_pressed="true">
+        <shape android:shape="rectangle">
+            <corners android:radius="@dimen/corner_control" />
+            <solid android:color="@color/white_hover" />
+        </shape>
+    </item>
+    <item android:state_hovered="true">
+        <shape android:shape="rectangle">
+            <corners android:radius="@dimen/corner_control" />
+            <solid android:color="@color/white_hover" />
+        </shape>
+    </item>
+    <item android:drawable="@android:color/transparent" />
+</selector>
