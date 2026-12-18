@@ -63,7 +63,7 @@ using var http = new HttpClient();
 var config = new ConfigurationBuilder().Build();
 var ors = new OpenRouteServiceCliente(http, config, cache);
 var repo = new RutasPrueba(ruta);
-var api = new RutasController(repo, new PlanificadorRutas(ors, config, cache, NullLogger<PlanificadorRutas>.Instance), ors)
+var api = new RutasController(repo, repo, new PlanificadorRutas(ors, config, cache, NullLogger<PlanificadorRutas>.Instance), ors)
 {
     ControllerContext = new() { HttpContext = new DefaultHttpContext() }
 };
@@ -138,12 +138,26 @@ var reloj = Stopwatch.StartNew();
 for (var i = 0; i < 500; i++) larga.Actualizar(40 + i * .00001, -3);
 Console.WriteLine($"500 lecturas × 2000 puntos en {reloj.ElapsedMilliseconds} ms");
 
-sealed class RutasPrueba(RutaRepartoDto inicial) : IRutaRepartoRepository
+sealed class RutasPrueba(RutaRepartoDto inicial) : IRutaRepartoRepository, IRepartoRepository
 {
     public RutaRepartoDto? Ruta { get; set; } = inicial;
     public Task<RutaRepartoDto?> BuscarActualAsync(int id, CancellationToken token) => Task.FromResult(Ruta);
+    public Task<AlmacenRuta?> BuscarAlmacenAsync(int idRuta, CancellationToken token) => throw new NotSupportedException();
     public Task<IReadOnlyList<ResumenRutaDto>> HistorialAsync(int id, CancellationToken token) => throw new NotSupportedException();
     public Task<IReadOnlyList<RutaAsignada>> ListarActualesAsync(CancellationToken token) => throw new NotSupportedException();
     public Task<IReadOnlyList<RutaAsignada>> ListarOtrasAsync(CancellationToken token) => throw new NotSupportedException();
     public Task<IReadOnlyList<RutaAsignada>> ListarDelDiaAsync(DateOnly fecha, CancellationToken token) => throw new NotSupportedException();
+    public Task<int> AsignarDevolucionesAsync(int idRepartidor, CancellationToken token) => Task.FromResult(0);
+    public Task<string?> ComenzarRutaAsync(int idRepartidor, int idRuta, CancellationToken token) => throw new NotSupportedException();
+    public Task<(EscaneoDto? Escaneo, string? Error)> EscanearAsync(int idRepartidor, string codigo, CancellationToken token)
+        => throw new NotSupportedException();
+    public Task<(EntregaHechaDto? Entrega, string? Error, bool Nueva)> ConfirmarEntregaAsync(
+        int idRepartidor, int idRuta, ConfirmarEntregaRequest peticion, CoordenadaDto posicion, CancellationToken token)
+        => throw new NotSupportedException();
+    public Task<(string? Error, bool Nueva)> DesviarAPuntoAsync(
+        int idRepartidor, int idRuta, ClienteAusenteRequest peticion, CancellationToken token)
+        => throw new NotSupportedException();
+    public Task GuardarPosicionAsync(int idRepartidor, double latitud, double longitud, bool simulada, CancellationToken token)
+        => throw new NotSupportedException();
+    public Task<IReadOnlyDictionary<int, PosicionRuta>> PosicionesAsync(CancellationToken token) => throw new NotSupportedException();
 }
