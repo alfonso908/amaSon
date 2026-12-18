@@ -63,6 +63,10 @@ public sealed record EntregaDto(
 {
     public string? Estado { get; init; }
     public string? Numero { get; init; }   // Número de seguimiento: el que se lee en la etiqueta, junto al QR
+
+    // Si se deja en un punto de recogida: su nombre y el código de su QR, que se escanea al dejarlo
+    public string? NombrePunto { get; init; }
+    public string? CodigoPunto { get; init; }
 }
 
 public sealed record CoordenadaDto(double Latitud, double Longitud);

@@ -43,6 +43,10 @@ Verificar(lectura.EsNueva("A", ahora) && !lectura.EsNueva("A", ahora.AddSeconds(
 Verificar(CodigoPaquete.NumeroCompleto("ams 11") == "AMS000000011" && CodigoPaquete.NumeroCompleto("11") == "AMS000000011"
     && CodigoPaquete.NumeroCompleto(qr) is null && CodigoPaquete.Id("11") == 11 && CodigoPaquete.Id("AMS11") is null
     && CodigoPaquete.Id("0") is null, "Buscar el paquete por lo que dicta el repartidor");
+Verificar(CodigoPuntoRecogida.De(21) == "AMS-PR-0021" && CodigoPuntoRecogida.Parece(" ams-pr-0021 ")
+    && !CodigoPuntoRecogida.Parece(qr) && CodigoPuntoRecogida.Es("ams-pr-0021", "AMS-PR-0021")
+    && !CodigoPuntoRecogida.Es("AMS-PR-0070", "AMS-PR-0021") && !CodigoPuntoRecogida.Es("AMS-PR-0021", null),
+    "QR del punto de recogida: es el del punto al que va");
 
 var ruta = new RutaRepartoDto(1, new DateOnly(2026, 12, 16), "en_curso", "QA",
     [new(1, 1, "A", "Prado 1", "28014"), new(2, 2, "B", "Prado 1", "28014"),

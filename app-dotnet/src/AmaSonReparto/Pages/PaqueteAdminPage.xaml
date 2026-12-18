@@ -45,6 +45,18 @@
                     </VerticalStackLayout>
                 </Border>
 
+                <!-- Si va a un punto de recogida: el QR del punto, que el repartidor escanea al dejarlo allí -->
+                <Border x:Name="TarjetaPunto" Style="{StaticResource Tarjeta}" IsVisible="False">
+                    <VerticalStackLayout Spacing="12">
+                        <Label Text="QR del punto de recogida" Style="{StaticResource Seccion}" />
+                        <Label x:Name="PuntoLabel" FontFamily="RedHatMedium" />
+                        <ContentView x:Name="ContenedorQrPunto" HorizontalOptions="Center" Padding="12" BackgroundColor="White" />
+                        <Label x:Name="CodigoPuntoLabel" Style="{StaticResource Subtitulo}" HorizontalTextAlignment="Center" />
+                        <Label Text="Al dejarlo, el repartidor escanea primero el QR del paquete y después este: así se comprueba que el paquete y el lugar son los correctos."
+                               Style="{StaticResource Subtitulo}" FontSize="14" />
+                    </VerticalStackLayout>
+                </Border>
+
                 <Border Style="{StaticResource Tarjeta}">
                     <VerticalStackLayout Spacing="10">
                         <Label Text="Destinatario" Style="{StaticResource Seccion}" />
