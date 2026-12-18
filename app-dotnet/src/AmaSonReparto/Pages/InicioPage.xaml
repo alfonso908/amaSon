@@ -63,6 +63,8 @@
                                 <ProgressBar x:Name="Barra" Style="{StaticResource Progreso}" HeightRequest="8"/>
                                 <Button x:Name="Accion" Style="{StaticResource BotonPrincipal}" MinimumHeightRequest="56"
                                         FontSize="18" Clicked="Actuar" ContentLayout="Left,8"/>
+                                <Button x:Name="EscanearButton" Text="Escanear paquete" Style="{StaticResource BotonSecundario}"
+                                        Clicked="Escanear"/>
                             </VerticalStackLayout>
                         </Border>
                         <controles:Aviso x:Name="AvisoPlan" Tipo="Alerta" IsVisible="False"/>

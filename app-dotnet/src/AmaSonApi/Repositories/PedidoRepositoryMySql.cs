@@ -53,7 +53,8 @@ internal sealed class PedidoRepositoryMySql(MySqlDataSource mysql) : IPedidoRepo
             """;
         const string sqlPaquetes = """
             SELECT p.codigo_qr, p.estado,
-                   COALESCE(r.fecha < CURRENT_DATE AND p.estado IN ('en_preparacion', 'enviado', 'en_reparto'), FALSE)
+                   COALESCE(r.fecha < CURRENT_DATE AND p.estado IN ('en_preparacion', 'enviado', 'en_reparto'), FALSE),
+                   p.numero_seguimiento
             FROM paquete p
             LEFT JOIN ruta r ON r.id_ruta = p.id_ruta
             WHERE p.id_pedido = @id ORDER BY p.id_paquete
@@ -99,11 +100,29 @@ internal sealed class PedidoRepositoryMySql(MySqlDataSource mysql) : IPedidoRepo
             while (await lector.ReadAsync(cancellationToken))
                 paquetes.Add(new PaquetePedidoDto(lector.GetString(0), lector.GetString(1))
                 {
+                    Numero = lector.GetString(3),
                     Atrasado = Convert.ToInt32(lector.GetValue(2)) == 1
                 });
         }
 
         return new PedidoDetalleDto(idPedido, fecha, estado, canal, formaPago, cliente, lineas, paquetes);
+    }
+
+    public async Task<PaqueteEscaneadoDto?> BuscarPaqueteAsync(string codigo, CancellationToken cancellationToken)
+    {
+        const string sql = """
+            SELECT numero_seguimiento, estado, id_pedido
+            FROM paquete
+            WHERE codigo_qr = @codigo OR numero_seguimiento = @codigo
+            LIMIT 1
+            """;
+        await using var conexion = await mysql.OpenConnectionAsync(cancellationToken);
+        await using var comando = new MySqlCommand(sql, conexion);
+        comando.Parameters.AddWithValue("@codigo", codigo.Trim());
+        await using var lector = await comando.ExecuteReaderAsync(cancellationToken);
+        return await lector.ReadAsync(cancellationToken)
+            ? new(lector.GetString(0), lector.GetString(1), lector.IsDBNull(2) ? null : lector.GetInt32(2))
+            : null;
     }
 
     private static string? Texto(MySqlDataReader lector, int columna) =>

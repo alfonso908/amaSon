@@ -18,6 +18,17 @@ public sealed class AdminPedidosController(IPedidoRepository pedidos) : Controll
     public Task<IReadOnlyList<PedidoResumenDto>> Listar(CancellationToken cancellationToken) =>
         pedidos.ListarAsync(cancellationToken);
 
+    // GET api/admin/pedidos/paquete?codigo=...   → de qué pedido es la etiqueta escaneada
+    [HttpGet("paquete")]
+    public async Task<ActionResult<PaqueteEscaneadoDto>> Paquete(string? codigo, CancellationToken cancellationToken)
+    {
+        if (!CodigoPaquete.EsValido(codigo))
+            return Problem(statusCode: 400, detail: "Escanea el código QR o escribe el número de seguimiento.");
+
+        var paquete = await pedidos.BuscarPaqueteAsync(codigo!, cancellationToken);
+        return paquete is null ? Problem(statusCode: 404, detail: "Ese código no es de ningún paquete.") : Ok(paquete);
+    }
+
     // GET api/admin/pedidos/2   → el pedido con sus productos, el cliente y los paquetes
     [HttpGet("{id:int}")]
     public async Task<ActionResult<PedidoDetalleDto>> Detalle(int id, CancellationToken cancellationToken)

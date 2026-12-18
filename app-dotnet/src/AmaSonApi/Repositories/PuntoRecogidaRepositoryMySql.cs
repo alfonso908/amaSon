@@ -16,7 +16,7 @@ internal sealed class PuntoRecogidaRepositoryMySql(MySqlDataSource mysql) : IPun
             """;
         // 2. Sus paquetes: los que van hacia él, los que ya ha dejado el repartidor y los terminados hace poco.
         const string sqlPaquetes = """
-            SELECT p.codigo_qr, p.estado, CONCAT_WS(' ', u.nombre, u.apellidos), v.matricula, p.id_paquete
+            SELECT p.codigo_qr, p.estado, CONCAT_WS(' ', u.nombre, u.apellidos), v.matricula, p.id_paquete, p.numero_seguimiento
             FROM paquete p
             LEFT JOIN ruta r ON r.id_ruta = p.id_ruta
             LEFT JOIN usuario u ON u.id_usuario = r.id_repartidor
@@ -80,6 +80,7 @@ internal sealed class PuntoRecogidaRepositoryMySql(MySqlDataSource mysql) : IPun
                 (terminado ? terminados : paquetes).Add(new PaquetePuntoDto(lector.GetString(0),
                     enPunto ? EstadoPaquetePunto.EnElPunto : EstadoPaquetePunto.EnCamino)
                 {
+                    Numero = lector.GetString(5),
                     Repartidor = enPunto || terminado || lector.IsDBNull(2) ? null : lector.GetString(2),
                     Matricula = enPunto || terminado || lector.IsDBNull(3) ? null : lector.GetString(3),
                     Llegada = susCambios.LastOrDefault(cambio => cambio.Estado == "en_punto_recogida")?.Fecha,

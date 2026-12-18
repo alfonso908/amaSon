@@ -310,7 +310,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
             _ruta = ruta;
             _paqueteActual = ruta.IdPaquete ?? _paqueteActual;
             FurgonetaLabel.Text = ruta.IdPaquete is null ? ruta.Matricula :
-                $"{(ruta.IdPaquete < 0 ? "Recogida" : "Entrega")} {ruta.NumeroParada}/{ruta.TotalParadas} · {ruta.CodigoPedido}";
+                $"{(ruta.IdPaquete < 0 ? "Recogida" : "Entrega")} {ruta.NumeroParada}/{ruta.TotalParadas} · {ruta.Numero ?? ruta.CodigoPedido}";
             // Con servidores antiguos se conserva la tarea individual, sin inventar totales.
             if (ruta.IdPaquete != null && ruta.PaquetesParada is int paquetes && ruta.RecogidasParada is int recogidas)
             {

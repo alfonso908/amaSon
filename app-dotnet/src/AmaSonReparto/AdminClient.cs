@@ -51,6 +51,11 @@ internal static class AdminClient
     public static async Task<PedidoDetalleDto> ObtenerPedidoAsync(int idPedido, CancellationToken cancellationToken) =>
         (await ObtenerAsync<PedidoDetalleDto>($"api/admin/pedidos/{idPedido}", cancellationToken))!;
 
+    // De qué pedido es la etiqueta escaneada (QR o número de seguimiento)
+    public static async Task<PaqueteEscaneadoDto> BuscarPaqueteAsync(string codigo, CancellationToken cancellationToken) =>
+        (await ObtenerAsync<PaqueteEscaneadoDto>(
+            $"api/admin/pedidos/paquete?codigo={Uri.EscapeDataString(codigo)}", cancellationToken))!;
+
     // Devuelve null si ha ido bien, o el mensaje de error para enseñarlo.
     public static Task<string?> CrearRepartidorAsync(NuevoRepartidorRequest nuevo) =>
         EnviarAsync(HttpMethod.Post, "api/admin/repartidores", nuevo, "No se pudo dar de alta al repartidor.");

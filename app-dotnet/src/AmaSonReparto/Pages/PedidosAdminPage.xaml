@@ -13,8 +13,10 @@
         <CollectionView x:Name="Lista" SelectionMode="Single" SelectionChanged="OnPedidoSeleccionado">
             <CollectionView.Header>
                 <VerticalStackLayout Padding="16,24,16,8" Spacing="16">
-                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
                         <controles:BotonVolver VerticalOptions="Start" />
+                        <Button Grid.Column="2" Text="Escanear" Style="{StaticResource BotonSecundario}" VerticalOptions="Center"
+                                Clicked="OnEscanearClicked" SemanticProperties.Description="Escanear la etiqueta de un paquete" />
                         <VerticalStackLayout Grid.Column="1" Spacing="2">
                             <Label Text="Pedidos" Style="{StaticResource Titulo}" />
                             <Label x:Name="EstadoLabel" Text="Cargando…" Style="{StaticResource Subtitulo}" />

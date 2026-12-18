@@ -134,6 +134,111 @@ internal sealed class RepartoRepositoryMySql(MySqlDataSource mysql) : IRepartoRe
         }
     }
 
+    public async Task<(EscaneoDto? Escaneo, string? Error)> EscanearAsync(
+        int idRepartidor, string codigo, CancellationToken cancellationToken)
+    {
+        await using var conexion = await mysql.OpenConnectionAsync(cancellationToken);
+        await using var transaccion = await conexion.BeginTransactionAsync(cancellationToken);
+
+        int idPaquete;
+        string numero, estado, estadoRuta;
+        bool enMiRuta;
+        await using (var comando = new MySqlCommand("""
+            SELECT p.id_paquete, p.numero_seguimiento, p.estado, COALESCE(r.estado, ''),
+                   COALESCE(r.id_repartidor = @repartidor AND r.fecha <= CURRENT_DATE, FALSE)
+            FROM paquete p
+            LEFT JOIN ruta r ON r.id_ruta = p.id_ruta
+            WHERE p.codigo_qr = @codigo OR p.numero_seguimiento = @codigo
+            LIMIT 1
+            FOR UPDATE
+            """, conexion, transaccion))
+        {
+            comando.Parameters.AddWithValue("@codigo", codigo.Trim());
+            comando.Parameters.AddWithValue("@repartidor", idRepartidor);
+            await using var lector = await comando.ExecuteReaderAsync(cancellationToken);
+            if (!await lector.ReadAsync(cancellationToken))
+                return (null, "Ese código no es de ningún paquete.");
+
+            idPaquete = lector.GetInt32(0);
+            numero = lector.GetString(1);
+            estado = lector.GetString(2);
+            estadoRuta = lector.GetString(3);
+            enMiRuta = Convert.ToBoolean(lector.GetValue(4));
+        }
+
+        // El QR de un paquete ya entregado es el de su devolución: escanearlo es recogerla
+        if (estado == "entregado")
+            return await RecogerDevolucionAsync(conexion, transaccion, idRepartidor, idPaquete, numero, cancellationToken);
+
+        if (!enMiRuta)
+            return (null, $"El paquete {numero} no está en tu ruta de hoy.");
+        if (estado == "cancelado")
+            return (null, $"El paquete {numero} está cancelado. No lo entregues: devuélvelo al almacén.");
+        if (estadoRuta == "finalizada")
+            return (null, $"La ruta del paquete {numero} ya está terminada.");
+
+        var enMarcha = estadoRuta == "en_curso";
+        string[] pasos;
+        switch (estado)
+        {
+            case "en_preparacion":
+                pasos = enMarcha ? ["enviado", "en_reparto"] : ["enviado"];
+                break;
+            case "enviado" when enMarcha:
+                pasos = ["en_reparto"];
+                break;
+            case "enviado":
+                return (null, $"El paquete {numero} ya está cargado. Pasará a reparto al empezar la ruta.");
+            case "en_reparto":
+                return (new(idPaquete, numero, AccionEscaneo.Entregar), null);
+            default:
+                return (null, $"El paquete {numero} ya no se puede mover desde la ruta.");
+        }
+        foreach (var paso in pasos)
+            await RegistrarEventoAsync(conexion, transaccion, idPaquete, paso, idRepartidor, "escaneo_qr", null, cancellationToken);
+
+        await transaccion.CommitAsync(cancellationToken);
+        return (new(idPaquete, numero, enMarcha ? AccionEscaneo.EnReparto : AccionEscaneo.Cargado), null);
+    }
+
+    // Llega al almacén al cerrar la ruta (ver CerrarHechasAsync)
+    private static async Task<(EscaneoDto? Escaneo, string? Error)> RecogerDevolucionAsync(MySqlConnection conexion,
+        MySqlTransaction transaccion, int idRepartidor, int idPaquete, string numero, CancellationToken cancellationToken)
+    {
+        int idDevolucion;
+        await using (var comando = new MySqlCommand("""
+            SELECT d.id_devolucion, d.estado, r.estado
+            FROM devolucion d
+            JOIN ruta r ON r.id_ruta = d.id_ruta
+            WHERE d.id_paquete = @paquete AND r.id_repartidor = @repartidor AND r.fecha <= CURRENT_DATE
+              AND d.estado IN ('pendiente', 'recogida')
+            ORDER BY d.estado = 'pendiente' DESC, d.id_devolucion DESC
+            LIMIT 1
+            FOR UPDATE
+            """, conexion, transaccion))
+        {
+            comando.Parameters.AddWithValue("@paquete", idPaquete);
+            comando.Parameters.AddWithValue("@repartidor", idRepartidor);
+            await using var lector = await comando.ExecuteReaderAsync(cancellationToken);
+            if (!await lector.ReadAsync(cancellationToken))
+                return (null, $"El paquete {numero} ya está entregado y no tiene una devolución en tu ruta.");
+            if (lector.GetString(1) == "recogida")
+                return (null, $"La devolución del paquete {numero} ya está recogida.");
+            if (lector.GetString(2) != "en_curso")
+                return (null, "Empieza la ruta antes de recoger devoluciones.");
+            idDevolucion = lector.GetInt32(0);
+        }
+
+        await using (var comando = new MySqlCommand(
+            "UPDATE devolucion SET estado = 'recogida' WHERE id_devolucion = @id", conexion, transaccion))
+        {
+            comando.Parameters.AddWithValue("@id", idDevolucion);
+            await comando.ExecuteNonQueryAsync(cancellationToken);
+        }
+        await transaccion.CommitAsync(cancellationToken);
+        return (new(idPaquete, numero, AccionEscaneo.Recogida), null);
+    }
+
     public async Task<(EntregaHechaDto? Entrega, string? Error, bool Nueva)> ConfirmarEntregaAsync(
         int idRepartidor, int idRuta, ConfirmarEntregaRequest peticion, CoordenadaDto posicion,
         CancellationToken cancellationToken)

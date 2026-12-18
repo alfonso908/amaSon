@@ -130,6 +130,7 @@ public partial class InicioPage : ContentPage
         }.Where(aviso => !string.IsNullOrEmpty(aviso)));
         AvisoPlan.IsVisible = AvisoPlan.Texto != "";
         Accion.Text = fin ? "Ver resumen" : planificada ? "Empezar la ruta" : "Seguir la ruta";
+        EscanearButton.IsVisible = quedan > 0;
         Accion.IsEnabled = !planificada || quedan > 0;
         Accion.ImageSource = quedan > 0 ? "inicio_navegar.png" : null;
         DatosParada.IsVisible = quedan > 0;
@@ -208,6 +209,29 @@ public partial class InicioPage : ContentPage
             ["paquete"] = r.Visitas[0].IdPaquete
         });
     });
+
+    // Cargar los paquetes antes de salir, recoger devoluciones o abrir la entrega del que se tiene en la mano
+    private async void Escanear(object? sender, EventArgs e)
+    {
+        if (_ocupado || _ruta is not { } r) return;
+        await Navigation.PushModalAsync(new EscanerPage(
+            r.Estado == "planificada" ? "Escanea cada paquete al cargarlo en la furgoneta."
+                : "Escanea un paquete para entregarlo o una devolución para recogerla.", EscanearPaqueteAsync));
+    }
+
+    private static async Task<ResultadoEscaner> EscanearPaqueteAsync(string codigo)
+    {
+        var (escaneo, error) = await RutaRepartoClient.EscanearAsync(codigo);
+        if (escaneo is null) return new(error!, Bien: false);
+        return escaneo.Accion switch
+        {
+            AccionEscaneo.Cargado => new($"{escaneo.Numero} cargado. Escanea el siguiente."),
+            AccionEscaneo.EnReparto => new($"{escaneo.Numero} cargado y en reparto."),
+            AccionEscaneo.Recogida => new($"Devolución de {escaneo.Numero} recogida."),
+            _ => new($"Abriendo la entrega de {escaneo.Numero}…", AlCerrar: () =>
+                Shell.Current.GoToAsync("//mapa", new ShellNavigationQueryParameters { ["paquete"] = escaneo.IdPaquete }))
+        };
+    }
 
     private void Abrir(string titulo, string descripcion)
     {

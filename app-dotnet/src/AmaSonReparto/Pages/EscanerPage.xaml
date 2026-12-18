@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Escanear la etiqueta de un paquete: el QR que crea la web al hacer el pedido, o su número escrito a mano.
+     La abren el repartidor (Inicio), el administrador (Pedidos) y el punto de recogida (Paquetes): cada uno dice
+     qué hacer con lo leído. -->
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:controles="clr-namespace:AmaSonReparto.Controles"
+             x:Class="AmaSonReparto.Pages.EscanerPage"
+             ControlTemplate="{StaticResource MarcoFormulario}"
+             Title="Escanear paquete">
+
+    <ScrollView>
+        <VerticalStackLayout Padding="16" Spacing="14" MaximumWidthRequest="704">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                <controles:BotonVolver VerticalOptions="Start" />
+                <VerticalStackLayout Grid.Column="1" Spacing="2">
+                    <Label Text="Escanear paquete" Style="{StaticResource Titulo}" />
+                    <Label x:Name="AyudaLabel" Style="{StaticResource Subtitulo}" />
+                </VerticalStackLayout>
+            </Grid>
+
+            <!-- La cámara (solo en Android); se crea desde el código -->
+            <Border x:Name="MarcoCamara" HeightRequest="340" StrokeThickness="0" BackgroundColor="Black" IsVisible="False">
+                <Border.StrokeShape>
+                    <RoundRectangle CornerRadius="12" />
+                </Border.StrokeShape>
+            </Border>
+            <Button x:Name="LinternaButton" Text="Encender la linterna" IsVisible="False" HorizontalOptions="Start"
+                    Style="{StaticResource BotonTexto}" Clicked="OnLinternaClicked" />
+
+            <!-- Lo que ha pasado con el último paquete leído -->
+            <controles:Aviso x:Name="ResultadoAviso" IsVisible="False" />
+
+            <controles:Campo Etiqueta="Número de seguimiento">
+                <Entry x:Name="CodigoEntry" Placeholder="AMS000000001" MaxLength="64" TextTransform="Uppercase"
+                       Completed="OnAceptarClicked" />
+            </controles:Campo>
+            <Button x:Name="AceptarButton" Text="Aceptar" Style="{StaticResource BotonSecundario}" Clicked="OnAceptarClicked" />
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

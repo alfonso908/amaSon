@@ -20,6 +20,7 @@ public enum EstadoPaquetePunto
 
 public sealed record PaquetePuntoDto(string Codigo, EstadoPaquetePunto Estado)
 {
+    public string? Numero { get; init; }       // Número de seguimiento: el que se lee en la etiqueta
     public string? Repartidor { get; init; }   // Quién lo trae (si va en camino)
     public string? Matricula { get; init; }
     public DateTime? Llegada { get; init; }    // Cuándo lo dejó el repartidor (si ya está en el punto)

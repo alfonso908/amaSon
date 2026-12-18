@@ -34,7 +34,8 @@ public record RutaDto
     public CoordenadaDto? PuntoDestino { get; init; }
 
     // El pedido que se entrega al llegar
-    public string CodigoPedido { get; init; } = "";
+    public string CodigoPedido { get; init; } = "";   // Lo que lleva el QR
+    public string? Numero { get; init; }              // El número de seguimiento impreso en la etiqueta
     public TipoEntrega TipoEntrega { get; init; }
     public bool PermiteConfirmar { get; init; }
 

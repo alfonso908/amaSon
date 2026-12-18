@@ -24,5 +24,6 @@ public sealed record LineaPedidoDto(string Sku, string Producto, string? Categor
 
 public sealed record PaquetePedidoDto(string Codigo, string Estado)
 {
+    public string? Numero { get; init; }  // Número de seguimiento: el que se lee en la etiqueta
     public bool Atrasado { get; init; }   // Iba en la ruta de un día anterior y sigue sin entregar
 }
