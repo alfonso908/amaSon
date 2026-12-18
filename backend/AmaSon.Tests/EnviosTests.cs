@@ -1,3 +1,4 @@
+using AmaSon.Aplicacion.Administracion;
 using AmaSon.Aplicacion.Colaboradores;
 using AmaSon.Aplicacion.Comun;
 using AmaSon.Aplicacion.Logistica;
@@ -177,6 +178,52 @@ public class EnviosTests(ApiAmason api) : IClassFixture<ApiAmason>
         Assert.Equal(("tarjeta", "pagado", cobro), await Pago());
         Assert.Equal(antes, (await empresa.FacturasAsync(ModaSur)).Pendiente);
         Assert.Equal(1, await Avisos());   // a logística no se le avisa dos veces
+    }
+
+    [FactBd]
+    public async Task Los_envios_a_cuenta_salen_en_un_recibo_por_empresa_y_una_sola_vez()
+    {
+        using var ambito = api.Services.CreateScope();
+        var s = ambito.ServiceProvider;
+        var bd = s.GetRequiredService<AmasonContext>();
+        await using var transaccion = await bd.Database.BeginTransactionAsync();
+        const int ModaSur = 14;
+        var envios = s.GetRequiredService<ServicioEnvios>();
+        var empresa = s.GetRequiredService<ServicioEmpresa>();
+        var recibos = s.GetRequiredService<ServicioRecibos>();
+        var manana = Hoy.AddDays(1);
+        await bd.Pago.Where(p => p.Estado == "pendiente").ExecuteUpdateAsync(p => p.SetProperty(x => x.Estado, "fallido"));
+        int uno = (await envios.CrearAsync(ModaSur, Regalo() with { ACuenta = true })).IdPedido, dos = (await envios.CrearAsync(ModaSur, Regalo() with { ACuenta = true })).IdPedido;
+        await bd.Pago.Where(p => p.IdPedido == uno || p.IdPedido == dos).ExecuteUpdateAsync(p => p.SetProperty(x => x.FechaPrevista, manana));
+        bd.ChangeTracker.Clear();
+
+        // Sin cuenta no hay recibo, y para darla hay que autorizarlo con un IBAN que exista
+        var previo = await recibos.PreverAsync(manana);
+        Assert.Equal((0, 0, 0m), (previo.Empresas, previo.Envios, previo.Total));
+        Assert.Single(previo.SinCuenta);
+        await Assert.ThrowsAsync<ExcepcionNegocio>(() => empresa.DomiciliarAsync(ModaSur, new("ES9121000418450200051333", true)));
+        await Assert.ThrowsAsync<ExcepcionNegocio>(() => empresa.DomiciliarAsync(ModaSur, new("ES9121000418450200051332", false)));
+        Assert.Equal(403, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => empresa.DomiciliarAsync(Lucia, new("ES9121000418450200051332", true)))).Estado);
+        await empresa.DomiciliarAsync(ModaSur, new("es91 2100 0418 4502 0005 1332", true));
+        Assert.Equal("ES** **** 1332", (await empresa.FacturasAsync(ModaSur)).Domiciliacion!.Iban);
+
+        // Sin los datos de amaSón no se prepara nada
+        await bd.Configuracion.Where(c => c.Clave.StartsWith("sepa_")).ExecuteUpdateAsync(c => c.SetProperty(x => x.Valor, ""));
+        Assert.Equal(409, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => recibos.GenerarAsync(manana))).Estado);
+        await bd.Configuracion.Where(c => c.Clave == "sepa_iban").ExecuteUpdateAsync(c => c.SetProperty(x => x.Valor, "ES9121000418450200051332"));
+        await bd.Configuracion.Where(c => c.Clave == "sepa_identificador").ExecuteUpdateAsync(c => c.SetProperty(x => x.Valor, RecibosTests.Identificador));
+        var xml = (await recibos.GenerarAsync(manana)).Xml;
+        Assert.Contains("<NbOfTxs>1</NbOfTxs>", xml);
+        Assert.Contains("<InstdAmt Ccy=\"EUR\">10.90</InstdAmt>", xml);
+        Assert.Contains($"pedidos {uno} {dos}", xml);
+        Assert.Equal(409, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => recibos.GenerarAsync(manana))).Estado);
+        Assert.Equal(409, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => s.GetRequiredService<ServicioPedidos>().PagarAsync(ModaSur, uno))).Estado);
+
+        // El banco lo devuelve: vuelven los dos envíos
+        await recibos.DevolverAsync(await bd.Pago.Where(p => p.IdPedido == uno).Select(p => p.IdPago).SingleAsync());
+        bd.ChangeTracker.Clear();
+        previo = await recibos.PreverAsync(manana);
+        Assert.Equal((1, 2, 10.90m), (previo.Empresas, previo.Envios, previo.Total));
     }
 
     [FactBd]

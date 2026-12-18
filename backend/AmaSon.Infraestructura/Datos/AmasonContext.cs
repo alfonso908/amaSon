@@ -409,6 +409,10 @@ public partial class AmasonContext : DbContext
                 .HasMaxLength(5)
                 .HasColumnName("codigo_postal");
             entity.Property(e => e.DiaCobro).HasColumnName("dia_cobro");
+            entity.Property(e => e.Iban)
+                .HasMaxLength(34)
+                .HasColumnName("iban");
+            entity.Property(e => e.FechaMandato).HasColumnName("fecha_mandato");
             entity.Property(e => e.Direccion)
                 .HasMaxLength(255)
                 .HasColumnName("direccion");

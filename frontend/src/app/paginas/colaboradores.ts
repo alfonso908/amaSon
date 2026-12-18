@@ -8,7 +8,7 @@ import { mensajeDeError } from '../core/errores';
 import { FacturasEmpresa, PuntoAlta } from '../core/modelos';
 import { SesionServicio } from '../core/sesion';
 import { T, t } from '../core/textos';
-import { numero, obligatorio, revisar } from '../core/validar';
+import { iban, numero, obligatorio, revisar } from '../core/validar';
 import { CampoError, Errores } from '../ui/error-campo';
 import { Aviso } from '../ui/aviso';
 import { Confirmacion } from '../ui/confirmacion';
@@ -19,8 +19,9 @@ import { Solicitudes } from '../ui/solicitudes';
 /** Facturas de la empresa colaboradora, con lo que se le cobrará junto si tiene cobro acumulado, y sus solicitudes. */
 @Component({
   selector: 'app-empresa-facturas',
+  host: { class: 'contenedor' },
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CurrencyPipe, DatePipe, RouterLink, EstadoVista, EtiquetaEstado, Solicitudes, T],
+  imports: [CurrencyPipe, DatePipe, FormsModule, RouterLink, Aviso, CampoError, EstadoVista, EtiquetaEstado, Solicitudes, T],
   template: `
     <a routerLink="/cuenta" class="volver">{{ 'empresa.volver' | t }}</a>
     <h1>{{ 'empresa.titulo' | t }}</h1>
@@ -37,6 +38,29 @@ import { Solicitudes } from '../ui/solicitudes';
             <p>{{ 'empresa.cobro.inmediato' | t }}</p>
           }
         </section>
+
+        @if (d.modalidad === 'acumulado') {
+          <section class="banco" aria-labelledby="titulo-banco">
+            <h2 id="titulo-banco">{{ 'empresa.banco' | t }}</h2>
+            @if (hecho(); as h) { <app-aviso tipo="exito">{{ h }}</app-aviso> }
+            @if (errorBanco(); as e) { <app-aviso tipo="error">{{ e }}</app-aviso> }
+            @if (d.domiciliacion; as b) {
+              <p>{{ 'empresa.banco.activa' | t: { iban: b.iban, fecha: (b.desde | date: 'dd/MM/yyyy') } }}</p>
+              <button type="button" class="boton" [disabled]="guardando()" (click)="quitarBanco()">{{ 'empresa.banco.quitar' | t }}</button>
+            } @else {
+              <p>{{ 'empresa.banco.texto' | t }}</p>
+              <form (ngSubmit)="guardarBanco()" novalidate>
+                <div class="campo">
+                  <label for="b-iban">{{ 'empresa.banco.iban' | t }}</label>
+                  <input id="b-iban" name="iban" autocomplete="off" maxlength="42" [(ngModel)]="iban" campoError="iban" [errores]="errores" />
+                </div>
+                <label class="autorizo"><input type="checkbox" name="autorizo" [(ngModel)]="autorizo" campoError="autorizo" [errores]="errores" />
+                  <span>{{ 'empresa.banco.autorizo' | t }}</span></label>
+                <button type="submit" class="boton boton--oscuro" [disabled]="guardando()">{{ 'empresa.banco.guardar' | t }}</button>
+              </form>
+            }
+          </section>
+        }
 
         <section aria-labelledby="titulo-facturas">
           <h2 id="titulo-facturas">{{ 'empresa.facturas' | t }}</h2>
@@ -75,13 +99,21 @@ import { Solicitudes } from '../ui/solicitudes';
     <app-solicitudes class="separado" [etiquetas]="['presupuesto', 'incidencia', 'cambio_datos', 'otro']" />
   `,
   styles: `
-    :host { display: grid; gap: 1.5rem; }
+    :host { padding-block: 2rem 3rem; }
+    :host, app-estado-vista { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
     h1, h2, p { margin: 0; }
     h2 { font-size: var(--t-l); margin-bottom: 0.5rem; }
     .volver { justify-self: start; }
     .resumen { padding: 1.25rem; border-radius: var(--radio-panel); background: var(--verde-oscuro); color: var(--blanco); display: grid; gap: 0.25rem; }
     .resumen h2 { color: var(--blanco); }
     .cifra { font-size: 2.25rem; font-weight: 800; color: var(--lima); }
+    .banco, .banco form { display: grid; gap: 0.75rem; justify-items: start; }
+    .banco p, .autorizo { max-width: 65ch; }
+    .campo { display: grid; gap: 0.25rem; width: min(100%, 24rem); }
+    .campo label { font-weight: 500; }
+    .autorizo { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; min-height: 2.75rem; }
+    .autorizo span { flex: 1 1 14rem; }
+    .autorizo ::ng-deep .error-campo { order: 1; flex-basis: 100%; }
     .vacio { padding: 1.25rem; border: 1px dashed #b8c4b5; border-radius: var(--radio-panel); text-align: center; }
     .separado { display: block; padding-top: 1rem; border-top: 1px solid var(--borde); }
   `,
@@ -91,9 +123,45 @@ export class EmpresaFacturas {
   protected readonly datos = signal<FacturasEmpresa | null>(null);
   protected readonly cargando = signal(true);
   protected readonly error = signal<string | null>(null);
+  private readonly confirmacion = inject(Confirmacion);
+  protected readonly errores = new Errores();
+  protected readonly guardando = signal(false);
+  protected readonly hecho = signal<string | null>(null);
+  protected readonly errorBanco = signal<string | null>(null);
+  protected iban = '';
+  protected autorizo = false;
 
   constructor() {
     this.cargar();
+  }
+
+  protected async guardarBanco(): Promise<void> {
+    if (!this.errores.comprobar({ iban: revisar(this.iban, obligatorio, iban), autorizo: this.autorizo ? null : t('empresa.banco.autorizo.falta') })) return;
+    await this.cambiarBanco(() => firstValueFrom(this.http.put('/api/empresa/domiciliacion', { iban: this.iban, autorizo: this.autorizo })), t('empresa.banco.guardada'));
+  }
+
+  protected async quitarBanco(): Promise<void> {
+    const si = await this.confirmacion.preguntar({
+      titulo: t('empresa.banco.quitar'), mensaje: t('empresa.banco.quitar.mensaje'), confirmar: t('empresa.banco.quitar'), peligro: true,
+    });
+    if (si) await this.cambiarBanco(() => firstValueFrom(this.http.delete('/api/empresa/domiciliacion')), t('empresa.banco.quitada'));
+  }
+
+  private async cambiarBanco(hacer: () => Promise<unknown>, exito: string): Promise<void> {
+    this.guardando.set(true);
+    this.errorBanco.set(null);
+    this.hecho.set(null);
+    try {
+      await hacer();
+      this.iban = '';
+      this.autorizo = false;
+      this.hecho.set(exito);
+      this.cargar();
+    } catch (e) {
+      this.errorBanco.set(mensajeDeError(e));
+    } finally {
+      this.guardando.set(false);
+    }
   }
 
   protected cargar(): void {

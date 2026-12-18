@@ -677,6 +677,8 @@ export interface FacturasEmpresa {
   proximoCobro: string | null;
   pendiente: number;
   facturas: { id: number; numero: string; fecha: string; total: number; pagado: number; formaPago: string; vencimiento: string | null; estado: string }[];
+  /** La cuenta donde se le cobra, con el IBAN tapado; null si no la ha dado. */
+  domiciliacion: { iban: string; desde: string } | null;
 }
 
 export interface PuntoAlta {

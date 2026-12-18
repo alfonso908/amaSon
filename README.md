@@ -156,7 +156,7 @@ Para el FTP con un programa (FileZilla Client): `localhost`, puerto 2121, "Requi
 
 ## 4b. Actualizar una base de datos que ya existe
 
-En una base de datos con el esquema v11 que ya esté en uso, ejecuta en este orden `database/marketplace.sql` y `database/envios.sql` **antes** de arrancar la API: sin ellos, la tienda y las rutas no cargan. No borran ni cambian datos y se pueden repetir. Después, ejecuta `database/textos.sql` para los textos. Las instalaciones nuevas no lo necesitan.
+En una base de datos con el esquema v11 que ya esté en uso, ejecuta en este orden `database/marketplace.sql`, `database/envios.sql` y `database/domiciliacion.sql` **antes** de arrancar la API: sin ellos, la tienda, las rutas y las cuentas de los clientes no cargan. No borran ni cambian datos y se pueden repetir. Después, ejecuta `database/textos.sql` para los textos. Las instalaciones nuevas no lo necesitan.
 
 ## 4c. Vincular una empresa colaboradora
 
@@ -292,6 +292,13 @@ Todos tienen la contraseña **`Amason2026!`** (solo para desarrollo). Se entra c
 En el área de empleado, quien tiene el permiso `rutas` (por ejemplo, `elena`) entra en **Mapa de logística** y pulsa **Poner en marcha el simulador**. Las rutas de hoy en curso empiezan a moverse; con **Simular un desvío** la furgoneta se sale de su ruta y llega el aviso a logística. Los ajustes (velocidad, intervalo, desvío permitido, velocidad media para la hora estimada) están en la tabla `configuracion`.
 
 Los datos de prueba tienen las rutas del 11/12/2026: para verlas moverse otro día, cambia la fecha de la ruta 1 a hoy.
+
+## Recibos a las empresas
+
+1. En **Ajustes**, rellena `sepa_iban` (la cuenta de amaSón) y `sepa_identificador` (el identificador de acreedor, que da el banco).
+2. La empresa, con cobro acumulado, autoriza su cuenta en **Facturas y solicitudes** y carga envíos a su cuenta.
+3. Antes del día de cobro, en **Contabilidad > Pagos**, elige la fecha y pulsa **Preparar recibos**. Se descarga el fichero: súbelo a la web del banco.
+4. Si el banco devuelve un recibo, pulsa **Recibo devuelto** en ese pago.
 
 ## Rutas del día y reparto
 

@@ -297,6 +297,7 @@ INSERT INTO t_texto VALUES
   <li><strong>Uso y seguridad:</strong> accesos, acciones realizadas, errores y dirección IP.</li>
   <li><strong>Ubicación:</strong> solo si pulsa «Cerca de mí» y lo autoriza. Sirve para ordenar los puntos por cercanía y no se guarda en su cuenta.</li>
 </ul>
+<p>Si una empresa autoriza el cobro en su cuenta bancaria, guardamos el IBAN y la fecha de la autorización hasta que la quita.</p>
 <p><strong>No almacenamos los datos de su tarjeta.</strong> Los introduce en la pasarela de Redsys y nosotros conservamos la referencia y el resultado del pago.</p>
 
 <h2>4. De dónde proceden</h2>
@@ -385,6 +386,7 @@ INSERT INTO t_texto VALUES
   <li><strong>Use and security:</strong> sign-ins, actions taken, errors and IP address.</li>
   <li><strong>Location:</strong> only if you press “Near me” and allow it. It is used to sort pickup points by distance and is not stored in your account.</li>
 </ul>
+<p>If a company authorises payment from its bank account, we keep the IBAN and the date of the authorisation until it is removed.</p>
 <p><strong>We do not store your card details.</strong> You enter them in the Redsys payment gateway, and we keep the payment reference and result.</p>
 
 <h2>4. Where the data comes from</h2>
@@ -1502,6 +1504,18 @@ INSERT INTO t_texto (clave, pantalla, tipo, es, en) VALUES
     ('admin.pago.origen.devolucion','admin_facturacion','etiqueta','Devolución', 'Return'),
     ('admin.pago.marcar_cobrado','admin_facturacion','boton',   'Marcar como cobrado', 'Mark as collected'),
     ('admin.pago.marcar_cobrado.mensaje','admin_facturacion','mensaje','Se apuntará que se han cobrado {importe} €.', 'It will be recorded that {importe} € were collected.'),
+    ('admin.recibos', 'admin_facturacion', 'titulo', 'Recibos al banco', 'Direct debits'),
+    ('admin.recibos.texto', 'admin_facturacion', 'parrafo', 'Prepara el fichero con los envíos que las empresas tienen a cuenta y ya les toca pagar. Después súbelo a la web del banco.', 'Prepare the file with the shipments companies have on account and are due. Then upload it to the bank website.'),
+    ('admin.recibos.fecha', 'admin_facturacion', 'etiqueta', 'Fecha de cobro', 'Collection date'),
+    ('admin.recibos.sin_fecha', 'admin_facturacion', 'error', 'Elige la fecha de cobro.', 'Choose the collection date.'),
+    ('admin.recibos.preparar', 'admin_facturacion', 'boton', 'Preparar recibos', 'Prepare direct debits'),
+    ('admin.recibos.mensaje', 'admin_facturacion', 'mensaje', 'Total: {total} €. Empresas: {empresas}. Envíos: {envios}. Quedarán marcados como cobrados y se descargará el fichero para el banco.', 'Total: {total} €. Companies: {empresas}. Shipments: {envios}. They will be marked as collected and the bank file will be downloaded.'),
+    ('admin.recibos.sin_cuenta', 'admin_facturacion', 'mensaje', 'No han dado su cuenta y no van en el fichero: {empresas}.', 'These have not given an account and are not in the file: {empresas}.'),
+    ('admin.recibos.ninguno', 'admin_facturacion', 'mensaje', 'No hay ningún recibo que cobrar en esa fecha.', 'There is nothing to collect on that date.'),
+    ('admin.recibos.hecho', 'admin_facturacion', 'mensaje', 'Fichero descargado. Súbelo a la web del banco para que se cobre.', 'File downloaded. Upload it to the bank website to collect it.'),
+    ('admin.recibos.devuelto', 'admin_facturacion', 'boton', 'Recibo devuelto', 'Debit returned'),
+    ('admin.recibos.devuelto.mensaje', 'admin_facturacion', 'mensaje', 'Todos los envíos del recibo de {cliente} volverán a estar pendientes y saldrán en el próximo fichero.', 'All the shipments in the debit for {cliente} will be pending again and included in the next file.'),
+    ('admin.recibos.devuelto.hecho', 'admin_facturacion', 'mensaje', 'Los envíos del recibo vuelven a estar pendientes.', 'The shipments in the debit are pending again.'),
     ('admin.pago.cobrado',      'admin_facturacion', 'mensaje', 'Pago marcado como cobrado.', 'Payment marked as collected.'),
     ('admin.pago.registrar',    'admin_facturacion', 'boton',   'Registrar un pago', 'Record a payment'),
     ('admin.pago.registrar.mensaje','admin_facturacion','mensaje','Se apuntará un pago de {importe} € ({metodo}) en la factura {numero}.', 'A payment of {importe} € ({metodo}) will be recorded on invoice {numero}.'),
@@ -1738,6 +1752,18 @@ INSERT INTO t_texto (clave, pantalla, tipo, es, en) VALUES
     ('empresa.cobro',           'empresa', 'titulo',   'Pendiente de pago', 'Pending payment'),
     ('empresa.cobro.acumulado', 'empresa', 'parrafo',  'Tienes cobro acumulado: lo pendiente se cobra junto el día {dia} de cada mes. Próximo cobro: {fecha}.', 'You have accumulated billing: everything pending is charged together on day {dia} of each month. Next charge: {fecha}.'),
     ('empresa.cobro.inmediato', 'empresa', 'parrafo',  'Cada factura se paga por separado según su forma de pago.', 'Each invoice is paid separately according to its payment method.'),
+    ('validar.iban', 'validar', 'error', 'Revisa el IBAN: alguna cifra no cuadra.', 'Check the IBAN: some of the digits are wrong.'),
+    ('empresa.banco', 'empresa', 'titulo', 'Cobro en tu cuenta bancaria', 'Payment from your bank account'),
+    ('empresa.banco.texto', 'empresa', 'parrafo', 'Danos una cuenta y el día de cobro te cargaremos los envíos que no hayas pagado con tarjeta.', 'Give us an account and on your billing day we will charge the shipments you have not paid by card.'),
+    ('empresa.banco.iban', 'empresa', 'etiqueta', 'IBAN', 'IBAN'),
+    ('empresa.banco.autorizo', 'empresa', 'etiqueta', 'Autorizo a amaSón a enviar recibos a mi banco y a mi banco a cargarlos en esta cuenta. Puedo pedir a mi banco la devolución de un recibo en las 8 semanas siguientes al cargo.', 'I authorise amaSón to send direct debits to my bank and my bank to debit this account. I can ask my bank for a refund within 8 weeks of the debit.'),
+    ('empresa.banco.autorizo.falta', 'empresa', 'error', 'Marca la casilla para autorizar el cobro.', 'Tick the box to authorise the payment.'),
+    ('empresa.banco.guardar', 'empresa', 'boton', 'Autorizar el cobro', 'Authorise payment'),
+    ('empresa.banco.guardada', 'empresa', 'mensaje', 'Cuenta guardada. Ahí te cobraremos los envíos en tu día de cobro.', 'Account saved. We will charge your shipments there on your billing day.'),
+    ('empresa.banco.activa', 'empresa', 'parrafo', 'Te cobramos en la cuenta {iban}, autorizada el {fecha}.', 'We charge the account {iban}, authorised on {fecha}.'),
+    ('empresa.banco.quitar', 'empresa', 'boton', 'Quitar la cuenta', 'Remove account'),
+    ('empresa.banco.quitar.mensaje', 'empresa', 'mensaje', 'Dejaremos de cobrarte en esta cuenta. Los envíos pendientes los tendrás que pagar con tarjeta.', 'We will stop charging this account. You will have to pay pending shipments by card.'),
+    ('empresa.banco.quitada', 'empresa', 'mensaje', 'Cuenta quitada.', 'Account removed.'),
     ('empresa.facturas',        'empresa', 'titulo',   'Facturas', 'Invoices'),
     ('empresa.facturas.vacio',  'empresa', 'mensaje',  'Todavía no tienes facturas.', 'You have no invoices yet.'),
     ('empresa.col.numero',      'empresa', 'etiqueta', 'Factura', 'Invoice'),

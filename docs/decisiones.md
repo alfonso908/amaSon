@@ -365,4 +365,14 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 
 - Las empresas con cobro acumulado (lo activa la oficina en su ficha, con su día de cobro) pueden contratar envíos sin pagar en el momento. Las demás pagan con tarjeta: si no, cualquiera podría registrarse y enviar sin pagar.
 - El pago se guarda como `transferencia` pendiente con la fecha del próximo día de cobro. La empresa puede adelantarlo con tarjeta cuando quiera; si el banco no acepta la tarjeta, sigue pendiente para su día. Vale también para los pedidos con pago en una fecha.
-- Todavía no se cobra solo: no hay dónde guardar el IBAN ni el permiso para domiciliar. Llegado el día, la oficina lo marca como pagado en Pagos.
+- Llegado el día, lo que no se haya pagado con tarjeta se cobra con un recibo en la cuenta de la empresa (apartado siguiente). Sin cuenta, la oficina lo marca como cobrado en Pagos.
+
+## Recibos a las empresas en su cuenta bancaria (18/12)
+
+- El esquema gana `cliente.iban` y `cliente.fecha_mandato` (aprobado por Ricardo). En las bases que ya existen se añaden con `database/domiciliacion.sql`, antes de arrancar la API nueva.
+- La empresa da su IBAN y autoriza el cobro en «Facturas y solicitudes», y lo quita cuando quiera. El IBAN nunca sale entero de la API: solo el país y las cuatro últimas cifras. Va completo únicamente en el fichero para el banco.
+- amaSón no habla con el banco. En Pagos, la oficina prepara el fichero de adeudos SEPA (`pain.008.001.02`, esquema CORE) con un recibo por empresa, y lo sube a la banca electrónica. Para quitar ese paso haría falta un contrato con el banco.
+- Al preparar el fichero los envíos quedan cobrados: así la empresa no los paga además con tarjeta ni salen en otro fichero. Si el banco devuelve un recibo, o el fichero se pierde, «Recibo devuelto» deja pendientes todos sus envíos y entran en el siguiente.
+- No entra un envío cuyo pago con tarjeta se empezó hace menos de una hora.
+- Solo van los envíos a cuenta. Las facturas que hace la oficina se siguen cobrando como antes.
+- El fichero no se ha validado con un banco: pasa primero uno por su validador.

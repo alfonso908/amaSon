@@ -663,6 +663,7 @@ describe('Enviar un paquete', () => {
     await new Promise((r) => setTimeout(r));
     f.detectChanges();
     const html = f.nativeElement as HTMLElement;
+    await new Promise((r) => setTimeout(r));   // ngModel conecta los campos en la siguiente vuelta
     const boton = () => html.querySelector('aside button')!.textContent!.trim();
     const antes = boton();
     html.querySelectorAll<HTMLInputElement>('[name=aCuenta]')[1].click();
