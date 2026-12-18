@@ -294,7 +294,7 @@ internal sealed class RepartoRepositoryMySql(MySqlDataSource mysql) : IRepartoRe
         var esCliente = entrega.Tipo == TipoEntrega.Cliente;
         if (esCliente)
         {
-            // La app ya lo comprueba, pero la API no se fía: vuelve a validar el DNI/NIE y la firma
+            // La app ya lo comprueba, pero la API no se fía: vuelve a validar el DNI y la firma
             if (ValidadorDni.Error(peticion.Dni) is { } errorDni)
                 return (null, errorDni, false);
             if (!FirmaCompacta.EsValida(peticion.Firma))
@@ -428,9 +428,9 @@ internal sealed class RepartoRepositoryMySql(MySqlDataSource mysql) : IRepartoRe
         // Las dos últimas de cada ruta: con la anterior se calcula hacia dónde va la furgoneta.
         // La antigüedad la calcula la base, así no importa en qué zona horaria esté la API.
         var sql = $"""
-            SELECT id_ruta, latitud, longitud, antiguedad
+            SELECT id_ruta, latitud, longitud, antiguedad, simulada
             FROM (
-                SELECT id_ruta, latitud, longitud, TIMESTAMPDIFF(SECOND, fecha_hora, NOW()) AS antiguedad,
+                SELECT id_ruta, latitud, longitud, simulada, TIMESTAMPDIFF(SECOND, fecha_hora, NOW()) AS antiguedad,
                        ROW_NUMBER() OVER (PARTITION BY id_ruta ORDER BY fecha_hora DESC, id_posicion DESC) AS n
                 FROM posicion_vehiculo
                 WHERE id_ruta IS NOT NULL AND fecha_hora > NOW() - INTERVAL {MinutosPosicion} MINUTE
@@ -452,7 +452,7 @@ internal sealed class RepartoRepositoryMySql(MySqlDataSource mysql) : IRepartoRe
                 posiciones[idRuta] = ultima with { Rumbo = Rumbo(latitud, longitud, ultima.Latitud, ultima.Longitud) };
             else
                 posiciones.Add(idRuta, new(latitud, longitud, null,
-                    DateTimeOffset.UtcNow.AddSeconds(-Convert.ToInt64(lector.GetValue(3)))));
+                    DateTimeOffset.UtcNow.AddSeconds(-Convert.ToInt64(lector.GetValue(3))), lector.GetBoolean(4)));
         }
         return posiciones;
     }

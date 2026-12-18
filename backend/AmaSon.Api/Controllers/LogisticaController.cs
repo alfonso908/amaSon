@@ -121,6 +121,10 @@ public sealed class LogisticaController(ServicioMapa mapa, ServicioSimulador sim
     public async Task<IActionResult> Firma(int id, CancellationToken ct) => File(await rutas.FirmaAsync(id, ct), "image/png");
 
     /// <summary>Rutas del día (hoy si no se indica) con posiciones, paradas y desvíos.</summary>
+    [HttpGet("mapa/posiciones")]
+    [Permiso("rutas", NivelPermiso.Leer)]
+    public Task<ActualizacionMapa[]> Posiciones(CancellationToken ct) => mapa.PosicionesAsync(ct);
+
     [HttpGet("mapa")]
     [Permiso("rutas", NivelPermiso.Leer)]
     public Task<Mapa> Mapa([FromQuery] DateOnly? fecha, CancellationToken ct) =>

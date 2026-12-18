@@ -33,6 +33,7 @@
                     <Label Text="Simulación" FontFamily="RedHatBold" FontSize="15" HorizontalOptions="Center"
                            TextColor="{StaticResource Boton}" />
                     <Button x:Name="SimularButton" Text="Simular" Clicked="OnSimularClicked" Style="{StaticResource BotonPrincipal}" />
+                    <Button x:Name="VelocidadButton" Text="Velocidad ×4" Clicked="OnVelocidadClicked" Style="{StaticResource AccionRuta}" />
                     <Button x:Name="ReiniciarButton" Text="Reiniciar" Style="{StaticResource AccionRuta}"
                             Clicked="OnReiniciarClicked" IsVisible="False" />
                     <Button x:Name="DesviarButton" Text="Desviar" Style="{StaticResource AccionRuta}"

@@ -1,4 +1,5 @@
 using System.Net;
+using AmaSonReparto.Servicios;
 using AmaSon.Shared.Dtos;
 using Mapsui;
 using Mapsui.Extensions;
@@ -56,6 +57,9 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
     private readonly MemoryLayer _capaPuntos = new("Puntos de recogida") { Style = null };
     private readonly MemoryLayer _capaFurgonetas = new("Furgonetas") { Style = null };
     private readonly IDispatcherTimer _temporizador;
+    private readonly IDispatcherTimer _animacion;
+    private readonly System.Diagnostics.Stopwatch _tiempo = new();
+    private Dictionary<int, PosicionFurgonetaDto> _origen = [];
     private List<PosicionFurgonetaDto> _posiciones = [];
     private List<PosicionFurgonetaDto> _desviadas = [];   // Las que se han salido de su ruta
     private string _firmaTarjetas = "";
@@ -78,6 +82,15 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
         _temporizador = Dispatcher.CreateTimer();
         _temporizador.Interval = EsperaEntrePosiciones;
         _temporizador.Tick += async (_, _) => await ActualizarPosicionesAsync();
+
+        _animacion = Dispatcher.CreateTimer();
+        _animacion.Interval = TimeSpan.FromMilliseconds(50);
+        _animacion.Tick += (_, _) =>
+        {
+            var t = Math.Min(1, _tiempo.Elapsed.TotalSeconds);
+            DibujarFurgonetas(t);
+            if (t >= 1) _animacion.Stop();
+        };
 
         var mapa = Mapa.Map;
         // El mismo fondo que el mapa del repartidor: OpenStreetMap "apagado" sobre el verde suave.
@@ -121,6 +134,7 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
     {
         _carga?.Cancel();
         _temporizador.Stop();
+        _animacion.Stop();
         _pantalla?.Cancel();
         _pantalla?.Dispose();
         _pantalla = null;
@@ -163,6 +177,7 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
         _fecha = fecha;
         MostrarFecha();
         _rutaSeleccionada = null;
+        _animacion.Stop();
         _posiciones = [];
         MostrarEntregas([]);
         MostrarRutas([]);
@@ -306,8 +321,19 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
             if (pantalla.IsCancellationRequested || !EsHoy)
                 return;
 
+            _temporizador.Interval = posiciones.Any(p => p.Simulada)
+                ? TimeSpan.FromSeconds(1) : EsperaEntrePosiciones;
+            _animacion.Stop();
+            _origen = _posiciones.ToDictionary(p => p.IdRuta);
             _posiciones = posiciones;
-            DibujarFurgonetas();
+            var mover = posiciones.Any(p => p.Simulada && _origen.TryGetValue(p.IdRuta, out var a)
+                && a.Simulada && (a.Latitud != p.Latitud || a.Longitud != p.Longitud));
+            DibujarFurgonetas(mover ? 0 : 1);
+            if (mover)
+            {
+                _tiempo.Restart();
+                _animacion.Start();
+            }
         }
         catch (Exception) when (!pantalla.IsCancellationRequested && EsHoy)
         {
@@ -324,13 +350,15 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
         }
     }
 
-    private void DibujarFurgonetas()
+    private void DibujarFurgonetas(double t = 1)
     {
         var elementos = new List<IFeature>();
         var dibujadas = new List<MPoint>();
         var resolucion = Mapa.Map.Navigator.Viewport.Resolution;   // Metros del mapa que ocupa cada píxel
-        foreach (var posicion in _posiciones)
+        foreach (var destino in _posiciones)
         {
+            var posicion = t < 1 && _origen.TryGetValue(destino.IdRuta, out var a)
+                ? Simulacion.Interpolar(a, destino, t) : destino;
             // Se ven todas las que están repartiendo, aunque su ruta empezara otro día y no esté en el mapa
             var color = _colores.GetValueOrDefault(posicion.IdRuta, ColorOtroDia);
 
@@ -354,6 +382,7 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
         }
         _capaFurgonetas.Features = elementos;
         Mapa.Map.RefreshGraphics();
+        if (t > 0 && t < 1) return;
         MostrarDesvios();
 
         DirectoLabel.IsVisible = EsHoy;
@@ -387,7 +416,7 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
             DesvioDetalle.Text = string.Join(", ", _desviadas.Select(posicion => posicion.Repartidor)) + " · Toca para verlas";
         }
 
-        // Las tarjetas solo se rehacen si ha cambiado algo de los desvíos (cada 5 s llegan posiciones)
+        // Las tarjetas solo se rehacen si ha cambiado algo de los desvíos
         var firma = string.Join(";", _desviadas.Select(posicion =>
             $"{posicion.IdRuta}:{Math.Round((posicion.DistanciaRuta ?? 0) / 50)}"));
         if (firma != _firmaTarjetas)
@@ -799,7 +828,7 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
     // Debajo de cada furgoneta, quién la lleva y su matrícula. No gira con ella, así siempre se lee.
     private static LabelStyle EtiquetaFurgoneta(PosicionFurgonetaDto posicion, string color, double bajada, float opacidad) => new()
     {
-        Text = $"{posicion.Repartidor.Split(' ')[0]} · {posicion.Matricula}",
+        Text = $"{posicion.Repartidor.Split(' ')[0]} · {posicion.Matricula}{(posicion.Simulada ? " · SIM" : "")}",
         Font = new Mapsui.Styles.Font { Size = 13, Bold = true },
         ForeColor = Color.FromString("#0F3D2E"),
         BackColor = new Mapsui.Styles.Brush(Color.White),

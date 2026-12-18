@@ -127,6 +127,7 @@ public sealed class AdminController(
                 posicion.Latitud, posicion.Longitud, posicion.Rumbo, posicion.Hora)
             {
                 IdRuta = asignada.Ruta.Id,
+                Simulada = posicion.Simulada,
                 DistanciaRuta = distancia is double metros ? Math.Round(metros) : null,
                 DesviadoDesde = desviadoDesde
             });

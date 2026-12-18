@@ -106,13 +106,15 @@ public class Navegacion
         return (puntos[^1][0], puntos[^1][1], _rumbos[^1]);
     }
 
+    public double DistanciaAlTrazado(double lat, double lon) => Ajustar(lat, lon, null, false).Distancia;
+
     // Busca el trozo de la ruta donde está la furgoneta ("ajustar a la carretera").
     // No basta con el trozo más cercano: en una rotonda, en una avenida con dos sentidos
     // o en una calle por la que la ruta pasa dos veces, hay trozos casi en el mismo sitio.
     // Por eso se tiene en cuenta también:
     //  - el sentido de la marcha: un trozo que va al revés de como se mueve la furgoneta no vale;
     //  - el avance: la furgoneta no salta hacia atrás ni muy adelante de golpe.
-    private (int Tramo, double Recorrido, double Distancia, double Lat, double Lon) Ajustar(double lat, double lon, double? rumbo)
+    private (int Tramo, double Recorrido, double Distancia, double Lat, double Lon) Ajustar(double lat, double lon, double? rumbo, bool usarProgreso = true)
     {
         var puntos = _ruta.Puntos;
         var mejor = (Tramo: 0, Recorrido: 0.0, Distancia: double.MaxValue, Lat: lat, Lon: lon);
@@ -138,9 +140,9 @@ public class Navegacion
             var puntosTramo = distancia;
             if (rumbo != null)
                 puntosTramo += DiferenciaAngulo(rumbo.Value, _rumbos[i]) > 90 ? 100 : 0;
-            if (_recorrido >= 0 && recorrido < _recorrido - 30)
+            if (usarProgreso && _recorrido >= 0 && recorrido < _recorrido - 30)
                 puntosTramo += 60;  // Hacia atrás
-            if (_recorrido >= 0 && recorrido > _recorrido + 500)
+            if (usarProgreso && _recorrido >= 0 && recorrido > _recorrido + 500)
                 puntosTramo += 150; // Demasiado adelante: pesa más que ir en contra, para que
                                     // ir al revés por una calle que la ruta usa luego se detecte
 

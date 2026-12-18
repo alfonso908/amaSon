@@ -252,6 +252,7 @@ Todos tienen la contraseña **`Amason2026!`** (solo para desarrollo). Se entra c
 | GET, POST | `/api/admin/vendedores` (+ `/{id}/aprobar`, `/{id}/rechazar`) | Permiso `empresas` (aprobar y rechazar: editar) |
 | GET | `/api/logistica/puntos?estado=` | Permiso `puntos` (leer) |
 | POST | `/api/logistica/puntos/{id}/aprobar`, `.../rechazar` | Permiso `puntos` (editar) |
+| GET | `/api/logistica/mapa/posiciones` | Última posición y desvío de las rutas en curso. Permiso `rutas` de lectura |
 | GET, POST | `/api/logistica/simulador` | Permiso `rutas` (leer para ver, editar para encender o parar) |
 | POST | `/api/logistica/simulador/rutas/{id}/desvio`, `.../reiniciar` | Permiso `rutas` (editar) |
 | GET | `/api/correo/estado`, `/api/correo/carpetas/{carpeta}`, `/api/correo/mensajes/{id}`, `/api/correo/pendientes/{id}`, `/api/correo/adjuntos/{id}` | Permiso `correo` (leer), solo su buzón |
@@ -300,7 +301,9 @@ Todos tienen la contraseña **`Amason2026!`** (solo para desarrollo). Se entra c
 
 ## Simulador de furgonetas
 
-En el área de empleado, quien tiene el permiso `rutas` (por ejemplo, `elena`) entra en **Mapa de logística** y pulsa **Poner en marcha el simulador**. Las rutas de hoy en curso empiezan a moverse; con **Simular un desvío** la furgoneta se sale de su ruta y llega el aviso a logística. Los ajustes (velocidad, intervalo, desvío permitido, velocidad media para la hora estimada) están en la tabla `configuracion`.
+En el área de empleado, quien tiene el permiso `rutas` (por ejemplo, `elena`) entra en **Mapa de logística** y pulsa **Poner en marcha el simulador**. Solo se mueven las rutas de hoy en curso sin posiciones reales. **Simular un desvío** detiene el avance por el recorrido, separa la furgoneta hasta superar el umbral y vuelve automáticamente al punto de salida. La maniobra es geométrica y puede cruzar calles o edificios.
+
+La API guarda una muestra por segundo con el simulador de fondo habilitado. El panel consulta solo las posiciones entre refrescos completos. En `configuracion`, `simulador_intervalo_seg` regula la frecuencia de recálculo de las horas estimadas. Se conservan la velocidad, la aceleración y el umbral de desvío. Usar solo datos de prueba.
 
 Los datos de prueba tienen las rutas del 11/12/2026: para verlas moverse otro día, cambia la fecha de la ruta 1 a hoy.
 

@@ -17,14 +17,12 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     // Colores del diseño amaSón (los mismos que Resources/Styles/Colors.xaml)
     private static readonly Color Marca = Color.FromString("#0F3D2E");
 
-    // Simulador: cada cuánto se mueve la furgoneta y cuántos metros avanza cada vez.
-    // (Va más rápido que un coche de verdad para poder ver la ruta entera en un minuto)
-    private static readonly TimeSpan PasoSimulacion = TimeSpan.FromMilliseconds(250);
-    private const double MetrosPorPasoSimulacion = 15;
-
-    // Botón "Desviar" del simulador: cuánto se aparta de la ruta y a qué ritmo, para probar el aviso del administrador
-    private const double MetrosDesvioSimulado = 800;
-    private const double MetrosPorPasoDesvio = 30;
+    private static readonly TimeSpan PasoSimulacion = TimeSpan.FromMilliseconds(80);
+    private readonly System.Diagnostics.Stopwatch _paso = new();
+    private readonly System.Diagnostics.Stopwatch _envioDemo = new();
+    private Simulacion _demo = new();
+    private EstadoNavegacion? _pendiente;
+    private bool _enviandoDemo;
 
     // GPS: lecturas con un error mayor que este (en metros) no se usan para guiar
     private DateTimeOffset _ultimaLectura;
@@ -46,7 +44,6 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     // Cada cuánto se manda la posición de la furgoneta a la API (para el mapa del administrador)
     private static readonly TimeSpan EsperaEntreEnvios = TimeSpan.FromSeconds(5);
 
-    private static readonly Random _azar = new();
     private readonly SemaphoreSlim _inicioGps = new(1);
     private readonly IDispatcherTimer _temporizador;
 
@@ -72,9 +69,6 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     private bool Simulando => _simulacion == EstadoSimulacion.EnMarcha;
     private EstadoNavegacion? _posicionSimulada;
     private string? _correoSimulacion;
-    private double _metrosSimulados;
-    private bool _desviando;
-    private double _metrosDesvio;
     private bool _gpsActivo;
     private bool _manteniendoPantalla;
 
@@ -646,10 +640,8 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         if (_navegacion == null || _capaFurgoneta == null) return;
 
         var estado = _navegacion.Actualizar(lat, lon, rumbo, velocidad);
-        if (Simulando)
-            _posicionSimulada = estado;
         DibujarPosicion(estado);
-        if (!_sinRed && (Simulando || GpsReciente)) EnviarPosicion(estado);
+        if (!_sinRed && GpsReciente) EnviarPosicion(estado);
 
         // Se ha salido de la ruta (o va en sentido contrario): pedir una ruta nueva desde donde está
         if (Navegacion.PuedeRecalcular(estado, _sinRed, _simulacion != EstadoSimulacion.Inactiva,
@@ -712,12 +704,27 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     // (el inicio de la ruta, antes de tener GPS) para no enseñar una furgoneta donde no está.
     private void EnviarPosicion(EstadoNavegacion estado)
     {
-        if ((!Simulando && (!_gpsActivo || _simulacion != EstadoSimulacion.Inactiva))
-            || DateTime.UtcNow - _ultimoEnvio < EsperaEntreEnvios)
+        if (!_gpsActivo || _simulacion != EstadoSimulacion.Inactiva || DateTime.UtcNow - _ultimoEnvio < EsperaEntreEnvios)
             return;
-
         _ultimoEnvio = DateTime.UtcNow;
-        _ = RutaRepartoClient.EnviarPosicionAsync(estado.Lat, estado.Lon, Simulando);
+        _ = RutaRepartoClient.EnviarPosicionAsync(estado.Lat, estado.Lon, false);
+    }
+
+    // Una sola petición en vuelo. Si la red tarda, conservar únicamente la muestra más reciente.
+    private async Task EnviarDemoAsync(EstadoNavegacion estado)
+    {
+        _pendiente = estado;
+        if (_enviandoDemo) return;
+        _enviandoDemo = true;
+        try
+        {
+            while (_pendiente is { } siguiente && _pantalla != null && !_sinRed)
+            {
+                _pendiente = null;
+                await RutaRepartoClient.EnviarPosicionAsync(siguiente.Lat, siguiente.Lon, true, _pantalla.Token);
+            }
+        }
+        finally { _enviandoDemo = false; }
     }
 
     private void MostrarIndicacion(EstadoNavegacion estado)
@@ -835,7 +842,6 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     }
 
     // ---- Simulador: mueve la furgoneta por la ruta (para probar en el PC, sin GPS) ----
-    // Imita al GPS: la posición "baila" unos metros, como en la realidad, para ver que se ajusta a la carretera.
 
     private void AlternarDemo(object? sender, EventArgs e)
     {
@@ -880,8 +886,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         _navegacion = new Navegacion(_ruta);
         _correoSimulacion = Preferences.Get("email", "");
         IniciarSimulacion();
-        var (lat, lon, rumbo) = _navegacion.PuntoA(0);
-        ProcesarPosicion(lat, lon, rumbo);
+        PintarDemo(_demo.Paso(_navegacion, 0), true);
     }
 
     private void IniciarSimulacion()
@@ -895,64 +900,60 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         Seguir(true);
         if (_posicionSimulada is { } guardada)
             DibujarPosicion(guardada);
+        _paso.Restart();
         _temporizador.Start();
     }
 
-    // Aparta la furgoneta de la ruta y la deja allí; al tocarlo otra vez, vuelve y sigue
+    private void OnVelocidadClicked(object? sender, EventArgs e)
+    {
+        _demo.Factor = _demo.Factor == 4 ? 1 : _demo.Factor * 2;
+        VelocidadButton.Text = $"Velocidad ×{_demo.Factor}";
+    }
+
     private void OnDesviarClicked(object? sender, EventArgs e)
     {
-        _desviando = !_desviando;
-        DesviarButton.Text = _desviando ? "Volver a la ruta" : "Desviar";
+        _demo.Desviar = !_demo.Desviar;
+        DesviarButton.Text = _demo.Desviar ? "Volver a la ruta" : "Desviar";
     }
 
     private void OnPasoSimulacion(object? sender, EventArgs e)
     {
-        if (_navegacion is null || !Simulando)
-            return;
+        if (_navegacion is null || !Simulando) return;
+        var segundos = _paso.Elapsed.TotalSeconds;
+        _paso.Restart();
+        var anterior = _demo.Lateral;
+        var estado = _demo.Paso(_navegacion, segundos);
+        var fin = _demo.Avance >= _navegacion.LongitudTotal && _demo.Lateral == 0;
+        PintarDemo(estado, fin || anterior > 0 && _demo.Lateral == 0 || anterior < Simulacion.MaximoLateral && _demo.EnElLimite);
+        if (fin) DetenerTemporizador(EstadoSimulacion.Finalizada);
+    }
 
-        _metrosDesvio = Math.Clamp(
-            _metrosDesvio + (_desviando ? MetrosPorPasoDesvio : -MetrosPorPasoDesvio), 0, MetrosDesvioSimulado);
-        var desviada = _metrosDesvio > 0;
-        if (!desviada)   // Fuera de la ruta no avanza por ella
-            _metrosSimulados = Math.Min(_metrosSimulados + MetrosPorPasoSimulacion, _navegacion.LongitudTotal);
-        var (lat, lon, rumbo) = _navegacion.PuntoA(_metrosSimulados);
-
-        if (desviada)
+    private void PintarDemo(EstadoNavegacion estado, bool forzar)
+    {
+        if (_posicionSimulada != estado)
         {
-            // Hacia la derecha del sentido de la marcha
-            var angulo = (rumbo + 90) * Math.PI / 180;
-            lat += _metrosDesvio * Math.Cos(angulo) / 110540;
-            lon += _metrosDesvio * Math.Sin(angulo) / (111320 * Math.Cos(lat * Math.PI / 180));
+            _posicionSimulada = estado;
+            DibujarPosicion(estado);
         }
-
-        // Error de GPS de hasta ±6 m (1 metro ≈ 0,000009 grados)
-        lat += (_azar.NextDouble() - 0.5) * 12 * 0.000009;
-        lon += (_azar.NextDouble() - 0.5) * 12 * 0.000012;
-        var velocidad = MetrosPorPasoSimulacion / PasoSimulacion.TotalSeconds;
-        if (desviada)
-        {
-            ProcesarPosicion(lat, lon);
-            return;
-        }
-        ProcesarPosicion(lat, lon, rumbo + (_azar.NextDouble() - 0.5) * 10, velocidad);
-
-        if (_metrosSimulados >= _navegacion.LongitudTotal)
-            DetenerTemporizador(EstadoSimulacion.Finalizada);
+        if (_sinRed || !forzar && _envioDemo.ElapsedMilliseconds < (_demo.EnElLimite ? 5000 : 1000)) return;
+        _envioDemo.Restart();
+        _ = EnviarDemoAsync(estado);
     }
 
     private void PausarSimulacion()
     {
-        if (Simulando)
-            DetenerTemporizador(EstadoSimulacion.Pausada);
+        if (!Simulando) return;
+        if (_pantalla != null && !_sinRed && _posicionSimulada is { } estado)
+            _ = EnviarDemoAsync(estado);
+        DetenerTemporizador(EstadoSimulacion.Pausada);
     }
 
     private void RestablecerSimulacion()
     {
-        _metrosSimulados = 0;
+        _demo = new() { Factor = _demo.Factor };
+        _pendiente = null;
         _posicionSimulada = null;
         _correoSimulacion = null;
-        _desviando = false;
-        _metrosDesvio = 0;
         DesviarButton.Text = "Desviar";
         DetenerTemporizador(EstadoSimulacion.Inactiva);
     }
