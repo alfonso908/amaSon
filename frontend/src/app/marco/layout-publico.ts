@@ -4,6 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
 import { Logo } from '../ui/logo';
 import { CarritoServicio } from '../core/carrito';
+import { AvisosServicio } from '../core/avisos';
 import { SesionServicio } from '../core/sesion';
 import { T } from '../core/textos';
 import { SelectorIdioma } from '../ui/selector-idioma';
@@ -42,7 +43,7 @@ interface Enlace {
             <li>
               <a class="cuenta" [routerLink]="sesion.conSesion() ? sesion.inicioDe() : '/acceso'"
                  routerLinkActive="activo" ariaCurrentWhenActive="page">
-                {{ (sesion.esEmpleado() ? 'comun.menu.mi_area' : 'comun.menu.mi_cuenta') | t }}
+                {{ (sesion.esEmpleado() ? 'comun.menu.mi_area' : 'comun.menu.mi_cuenta') | t }}@if (avisos.sinLeer(); as n) { <span class="contador">{{ n }}<span class="solo-lectores"> {{ 'avisos.sin_leer_menu' | t }}</span></span> }
               </a>
             </li>
             <li><app-selector-idioma /></li>
@@ -117,6 +118,7 @@ interface Enlace {
 export class LayoutPublico {
   protected readonly sesion = inject(SesionServicio);
   protected readonly carrito = inject(CarritoServicio);
+  protected readonly avisos = inject(AvisosServicio);
   protected readonly menuAbierto = signal(false);
   protected readonly secciones: Enlace[] = [
     { ruta: '/', texto: 'comun.menu.inicio', exacto: true },
@@ -129,6 +131,9 @@ export class LayoutPublico {
 
   constructor() {
     inject(Router).events.pipe(filter((e) => e instanceof NavigationEnd), takeUntilDestroyed())
-      .subscribe(() => this.menuAbierto.set(false));
+      .subscribe(() => {
+        this.menuAbierto.set(false);
+        void this.avisos.refrescar();
+      });
   }
 }

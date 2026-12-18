@@ -105,6 +105,56 @@ public sealed class MarketplaceTests : IDisposable
     }
 
     [Fact]
+    public async Task La_empresa_recibe_en_su_cuenta_el_aviso_de_su_solicitud_y_solo_ve_los_suyos()
+    {
+        var avisos = Servicio<ServicioAvisos>();
+        await Vendedores.SolicitarAsync(Vendedora, Peticion());
+        await Vendedores.RechazarAsync(Vendedora, new("Falta detallar los productos"), Oficina);
+        await AprobarAsync();
+
+        var mios = await avisos.ListarAsync(Vendedora, soloSinLeer: false, pagina: 1);
+        Assert.Equal(["alerta.empresa.vender_aprobada", "alerta.empresa.vender_rechazada"], mios.Elementos.Select(a => a.ClaveTexto).ToArray());
+        Assert.Contains("Falta detallar los productos", mios.Elementos[1].Parametros);
+        Assert.Equal(2, await avisos.SinLeerAsync(Vendedora));
+        Assert.Equal(0, await avisos.SinLeerAsync(OtraVendedora));
+
+        // Otra empresa no puede tocar los avisos de esta
+        Assert.Equal(404, await Estado(() => avisos.MarcarLeidaAsync(OtraVendedora, mios.Elementos[0].Id, true)));
+        await avisos.MarcarLeidaAsync(Vendedora, mios.Elementos[0].Id, true);
+        Assert.Single((await Servicio<ServicioAvisos>().ListarAsync(Vendedora, soloSinLeer: true, pagina: 1)).Elementos);
+        await Servicio<ServicioAvisos>().MarcarTodasLeidasAsync(Vendedora);
+        Assert.Equal(0, await Servicio<ServicioAvisos>().SinLeerAsync(Vendedora));
+    }
+
+    [Fact]
+    public async Task Avisa_a_la_empresa_cuando_quedan_pocos_y_cuando_se_agota_una_sola_vez()
+    {
+        await AprobarAsync();
+        var id = await Productos.CrearAsync(Vendedora, Chaleco(stock: 5));
+
+        async Task Vender(int quedan)
+        {
+            using var ambito = api.Services.CreateScope();
+            var b = ambito.ServiceProvider.GetRequiredService<AmasonContext>();
+            var producto = await b.Producto.SingleAsync(p => p.IdProducto == id);
+            var antes = new Dictionary<int, int?> { [id] = producto.Stock };
+            producto.Stock = quedan;
+            await b.SaveChangesAsync();
+            await AvisosEmpresa.StockAsync(b, antes, default);
+            await b.SaveChangesAsync();
+        }
+
+        await Vender(4);   // aún quedan bastantes
+        await Vender(2);   // baja de 3: aviso
+        await Vender(1);   // sigue bajo: no repite
+        await Vender(0);   // agotado: aviso
+        var claves = (await Servicio<ServicioAvisos>().ListarAsync(Vendedora, soloSinLeer: false, pagina: 1)).Elementos
+            .Where(a => a.Tipo == "stock_bajo").Select(a => a.ClaveTexto).ToArray();
+        Assert.Equal(["alerta.empresa.agotado", "alerta.empresa.stock_bajo"], claves);
+        Assert.Equal(0, (await Servicio<ServicioAvisos>().ListarAsync(OtraVendedora, soloSinLeer: false, pagina: 1)).Total);
+    }
+
+    [Fact]
     public async Task Publica_edita_y_retira_solo_lo_suyo()
     {
         await AprobarAsync();
