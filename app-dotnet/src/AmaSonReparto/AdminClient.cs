@@ -51,10 +51,17 @@ internal static class AdminClient
     public static async Task<PedidoDetalleDto> ObtenerPedidoAsync(int idPedido, CancellationToken cancellationToken) =>
         (await ObtenerAsync<PedidoDetalleDto>($"api/admin/pedidos/{idPedido}", cancellationToken))!;
 
-    // De qué pedido es la etiqueta escaneada (QR o número de seguimiento)
-    public static async Task<PaqueteEscaneadoDto> BuscarPaqueteAsync(string codigo, CancellationToken cancellationToken) =>
-        (await ObtenerAsync<PaqueteEscaneadoDto>(
-            $"api/admin/pedidos/paquete?codigo={Uri.EscapeDataString(codigo)}", cancellationToken))!;
+    // Los paquetes de una ruta, por orden de parada
+    public static Task<List<PaqueteAdminDto>> ObtenerPaquetesDeRutaAsync(int idRuta, CancellationToken cancellationToken) =>
+        ObtenerListaAsync<PaqueteAdminDto>($"api/admin/rutas/{idRuta}/paquetes", cancellationToken);
+
+    // Un paquete con su QR, todos sus datos y su historial
+    public static async Task<PaqueteAdminDto> ObtenerPaqueteAsync(int idPaquete, CancellationToken cancellationToken) =>
+        (await ObtenerAsync<PaqueteAdminDto>($"api/admin/paquetes/{idPaquete}", cancellationToken))!;
+
+    // El paquete de una etiqueta escaneada o de lo que dicta el repartidor: el QR, el número (AMS000000011, AMS11) o el id (11)
+    public static async Task<PaqueteAdminDto> BuscarPaqueteAsync(string codigo, CancellationToken cancellationToken) =>
+        (await ObtenerAsync<PaqueteAdminDto>($"api/admin/paquetes?codigo={Uri.EscapeDataString(codigo)}", cancellationToken))!;
 
     // Devuelve null si ha ido bien, o el mensaje de error para enseñarlo.
     public static Task<string?> CrearRepartidorAsync(NuevoRepartidorRequest nuevo) =>

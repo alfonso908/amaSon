@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Un paquete visto por el administrador: el QR de su etiqueta (el mismo que escanea el repartidor),
+     sus códigos, a quién va, en qué ruta y su historial. Se abre desde los paquetes de una ruta
+     o buscándolo en Pedidos. -->
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:controles="clr-namespace:AmaSonReparto.Controles"
+             xmlns:pages="clr-namespace:AmaSonReparto.Pages"
+             x:Class="AmaSonReparto.Pages.PaqueteAdminPage"
+             ControlTemplate="{StaticResource MarcoEmpleado}"
+             Title="Paquete">
+
+    <ContentPage.Resources>
+        <!-- Un dato: su nombre a la izquierda y su valor a la derecha -->
+        <DataTemplate x:Key="FilaDato" x:DataType="pages:DatoPaquete">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                <Label Text="{Binding Nombre}" Style="{StaticResource Subtitulo}" FontSize="14" MinimumWidthRequest="110" />
+                <Label Grid.Column="1" Text="{Binding Valor}" FontSize="14" FontFamily="RedHatMedium"
+                       HorizontalTextAlignment="End" />
+            </Grid>
+        </DataTemplate>
+    </ContentPage.Resources>
+
+    <Grid RowDefinitions="Auto,*">
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" Padding="16,24,16,0">
+            <controles:BotonVolver VerticalOptions="Start" />
+            <VerticalStackLayout Grid.Column="1" Spacing="2">
+                <Label x:Name="TituloLabel" Text="Paquete" Style="{StaticResource Titulo}" />
+                <Label x:Name="SubtituloLabel" Style="{StaticResource Subtitulo}" />
+            </VerticalStackLayout>
+        </Grid>
+
+        <ScrollView Grid.Row="1" x:Name="Contenido" IsVisible="False">
+            <VerticalStackLayout Padding="16,16,16,24" Spacing="16" MaximumWidthRequest="704">
+
+                <!-- El QR de la etiqueta y sus códigos -->
+                <Border Style="{StaticResource Tarjeta}">
+                    <VerticalStackLayout Spacing="12">
+                        <controles:EtiquetaEstado x:Name="EstadoPaquete" HorizontalOptions="Start" />
+                        <ContentView x:Name="ContenedorQr" HorizontalOptions="Center" Padding="12" BackgroundColor="White" />
+                        <VerticalStackLayout x:Name="Codigos" Spacing="8"
+                                             BindableLayout.ItemTemplate="{StaticResource FilaDato}" />
+                        <Button x:Name="PedidoButton" IsVisible="False" Style="{StaticResource BotonSecundario}"
+                                Clicked="OnPedidoClicked" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <Border Style="{StaticResource Tarjeta}">
+                    <VerticalStackLayout Spacing="10">
+                        <Label Text="Destinatario" Style="{StaticResource Seccion}" />
+                        <VerticalStackLayout x:Name="Destinatario" Spacing="8"
+                                             BindableLayout.ItemTemplate="{StaticResource FilaDato}" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <Border Style="{StaticResource Tarjeta}">
+                    <VerticalStackLayout Spacing="10">
+                        <Label Text="Reparto" Style="{StaticResource Seccion}" />
+                        <VerticalStackLayout x:Name="Reparto" Spacing="8"
+                                             BindableLayout.ItemTemplate="{StaticResource FilaDato}" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <Border Style="{StaticResource Tarjeta}">
+                    <VerticalStackLayout Spacing="10">
+                        <Label Text="Envío" Style="{StaticResource Seccion}" />
+                        <VerticalStackLayout x:Name="Envio" Spacing="8"
+                                             BindableLayout.ItemTemplate="{StaticResource FilaDato}" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <Border Style="{StaticResource Tarjeta}">
+                    <VerticalStackLayout Spacing="10">
+                        <Label Text="Historial" Style="{StaticResource Seccion}" />
+                        <Label x:Name="SinHistorialLabel" Text="Todavía no tiene movimientos." IsVisible="False"
+                               Style="{StaticResource Subtitulo}" />
+                        <VerticalStackLayout x:Name="Historial" Spacing="8"
+                                             BindableLayout.ItemTemplate="{StaticResource FilaDato}" />
+                    </VerticalStackLayout>
+                </Border>
+            </VerticalStackLayout>
+        </ScrollView>
+
+        <!-- Cargando o error -->
+        <VerticalStackLayout Grid.Row="1" x:Name="Estado" Padding="24" Spacing="12" VerticalOptions="Center">
+            <ActivityIndicator x:Name="Cargando" IsRunning="True" Color="{StaticResource Marca}" />
+            <controles:Aviso x:Name="ErrorAviso" Tipo="Error" IsVisible="False" />
+            <Button x:Name="ReintentarButton" Text="Volver a cargar" IsVisible="False"
+                    Style="{StaticResource BotonSecundario}" HorizontalOptions="Center"
+                    Clicked="OnReintentarClicked" />
+        </VerticalStackLayout>
+    </Grid>
+</ContentPage>

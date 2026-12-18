@@ -183,6 +183,12 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
 
     private void OnVerTodasClicked(object? sender, EventArgs e) => Seleccionar(null);
 
+    private async void OnPaquetesClicked(object? sender, EventArgs e)
+    {
+        if (Seleccionada() is { } ruta)
+            await Navigation.PushAsync(new PaquetesRutaPage(ruta));
+    }
+
     // Tocar el aviso acerca el mapa a la furgoneta desviada (si hay varias, va pasando de una a otra)
     private void OnDesvioTocado(object? sender, TappedEventArgs e)
     {
@@ -682,7 +688,7 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
         DibujarFurgonetas();
 
         ActualizarTarjetas();
-        VerTodasButton.IsVisible = _rutaSeleccionada is not null;
+        VerTodasButton.IsVisible = PaquetesButton.IsVisible = _rutaSeleccionada is not null;
         Mapa.Map.RefreshGraphics();
         // Si se está leyendo una entrega, no se le mueve el mapa
         if (_tocadas.Count == 0)
