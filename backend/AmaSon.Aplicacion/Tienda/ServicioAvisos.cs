@@ -83,6 +83,27 @@ public static class AvisosEmpresa
         }
     }
 
+    /// <summary>
+    /// Aviso de venta nueva a cada empresa con productos en el pedido: qué y cuántos. Se llama cuando el pedido ya está pagado
+    /// o no se paga con tarjeta en el momento, igual que el aviso a logística. El ENUM de alerta no tiene un tipo para esto y
+    /// no se toca el esquema: va como cambio_datos (lo mismo que hace el registro con sus avisos).
+    /// </summary>
+    public static async Task VentaAsync(AmasonContext bd, int idPedido, CancellationToken ct)
+    {
+        var lineas = await bd.LineaPedido.AsNoTracking()
+            .Where(l => l.IdPedido == idPedido && l.IdPedidoNavigation.Tipo == "compra"
+                        && l.IdProductoNavigation.IdEmpresaNavigation.IdClienteNavigation!.IdUsuario != null)
+            .OrderBy(l => l.IdProducto)
+            .Select(l => new { l.Cantidad, l.IdProductoNavigation.Nombre, IdUsuario = l.IdProductoNavigation.IdEmpresaNavigation.IdClienteNavigation!.IdUsuario!.Value })
+            .ToListAsync(ct);
+        foreach (var empresa in lineas.GroupBy(l => l.IdUsuario))
+        {
+            var productos = string.Join(", ", empresa.Select(l => $"{l.Cantidad} × {l.Nombre}"));
+            Anadir(bd, empresa.Key, "cambio_datos", "alerta.empresa.venta", new { pedido = idPedido, productos },
+                $"Nueva venta (pedido {idPedido}): {productos}");
+        }
+    }
+
     /// <summary>Aviso a la cuenta de empresa de que su solicitud para vender se ha aprobado o rechazado.</summary>
     public static async Task SolicitudAsync(AmasonContext bd, int idCliente, bool aprobada, string? motivo, CancellationToken ct)
     {
