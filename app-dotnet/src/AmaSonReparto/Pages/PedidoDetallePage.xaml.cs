@@ -122,18 +122,20 @@ public sealed class FilaPaquetePedido
 
     public static FilaPaquetePedido Crear(PaquetePedidoDto paquete) => new()
     {
-        Codigo = paquete.Codigo,
+        Codigo = paquete.Numero ?? paquete.Codigo,
         Tono = paquete.Atrasado ? "atrasado" : paquete.Estado,
-        Estado = paquete.Atrasado ? "Atrasado" : paquete.Estado switch
-        {
-            "registrado" or "en_preparacion" => "En preparación",
-            "enviado" => "Enviado",
-            "en_reparto" => "En reparto",
-            "en_punto" or "en_punto_recogida" => "En el punto",
-            "entregado" => "Entregado",
-            "devuelto" => "Devuelto",
-            "cancelado" => "Cancelado",
-            var otro => otro
-        }
+        Estado = paquete.Atrasado ? "Atrasado" : TextoEstado(paquete.Estado)
+    };
+
+    public static string TextoEstado(string estado) => estado switch
+    {
+        "registrado" or "en_preparacion" => "En preparación",
+        "enviado" => "Enviado",
+        "en_reparto" => "En reparto",
+        "en_punto" or "en_punto_recogida" => "En el punto",
+        "entregado" => "Entregado",
+        "devuelto" => "Devuelto",
+        "cancelado" => "Cancelado",
+        _ => estado
     };
 }

@@ -63,6 +63,20 @@ public sealed class RepartoController(
             : NoContent();
     }
 
+    // POST api/reparto/escanear   con un JSON: { "codigo" }
+    // El QR de la etiqueta (o su número): carga el paquete, recoge la devolución o dice que toca entregarlo.
+    [HttpPost("escanear")]
+    public async Task<ActionResult<EscaneoDto>> Escanear(EscanearRequest peticion, CancellationToken cancellationToken)
+    {
+        if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var idRepartidor))
+            return Unauthorized();
+        if (!CodigoPaquete.EsValido(peticion.Codigo))
+            return Problem(statusCode: 400, detail: "Escanea el código QR o escribe el número de seguimiento.");
+
+        var (escaneo, error) = await reparto.EscanearAsync(idRepartidor, peticion.Codigo!, cancellationToken);
+        return escaneo is null ? Problem(statusCode: 409, detail: error) : Ok(escaneo);
+    }
+
     // PUT api/reparto/posicion   con un JSON: { "latitud", "longitud", "simulada" }
     // El móvil del repartidor la manda cada pocos segundos para que el administrador vea la furgoneta en el mapa.
     [HttpPut("posicion")]

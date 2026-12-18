@@ -52,6 +52,35 @@ public partial class PaquetesPuntoPage : ContentPage
             _abiertos.Remove(fila.Codigo);
     }
 
+    private async void OnEscanearClicked(object? sender, EventArgs e) =>
+        await Navigation.PushModalAsync(new EscanerPage("Escanea una etiqueta para ver el estado del paquete.", BuscarPaqueteAsync));
+
+    private async Task<ResultadoEscaner> BuscarPaqueteAsync(string codigo)
+    {
+        try
+        {
+            var punto = await PuntoClient.ObtenerAsync(CancellationToken.None);
+            return punto.Paquetes.Concat(punto.Terminados)
+                    .FirstOrDefault(p => CodigoPaquete.Es(codigo, p.Codigo, p.Numero)) is { } paquete
+                ? new($"Abriendo {paquete.Numero ?? paquete.Codigo}…", AlCerrar: () => EnseñarAsync(paquete.Codigo))
+                : new("Ese paquete no es de tu punto.", Bien: false);
+        }
+        catch (Exception error) when (error is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        {
+            return new(PuntoClient.MensajeError(error), Bien: false);
+        }
+    }
+
+    // Abre el paquete en la lista y la mueve hasta él
+    private async Task EnseñarAsync(string codigo)
+    {
+        _abiertos.Add(codigo);
+        await CargarAsync();
+        if ((Lista.ItemsSource as List<FilaPaquetePunto>)?.Find(f => f.Codigo == codigo) is not { } fila) return;
+        fila.Abierto = fila.HayCambios;
+        Lista.ScrollTo(fila, position: ScrollToPosition.Start, animate: false);
+    }
+
     // silenciosa: la consulta automática. No enseña "Cargando…" y, si falla, deja lo que ya se veía.
     private async Task CargarAsync(bool silenciosa = false)
     {
@@ -139,7 +168,8 @@ public sealed class FilaPaquetePunto : INotifyPropertyChanged
         }
     }
 
-    public string Codigo { get; init; } = "";
+    public string Codigo { get; init; } = "";   // Lo que lleva el QR: identifica la fila
+    public string Numero { get; init; } = "";   // Lo que se lee en la etiqueta
     public string Detalle { get; init; } = "";
     public string Estado { get; init; } = "";
     public string Tono { get; init; } = "";   // El estado que da color a la etiqueta
@@ -166,6 +196,7 @@ public sealed class FilaPaquetePunto : INotifyPropertyChanged
         return new FilaPaquetePunto
         {
             Codigo = paquete.Codigo,
+            Numero = paquete.Numero ?? paquete.Codigo,
             Detalle = detalle,
             Estado = paquete.EstadoActual is { } actual ? NombreEstado(actual) : enPunto ? "En el punto" : "En camino",
             Tono = paquete.EstadoActual ?? (enPunto ? "en_punto_recogida" : "en_reparto"),

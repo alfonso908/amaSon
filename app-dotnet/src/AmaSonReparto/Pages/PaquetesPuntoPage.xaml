@@ -45,6 +45,8 @@
                             Style="{StaticResource BotonSecundario}" HorizontalOptions="Start"
                             Clicked="OnReintentarClicked" />
 
+                    <Button Text="Escanear paquete" Style="{StaticResource BotonSecundario}" Clicked="OnEscanearClicked" />
+
                     <Label x:Name="SeccionLabel" Text="Envíos" Style="{StaticResource Seccion}" IsVisible="False" />
                 </VerticalStackLayout>
             </CollectionView.Header>
@@ -57,7 +59,7 @@
                                 <TapGestureRecognizer Tapped="OnPaqueteTocado" />
                             </controles:Franja.GestureRecognizers>
                             <VerticalStackLayout Spacing="6">
-                                <Label Text="{Binding Codigo}" FontFamily="RedHatBold" CharacterSpacing="0.4" />
+                                <Label Text="{Binding Numero}" FontFamily="RedHatBold" CharacterSpacing="0.4" />
                                 <controles:EtiquetaEstado Estado="{Binding Tono}" Texto="{Binding Estado}" />
                                 <Label Text="{Binding Detalle}" />
                                 <Label Text="{Binding TextoAbrir}" IsVisible="{Binding HayCambios}" FontSize="14"

@@ -68,6 +68,33 @@ internal static class RutaRepartoClient
     public static Task<string?> ConfirmarEntregaAsync(ConfirmarEntregaRequest entrega) =>
         EnviarAsync("api/entregas", entrega, "No se pudo confirmar la entrega.");
 
+    // Escanea la etiqueta de un paquete de su ruta: lo carga, recoge la devolución o dice que toca entregarlo.
+    public static async Task<(EscaneoDto? Escaneo, string? Error)> EscanearAsync(string codigo)
+    {
+        const string errorPorDefecto = "No se pudo registrar el paquete. Inténtalo de nuevo.";
+        try
+        {
+            using var peticion = await CrearPeticionAsync(HttpMethod.Post, "api/reparto/escanear");
+            peticion.Content = JsonContent.Create(new EscanearRequest(codigo));
+            using var respuesta = await Api.SendAsync(peticion);
+            if (respuesta.IsSuccessStatusCode)
+                return (await respuesta.Content.ReadFromJsonAsync<EscaneoDto>(), null);
+            if (respuesta.StatusCode == HttpStatusCode.Unauthorized)
+                return (null, "Vuelve a iniciar sesión para continuar.");
+
+            var problema = await respuesta.Content.ReadFromJsonAsync<Problema>();
+            return (null, problema?.Detail ?? errorPorDefecto);
+        }
+        catch (Exception error) when (error is HttpRequestException or OperationCanceledException)
+        {
+            return (null, "No hay conexión con el servidor. Compruébala y vuelve a escanear.");
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return (null, errorPorDefecto);
+        }
+    }
+
     // La ruta pasa a "en curso" en la base de datos. Devuelve el error, o null si va bien.
     public static Task<string?> ComenzarRutaAsync(int idRuta) =>
         EnviarAsync(string.Create(CultureInfo.InvariantCulture, $"api/reparto/rutas/{idRuta}/comenzar"), null,
