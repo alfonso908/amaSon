@@ -42,7 +42,9 @@ public class RepartoTests(ApiAmason api) : IClassFixture<ApiAmason>
         await rutas.ProponerAsync(manana);
         bd.ChangeTracker.Clear();
         var despues = (await rutas.PlanificacionAsync(manana)).Rutas.Single(r => r.Id == ruta.Id);
-        Assert.Equal((TipoParada.Paquete, vuelto.IdPaquete), (despues.Paradas[0].Tipo, despues.Paradas[0].Id));
+        // Lo que volvió sin entregar (en reparto) va antes que todo lo demás; entre lo atrasado manda el camino más corto
+        Assert.Contains(despues.Paradas.TakeWhile(p => p.Estado == "en_reparto"), p => p.Tipo == TipoParada.Paquete && p.Id == vuelto.IdPaquete);
+        Assert.DoesNotContain(despues.Paradas.SkipWhile(p => p.Estado == "en_reparto"), p => p.Estado == "en_reparto");
         Assert.True(despues.Paradas.Count > ruta.Paradas.Count);
         Assert.Null(despues.RevisadaPor);
     }
@@ -126,6 +128,128 @@ public class RepartoTests(ApiAmason api) : IClassFixture<ApiAmason>
         var vacio = await rutas.PlanificacionAsync(manana);
         Assert.Empty(vacio.Rutas);
         Assert.Equal(4, vacio.SinRuta.Count);
+    }
+
+    [FactBd]
+    public async Task Una_ruta_nunca_pasa_de_la_capacidad_de_su_vehiculo_contando_las_devoluciones()
+    {
+        using var ambito = api.Services.CreateScope();
+        var s = ambito.ServiceProvider;
+        var bd = s.GetRequiredService<AmasonContext>();
+        await using var transaccion = await bd.Database.BeginTransactionAsync();
+        var rutas = s.GetRequiredService<ServicioRutas>();
+        var manana = Hoy.AddDays(1);
+        await rutas.ProponerAsync(manana);
+        bd.ChangeTracker.Clear();
+        var ruta = (await rutas.PlanificacionAsync(manana)).Rutas.First(r => r.Paradas.Any(p => p.Tipo == TipoParada.Devolucion));
+        var devolucion = ruta.Paradas.First(p => p.Tipo == TipoParada.Devolucion);
+        Assert.Equal(ruta.Paradas.Where(p => p.Tipo != TipoParada.Recogida).Sum(p => p.PesoKg), ruta.CargaKg);
+
+        // Sin la devolución, el vehículo queda justo lleno: ya no cabe al volver a añadirla
+        await rutas.QuitarParadaAsync(ruta.Id, new PeticionParada(devolucion.Tipo, devolucion.Id));
+        await bd.Vehiculo.Where(v => v.IdVehiculo == ruta.IdVehiculo).ExecuteUpdateAsync(v => v.SetProperty(x => x.CapacidadKg, ruta.CargaKg - devolucion.PesoKg));
+        var error = await Assert.ThrowsAsync<ExcepcionNegocio>(() => rutas.AnadirParadaAsync(ruta.Id, new PeticionParada(devolucion.Tipo, devolucion.Id)));
+        Assert.Equal(409, error.Estado);
+        Assert.StartsWith("No cabe", error.Message);
+        bd.ChangeTracker.Clear();
+
+        // Tampoco se puede pasar a un vehículo más pequeño que la carga
+        var plan = await rutas.PlanificacionAsync(manana);
+        var libre = plan.Vehiculos.First(v => v.IdRuta is null && v.Estado == "disponible");
+        await bd.Vehiculo.Where(v => v.IdVehiculo == libre.Id).ExecuteUpdateAsync(v => v.SetProperty(x => x.CapacidadKg, 0.5m));
+        var r = plan.Rutas.Single(x => x.Id == ruta.Id);
+        await Assert.ThrowsAsync<ExcepcionNegocio>(() => rutas.CambiarAsync(r.Id, new PeticionCambioRuta(r.IdRepartidor, libre.Id)));
+    }
+
+    [FactBd]
+    public async Task Dice_por_que_algo_se_queda_sin_ruta_y_reparte_segun_el_criterio()
+    {
+        using var ambito = api.Services.CreateScope();
+        var s = ambito.ServiceProvider;
+        var bd = s.GetRequiredService<AmasonContext>();
+        await using var transaccion = await bd.Database.BeginTransactionAsync();
+        var rutas = s.GetRequiredService<ServicioRutas>();
+        var manana = Hoy.AddDays(1);
+        // El paquete 11 pesa más que cualquier vehículo
+        await bd.Paquete.Where(p => p.IdPaquete == 11).ExecuteUpdateAsync(p => p.SetProperty(x => x.PesoKg, 9000m));
+        Assert.Equal(MotivoSinRuta.DemasiadoPesado, (await rutas.PlanificacionAsync(manana)).SinRuta.Single(p => p.Tipo == TipoParada.Paquete && p.Id == 11).Aviso);
+
+        var resultado = await rutas.ProponerAsync(manana, CriterioReparto.Equilibrar);
+        bd.ChangeTracker.Clear();
+        var plan = await rutas.PlanificacionAsync(manana);
+
+        var fuera = Assert.Single(resultado.NoAsignadas!);
+        Assert.Equal((TipoParada.Paquete, 11, MotivoSinRuta.DemasiadoPesado), (fuera.Tipo, fuera.Id, fuera.Motivo));
+        Assert.Equal(["AMS000000011"], resultado.SinSitio);
+        Assert.Equal(3, resultado.Paradas);
+        Assert.True(resultado.DistanciaKm > 0);
+        Assert.Equal(resultado.Rutas, plan.Rutas.Count);
+        Assert.All(plan.Rutas, r =>
+        {
+            Assert.True(r.CargaKg <= r.CapacidadKg);
+            Assert.NotNull(r.Minutos);
+            Assert.Equal(plan.HoraInicio.AddMinutes(r.Minutos!.Value), r.HoraVuelta);
+        });
+        Assert.Equal(480, plan.JornadaMinutos);
+    }
+
+    [FactBd]
+    public async Task Logistica_reordena_una_ruta_y_pasa_una_parada_a_otra()
+    {
+        using var ambito = api.Services.CreateScope();
+        var s = ambito.ServiceProvider;
+        var bd = s.GetRequiredService<AmasonContext>();
+        await using var transaccion = await bd.Database.BeginTransactionAsync();
+        var rutas = s.GetRequiredService<ServicioRutas>();
+        var manana = Hoy.AddDays(1);
+        await rutas.ProponerAsync(manana, CriterioReparto.Equilibrar);
+        bd.ChangeTracker.Clear();
+        var plan = await rutas.PlanificacionAsync(manana);
+        var larga = plan.Rutas.OrderByDescending(r => r.Paradas.Count).First();
+        await rutas.RevisarAsync(larga.Id, 6);
+
+        // Recién propuesta ya va en su mejor orden: no cambia y sigue revisada
+        var igual = await rutas.OptimizarAsync(larga.Id);
+        Assert.Equal(igual.KmAntes, igual.KmDespues);
+        bd.ChangeTracker.Clear();
+        Assert.NotNull((await rutas.PlanificacionAsync(manana)).Rutas.Single(r => r.Id == larga.Id).RevisadaPor);
+
+        // La primera parada, quitada y añadida, va la última; al optimizar vuelve a su sitio y la ruta queda sin revisar
+        Assert.True(larga.Paradas.Count(p => p.Tipo != TipoParada.Recogida) > 1);
+        {
+            var primera = larga.Paradas.First(p => p.Tipo != TipoParada.Recogida);
+            await rutas.QuitarParadaAsync(larga.Id, new PeticionParada(primera.Tipo, primera.Id));
+            await rutas.AnadirParadaAsync(larga.Id, new PeticionParada(primera.Tipo, primera.Id));
+            var orden = await rutas.OptimizarAsync(larga.Id);
+            Assert.True(orden.KmDespues <= orden.KmAntes);
+            bd.ChangeTracker.Clear();
+            var despues = (await rutas.PlanificacionAsync(manana)).Rutas.Single(r => r.Id == larga.Id);
+            Assert.Equal(Enumerable.Range(1, despues.Paradas.Count), despues.Paradas.Select(p => p.Orden));
+            Assert.Equal((double)despues.DistanciaKm!, orden.KmDespues, 1);
+        }
+
+        // Pasar una parada a otra ruta: sale de una y entra en la otra; a la misma ruta no se puede
+        Assert.True(plan.Rutas.Count > 1);
+        {
+            var otra = plan.Rutas.First(r => r.Id != larga.Id);
+            var parada = larga.Paradas.First(p => p.Tipo != TipoParada.Recogida);
+            await Assert.ThrowsAsync<ExcepcionNegocio>(() => rutas.MoverParadaAsync(larga.Id, new PeticionMoverParada(parada.Tipo, parada.Id, larga.Id)));
+            await rutas.MoverParadaAsync(larga.Id, new PeticionMoverParada(parada.Tipo, parada.Id, otra.Id));
+            bd.ChangeTracker.Clear();
+            var ahora = await rutas.PlanificacionAsync(manana);
+            Assert.DoesNotContain(ahora.Rutas.Single(r => r.Id == larga.Id).Paradas, p => p.Tipo == parada.Tipo && p.Id == parada.Id);
+            Assert.Contains(ahora.Rutas.Single(r => r.Id == otra.Id).Paradas, p => p.Tipo == parada.Tipo && p.Id == parada.Id);
+        }
+    }
+
+    [FactBd]
+    public async Task El_criterio_de_reparto_tiene_que_ser_uno_de_los_dos()
+    {
+        var elena = await api.ClienteDeAsync("elena");
+
+        var respuesta = await elena.PostAsync($"/api/logistica/rutas/proponer?fecha={Hoy.AddDays(1):yyyy-MM-dd}&criterio=al-azar", null);
+
+        Assert.Equal(HttpStatusCode.BadRequest, respuesta.StatusCode);
     }
 
     [FactBd]

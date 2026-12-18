@@ -540,6 +540,10 @@ export interface RutaPlan {
   revisadaPor: string | null;
   paradas: ParadaPlan[];
   recorrido: [number, number][];
+  /** Lo que se calcula que dura, ida y vuelta al almacén. */
+  minutos: number | null;
+  /** Hora a la que se calcula que vuelve al almacén (HH:mm:ss). */
+  horaVuelta: string | null;
 }
 
 export interface PendientePlan {
@@ -558,6 +562,8 @@ export interface PendientePlan {
   loTrae: boolean;
   /** La empresa cliente de la que es el paquete (amaSón u otra). */
   empresa: string | null;
+  /** Por qué no se va a poder repartir así: demasiado_pesado. */
+  aviso: MotivoSinRuta | null;
 }
 
 /** Una empresa cuyos paquetes reparte logística: amaSón (propia) o una colaboradora. */
@@ -613,6 +619,28 @@ export interface Planificacion {
   sinRuta: PendientePlan[];
   repartidores: RepartidorPlan[];
   vehiculos: VehiculoPlan[];
+  /** A la que salen las rutas (HH:mm:ss). */
+  horaInicio: string;
+  /** Lo que puede durar una ruta. */
+  jornadaMinutos: number;
+}
+
+/** Optimizar: los menos vehículos y km sin pasar de la jornada. Equilibrar: entre todos los repartidores libres. */
+export type CriterioReparto = 'optimizar' | 'equilibrar';
+
+export type MotivoSinRuta = 'sin_mapa' | 'demasiado_pesado' | 'sin_sitio' | 'sin_vehiculos';
+
+export interface NoAsignada {
+  tipo: TipoParada;
+  id: number;
+  numero: string;
+  pesoKg: number;
+  motivo: MotivoSinRuta;
+}
+
+export interface ResultadoOrden {
+  kmAntes: number;
+  kmDespues: number;
 }
 
 export interface ResultadoPropuesta {
@@ -620,6 +648,10 @@ export interface ResultadoPropuesta {
   paradas: number;
   sinSitio: string[];
   sinCoordenadas: string[];
+  /** Todo lo que se queda sin ruta, con su motivo. */
+  noAsignadas: NoAsignada[] | null;
+  distanciaKm: number;
+  repartidoresLibres: number;
 }
 
 export interface PruebaEntrega {
