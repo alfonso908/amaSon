@@ -10,7 +10,17 @@ if errorlevel 1 (
 )
 
 set "UseSharedCompilation=false"
-dotnet run --project backend/AmaSon.Api --launch-profile http --disable-build-servers --artifacts-path obj/web-local
+set "artefactos=obj/web-local"
+set "perfil=http"
+set "ArranqueLocal="
+set "ArranqueRemoto="
+if /i "%~1"=="--local" set "ArranqueLocal=true"
+if /i "%~1"=="--remoto" (
+    set "ArranqueRemoto=true"
+    set "artefactos=obj/web-remota"
+    set "perfil=http-remoto"
+)
+dotnet run --project backend/AmaSon.Api --launch-profile %perfil% --disable-build-servers --artifacts-path %artefactos%
 if errorlevel 1 (
     echo No se pudo ejecutar la API web. Revisa el error de arriba.
     goto error

@@ -106,7 +106,13 @@ La API queda en `http://localhost:5065`.
 
 ## 3b. Arrancar la web (Angular)
 
-En Windows, con la base local y los secretos configurados, abre `iniciar-web.bat` desde la raíz del repositorio. Reutiliza la API si ya responde en el puerto 5065, instala las dependencias si falta Angular y abre la web en el navegador cuando esté lista. Para arrancar solo la API, abre `iniciar-api-web.bat`. Cierra las ventanas de consola para detener los procesos que hayas iniciado.
+En Windows, abre `iniciar-web.bat` desde la raíz del repositorio. Si hace falta, inicia Docker Desktop, arranca MySQL y espera a que responda. Después arranca o reutiliza la API en modo local en el puerto 5065, instala las dependencias si falta Angular y abre la web en el navegador.
+
+Para este lanzador, el `.env` debe tener `BD_SERVIDOR=127.0.0.1`, `BD_PUERTO=3306` y `BD_NOMBRE=amason`. Configura `BD_USUARIO` y `BD_PASSWORD` con los mismos valores que `MYSQL_USER` y `MYSQL_PASSWORD`, y guarda `Jwt:Clave` en los secretos del backend. El contenedor publica MySQL solo en el equipo y conserva los datos en un volumen de Docker.
+
+Para arrancar solo la API con su configuración habitual, abre `iniciar-api-web.bat`. Si esa API ocupa el puerto 5065, ciérrala antes de usar el lanzador local. Al cerrar las consolas se detienen Angular y la API que hayas iniciado. MySQL sigue disponible en Docker Desktop.
+
+Para trabajar con la base remota, abre `iniciar-web-remota.bat`. La web usa el puerto 4201 y su propia API el 5067. Configura `ConnectionStrings:AmasonRemota` en los secretos de `backend/AmaSon.Api`. La API usa TLS y las acciones de la web se aplican a la base remota con los permisos de la cuenta configurada. Si la versión remota difiere de MariaDB 11.8, configura también `BaseDatosRemota:Version`.
 
 Los lanzadores usan la carpeta del BAT y las instalaciones de .NET y Node.js que estén en el `PATH`. Si ya tienes Angular instalado y cambia el fichero `frontend/package-lock.json`, ejecuta `npm ci --prefix frontend` desde la raíz. Puedes ejecutar `.\iniciar-web.bat --sin-navegador` para dejar la web disponible sin abrir una pestaña.
 
