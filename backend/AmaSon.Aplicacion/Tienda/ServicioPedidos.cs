@@ -3,6 +3,7 @@ using System.Text.Json;
 using AmaSon.Aplicacion.Administracion;
 using AmaSon.Aplicacion.Comun;
 using AmaSon.Dominio.Entidades;
+using AmaSon.Infraestructura.Correo;
 using AmaSon.Infraestructura.Datos;
 using AmaSon.Infraestructura.Pagos;
 using Microsoft.EntityFrameworkCore;
@@ -59,7 +60,7 @@ public sealed record PedidoDetalle(
 /// un empleado lo confirma después, y entonces sale el stock (trigger). Lo que se paga con tarjeta va por REDSYS.
 /// </summary>
 public sealed class ServicioPedidos(
-    AmasonContext bd, ServicioCarrito carrito, ServicioCatalogo catalogo, ClienteRedsys redsys, ILogger<ServicioPedidos> log)
+    AmasonContext bd, ServicioCarrito carrito, ServicioCatalogo catalogo, ClienteRedsys redsys, DireccionWeb web, ILogger<ServicioPedidos> log)
 {
     public static readonly string[] FormasEspeciales = ["plazos", "fecha_indicada", "fraccionado"];
     public static readonly int[] PlazosPosibles = [2, 3, 6];
@@ -525,7 +526,9 @@ public sealed class ServicioPedidos(
         t.DsOrder = $"{DateTime.Now:yyMMdd}{t.IdTransaccionRedsys % 100000:D5}";
         await bd.SaveChangesAsync(ct);
         var concepto = pago.NumeroPlazo is { } n && pago.Metodo == "tarjeta" ? $"Pedido {idPedido} (pago {n})" : $"Pedido {idPedido}";
-        return redsys.FormularioPago(t.DsOrder, pago.Importe, concepto);
+        // Vuelve a la web desde la que se paga (localhost o la IP del ordenador); sin petición, a la configurada
+        var vuelta = web.DeLaPeticion is { } desde ? $"{desde}/pedido/resultado" : null;
+        return redsys.FormularioPago(t.DsOrder, pago.Importe, concepto, vuelta);
     }
 
     /// <summary>
