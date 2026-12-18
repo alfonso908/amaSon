@@ -85,14 +85,22 @@ public partial class PaquetesRutaPage : ContentPage
 
     private string Resumen() => $"{_ruta.Repartidor} · {_ruta.Ruta.Fecha.ToString("dd/MM/yyyy", Espanol)}";
 
-    // Vale el número de seguimiento (entero, sin los ceros o solo la cifra), el id, el QR, el destinatario o la dirección
-    private static bool Coincide(PaqueteAdminDto paquete, string texto) =>
-        texto == ""
-        || CodigoPaquete.Es(texto, paquete.CodigoQr, paquete.Numero)
-        || CodigoPaquete.NumeroCompleto(texto) == paquete.Numero
-        || CodigoPaquete.Id(texto) == paquete.IdPaquete
-        || paquete.Destinatario.Contains(texto, StringComparison.CurrentCultureIgnoreCase)
-        || paquete.Direccion.Contains(texto, StringComparison.CurrentCultureIgnoreCase);
+    // Vale el número de seguimiento (entero, sin los ceros o solo la cifra), el id, el QR, el destinatario o la dirección.
+    // Si se escribe un número o un código AMS, solo salen los paquetes con ese id o número (no los que lo llevan en la dirección).
+    private static bool Coincide(PaqueteAdminDto paquete, string texto)
+    {
+        if (texto == "" || CodigoPaquete.Es(texto, paquete.CodigoQr, paquete.Numero))
+            return true;
+
+        if (CodigoPaquete.NumeroCompleto(texto) is string numero)
+            return numero == paquete.Numero
+                || CodigoPaquete.Id(texto) == paquete.IdPaquete
+                || (texto.StartsWith("AMS", StringComparison.OrdinalIgnoreCase)
+                    && paquete.Numero.Contains(texto.Replace(" ", ""), StringComparison.OrdinalIgnoreCase));
+
+        return paquete.Destinatario.Contains(texto, StringComparison.CurrentCultureIgnoreCase)
+            || paquete.Direccion.Contains(texto, StringComparison.CurrentCultureIgnoreCase);
+    }
 }
 
 // Un paquete de la lista
