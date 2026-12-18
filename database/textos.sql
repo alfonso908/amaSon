@@ -2354,6 +2354,7 @@ INSERT INTO t_texto VALUES
     ('alerta.empresa.stock_bajo', 'cuenta', 'aviso', 'Quedan {stock} de {producto}.', 'Only {stock} of {producto} left.'),
     ('alerta.empresa.agotado', 'cuenta', 'aviso', '{producto} se ha agotado: ya no se puede comprar en la tienda hasta que repongas stock.', '{producto} is out of stock: it cannot be bought in the shop until you restock it.'),
     ('alerta.empresa.vender_aprobada', 'cuenta', 'aviso', 'Tu solicitud para vender en amaSón está aprobada: ya puedes publicar productos.', 'Your application to sell on amaSón has been approved: you can now publish products.'),
+    ('alerta.paquete_cancelado_recogida', 'cuenta', 'aviso', 'Envío {numero} cancelado: si no lo has recogido, ya no pases a por él.', 'Shipment {numero} cancelled: if you have not collected it yet, do not go and pick it up.'),
     ('alerta.empresa.venta', 'cuenta', 'aviso', 'Nueva venta (pedido {pedido}): {productos}', 'New sale (order {pedido}): {productos}'),
     ('alerta.empresa.vender_rechazada', 'cuenta', 'aviso', 'Tu solicitud para vender en amaSón no se ha aprobado. Motivo: {motivo}', 'Your application to sell on amaSón has not been approved. Reason: {motivo}');
 
