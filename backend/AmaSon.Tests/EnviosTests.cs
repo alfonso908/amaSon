@@ -142,6 +142,56 @@ public class EnviosTests(ApiAmason api) : IClassFixture<ApiAmason>
     }
 
     [FactBd]
+    public async Task Un_envio_pagado_o_a_cuenta_se_cancela_hasta_que_sale_y_se_devuelve_lo_pagado()
+    {
+        using var ambito = api.Services.CreateScope();
+        var s = ambito.ServiceProvider;
+        var bd = s.GetRequiredService<AmasonContext>();
+        await using var transaccion = await bd.Database.BeginTransactionAsync();
+        const int ModaSur = 14;
+        var envios = s.GetRequiredService<ServicioEnvios>();
+        var pedidos = s.GetRequiredService<ServicioPedidos>();
+        async Task<string> Estado(int id) { bd.ChangeTracker.Clear(); return await bd.Pedido.Where(p => p.IdPedido == id).Select(p => p.Estado).SingleAsync(); }
+        Task<int> No(int cliente, int id) => Assert.ThrowsAsync<ExcepcionNegocio>(() => pedidos.CancelarAsync(cliente, id)).ContinueWith(t => t.Result.Estado);
+
+        // Pagado con tarjeta y aún en el almacén: se cancela y se devuelve
+        var conTarjeta = (await envios.CrearAsync(Lucia, Regalo())).IdPedido;
+        await PagarAsync(pedidos, bd, conTarjeta);
+        Assert.Equal("en_curso", await Estado(conTarjeta));
+        Assert.True((await pedidos.DetalleAsync(Lucia, conTarjeta)).Resumen.PuedeCancelar);
+        await pedidos.CancelarAsync(Lucia, conTarjeta);
+        Assert.Equal("cancelado", await Estado(conTarjeta));
+        Assert.Equal("reembolsado", await bd.Pago.Where(p => p.IdPedido == conTarjeta).Select(p => p.Estado).SingleAsync());
+        Assert.Equal("cancelado", await bd.Paquete.Where(p => p.IdPedido == conTarjeta).Select(p => p.Estado).SingleAsync());
+        Assert.Equal(409, await No(Lucia, conTarjeta));   // ya cancelado
+
+        // A la cuenta de la empresa: se cancela y deja de cobrarse
+        var pendiente = (await s.GetRequiredService<ServicioEmpresa>().FacturasAsync(ModaSur)).Pendiente;
+        var aCuenta = (await envios.CrearAsync(ModaSur, Regalo() with { ACuenta = true })).IdPedido;
+        await pedidos.CancelarAsync(ModaSur, aCuenta);
+        Assert.Equal("cancelado", await Estado(aCuenta));
+        Assert.False(await bd.Pago.AnyAsync(p => p.IdPedido == aCuenta && p.Estado == "pendiente"));
+        Assert.Equal(pendiente, (await s.GetRequiredService<ServicioEmpresa>().FacturasAsync(ModaSur)).Pendiente);
+
+        // Ya cobrado en el recibo del banco: lo devuelve la oficina
+        var cobrado = (await envios.CrearAsync(ModaSur, Regalo() with { ACuenta = true })).IdPedido;
+        await bd.Pago.Where(p => p.IdPedido == cobrado).ExecuteUpdateAsync(p => p.SetProperty(x => x.Estado, "pagado"));
+        bd.ChangeTracker.Clear();
+        Assert.Equal(409, await No(ModaSur, cobrado));
+
+        // Ya ha salido (el repartidor lo ha cargado): no se cancela
+        var cargado = (await envios.CrearAsync(Lucia, Regalo())).IdPedido;
+        await PagarAsync(pedidos, bd, cargado);
+        var idPaquete = await bd.Paquete.Where(p => p.IdPedido == cargado).Select(p => p.IdPaquete).SingleAsync();
+        bd.EventoSeguimiento.Add(new() { IdPaquete = idPaquete, Fecha = DateTime.Now, Estado = "enviado", IdUsuario = Pedro, Origen = "manual" });
+        await bd.SaveChangesAsync();
+        Assert.Equal(409, await No(Lucia, cargado));
+        Assert.Equal("en_curso", await Estado(cargado));
+        Assert.False((await pedidos.MisPedidosAsync(Lucia)).Single(p => p.Id == cargado).PuedeCancelar);
+        Assert.Equal(404, await No(ModaSur, cargado));   // ni el de otro
+    }
+
+    [FactBd]
     public async Task Una_empresa_con_cobro_acumulado_lo_carga_a_su_cuenta_y_puede_adelantarlo_con_tarjeta()
     {
         using var ambito = api.Services.CreateScope();

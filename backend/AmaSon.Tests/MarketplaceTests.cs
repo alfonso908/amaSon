@@ -155,6 +155,33 @@ public sealed class MarketplaceTests : IDisposable
     }
 
     [Fact]
+    public async Task Cada_empresa_recibe_el_aviso_de_venta_solo_con_sus_productos()
+    {
+        await AprobarAsync();
+        await AprobarAsync(OtraVendedora);
+        var chaleco = await Productos.CrearAsync(Vendedora, Chaleco());
+        var casco = await Productos.CrearAsync(Vendedora, Chaleco() with { Nombre = "Casco" });
+        var guantes = await Productos.CrearAsync(OtraVendedora, Chaleco() with { Nombre = "Guantes" });
+        bd.Pedido.Add(new Pedido { IdPedido = 90, IdCliente = ApiEnMemoria.UsuarioCliente, Tipo = "compra", Canal = "web", Estado = "pendiente", FormaPago = "tarjeta", Fecha = DateTime.Now });
+        bd.LineaPedido.AddRange(
+            new LineaPedido { IdPedido = 90, IdProducto = chaleco, Cantidad = 10, PrecioUnitario = 20 },
+            new LineaPedido { IdPedido = 90, IdProducto = casco, Cantidad = 1, PrecioUnitario = 20 },
+            new LineaPedido { IdPedido = 90, IdProducto = 1, Cantidad = 2, PrecioUnitario = 1 },   // de amaSón: no avisa a nadie
+            new LineaPedido { IdPedido = 90, IdProducto = guantes, Cantidad = 3, PrecioUnitario = 20 });
+        await bd.SaveChangesAsync();
+
+        await AvisosEmpresa.VentaAsync(bd, 90, default);
+        await bd.SaveChangesAsync();
+
+        var mia = (await Servicio<ServicioAvisos>().ListarAsync(Vendedora, soloSinLeer: false, pagina: 1)).Elementos
+            .Single(a => a.ClaveTexto == "alerta.empresa.venta");
+        Assert.Equal("Nueva venta (pedido 90): 10 × Chaleco, 1 × Casco", mia.Mensaje);
+        var otra = (await Servicio<ServicioAvisos>().ListarAsync(OtraVendedora, soloSinLeer: false, pagina: 1)).Elementos
+            .Single(a => a.ClaveTexto == "alerta.empresa.venta");
+        Assert.Equal("Nueva venta (pedido 90): 3 × Guantes", otra.Mensaje);
+    }
+
+    [Fact]
     public async Task Publica_edita_y_retira_solo_lo_suyo()
     {
         await AprobarAsync();
