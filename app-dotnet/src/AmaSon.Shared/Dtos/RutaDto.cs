@@ -13,6 +13,9 @@ public record RutaDto
     public PlanRutaDto? Plan { get; init; }
     public string? Aviso { get; init; }
 
+    // Sin paradas pendientes: el trayecto es la vuelta al almacén, donde termina la jornada
+    public bool Vuelta { get; init; }
+
     // Puntos de la línea de la ruta, en orden: [latitud, longitud]
     public List<double[]> Puntos { get; set; } = [];
 

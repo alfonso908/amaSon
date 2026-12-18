@@ -9,63 +9,65 @@
              ControlTemplate="{StaticResource MarcoEmpleado}"
              Title="Pedidos">
 
-    <RefreshView x:Name="Refresco" Refreshing="OnRefrescando" RefreshColor="{StaticResource Marca}">
-        <CollectionView x:Name="Lista" SelectionMode="Single" SelectionChanged="OnPedidoSeleccionado">
-            <CollectionView.Header>
-                <VerticalStackLayout Padding="16,24,16,8" Spacing="16">
-                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-                        <controles:BotonVolver VerticalOptions="Start" />
-                        <Button Grid.Column="2" Text="Buscar paquete" Style="{StaticResource BotonSecundario}" VerticalOptions="Center"
-                                Clicked="OnEscanearClicked"
-                                SemanticProperties.Description="Escanear la etiqueta de un paquete o escribir su número" />
-                        <VerticalStackLayout Grid.Column="1" Spacing="2">
-                            <Label Text="Pedidos" Style="{StaticResource Titulo}" />
-                            <Label x:Name="EstadoLabel" Text="Cargando…" Style="{StaticResource Subtitulo}" />
-                        </VerticalStackLayout>
-                    </Grid>
-
-                    <!-- Buscador: por cliente o por número de pedido -->
-                    <controles:Campo Etiqueta="Buscar">
-                        <Entry x:Name="BuscarEntry" Placeholder="Cliente o n.º de pedido"
-                               ClearButtonVisibility="WhileEditing" TextChanged="OnBuscarCambiado" />
-                    </controles:Campo>
-
-                    <!-- Filtro por estado (se marca el elegido desde el código) -->
-                    <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Never">
-                        <HorizontalStackLayout x:Name="Filtros" Spacing="8">
-                            <Button Text="Todos" CommandParameter="" Clicked="OnFiltroClicked" />
-                            <Button Text="Pendientes" CommandParameter="pendiente" Clicked="OnFiltroClicked" />
-                            <Button Text="En curso" CommandParameter="en_curso" Clicked="OnFiltroClicked" />
-                            <Button Text="Entregados" CommandParameter="entregado" Clicked="OnFiltroClicked" />
-                            <Button Text="Cancelados" CommandParameter="cancelado" Clicked="OnFiltroClicked" />
-                        </HorizontalStackLayout>
-                    </ScrollView>
-
-                    <controles:Aviso x:Name="AvisoLista" IsVisible="False" />
-                    <Button x:Name="ReintentarButton" Text="Volver a cargar" IsVisible="False"
-                            Style="{StaticResource BotonSecundario}" HorizontalOptions="Start"
-                            Clicked="OnReintentarClicked" />
+    <!-- La cabecera va fuera de la lista: dentro de CollectionView.Header se vuelve a crear al filtrar,
+         y el buscador pierde el foco y las letras (y sus botones dejan de responder en Windows) -->
+    <Grid RowDefinitions="Auto,*">
+        <VerticalStackLayout Padding="16,24,16,8" Spacing="16">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                <controles:BotonVolver VerticalOptions="Start" />
+                <Button Grid.Column="2" Text="Buscar paquete" Style="{StaticResource BotonSecundario}" VerticalOptions="Center"
+                        Clicked="OnEscanearClicked"
+                        SemanticProperties.Description="Escanear la etiqueta de un paquete o escribir su número" />
+                <VerticalStackLayout Grid.Column="1" Spacing="2">
+                    <Label Text="Pedidos" Style="{StaticResource Titulo}" />
+                    <Label x:Name="EstadoLabel" Text="Cargando…" Style="{StaticResource Subtitulo}" />
                 </VerticalStackLayout>
-            </CollectionView.Header>
+            </Grid>
 
-            <CollectionView.ItemTemplate>
-                <DataTemplate x:DataType="pages:FilaPedidoAdmin">
-                    <Grid Padding="16,6">
-                        <Border Style="{StaticResource Tarjeta}">
-                            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="6">
-                                <Label Text="{Binding Numero}" FontFamily="RedHatBold" VerticalOptions="Center" />
-                                <controles:EtiquetaEstado Grid.Column="1" Estado="{Binding Tono}" Texto="{Binding Estado}" />
-                                <Label Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding Cliente}" LineBreakMode="TailTruncation" />
-                                <Label Grid.Row="2" Grid.ColumnSpan="2" Text="{Binding Detalle}" Style="{StaticResource Subtitulo}" />
-                            </Grid>
-                        </Border>
-                    </Grid>
-                </DataTemplate>
-            </CollectionView.ItemTemplate>
+            <!-- Buscador: por cliente o por número de pedido -->
+            <controles:Campo Etiqueta="Buscar">
+                <Entry x:Name="BuscarEntry" Placeholder="Cliente o n.º de pedido"
+                       ClearButtonVisibility="WhileEditing" TextChanged="OnBuscarCambiado" />
+            </controles:Campo>
 
-            <CollectionView.Footer>
-                <BoxView HeightRequest="16" Color="Transparent" />
-            </CollectionView.Footer>
-        </CollectionView>
-    </RefreshView>
+            <!-- Filtro por estado (se marca el elegido desde el código) -->
+            <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Never">
+                <HorizontalStackLayout x:Name="Filtros" Spacing="8">
+                    <Button Text="Todos" CommandParameter="" Clicked="OnFiltroClicked" />
+                    <Button Text="Pendientes" CommandParameter="pendiente" Clicked="OnFiltroClicked" />
+                    <Button Text="En curso" CommandParameter="en_curso" Clicked="OnFiltroClicked" />
+                    <Button Text="Entregados" CommandParameter="entregado" Clicked="OnFiltroClicked" />
+                    <Button Text="Cancelados" CommandParameter="cancelado" Clicked="OnFiltroClicked" />
+                </HorizontalStackLayout>
+            </ScrollView>
+
+            <controles:Aviso x:Name="AvisoLista" IsVisible="False" />
+            <Button x:Name="ReintentarButton" Text="Volver a cargar" IsVisible="False"
+                    Style="{StaticResource BotonSecundario}" HorizontalOptions="Start"
+                    Clicked="OnReintentarClicked" />
+        </VerticalStackLayout>
+
+        <RefreshView Grid.Row="1" x:Name="Refresco" Refreshing="OnRefrescando" RefreshColor="{StaticResource Marca}">
+            <CollectionView x:Name="Lista" SelectionMode="Single" SelectionChanged="OnPedidoSeleccionado">
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="pages:FilaPedidoAdmin">
+                        <Grid Padding="16,6">
+                            <Border Style="{StaticResource Tarjeta}">
+                                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="6">
+                                    <Label Text="{Binding Numero}" FontFamily="RedHatBold" VerticalOptions="Center" />
+                                    <controles:EtiquetaEstado Grid.Column="1" Estado="{Binding Tono}" Texto="{Binding Estado}" />
+                                    <Label Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding Cliente}" LineBreakMode="TailTruncation" />
+                                    <Label Grid.Row="2" Grid.ColumnSpan="2" Text="{Binding Detalle}" Style="{StaticResource Subtitulo}" />
+                                </Grid>
+                            </Border>
+                        </Grid>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+
+                <CollectionView.Footer>
+                    <BoxView HeightRequest="16" Color="Transparent" />
+                </CollectionView.Footer>
+            </CollectionView>
+        </RefreshView>
+    </Grid>
 </ContentPage>

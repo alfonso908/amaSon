@@ -243,8 +243,18 @@ public partial class MapaPage : ContentPage, IQueryAttributable
             if (GpsReciente && _ultimaVista is { } vista && _ruta != null) MostrarIndicacion(vista);
         });
 
-    private async void OnReintentarClicked(object? sender, EventArgs e) =>
+    private async void OnReintentarClicked(object? sender, EventArgs e)
+    {
+        // La vuelta al almacén sale de donde está ahora: sin GPS en marcha, se pide la ubicación una vez
+        if (!GpsReciente && _ruta is { Vuelta: true } && DeviceInfo.Platform == DevicePlatform.Android
+            && await UbicacionGpsAsync() is ({ } aqui, _))
+        {
+            await CargarRutaAsync(aqui.Latitud, aqui.Longitud);
+            return;
+        }
+
         await CargarRutaAsync(GpsReciente ? _posicionGps?.Latitud : null, GpsReciente ? _posicionGps?.Longitud : null);
+    }
 
     // Los recálculos cambian el origen GPS y conservan el paquete en navegación.
     private async Task CargarRutaAsync(double? lat = null, double? lon = null)
@@ -289,7 +299,10 @@ public partial class MapaPage : ContentPage, IQueryAttributable
                 return;
             }
 
-            if (ruta.IdPaquete != _paqueteActual && _paqueteActual.HasValue)
+            // Ya no queda nada en la ruta: el trayecto es la vuelta al almacén
+            if (ruta.Vuelta)
+                _paqueteActual = null;
+            else if (ruta.IdPaquete != _paqueteActual && _paqueteActual.HasValue)
             {
                 LimpiarRuta();
                 _paqueteActual = null;
@@ -307,7 +320,8 @@ public partial class MapaPage : ContentPage, IQueryAttributable
             if (!conservarSimulacion) _ultimaVista = null;
             _ruta = ruta;
             _paqueteActual = ruta.IdPaquete ?? _paqueteActual;
-            FurgonetaLabel.Text = ruta.IdPaquete is null ? ruta.Matricula :
+            FurgonetaLabel.Text = ruta.Vuelta ? $"Ruta terminada · vuelta al almacén · {ruta.Matricula}"
+                : ruta.IdPaquete is null ? ruta.Matricula :
                 $"{(ruta.IdPaquete < 0 ? "Recogida" : "Entrega")} {ruta.NumeroParada}/{ruta.TotalParadas} · {ruta.Numero ?? ruta.CodigoPedido}";
             // Con servidores antiguos se conserva la tarea individual, sin inventar totales.
             if (ruta.IdPaquete != null && ruta.PaquetesParada is int paquetes && ruta.RecogidasParada is int recogidas)
@@ -318,7 +332,8 @@ public partial class MapaPage : ContentPage, IQueryAttributable
                 FurgonetaLabel.Text = $"Parada {ruta.NumeroParada}/{ruta.TotalParadas} · {string.Join(" · ", tareas)}";
             }
             NavegarButton.IsVisible = !string.IsNullOrWhiteSpace(ruta.DireccionDestino);
-            DestinoLabel.Text = ruta.IdPaquete is null ? "" : $"Parada {ruta.NumeroParada}/{ruta.TotalParadas} · {ruta.DireccionDestino}";
+            DestinoLabel.Text = ruta.Vuelta ? ruta.DireccionDestino
+                : ruta.IdPaquete is null ? "" : $"Parada {ruta.NumeroParada}/{ruta.TotalParadas} · {ruta.DireccionDestino}";
             RestanteLabel.Text = "";
             DibujarRuta();
             EntregarButton.IsVisible = ruta.PermiteConfirmar && ruta.IdPaquete > 0;
@@ -329,11 +344,16 @@ public partial class MapaPage : ContentPage, IQueryAttributable
                 PararGps();
                 _navegacion = null;
                 RestablecerSimulacion();
-                if (ruta.TotalParadas == 0 && ruta.IdPaquete == null && (ruta.EntregasHechas.Count > 0 || ruta.Aviso == "Sin paradas pendientes."))
+                if (ruta.Vuelta)
+                {
+                    MostrarRutaTerminada(ruta.EntregasHechas.Count);
+                    MostrarAviso("Vuelta al almacén", ruta.Aviso ?? "No se ha podido calcular la vuelta.");
+                }
+                else if (ruta.TotalParadas == 0 && ruta.IdPaquete == null && (ruta.EntregasHechas.Count > 0 || ruta.Aviso == "Sin paradas pendientes."))
                     MostrarRutaTerminada(ruta.EntregasHechas.Count);
                 else
                     MostrarAviso("Sin trayecto", ruta.Aviso ?? "No se ha podido calcular la ruta.");
-                MostrarReintento(ruta.TotalParadas > 0);
+                MostrarReintento(ruta.TotalParadas > 0 || ruta.Vuelta);
                 EncuadrarRuta();
                 return;
             }
@@ -756,7 +776,8 @@ public partial class MapaPage : ContentPage, IQueryAttributable
             DistanciaManiobraLabel.Text = "Has llegado";
             InstruccionLabel.Text = _ruta.DireccionDestino;
             LuegoLabel.IsVisible = false;
-            RestanteLabel.Text = _ruta.PermiteConfirmar
+            RestanteLabel.Text = _ruta.Vuelta ? "Jornada terminada"
+                : _ruta.PermiteConfirmar
                 ? _ruta.TipoEntrega == TipoEntrega.Cliente ? "QR del paquete, DNI y firma" : "QR del paquete y del punto"
                 : _ruta.IdPaquete < 0 ? "Recoger devolución" : "Solo consulta";
             return;

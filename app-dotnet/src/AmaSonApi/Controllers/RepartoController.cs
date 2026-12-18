@@ -22,6 +22,8 @@ public sealed class RepartoController(
         if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id))
             return Unauthorized();
 
+        // La app pregunta cada poco: así le llegan (y avisa de) las devoluciones nuevas que tiene que recoger
+        await reparto.AsignarDevolucionesAsync(id, cancellationToken);
         var ruta = await rutas.BuscarActualAsync(id, cancellationToken);
         return Ok(ruta?.Devoluciones ?? []);
     }
@@ -41,6 +43,7 @@ public sealed class RepartoController(
         if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var idRepartidor))
             return Unauthorized();
 
+        await reparto.AsignarDevolucionesAsync(idRepartidor, cancellationToken);
         var ruta = await rutas.BuscarActualAsync(idRepartidor, cancellationToken);
         if (ruta is null)
             return NoContent();

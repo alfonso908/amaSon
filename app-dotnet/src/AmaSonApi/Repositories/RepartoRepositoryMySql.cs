@@ -84,6 +84,67 @@ internal sealed class RepartoRepositoryMySql(MySqlDataSource mysql) : IRepartoRe
         return null;
     }
 
+    public async Task<int> AsignarDevolucionesAsync(int idRepartidor, CancellationToken cancellationToken)
+    {
+        await using var conexion = await mysql.OpenConnectionAsync(cancellationToken);
+        await using var transaccion = await conexion.BeginTransactionAsync(cancellationToken);
+        var asignadas = await AsignarDevolucionesAsync(conexion, transaccion, idRepartidor, cancellationToken);
+        await transaccion.CommitAsync(cancellationToken);
+        return asignadas;
+    }
+
+    private static async Task<int> AsignarDevolucionesAsync(MySqlConnection conexion, MySqlTransaction transaccion,
+        int idRepartidor, CancellationToken cancellationToken)
+    {
+        int idRuta;
+        await using (var comando = new MySqlCommand("""
+            SELECT r.id_ruta FROM ruta r
+            WHERE r.id_repartidor = @repartidor AND r.estado = 'en_curso'
+            ORDER BY r.fecha DESC, r.id_ruta DESC
+            LIMIT 1
+            FOR UPDATE
+            """, conexion, transaccion))
+        {
+            comando.Parameters.AddWithValue("@repartidor", idRepartidor);
+            if (await comando.ExecuteScalarAsync(cancellationToken) is not int ruta)
+                return 0;
+            idRuta = ruta;
+        }
+
+        var libres = new List<int>();
+        await using (var comando = new MySqlCommand("""
+            SELECT d.id_devolucion
+            FROM devolucion d
+            JOIN paquete p ON p.id_paquete = d.id_paquete
+            LEFT JOIN ruta rd ON rd.id_ruta = d.id_ruta
+            LEFT JOIN ruta rp ON rp.id_ruta = p.id_ruta
+            WHERE d.estado = 'pendiente'
+              AND (d.id_ruta IS NULL OR rd.estado = 'finalizada')
+              AND (rp.id_repartidor IS NULL OR rp.id_repartidor = @repartidor
+                   OR NOT EXISTS (SELECT 1 FROM ruta o WHERE o.id_repartidor = rp.id_repartidor AND o.estado = 'en_curso'))
+            ORDER BY d.id_devolucion
+            FOR UPDATE
+            """, conexion, transaccion))
+        {
+            comando.Parameters.AddWithValue("@repartidor", idRepartidor);
+            await using var lector = await comando.ExecuteReaderAsync(cancellationToken);
+            while (await lector.ReadAsync(cancellationToken))
+                libres.Add(lector.GetInt32(0));
+        }
+
+        // Sin orden: van al final de la ruta, después de las entregas
+        foreach (var idDevolucion in libres)
+        {
+            await using var comando = new MySqlCommand(
+                "UPDATE devolucion SET id_ruta = @ruta, orden_ruta = NULL WHERE id_devolucion = @id AND estado = 'pendiente'",
+                conexion, transaccion);
+            comando.Parameters.AddWithValue("@ruta", idRuta);
+            comando.Parameters.AddWithValue("@id", idDevolucion);
+            await comando.ExecuteNonQueryAsync(cancellationToken);
+        }
+        return libres.Count;
+    }
+
     // Cierra las rutas del repartidor en las que ya no queda nada, como "Terminar" en la web: la furgoneta queda
     // libre, con sus kilómetros, y las devoluciones recogidas llegan al almacén.
     private static async Task CerrarHechasAsync(MySqlConnection conexion, MySqlTransaction transaccion,
