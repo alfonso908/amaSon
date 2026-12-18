@@ -2,3 +2,5 @@
 # MySQL lee mal "DELIMITER //" con finales de línea de Windows
 *.sql text eol=lf
 *.sh text eol=lf
+/iniciar-web.bat text eol=crlf
+/iniciar-api-web.bat text eol=crlf
