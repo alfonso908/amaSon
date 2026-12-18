@@ -1,3 +1,4 @@
+using AmaSon.Aplicacion.Colaboradores;
 using AmaSon.Aplicacion.Comun;
 using AmaSon.Aplicacion.Logistica;
 using AmaSon.Aplicacion.Tienda;
@@ -120,6 +121,23 @@ public class EnviosTests(ApiAmason api) : IClassFixture<ApiAmason>
         Assert.Equal(("Lucía Fernández", "600111222", "tarde", "pendiente"), (parada.Destinatario, parada.Telefono, parada.Franja, parada.Estado));
         await reparto.TerminarAsync(ruta.Id, Pedro);
         Assert.NotNull(await SinRuta(pasado, paquete.IdPaquete));
+    }
+
+    [FactBd]
+    public async Task Una_empresa_contrata_un_envio_y_lo_sigue_en_sus_novedades()
+    {
+        using var ambito = api.Services.CreateScope();
+        var s = ambito.ServiceProvider;
+        var bd = s.GetRequiredService<AmasonContext>();
+        await using var transaccion = await bd.Database.BeginTransactionAsync();
+        const int ModaSur = 14, LibrosNorte = 15;
+        var antes = DateTime.Now.AddSeconds(-2);
+        var idPedido = (await s.GetRequiredService<ServicioEnvios>().CrearAsync(ModaSur, Regalo(contenido: "otro", dia: Hoy.AddDays(1), franja: "manana"))).IdPedido;
+        var numero = await bd.Paquete.Where(p => p.IdPedido == idPedido).Select(p => p.NumeroSeguimiento).SingleAsync();
+
+        var empresa = s.GetRequiredService<ServicioEmpresa>();
+        Assert.Contains((await empresa.NovedadesAsync(ModaSur, antes)).Cambios, c => c.NumeroSeguimiento == numero && c.IdPedido == idPedido);
+        Assert.DoesNotContain((await empresa.NovedadesAsync(LibrosNorte, antes)).Cambios, c => c.NumeroSeguimiento == numero);
     }
 
     [FactBd]

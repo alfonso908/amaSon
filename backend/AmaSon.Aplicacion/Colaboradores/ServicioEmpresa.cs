@@ -60,7 +60,8 @@ public sealed class ServicioEmpresa(AmasonContext bd)
     }
 
     /// <summary>
-    /// Lo que ha pasado con los paquetes de la empresa desde una fecha (logística → empresa): cada paso del seguimiento.
+    /// Lo que ha pasado con los paquetes de la empresa desde una fecha (logística → empresa): cada paso del seguimiento, también
+    /// de los envíos que contrata ella misma (/api/tienda/envios), que son paquetes de amaSón.
     /// Para que su programa lo consulte cada poco, sin que amaSón tenga que llamarle.
     /// </summary>
     public async Task<Novedades> NovedadesAsync(int yo, DateTime? desde, CancellationToken ct = default)
@@ -69,7 +70,8 @@ public sealed class ServicioEmpresa(AmasonContext bd)
                       ?? throw new ExcepcionNegocio(403, "Esto es solo para las empresas colaboradoras.");
         var d = Novedades.Desde(desde);
         var cambios = await bd.EventoSeguimiento.AsNoTracking()
-            .Where(e => e.Fecha > d && e.IdPaqueteNavigation.IdEmpresaNavigation.IdCliente == cliente.IdCliente)
+            .Where(e => e.Fecha > d && (e.IdPaqueteNavigation.IdEmpresaNavigation.IdCliente == cliente.IdCliente
+                || (e.IdPaqueteNavigation.IdPedidoNavigation!.Tipo == "envio" && e.IdPaqueteNavigation.IdPedidoNavigation.IdCliente == cliente.IdCliente)))
             .OrderBy(e => e.Fecha).Take(Novedades.Maximo)
             .Select(e => new Novedad("envio", e.Fecha, e.Estado, e.IdPaqueteNavigation.NumeroSeguimiento, e.IdPaqueteNavigation.IdPedido,
                 null, null, null, e.Ciudad))
