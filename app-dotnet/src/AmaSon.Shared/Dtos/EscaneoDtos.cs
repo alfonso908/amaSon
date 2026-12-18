@@ -16,9 +16,6 @@ public enum AccionEscaneo
 
 public sealed record EscaneoDto(int IdPaquete, string Numero, AccionEscaneo Accion);
 
-// GET api/admin/pedidos/paquete?codigo=...   De qué pedido es un paquete (null si es un envío sin pedido)
-public sealed record PaqueteEscaneadoDto(string Numero, string Estado, int? IdPedido);
-
 public static class CodigoPaquete
 {
     public const int Maximo = 64;   // Lo que mide paquete.codigo_qr
@@ -33,4 +30,18 @@ public static class CodigoPaquete
             && (texto.Equals(codigoQr, StringComparison.OrdinalIgnoreCase)
                 || texto.Equals(numero, StringComparison.OrdinalIgnoreCase));
     }
+
+    // El número de seguimiento completo a partir de lo que dicta alguien: entero (AMS000000011),
+    // sin los ceros (AMS11) o solo la cifra (11). Null si no tiene esa forma (por ejemplo, el QR).
+    public static string? NumeroCompleto(string? leido)
+    {
+        var texto = leido?.Replace(" ", "").Trim().ToUpperInvariant() ?? "";
+        if (texto.StartsWith("AMS", StringComparison.Ordinal))
+            texto = texto[3..];
+        return texto.Length is > 0 and <= 9 && texto.All(char.IsAsciiDigit) ? "AMS" + texto.PadLeft(9, '0') : null;
+    }
+
+    // La cifra sola (11) puede ser también el id del paquete
+    public static int? Id(string? leido) =>
+        int.TryParse(leido?.Trim(), System.Globalization.NumberStyles.None, null, out var id) && id > 0 ? id : null;
 }

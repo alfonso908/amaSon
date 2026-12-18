@@ -40,6 +40,9 @@ Verificar(!CodigoPaquete.EsValido(" ") && !CodigoPaquete.EsValido(new string('A'
 var lectura = new LecturaQr();
 Verificar(lectura.EsNueva("A", ahora) && !lectura.EsNueva("A", ahora.AddSeconds(1.5)) && !lectura.EsNueva("A", ahora.AddSeconds(3))
     && lectura.EsNueva("B", ahora.AddSeconds(3.1)) && lectura.EsNueva("B", ahora.AddSeconds(6)), "Un QR delante de la cámara cuenta una vez");
+Verificar(CodigoPaquete.NumeroCompleto("ams 11") == "AMS000000011" && CodigoPaquete.NumeroCompleto("11") == "AMS000000011"
+    && CodigoPaquete.NumeroCompleto(qr) is null && CodigoPaquete.Id("11") == 11 && CodigoPaquete.Id("AMS11") is null
+    && CodigoPaquete.Id("0") is null, "Buscar el paquete por lo que dicta el repartidor");
 
 var ruta = new RutaRepartoDto(1, new DateOnly(2026, 12, 16), "en_curso", "QA",
     [new(1, 1, "A", "Prado 1", "28014"), new(2, 2, "B", "Prado 1", "28014"),

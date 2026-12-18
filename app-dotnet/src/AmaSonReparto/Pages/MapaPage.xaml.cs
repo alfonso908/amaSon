@@ -34,6 +34,10 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     private readonly Mapsui.Tiling.Layers.TileLayer _callejero;
     private bool? _noche;
     private bool _abriendoEntrega;
+
+    // PRUEBAS: se puede entregar sin GPS. Si no hay una posición precisa, la entrega se marca en el destino
+    // del paquete. Ponlo a false para volver a exigir la ubicación del repartidor.
+    private const bool EntregaSinUbicacion = true;
     private bool GpsReciente => _posicionGps.HasValue && CalidadGps.Reciente(_ultimaLectura, DateTimeOffset.UtcNow);
 
     // Tiempo mínimo entre dos recálculos de ruta (para no gastar el cupo de OpenRouteService)
@@ -587,20 +591,33 @@ public partial class MapaPage : ContentPage, IQueryAttributable
             : GpsReciente && _posicionGps is { } gps ? new(gps.Latitud, gps.Longitud) : null;
         var pagina = new EntregaPage(ruta, async entrega =>
         {
-            var (posicion, problema) = await UbicarEntregaAsync();
+            var (posicion, problema) = await UbicarEntregaAsync(ruta);
             if (posicion is null) return problema;
             entrega.Lat = posicion.Latitud;
             entrega.Lon = posicion.Longitud;
             var error = await RutaRepartoClient.ConfirmarEntregaAsync(entrega);
             if (error is null) _paqueteSeleccionado = null;
             return error;
-        }, UbicarEntregaAsync, simulada != null); // Si el cliente no está, se sigue con el mismo paquete hacia el punto de recogida
+        }, () => UbicarEntregaAsync(ruta), simulada != null); // Si el cliente no está, se sigue con el mismo paquete hacia el punto de recogida
         _entregaSimulada = simulada != null ? pagina : null;
         await Navigation.PushModalAsync(pagina);
     }
 
-    // Dónde está el repartidor al entregar: la última posición si es reciente o, si no, una nueva
-    private async Task<(CoordenadaDto? Posicion, string? Error)> UbicarEntregaAsync()
+    // Dónde está el repartidor al entregar: la última posición si es reciente o, si no, una nueva.
+    // Sin GPS y con EntregaSinUbicacion, el destino del paquete.
+    private async Task<(CoordenadaDto? Posicion, string? Error)> UbicarEntregaAsync(RutaDto ruta)
+    {
+        var (posicion, error) = await UbicacionGpsAsync();
+        if (posicion is null && EntregaSinUbicacion && DestinoDe(ruta) is { } destino)
+            return (destino, null);
+        return (posicion, error);
+    }
+
+    // Dónde está el paquete: el portal si se conoce o, si no, el final de la ruta
+    private static CoordenadaDto? DestinoDe(RutaDto ruta) =>
+        ruta.PuntoDestino ?? (ruta.Puntos is [.., var ultimo] && ultimo.Length >= 2 ? new(ultimo[0], ultimo[1]) : null);
+
+    private async Task<(CoordenadaDto? Posicion, string? Error)> UbicacionGpsAsync()
     {
         if (_origenTrasEntrega is { } reciente
             && (_entregaSimulada != null || CalidadGps.Reciente(_ultimaLectura, DateTimeOffset.UtcNow)))
