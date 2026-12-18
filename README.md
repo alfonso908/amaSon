@@ -295,7 +295,7 @@ Los datos de prueba tienen las rutas del 11/12/2026: para verlas moverse otro d�
 
 ## Rutas del día y reparto
 
-1. Entra con `elena` en **Rutas del día** y pulsa **Proponer rutas**: reparte lo que no tiene ruta (paquetes 8 y 11 y dos devoluciones) entre Pedro y Luis. Las direcciones se buscan en Nominatim (OpenStreetMap), así que hace falta conexión.
+1. Entra con `elena` en **Rutas del día** y pulsa **Proponer rutas**: reparte lo que no tiene ruta (paquetes 8 y 11 y dos devoluciones) entre Pedro y Luis. Las direcciones se buscan en OpenRouteService, como en la app (clave `ORS_CLAVE` en el `.env`), y si no hay clave o no la encuentra, en Nominatim (OpenStreetMap), así que hace falta conexión.
 2. Revisa cada ruta (**Dar por revisada**). Se puede cambiar el repartidor o el vehículo, quitar o añadir paradas, llevar vehículos al taller y cambiar la disponibilidad de los repartidores.
 3. Entra con `pedro.reparto` (mejor en el móvil) en **Reparto**: escanea el QR de cada paquete al cargarlo (o escribe su número), empieza la ruta, entrega con el código de 4 cifras, el DNI y la firma, y termina la ruta.
 4. Con `elena`, **Pruebas de entrega** muestra el DNI, la hora, la firma y el historial de un paquete.

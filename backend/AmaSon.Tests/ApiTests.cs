@@ -226,7 +226,7 @@ public class TextosTests(ApiAmason api) : IClassFixture<ApiAmason>
     }
 }
 
-public sealed class GeocodificadorFalso() : AmaSon.Infraestructura.Geo.GeocodificadorNominatim(new HttpClient(),
+public sealed class GeocodificadorFalso() : AmaSon.Infraestructura.Geo.GeocodificadorNominatim(new HttpClient(), new ConfigurationBuilder().Build(),
     Microsoft.Extensions.Logging.Abstractions.NullLogger<AmaSon.Infraestructura.Geo.GeocodificadorNominatim>.Instance)
 {
     /// <summary>"Calle Perdida" no se encuentra; el resto, en un círculo alrededor del almacén según su código postal.</summary>

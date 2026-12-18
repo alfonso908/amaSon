@@ -353,3 +353,9 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 ## Registro como empresa o como proveedor (18/12)
 
 - Proveedor es una cuenta de empresa con su solicitud para vender ya enviada; no hay un tipo de cuenta nuevo en la base de datos. La dirección que escribe queda también como la de su almacén. La oficina la aprueba igual que las demás, y una empresa puede pedirlo más tarde en «Vender en amaSón».
+
+## Direcciones con OpenRouteService (18/12)
+
+- La web busca las direcciones en OpenRouteService con la misma clave (`ORS_CLAVE`) y las mismas condiciones que la app del repartidor: mismo código postal, confianza de 0,8 o más y portal exacto o interpolado, o la calle. Solo se envían la calle, el portal y el código postal.
+- Si no hay clave, falla o no encuentra la dirección, se pregunta a Nominatim como antes: OpenRouteService no devuelve el código postal de algunos portales y esos paquetes se quedarían sin ruta.
+- El dibujo del fondo es de OpenStreetMap en las dos, web y app. OpenRouteService calcula rutas y direcciones, pero no da imágenes del mapa.
