@@ -97,8 +97,17 @@ internal sealed class RepartoRepositoryMySql(MySqlDataSource mysql) : IRepartoRe
         int idRepartidor, CancellationToken cancellationToken)
     {
         int idRuta;
+        decimal libreKg;
+        // La capacidad del vehículo es un límite estricto: cuenta lo que aún lleva o va a recoger en la ruta
         await using (var comando = new MySqlCommand("""
-            SELECT r.id_ruta FROM ruta r
+            SELECT r.id_ruta,
+                   v.capacidad_kg
+                   - COALESCE((SELECT SUM(p.peso_kg) FROM paquete p
+                               WHERE p.id_ruta = r.id_ruta AND p.estado IN ('en_preparacion', 'enviado', 'en_reparto')), 0)
+                   - COALESCE((SELECT SUM(pd.peso_kg) FROM devolucion d JOIN paquete pd ON pd.id_paquete = d.id_paquete
+                               WHERE d.id_ruta = r.id_ruta AND d.estado IN ('pendiente', 'recogida')), 0)
+            FROM ruta r
+            JOIN vehiculo v ON v.id_vehiculo = r.id_vehiculo
             WHERE r.id_repartidor = @repartidor AND r.estado = 'en_curso'
             ORDER BY r.fecha DESC, r.id_ruta DESC
             LIMIT 1
@@ -106,14 +115,16 @@ internal sealed class RepartoRepositoryMySql(MySqlDataSource mysql) : IRepartoRe
             """, conexion, transaccion))
         {
             comando.Parameters.AddWithValue("@repartidor", idRepartidor);
-            if (await comando.ExecuteScalarAsync(cancellationToken) is not int ruta)
+            await using var lector = await comando.ExecuteReaderAsync(cancellationToken);
+            if (!await lector.ReadAsync(cancellationToken))
                 return 0;
-            idRuta = ruta;
+            idRuta = lector.GetInt32(0);
+            libreKg = lector.GetDecimal(1);
         }
 
-        var libres = new List<int>();
+        var libres = new List<(int Id, decimal PesoKg)>();
         await using (var comando = new MySqlCommand("""
-            SELECT d.id_devolucion
+            SELECT d.id_devolucion, p.peso_kg
             FROM devolucion d
             JOIN paquete p ON p.id_paquete = d.id_paquete
             LEFT JOIN ruta rd ON rd.id_ruta = d.id_ruta
@@ -129,12 +140,17 @@ internal sealed class RepartoRepositoryMySql(MySqlDataSource mysql) : IRepartoRe
             comando.Parameters.AddWithValue("@repartidor", idRepartidor);
             await using var lector = await comando.ExecuteReaderAsync(cancellationToken);
             while (await lector.ReadAsync(cancellationToken))
-                libres.Add(lector.GetInt32(0));
+                libres.Add((lector.GetInt32(0), lector.GetDecimal(1)));
         }
 
-        // Sin orden: van al final de la ruta, después de las entregas
-        foreach (var idDevolucion in libres)
+        // Sin orden: van al final de la ruta, después de las entregas. Lo que no cabe se queda para otra ruta.
+        var asignadas = 0;
+        foreach (var (idDevolucion, pesoKg) in libres)
         {
+            if (pesoKg > libreKg)
+                continue;
+            libreKg -= pesoKg;
+            asignadas++;
             await using var comando = new MySqlCommand(
                 "UPDATE devolucion SET id_ruta = @ruta, orden_ruta = NULL WHERE id_devolucion = @id AND estado = 'pendiente'",
                 conexion, transaccion);
@@ -142,7 +158,7 @@ internal sealed class RepartoRepositoryMySql(MySqlDataSource mysql) : IRepartoRe
             comando.Parameters.AddWithValue("@id", idDevolucion);
             await comando.ExecuteNonQueryAsync(cancellationToken);
         }
-        return libres.Count;
+        return asignadas;
     }
 
     // Cierra las rutas del repartidor en las que ya no queda nada, como "Terminar" en la web: la furgoneta queda

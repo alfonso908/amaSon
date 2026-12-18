@@ -1,5 +1,6 @@
 using AmaSon.Api.Middleware;
 using AmaSon.Api.Seguridad;
+using AmaSon.Aplicacion.Comun;
 using AmaSon.Aplicacion.Logistica;
 using AmaSon.Aplicacion.Permisos;
 using Microsoft.AspNetCore.Mvc;
@@ -34,8 +35,29 @@ public sealed class LogisticaController(ServicioMapa mapa, ServicioSimulador sim
     [HttpPost("rutas/proponer")]
     [Accion("proponer_rutas", "ruta")]
     [Permiso("rutas", NivelPermiso.Editar)]
-    public Task<ResultadoPropuesta> Proponer([FromQuery] DateOnly? fecha, CancellationToken ct) =>
-        rutas.ProponerAsync(fecha ?? DateOnly.FromDateTime(DateTime.Now), ct);
+    public Task<ResultadoPropuesta> Proponer([FromQuery] DateOnly? fecha, [FromQuery] string? criterio, CancellationToken ct) =>
+        rutas.ProponerAsync(fecha ?? DateOnly.FromDateTime(DateTime.Now), criterio switch
+        {
+            null or "" or "optimizar" => CriterioReparto.Optimizar,
+            "equilibrar" => CriterioReparto.Equilibrar,
+            _ => throw new ExcepcionNegocio(400, "El criterio tiene que ser optimizar o equilibrar."),
+        }, ct);
+
+    /// <summary>Reordena la ruta por el camino más corto.</summary>
+    [HttpPost("rutas/{id:int}/optimizar")]
+    [Accion("optimizar_ruta", "ruta")]
+    [Permiso("rutas", NivelPermiso.Editar)]
+    public Task<ResultadoOrden> Optimizar(int id, CancellationToken ct) => rutas.OptimizarAsync(id, ct);
+
+    /// <summary>Pasa una parada a otra ruta planificada del mismo día.</summary>
+    [HttpPost("rutas/{id:int}/paradas/mover")]
+    [Accion("mover_parada", "ruta")]
+    [Permiso("rutas", NivelPermiso.Editar)]
+    public async Task<IActionResult> MoverParada(int id, PeticionMoverParada p, CancellationToken ct)
+    {
+        await rutas.MoverParadaAsync(id, p, ct);
+        return NoContent();
+    }
 
     [HttpPut("rutas/{id:int}")]
     [Accion("cambiar_ruta", "ruta")]

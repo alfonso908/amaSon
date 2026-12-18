@@ -231,7 +231,7 @@ Todos tienen la contraseña **`Amason2026!`** (solo para desarrollo). Se entra c
 | GET | `/api/logistica/mapa?fecha=` | Permiso `rutas` (leer): rutas del día (hoy, también las atrasadas), entregas hechas, puntos de recogida y almacén |
 | POST | `/api/logistica/rutas/{id}/iniciar` | Permiso `rutas` (editar) |
 | GET | `/api/logistica/planificacion?fecha=` | Permiso `rutas` (leer): rutas, sin ruta, repartidores y vehículos |
-| POST | `/api/logistica/rutas/proponer?fecha=`, `/api/logistica/rutas/{id}/revisar`, `.../paradas`, `.../paradas/quitar` | Permiso `rutas` (editar) |
+| POST | `/api/logistica/rutas/proponer?fecha=&criterio=optimizar\|equilibrar`, `/api/logistica/rutas/{id}/revisar`, `.../optimizar`, `.../paradas`, `.../paradas/quitar`, `.../paradas/mover` | Permiso `rutas` (editar) |
 | PUT, DELETE | `/api/logistica/rutas/{id}` | Permiso `rutas` (cambiar: editar; borrar: total), solo rutas planificadas |
 | POST | `/api/logistica/vehiculos/{id}/taller`, `.../taller/salida` | Permiso `vehiculos` (editar) |
 | PUT | `/api/logistica/repartidores/{id}/disponibilidad` | Permiso `repartidores` (editar) |
