@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pantallas anchas (900 dp o más): menú lateral con los capítulos -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/main"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/white"
+    android:orientation="vertical"
+    tools:context=".MainActivity">
+
+    <include
+        android:id="@+id/header"
+        layout="@layout/layout_header" />
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:background="@color/green_very_light">
+
+        <com.example.manual_amason.ui.MaxWidthLinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_gravity="center_horizontal"
+            android:orientation="horizontal"
+            app:maxContentWidth="@dimen/content_max_width">
+
+            <ScrollView
+                android:id="@+id/menuScroll"
+                android:layout_width="@dimen/side_menu_width"
+                android:layout_height="match_parent">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingStart="@dimen/page_padding"
+                    android:paddingTop="@dimen/page_padding"
+                    android:paddingEnd="8dp"
+                    android:paddingBottom="@dimen/page_padding">
+
+                    <TextView
+                        style="@style/Text.Amason.Secondary"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_marginBottom="8dp"
+                        android:accessibilityHeading="true"
+                        android:text="@string/menu_title"
+                        android:textStyle="bold"
+                        tools:targetApi="p" />
+
+                    <LinearLayout
+                        android:id="@+id/chapterMenu"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+                </LinearLayout>
+            </ScrollView>
+
+            <androidx.core.widget.NestedScrollView
+                android:id="@+id/scroll"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:fillViewport="true">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <include
+                        android:id="@+id/chapter"
+                        layout="@layout/layout_chapter"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="16dp"
+                        android:layout_marginTop="@dimen/page_padding"
+                        android:layout_marginEnd="@dimen/page_padding"
+                        android:layout_marginBottom="32dp" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1" />
+
+                    <include
+                        android:id="@+id/footer"
+                        layout="@layout/layout_footer" />
+                </LinearLayout>
+            </androidx.core.widget.NestedScrollView>
+        </com.example.manual_amason.ui.MaxWidthLinearLayout>
+    </FrameLayout>
+</LinearLayout>

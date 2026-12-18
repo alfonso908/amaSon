@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Paleta de amaSón -->
+<resources>
+    <color name="white">#FFFFFFFF</color>
+    <color name="green_very_light">#FFF3F6EF</color>   <!-- Fondos suaves -->
+    <color name="green_dark">#FF0F3D2E</color>         <!-- Logo, cabecera, títulos y botones oscuros -->
+    <color name="lime">#FFC8F04B</color>               <!-- Botón principal -->
+    <color name="peach">#FFFF9A76</color>              <!-- Avisos -->
+    <color name="text_main">#FF16241D</color>          <!-- Textos -->
+    <color name="text_secondary">#FF5A6B62</color>     <!-- Textos secundarios -->
+    <color name="green_medium">#FF2F7A57</color>       <!-- Enlaces -->
+    <color name="grey_light">#FFE2E8DE</color>         <!-- Líneas y bordes -->
+    <color name="error">#FFA3341A</color>              <!-- Errores -->
+
+    <!-- Variantes un poco más oscuras para pulsado / ratón encima -->
+    <color name="lime_hover">#FFB4D93C</color>
+    <color name="green_dark_hover">#FF0A2B20</color>
+    <color name="white_hover">#FFEBF0E6</color>
+    <color name="error_soft">#FFF8E6E1</color>
+</resources>
