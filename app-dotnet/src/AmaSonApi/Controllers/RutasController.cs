@@ -64,6 +64,8 @@ public sealed class RutasController(
             Destino = tarea.Numero ?? tarea.Codigo,
             CodigoPedido = tarea.Codigo,
             Numero = tarea.Numero,
+            NombrePunto = tarea.NombrePunto,
+            CodigoPunto = tarea.CodigoPunto,
             TipoEntrega = tarea.Tipo,
             PermiteConfirmar = tarea.IdPaquete > 0 && asignada.PermiteConfirmar,
             DireccionDestino = (tarea.IdPaquete < 0 ? "Recogida · " : "") + $"{tarea.Direccion}, {tarea.CodigoPostal}"

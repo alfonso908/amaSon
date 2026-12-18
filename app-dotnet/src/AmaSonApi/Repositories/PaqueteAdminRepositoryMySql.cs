@@ -12,7 +12,7 @@ internal sealed class PaqueteAdminRepositoryMySql(MySqlDataSource mysql) : IPaqu
                CONCAT_WS(' ', u.nombre, u.apellidos), v.matricula, pc.nombre_comercial, p.telefono_destino,
                p.email_destinatario, p.peso_kg, p.codigo_recogida, COALESCE(p.nombre_origen, e.nombre),
                CONCAT_WS(', ', p.direccion_origen, p.cp_origen), p.fecha_estimada, p.fecha_entrega,
-               p.entregado_en, p.dni_receptor
+               p.entregado_en, p.dni_receptor, pc.id_usuario
         FROM paquete p
         JOIN empresa e ON e.id_empresa = p.id_empresa
         LEFT JOIN ruta r ON r.id_ruta = p.id_ruta
@@ -104,7 +104,8 @@ internal sealed class PaqueteAdminRepositoryMySql(MySqlDataSource mysql) : IPaqu
             FechaEstimada = lector.IsDBNull(20) ? null : lector.GetDateTime(20),
             FechaEntrega = lector.IsDBNull(21) ? null : lector.GetDateTime(21),
             EntregadoEn = Texto(lector, 22),
-            DniReceptor = Texto(lector, 23)
+            DniReceptor = Texto(lector, 23),
+            CodigoPunto = lector.IsDBNull(24) ? null : CodigoPuntoRecogida.De(lector.GetInt32(24))
         };
 
     private static int? Entero(MySqlDataReader lector, int columna) =>

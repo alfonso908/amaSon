@@ -73,16 +73,16 @@ public partial class PaqueteAdminPage : ContentPage
         EstadoPaquete.Texto = FilaPaquetePedido.TextoEstado(paquete.Estado);
 
         // El mismo QR que lleva la etiqueta (paquete.codigo_qr): el repartidor lo puede escanear desde esta pantalla
-        ContenedorQr.Content = new BarcodeGeneratorView
+        ContenedorQr.Content = Qr(paquete.CodigoQr);
+
+        // El del punto de recogida al que va (el mismo que tiene el punto en «Mi QR»)
+        TarjetaPunto.IsVisible = paquete.CodigoPunto is not null;
+        if (paquete.CodigoPunto is { } codigoPunto)
         {
-            Format = BarcodeFormat.QrCode,
-            Value = paquete.CodigoQr,
-            ForegroundColor = Colors.Black,
-            BackgroundColor = Colors.White,
-            BarcodeMargin = 0,
-            WidthRequest = 220,
-            HeightRequest = 220
-        };
+            PuntoLabel.Text = paquete.Punto ?? "";
+            ContenedorQrPunto.Content = Qr(codigoPunto);
+            CodigoPuntoLabel.Text = codigoPunto;
+        }
         Poner(Codigos,
             ("Id del paquete", paquete.IdPaquete.ToString(Espanol)),
             ("N.º de seguimiento", paquete.Numero),
@@ -126,6 +126,17 @@ public partial class PaqueteAdminPage : ContentPage
             .ToList());
         SinHistorialLabel.IsVisible = paquete.Eventos.Count == 0;
     }
+
+    private static BarcodeGeneratorView Qr(string codigo) => new()
+    {
+        Format = BarcodeFormat.QrCode,
+        Value = codigo,
+        ForegroundColor = Colors.Black,
+        BackgroundColor = Colors.White,
+        BarcodeMargin = 0,
+        WidthRequest = 220,
+        HeightRequest = 220
+    };
 
     // Solo los datos que tienen valor
     private static void Poner(BindableObject lista, params (string Nombre, string? Valor)[] datos) =>

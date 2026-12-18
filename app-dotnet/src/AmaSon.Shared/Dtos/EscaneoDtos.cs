@@ -45,3 +45,19 @@ public static class CodigoPaquete
     public static int? Id(string? leido) =>
         int.TryParse(leido?.Trim(), System.Globalization.NumberStyles.None, null, out var id) && id > 0 ? id : null;
 }
+
+// El QR de un punto de recogida: un código fijo a partir de su id (AMS-PR-0021). El punto lo tiene en «Mi QR»
+// y el repartidor lo escanea al dejar el paquete, después del QR del paquete.
+public static class CodigoPuntoRecogida
+{
+    private const string Prefijo = "AMS-PR-";
+
+    public static string De(int idPunto) => $"{Prefijo}{idPunto:D4}";
+
+    // ¿Lo leído tiene la forma del QR de un punto (y no la de un paquete)?
+    public static bool Parece(string? leido) =>
+        leido?.Trim().StartsWith(Prefijo, StringComparison.OrdinalIgnoreCase) == true;
+
+    public static bool Es(string? leido, string? esperado) =>
+        esperado is not null && string.Equals(leido?.Trim(), esperado, StringComparison.OrdinalIgnoreCase);
+}

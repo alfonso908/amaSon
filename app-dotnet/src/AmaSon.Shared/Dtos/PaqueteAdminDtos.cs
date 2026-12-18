@@ -19,6 +19,7 @@ public sealed record PaqueteAdminDto(
     public string? Matricula { get; init; }
 
     public string? Punto { get; init; }   // Punto de recogida donde se deja, si no va a domicilio
+    public string? CodigoPunto { get; init; }   // El código del QR de ese punto (AMS-PR-0021)
     public string? Telefono { get; init; }
     public string? Email { get; init; }
     public decimal PesoKg { get; init; }
