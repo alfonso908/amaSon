@@ -246,7 +246,15 @@ Con la ruta en curso, **Confirmar entrega** pide el QR del paquete y, según el 
 - **Cliente**: el DNI o NIE de quien lo recoge y su firma en la pantalla (la base no admite una entrega a domicilio sin ellos). El paquete pasa a `entregado`.
 - **Punto de recogida**: el QR del punto. El paquete pasa a `en_punto_recogida`.
 
-Los códigos se pueden escribir a mano. Cada entrega registra un evento en `evento_seguimiento` con la ubicación y los triggers cambian el estado del paquete. La firma se guarda como un texto corto en `paquete.firma_url` (ver `FirmaCompacta.cs`), no como un archivo: la web todavía no la sabe enseñar. La app no termina la ruta: de momento se hace desde la web.
+En el paquete se escanea el QR de su etiqueta, el que crea la web al hacer el pedido (`paquete.codigo_qr`). Si el QR está dañado, vale escribir el número de seguimiento impreso al lado (`AMS000000001`). Los códigos se pueden escribir a mano.
+
+**Escanear paquete**, en Inicio, abre la cámara con la ruta asignada y aplica las mismas reglas que la web (`POST api/reparto/escanear`):
+
+- Antes de salir, cada paquete escaneado queda cargado en la furgoneta (`enviado`). Con la ruta en curso pasa directamente a `en_reparto`.
+- Si el paquete ya está en reparto, se abre su entrega en el mapa.
+- Si el paquete está entregado y tiene una devolución pendiente en la ruta, la devolución queda recogida.
+
+El escáner sigue abierto para el siguiente paquete. Un QR que sigue delante de la cámara solo cuenta una vez. Cada entrega registra un evento en `evento_seguimiento` con la ubicación y los triggers cambian el estado del paquete. La firma se guarda como un texto corto en `paquete.firma_url` (ver `FirmaCompacta.cs`), no como un archivo: la web todavía no la sabe enseñar. La app no termina la ruta: de momento se hace desde la web.
 
 Mientras se navega, la posición se guarda en `posicion_vehiculo` cada 5 segundos. Las del botón **Simular** se marcan como simuladas.
 
@@ -301,7 +309,7 @@ Entra con una cuenta con rol Ceo o Logistica para ver las secciones del administ
 
 - **Rutas**: las rutas de un día en un mapa, cada una de un color, con el almacén y las paradas. Al abrirlo sale el día de hoy; con las flechas, o tocando la fecha, se elige otro, y solo se ven las rutas de ese día (planificadas, en curso y terminadas). Hoy salen también las atrasadas, porque se tienen que hacer hoy. Las furgonetas en directo solo salen cuando el día es hoy. **Solo mapa** esconde los paneles y **Mostrar paneles** los devuelve. Las terminadas (también las que tienen todo entregado aunque nadie las haya cerrado) salen en tonos claros y con la línea discontinua. Toca una tarjeta de abajo, o la línea de una ruta en el mapa, para acercarte a ella (la tarjeta otra vez, o **Ver todas**, para volver). Los cuadrados lima con una tienda son los puntos de recogida aprobados y activos: tócalos para ver la dirección, el horario, el teléfono y cuántos paquetes tienen. Cada chincheta del color de su ruta es un paquete ya dejado (con un ✓ si fue a domicilio o una tienda si fue a un punto de recogida): tócala para ver la dirección, la hora, el destinatario, el repartidor y el código, y abrir su pedido. Si al entregar no se guardó la posición, la marca se pone en la dirección de destino y lo indica. Si una furgoneta se aleja más de 150 m de su recorrido (se cambia con `Rutas:DesvioMetros`), sale un aviso naranja bajo el resumen con el repartidor, la distancia y desde qué hora; su furgoneta lleva un anillo naranja y su tarjeta se marca. Tocar el aviso acerca el mapa a ella. Además, en cualquier pestaña del administrador salta una notificación (en Windows, una ventana) una vez por desvío, mientras la app está abierta. Si alguna dirección no se localiza, se vigila el recorrido con las demás y puede avisar al ir a la parada que falta. Para probarlo sin moverte, con la ruta en curso pulsa **Simular** y **Desviar** en el mapa del repartidor. Necesita el recorrido calculado (clave de OpenRouteService) y no avisa cuando ya ha hecho todas las entregas y vuelve al almacén. Las líneas necesitan la clave de OpenRouteService, igual que el mapa del repartidor.
 - **Repartidores**: la lista con la furgoneta y el progreso de cada uno. Toca **Activos**, **Con ruta** o **De baja** para ver solo ese grupo. **Nuevo** da de alta a un repartidor, con su cuenta `nombre@amason.com` y su ficha de empleado (la contraseña se guarda con BCrypt y debe tener al menos 8 caracteres). **Dar de baja** impide que vuelva a iniciar sesión, pero no borra sus rutas ni sus entregas; **Reactivar** lo deshace.
-- **Pedidos**: los pedidos de los clientes, del más reciente al más antiguo, con buscador (cliente o número) y filtro por estado. Al tocar uno se ven sus productos y cantidades (sin precios: logística no los ve, y la API no los manda), el cliente, la forma de pago y los paquetes en los que se envía.
+- **Pedidos**: los pedidos de los clientes, del más reciente al más antiguo, con buscador (cliente o número) y filtro por estado. **Escanear** lee la etiqueta de un paquete y abre su pedido. Al tocar uno se ven sus productos y cantidades (sin precios: logística no los ve, y la API no los manda), el cliente, la forma de pago y los paquetes en los que se envía.
 - **Puntos**: los puntos de recogida con su dirección, su QR y cuántos paquetes tienen en el punto y en camino. **Nuevo** da de alta una tienda o kiosco: sus datos (nombre comercial, CIF, dirección, horario y teléfono) y el email y la contraseña con los que entrará en la app como punto de recogida.
 
 La API protege todo esto con el rol del token: un repartidor recibe un 403 si llama a `api/admin/...`. En MySQL, los pedidos salen de `pedido`, `linea_pedido`, `producto`, `categoria`, `cliente` y `paquete`; el alta de un punto crea, en una sola transacción, su fila en `usuario` (con el rol de punto de recogida) y la de `punto_colaborador`, ya aprobada.
@@ -310,7 +318,7 @@ La API protege todo esto con el rol del token: un repartidor recibe un 403 si ll
 
 Entra con la cuenta de un punto de recogida:
 
-- **Paquetes**: los que ya están en el punto esperando al cliente, los que vienen de camino (con la furgoneta y el repartidor que los trae) y los entregados, devueltos o cancelados en los últimos 30 días. Toca uno para ver todos sus cambios de estado con su fecha. La lista se actualiza sola cada 30 segundos.
+- **Paquetes**: los que ya están en el punto esperando al cliente, los que vienen de camino (con la furgoneta y el repartidor que los trae) y los entregados, devueltos o cancelados en los últimos 30 días. Toca uno para ver todos sus cambios de estado con su fecha. **Escanear paquete** lee la etiqueta y abre ese envío en la lista. La lista se actualiza sola cada 30 segundos.
 - **Mi QR**: el código del punto (por ejemplo, `AMS-PR-0016`), el que escanea el repartidor al dejar un paquete. Al confirmarlo, el paquete pasa de "En camino" a "En el punto".
 
 En MySQL, el punto es un usuario con el rol `PuntoRecogida` y su fila en `punto_colaborador`. Igual que en la web, solo puede entrar si está aprobado (`estado = 'aprobada'`) y activo. El historial sale de `evento_seguimiento`. Su código QR es `AMS-PR-` seguido de su `id_usuario` con 4 cifras (por ejemplo, `AMS-PR-0016`). Los paquetes "en camino" son los suyos en estado `en_preparacion`, `enviado` o `en_reparto`, y los que están "en el punto", los de estado `en_punto_recogida`.
@@ -417,7 +425,7 @@ Render está conectado a la rama **`rama-alfonso`**. Al subir un commit que camb
 | `BCrypt.Net-Next`                               | 4.2.0    | Hash de contraseñas                                                                          |
 | `Microsoft.Maui.Controls`                       | 10.0.130 | La 11.x es para .NET 11                                                                       |
 | `Mapsui.Maui`                                   | 5.2.0    | Mapa de OpenStreetMap (gratis, sin clave). Necesita `.UseSkiaSharp()` en `MauiProgram.cs` |
-| `ZXing.Net.Maui.Controls`                       | 0.10.4   | Lector de códigos QR                                                                         |
+| `ZXing.Net.Maui.Controls`                       | 0.10.4   | Lector de códigos QR (escanear paquetes y el QR del punto al entregar)                       |
 | `CommunityToolkit.Mvvm`                         | 8.4.2    | MVVM (`ObservableObject`, `RelayCommand`)                                                 |
 
 Herramienta EF opcional. Sirve para generar los modelos a partir de la BD existente con `dotnet ef dbcontext scaffold`:
