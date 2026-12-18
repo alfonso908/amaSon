@@ -22,6 +22,42 @@ public sealed class DocumentosController(ServicioDocumentos documentos) : Contro
     [Permiso("documentos")]
     public Task<DocumentosDe> Listar([FromQuery] FiltroDocumentos filtro, CancellationToken ct) => documentos.ListarAsync(Yo, filtro, ct);
 
+    /// <summary>En qué carpeta se guarda solo cada tipo de archivo que genera la aplicación.</summary>
+    [HttpGet("destinos")]
+    [Permiso("documentos")]
+    public Task<List<DestinoArchivo>> Destinos([FromServices] ServicioArchivado archivado, CancellationToken ct) => archivado.DestinosAsync(ct);
+
+    [HttpPut("destinos/{clase}")]
+    [Permiso("documentos", NivelPermiso.Total)]
+    [Accion("cambiar_destino_archivos", "configuracion")]
+    public async Task<IActionResult> GuardarDestino(string clase, PeticionArchivar p, [FromServices] ServicioArchivado archivado, CancellationToken ct)
+    {
+        await archivado.GuardarDestinoAsync(Yo, clase, p, ct);
+        return NoContent();
+    }
+
+    [HttpGet("{id:int}/permisos")]
+    [Permiso("documentos", NivelPermiso.Editar)]
+    public Task<PermisosDeDocumento> Permisos(int id, CancellationToken ct) => documentos.PermisosAsync(Yo, id, ct);
+
+    [HttpPut("{id:int}/permisos")]
+    [Permiso("documentos", NivelPermiso.Editar)]
+    [Accion("compartir_documento", "documento")]
+    public async Task<IActionResult> Compartir(int id, PeticionCompartir p, CancellationToken ct)
+    {
+        await documentos.CompartirAsync(Yo, id, p, ct);
+        return NoContent();
+    }
+
+    [HttpDelete("{id:int}/permisos/{idPermiso:int}")]
+    [Permiso("documentos", NivelPermiso.Editar)]
+    [Accion("dejar_de_compartir_documento", "documento")]
+    public async Task<IActionResult> DejarDeCompartir(int id, int idPermiso, CancellationToken ct)
+    {
+        await documentos.DejarDeCompartirAsync(Yo, id, idPermiso, ct);
+        return NoContent();
+    }
+
     [HttpPost("carpetas")]
     [Permiso("documentos", NivelPermiso.Editar)]
     [Accion("crear_carpeta", "documento")]
@@ -113,7 +149,7 @@ public sealed class DocumentosController(ServicioDocumentos documentos) : Contro
 
 [ApiController]
 [Route("api/informes")]
-public sealed class InformesController(ServicioInformes informes) : ControllerBase
+public sealed class InformesController(ServicioInformes informes, ServicioArchivado archivado) : ControllerBase
 {
     [HttpGet]
     [Permiso("informes")]
@@ -129,6 +165,8 @@ public sealed class InformesController(ServicioInformes informes) : ControllerBa
     public async Task<IActionResult> Generar(PeticionInforme p, CancellationToken ct)
     {
         var id = await informes.GenerarAsync(User.IdUsuario()!.Value, p, ct);
+        var (csv, nombre) = await informes.CsvAsync(id, ct);
+        await archivado.GuardarAsync(User.IdUsuario()!.Value, "informe", Path.GetFileNameWithoutExtension(nombre), csv, nombre, CancellationToken.None);
         HttpContext.Items[ClavesContexto.IdAfectado] = (long)id;
         return StatusCode(201, new Creado(id));
     }

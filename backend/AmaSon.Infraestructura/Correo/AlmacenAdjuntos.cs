@@ -112,7 +112,8 @@ public sealed class AlmacenAdjuntos(IConfiguration config) : IAsyncDisposable
         }
         await ConFtpAsync(async ftp =>
         {
-            if (!await ftp.CreateDirectory(ruta, true, ct)) throw new IOException("No se ha podido crear la carpeta en el servidor FTP.");
+            // CreateDirectory devuelve false también cuando ya existe
+            if (!await ftp.CreateDirectory(ruta, true, ct) && !await ftp.DirectoryExists(ruta, ct)) throw new IOException("No se ha podido crear la carpeta en el servidor FTP.");
             return true;
         }, ct);
         AnotarCarpeta(ruta, true);

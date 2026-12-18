@@ -37,6 +37,7 @@ public static class DependenciasAplicacion
         servicios.AddScoped<Colaboradores.ServicioEmpresa>();
         servicios.AddScoped<Colaboradores.ServicioAltaPuntos>();
         servicios.AddScoped<Oficina.ServicioDocumentos>();
+        servicios.AddScoped<Oficina.ServicioArchivado>();
         servicios.AddScoped<Oficina.ServicioInformes>();
         servicios.AddScoped<Oficina.ServicioEmpleados>();
         servicios.AddScoped<Oficina.ServicioAjustes>();
@@ -50,6 +51,7 @@ public static class DependenciasAplicacion
         servicios.AddScoped<Tienda.ServicioPedidos>();
         servicios.AddScoped<Tienda.ServicioEnvios>();
         servicios.AddScoped<Marketplace.ServicioVendedores>();
+        servicios.AddScoped<Tienda.ServicioAvisos>();
         servicios.AddScoped<Marketplace.ServicioProductosVendedor>();
         servicios.AddScoped<Comun.BuzonEmpresa>();
         servicios.AddScoped<Comun.CorreoSistema>();

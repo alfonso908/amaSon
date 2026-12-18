@@ -1,6 +1,7 @@
 using AmaSon.Api.Middleware;
 using AmaSon.Api.Seguridad;
 using AmaSon.Aplicacion.Administracion;
+using AmaSon.Aplicacion.Oficina;
 using AmaSon.Aplicacion.Permisos;
 using Microsoft.AspNetCore.Mvc;
 
@@ -42,11 +43,9 @@ public sealed class AdminController(ServicioPanel panel) : ControllerBase
 }
 
 /// <summary>Pedidos, albaranes, facturas, pagos y comisiones de los puntos.</summary>
-public sealed record PeticionArchivar(int? Departamento, string? Carpeta);
-
 [ApiController]
 [Route("api/admin")]
-public sealed class AdminVentasController(ServicioPedidosAdmin pedidos, ServicioFacturas facturas, ServicioComisiones comisiones, AmaSon.Aplicacion.Reclamaciones.ServicioReclamaciones reclamaciones) : ControllerBase
+public sealed class AdminVentasController(ServicioPedidosAdmin pedidos, ServicioFacturas facturas, ServicioComisiones comisiones, AmaSon.Aplicacion.Reclamaciones.ServicioReclamaciones reclamaciones, ServicioArchivado archivado) : ControllerBase
 {
     private int Yo => User.IdUsuario()!.Value;
 
@@ -120,6 +119,7 @@ public sealed class AdminVentasController(ServicioPedidosAdmin pedidos, Servicio
     public async Task<Creado> CrearFactura(int id, CancellationToken ct)
     {
         var idFactura = await facturas.CrearAsync(id, ct);
+        await archivado.FacturaAsync(Yo, idFactura, ct: CancellationToken.None);
         HttpContext.Items[ClavesContexto.IdAfectado] = (long)idFactura;
         return new Creado(idFactura);
     }
@@ -131,7 +131,11 @@ public sealed class AdminVentasController(ServicioPedidosAdmin pedidos, Servicio
 
     [HttpGet("facturas/{id:int}")]
     [Permiso("facturas")]
-    public Task<FacturaDetalle> Factura(int id, CancellationToken ct) => facturas.DetalleAsync(id, ct);
+    public async Task<FacturaDetalle> Factura(int id, CancellationToken ct)
+    {
+        var f = await facturas.DetalleAsync(id, ct);
+        return f with { Archivo = await archivado.FacturaGuardadaAsync(f.Resumen.Numero, ct) };
+    }
 
     /// <summary>Buscar el cliente de una factura manual (nombre, NIF/CIF, correo o teléfono; 10 como mucho).</summary>
     [HttpGet("facturas/clientes")]
@@ -148,9 +152,12 @@ public sealed class AdminVentasController(ServicioPedidosAdmin pedidos, Servicio
     [HttpPost("facturas/manual")]
     [Permiso("facturas", NivelPermiso.Editar)]
     [Accion("crear_factura_manual", "factura")]
-    public async Task<Creado> CrearFacturaManual(PeticionFacturaManual p, CancellationToken ct)
+    public async Task<Creado> CrearFacturaManual(PeticionFacturaManual p, [FromServices] ServicioPermisos permisos, CancellationToken ct)
     {
-        var idFactura = await facturas.CrearManualAsync(User.IdUsuario()!.Value, p, ct);
+        var idFactura = await facturas.CrearManualAsync(Yo, p, ct);
+        // Elegir la carpeta pide poder editar archivos; guardarla en la de siempre, no
+        var elegido = p.Archivo is not null && await permisos.TieneAsync(Yo, "documentos", NivelPermiso.Editar, ct) ? p.Archivo : null;
+        await archivado.FacturaAsync(Yo, idFactura, elegido, CancellationToken.None);
         HttpContext.Items[ClavesContexto.IdAfectado] = (long)idFactura;
         return new Creado(idFactura);
     }
@@ -169,7 +176,7 @@ public sealed class AdminVentasController(ServicioPedidosAdmin pedidos, Servicio
     [Permiso("facturas")]
     [Permiso("documentos", NivelPermiso.Editar)]
     [Accion("archivar_factura", "documento")]
-    public async Task<IActionResult> Archivar(int id, PeticionArchivar p, [FromServices] AmaSon.Aplicacion.Oficina.ServicioDocumentos documentos, CancellationToken ct)
+    public async Task<IActionResult> Archivar(int id, PeticionArchivar p, [FromServices] ServicioDocumentos documentos, CancellationToken ct)
     {
         var (pdf, nombre) = await facturas.PdfAsync(id, ct);
         var idDocumento = await documentos.GuardarGeneradoAsync(User.IdUsuario()!.Value, Path.GetFileNameWithoutExtension(nombre), "factura",
@@ -185,6 +192,7 @@ public sealed class AdminVentasController(ServicioPedidosAdmin pedidos, Servicio
     public async Task<IActionResult> Anular(int id, CancellationToken ct)
     {
         await facturas.AnularAsync(id, ct);
+        await archivado.FacturaAsync(Yo, id, ct: CancellationToken.None);   // el PDF con el «ANULADA» es una versión nueva
         return NoContent();
     }
 
@@ -215,7 +223,12 @@ public sealed class AdminVentasController(ServicioPedidosAdmin pedidos, Servicio
     [HttpPost("recibos")]
     [Permiso("pagos", NivelPermiso.Editar)]
     [Accion("preparar_recibos", "pago")]
-    public Task<FicheroRecibos> PrepararRecibos(PeticionRecibos p, [FromServices] ServicioRecibos recibos, CancellationToken ct) => recibos.GenerarAsync(p.Fecha, ct);
+    public async Task<FicheroRecibos> PrepararRecibos(PeticionRecibos p, [FromServices] ServicioRecibos recibos, CancellationToken ct)
+    {
+        var f = await recibos.GenerarAsync(p.Fecha, ct);
+        await archivado.GuardarAsync(Yo, "recibos", Path.GetFileNameWithoutExtension(f.Nombre), System.Text.Encoding.UTF8.GetBytes(f.Xml), f.Nombre, CancellationToken.None);
+        return f;
+    }
 
     [HttpPost("pagos/{id:int}/devuelto")]
     [Permiso("pagos", NivelPermiso.Editar)]

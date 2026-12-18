@@ -149,3 +149,34 @@ public sealed class TiendaController(ServicioCatalogo catalogo, ServicioCarrito 
         return Ok();
     }
 }
+
+/// <summary>Los avisos de la propia cuenta (clientes y empresas): sus envíos, sus productos y su solicitud para vender.</summary>
+[ApiController]
+[Route("api/avisos")]
+[Authorize]
+public sealed class AvisosController(ServicioAvisos avisos) : ControllerBase
+{
+    private int Yo => User.IdUsuario()!.Value;
+
+    [HttpGet]
+    public Task<Aplicacion.Administracion.PaginaDe<Aplicacion.Administracion.AlertaVista>> Listar([FromQuery] bool sinLeer, [FromQuery] int pagina, CancellationToken ct) =>
+        avisos.ListarAsync(Yo, sinLeer, pagina, ct);
+
+    /// <summary>Cuántos quedan por leer, para el número del menú.</summary>
+    [HttpGet("sin-leer")]
+    public async Task<object> SinLeer(CancellationToken ct) => new { total = await avisos.SinLeerAsync(Yo, ct) };
+
+    [HttpPut("{id:int}/leida")]
+    public async Task<IActionResult> Leida(int id, PeticionLeida p, CancellationToken ct)
+    {
+        await avisos.MarcarLeidaAsync(Yo, id, p.Leida, ct);
+        return NoContent();
+    }
+
+    [HttpPut("leidas")]
+    public async Task<IActionResult> TodasLeidas(CancellationToken ct)
+    {
+        await avisos.MarcarTodasLeidasAsync(Yo, ct);
+        return NoContent();
+    }
+}

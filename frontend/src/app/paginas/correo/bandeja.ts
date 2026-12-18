@@ -1,12 +1,14 @@
 import { HttpClient } from '@angular/common/http';
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { mensajeDeError } from '../../core/errores';
 import { MensajeCorreo, ResumenMensaje } from '../../core/modelos';
 import { Aviso } from '../../ui/aviso';
 import { EstadoVista } from '../../ui/estado-vista';
+import { SesionServicio } from '../../core/sesion';
+import { DestinoArchivos } from '../admin/destino-archivos';
 import { CARPETAS, CarpetasCorreo, CorreoServicio, tamano } from './correo-comun';
 import { T, t } from '../../core/textos';
 
@@ -20,7 +22,7 @@ const RECIBIDOS = ['entrada', 'archivados', 'papelera'];
 @Component({
   selector: 'app-bandeja',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, RouterLink, Aviso, EstadoVista, CarpetasCorreo, T],
+  imports: [DatePipe, RouterLink, Aviso, DestinoArchivos, EstadoVista, CarpetasCorreo, T],
   template: `
     <div class="cabecera">
       <h1>{{ 'correo.titulo' | t }}</h1>
@@ -148,9 +150,27 @@ const RECIBIDOS = ['entrada', 'archivados', 'papelera'];
                         <button type="button" class="boton" (click)="descargar(a.id, a.nombre)">
                           {{ 'correo.descargar' | t: { nombre: a.nombre } }} <span class="secundario">({{ tamano(a.tamanoBytes) }})</span>
                         </button>
+                        @if (puedeArchivar && m.carpeta !== 'pendientes') {
+                          <button type="button" class="boton" [attr.aria-expanded]="archivando()?.id === a.id" (click)="elegirDestino(a)"
+                                  [attr.aria-label]="'correo.adjunto.guardar_de' | t: { nombre: a.nombre }">{{ 'correo.adjunto.guardar' | t }}</button>
+                        }
                       </li>
                     }
                   </ul>
+                  @if (archivando(); as a) {
+                    <section class="guardar" [attr.aria-label]="'correo.adjunto.guardar_de' | t: { nombre: a.nombre }">
+                      <p><strong>{{ 'correo.adjunto.guardar_de' | t: { nombre: a.nombre } }}</strong></p>
+                      <app-destino-archivos #destino id="adjunto-destino" />
+                      @if (errorArchivo()) {<p class="error-campo" role="alert">{{ errorArchivo() }}</p>}
+                      <div class="botones">
+                        <button type="button" class="boton boton--oscuro" [disabled]="guardando()" (click)="archivar(a)">{{ (guardando() ? 'comun.guardando' : 'correo.adjunto.guardar_aqui') | t }}</button>
+                        <button type="button" class="boton" (click)="archivando.set(null)">{{ 'oficina.documentos.cancelar' | t }}</button>
+                      </div>
+                    </section>
+                  }
+                  @if (archivado(); as texto) {
+                    <p role="status">{{ texto }} <a routerLink="/admin/documentos">{{ 'archivos.destino.ir' | t }}</a></p>
+                  }
                 }
 
                 @if (puedeResponder(m) || recibido(m) || enEnviados(m)) {
@@ -233,7 +253,11 @@ const RECIBIDOS = ['entrada', 'archivados', 'papelera'];
     .hilo details .cuerpo { padding: 0.75rem; }
     .cuerpo { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: inherit; font-size: 1rem; line-height: 1.6; }
     h3 { margin: 0; }
-    .adjuntos { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+    .adjuntos { display: grid; gap: 0.5rem; }
+    .adjuntos li, .botones { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+    .guardar { display: grid; gap: 0.75rem; padding: 0.75rem 0; border-block: 1px solid var(--borde); }
+    .guardar p { margin: 0; overflow-wrap: anywhere; }
+    .error-campo { color: var(--error); font-weight: 500; }
     .acciones { display: flex; flex-wrap: wrap; gap: 0.5rem; padding-top: 0.5rem; border-top: 1px solid var(--borde); }
     .volver { display: none; }
     .nada { padding: 2rem 1rem; border: 1px dashed var(--borde); border-radius: var(--radio-panel); text-align: center; }
@@ -272,6 +296,14 @@ export class Bandeja {
   protected readonly errorAccion = signal<string | null>(null);
   protected readonly revisando = signal(false);
 
+  /** Guardar un adjunto en Archivos: el elegido, y lo que ha pasado. */
+  protected readonly puedeArchivar = inject(SesionServicio).tienePermiso('documentos', 'editar');
+  protected readonly archivando = signal<{ id: number; nombre: string } | null>(null);
+  protected readonly guardando = signal(false);
+  protected readonly archivado = signal<string | null>(null);
+  protected readonly errorArchivo = signal<string | null>(null);
+  private readonly destino = viewChild<DestinoArchivos>('destino');
+
   protected readonly nombreCarpeta = computed(() => t(CARPETAS.find((c) => c.ruta === this.carpeta())?.texto ?? 'correo.carpeta.entrada'));
   protected readonly enviado = computed(() => this.carpeta() === 'enviados' || this.carpeta() === 'borradores');
 
@@ -307,6 +339,8 @@ export class Bandeja {
     const id = this.id();
     this.mensaje.set(null);
     this.hilo.set([]);
+    this.archivando.set(null);
+    this.archivado.set(null);
     this.errorAccion.set(null);
     if (!id) return;
     this.correo.aviso.set(null);
@@ -365,6 +399,28 @@ export class Bandeja {
       await this.correo.descargar(id, nombre);
     } catch (e) {
       this.errorAccion.set(mensajeDeError(e, t('correo.error.adjunto')));
+    }
+  }
+
+  protected elegirDestino(a: { id: number; nombre: string }): void {
+    this.errorArchivo.set(null);
+    this.archivado.set(null);
+    this.archivando.set(this.archivando()?.id === a.id ? null : a);
+  }
+
+  protected async archivar(a: { id: number; nombre: string }): Promise<void> {
+    const destino = this.destino()?.valor();
+    if (!destino) return;
+    this.guardando.set(true);
+    this.errorArchivo.set(null);
+    try {
+      await firstValueFrom(this.http.post(`/api/correo/adjuntos/${a.id}/archivar`, destino));
+      this.archivando.set(null);
+      this.archivado.set(t('correo.adjunto.guardado', { nombre: a.nombre, carpeta: destino.carpeta || t('archivos.destino.principal') }));
+    } catch (e) {
+      this.errorArchivo.set(mensajeDeError(e));
+    } finally {
+      this.guardando.set(false);
     }
   }
 

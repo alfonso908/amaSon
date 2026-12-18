@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { AlertaVista, PanelServicio, cifrasDe } from '../../core/panel';
+import { AlertaVista, PanelServicio, cifrasDe, textoAlerta } from '../../core/panel';
 import { categoriasVisibles, rutaCategoria, ubicar } from '../../core/secciones';
 import { SesionServicio } from '../../core/sesion';
 import { T, TextosServicio, t } from '../../core/textos';
@@ -22,18 +22,8 @@ interface Resultado {
   estado: string | null;
 }
 
-/** El aviso en el idioma de quien lo lee si su clave tiene texto; si no, el que guardó la base de datos. */
-export function textoAlerta(a: AlertaVista): string {
-  if (!a.claveTexto) return a.mensaje;
-  let parametros: Record<string, string | number> = {};
-  try {
-    parametros = a.parametros ? JSON.parse(a.parametros) : {};
-  } catch {
-    return a.mensaje;
-  }
-  const texto = t(a.claveTexto, parametros);
-  return texto === a.claveTexto ? a.mensaje : texto;
-}
+/** Se usa también fuera de la oficina: está en core/panel. */
+export { textoAlerta };
 
 /** Buscador general: lleva a /admin/buscar?q=… */
 @Component({

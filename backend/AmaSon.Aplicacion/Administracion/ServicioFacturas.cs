@@ -17,7 +17,8 @@ public sealed record PagoAdmin(
 
 public sealed record FacturaDetalle(
     FacturaAdmin Resumen, ClienteBreve Cliente, decimal BaseImponible, decimal Iva, List<LineaFacturaVista> Lineas,
-    List<PagoAdmin> Pagos, decimal Cobrado, decimal Pendiente, bool PuedeAnular, bool PuedeRegistrarPago);
+    List<PagoAdmin> Pagos, decimal Cobrado, decimal Pendiente, bool PuedeAnular, bool PuedeRegistrarPago,
+    Oficina.SitioArchivo? Archivo = null);
 
 public sealed record PeticionPagoFactura(decimal Importe, string? Metodo);
 
@@ -28,7 +29,8 @@ public sealed record LineaManual(string? Concepto, decimal Cantidad, decimal Pre
 /// <param name="Precio">Sin IVA.</param>
 public sealed record ConceptoFactura(string Tipo, string Concepto, string? Detalle, decimal Precio, decimal IvaPorcentaje);
 
-public sealed record PeticionFacturaManual(int IdCliente, string FormaPago, List<LineaManual>? Lineas, string? Observaciones);
+/// <param name="Archivo">Dónde guardar el PDF, si no se quiere en la carpeta de siempre.</param>
+public sealed record PeticionFacturaManual(int IdCliente, string FormaPago, List<LineaManual>? Lineas, string? Observaciones, Oficina.PeticionArchivar? Archivo = null);
 
 public sealed record FiltroPagos(string? Estado, string? Metodo, string? Origen, int Pagina = 1);
 

@@ -28,6 +28,7 @@ import { tamano } from './paginas/correo/correo-comun';
 import { rellenar, t, TextosServicio } from './core/textos';
 import { cif, codigoPostal, correo, dia, dni, fecha, maximo, numero, obligatorio, periodo, revisar, telefono } from './core/validar';
 import { Informes, reglasAjuste } from './paginas/oficina';
+import { DestinoArchivos } from './paginas/admin/destino-archivos';
 import { errorAdjuntos } from './paginas/correo/escribir';
 import { errorFotos, Vender } from './paginas/vendedor';
 import { Enviar, precioEnvio } from './paginas/enviar';
@@ -427,6 +428,43 @@ describe('Escaparate', () => {
 
     expect(JSON.parse(localStorage.getItem('amason.carrito')!).map((l: { idProducto: number; cantidad: number }) => [l.idProducto, l.cantidad])).toEqual([[2, 1], [4, 1]]);
     expect(pagina.querySelector('.varios a')).not.toBeNull();
+  });
+});
+
+describe('Elegir dónde se guarda un archivo', () => {
+  it('propone la carpeta de siempre y deja elegida la que se crea', async () => {
+    configurar(perfil({}));
+    const control = TestBed.inject(HttpTestingController);
+    const f = TestBed.createComponent(DestinoArchivos);
+    const pagina = f.nativeElement as HTMLElement;
+    const archivos = (carpetas: string[]) => ({ departamentos: [{ id: 6, nombre: 'Contabilidad' }], veTodos: true, departamento: 6, carpetas });
+    f.componentRef.setInput('inicial', { departamento: 6, carpeta: 'Facturas' });
+    f.detectChanges();
+    control.expectOne('/api/documentos?departamento=6').flush(archivos([]));
+    await f.whenStable();
+    f.detectChanges();
+    expect(f.componentInstance.valor()).toEqual({ departamento: 6, carpeta: 'Facturas' });
+
+    const boton = () => pagina.querySelector<HTMLButtonElement>('button')!;
+    boton().click();
+    await f.whenStable();
+    f.detectChanges();
+    const nombre = pagina.querySelector<HTMLInputElement>('#destino-nueva')!;
+    nombre.value = '../otra';
+    nombre.dispatchEvent(new Event('input'));
+    boton().click();   // no se pide nada a la API: control.verify lo comprueba
+    control.verify();
+    nombre.value = '2026';
+    nombre.dispatchEvent(new Event('input'));
+    boton().click();
+    const alta = control.expectOne('/api/documentos/carpetas');
+    expect(alta.request.body).toEqual({ departamento: 6, carpeta: 'Facturas', nombre: '2026' });
+    alta.flush(null);
+    await new Promise((r) => setTimeout(r));
+    control.expectOne('/api/documentos?departamento=6').flush(archivos(['Facturas', 'Facturas/2026']));
+    await f.whenStable();
+    f.detectChanges();
+    expect(f.componentInstance.valor()).toEqual({ departamento: 6, carpeta: 'Facturas/2026' });
   });
 });
 

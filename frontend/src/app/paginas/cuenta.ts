@@ -3,6 +3,7 @@ import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { AvisosServicio } from '../core/avisos';
 import { SesionServicio } from '../core/sesion';
 import { mensajeDeError } from '../core/errores';
 import { PaqueteResumen } from '../core/modelos';
@@ -29,6 +30,7 @@ import { T, t } from '../core/textos';
         @if (p.idCliente) {
           <nav class="accesos" [attr.aria-label]="'cuenta.accesos' | t">
             <a routerLink="/cuenta/pedidos" class="boton boton--oscuro">{{ 'mis_pedidos.titulo' | t }}</a>
+            <a routerLink="/cuenta/avisos" class="boton">{{ 'avisos.titulo' | t }}@if (avisos.sinLeer(); as n) { <span class="contador">{{ n }}<span class="solo-lectores"> {{ 'avisos.sin_leer_menu' | t }}</span></span> }</a>
             <a routerLink="/productos" class="boton">{{ 'cuenta.ir_tienda' | t }}</a>
             <a routerLink="/enviar" class="boton">{{ 'enviar.titulo' | t }}</a>
             @if (p.esEmpresa) {
@@ -122,6 +124,7 @@ import { T, t } from '../core/textos';
     .pagina { padding-block: 2.5rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
     .cabecera { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; }
     h1 { margin: 0; }
+    .contador { margin-left: 0.375rem; min-width: 1.5rem; padding: 0 0.375rem; border-radius: 999px; background: var(--lima); color: var(--verde-oscuro); font-size: var(--t-s); font-weight: 700; text-align: center; }
     .accesos { display: flex; flex-wrap: wrap; gap: 0.75rem; }
     .filtros { display: flex; flex-wrap: wrap; gap: 1rem; margin-bottom: 0.75rem; }
     .filtros__campo { display: grid; gap: 0.375rem; flex: 1 1 14rem; max-width: 24rem; }
@@ -131,6 +134,7 @@ import { T, t } from '../core/textos';
 })
 export class Cuenta {
   protected readonly sesion = inject(SesionServicio);
+  protected readonly avisos = inject(AvisosServicio);
   private readonly http = inject(HttpClient);
   private readonly confirmacion = inject(Confirmacion);
   protected readonly paquetes = signal<PaqueteResumen[]>([]);

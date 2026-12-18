@@ -113,6 +113,7 @@ public sealed class ServicioReclamaciones(AmasonContext bd, AlmacenAdjuntos alma
             referencia = (await ReferenciasAsync(p.IdCliente, ct)).FirstOrDefault(r => r.IdPaquete == p.IdPaquete && r.IdPedido == p.IdPedido)
                 ?? throw new ExcepcionNegocio(409, "Ese pedido o paquete no es del cliente que reclama.");
 
+        var carpeta = Oficina.ServicioDocumentos.Ruta(p.IdDepartamento, (await Oficina.ServicioArchivado.DestinoAsync(bd, "reclamacion", ct)).Carpeta);
         var ahora = DateTime.Now;
         for (var intento = 1; ; intento++)
         {
@@ -125,7 +126,7 @@ public sealed class ServicioReclamaciones(AmasonContext bd, AlmacenAdjuntos alma
             };
             var texto = Documento(reclamacion, cliente, departamento.Nombre, referencia?.NumeroSeguimiento, NombreDe(empleado.IdUsuarioNavigation));
             using var contenido = new MemoryStream([.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes(texto)]);
-            var ruta = await almacen.GuardarAsync(contenido, "reclamacion.txt", ct, "documentos");
+            var ruta = await almacen.GuardarAsync(contenido, "reclamacion.txt", ct, carpeta);
             var nombre = $"Reclamación {numero} - {cliente.Nombre}";
             reclamacion.IdDocumentoNavigation = new Documento
             {
