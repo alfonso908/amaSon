@@ -365,3 +365,9 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - Al registrarse una empresa o un proveedor, y al pedir vender después, reciben una alerta todos los trabajadores que pueden aprobarla (permiso `empresas` para editar), no un departamento: ventas y administración tienen ese permiso y una alerta solo va a uno. Es de tipo `cambio_datos` porque el ENUM de alerta no tiene otro mejor y no se toca el esquema.
 - El panel del día cuenta las empresas por aprobar, así que no se pierden aunque alguien marque la alerta como leída.
 - Una empresa que no pide vender también se aprueba en «Empresas vendedoras»: se une a su empresa colaboradora, que antes solo se hacía con `vincular-empresa`. No se puede rechazar, porque no hay dónde guardarlo; si no es de fiar, se da de baja en Empresas.
+
+## Envíos a cuenta de la empresa (18/12)
+
+- Las empresas con cobro acumulado (lo activa la oficina en su ficha, con su día de cobro) pueden contratar envíos sin pagar en el momento. Las demás pagan con tarjeta: si no, cualquiera podría registrarse y enviar sin pagar.
+- El pago se guarda como `transferencia` pendiente con la fecha del próximo día de cobro. La empresa puede adelantarlo con tarjeta cuando quiera; si el banco no acepta la tarjeta, sigue pendiente para su día. Vale también para los pedidos con pago en una fecha.
+- Todavía no se cobra solo: no hay dónde guardar el IBAN ni el permiso para domiciliar. Llegado el día, la oficina lo marca como pagado en Pagos.

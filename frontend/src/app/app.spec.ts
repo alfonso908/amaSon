@@ -647,6 +647,25 @@ describe('Enviar un paquete', () => {
     control.expectNone((r) => r.method === 'POST');
     for (const id of ['e-tamano', 'e-peso', 'd-nombre', 'd-cp', 'e-dia', 'e-franja']) expect(html.querySelector('#' + id)!.getAttribute('aria-invalid')).withContext(id).toBe('true');
     expect(html.querySelector('#o-dir')!.hasAttribute('aria-invalid')).toBeFalse();
+    expect(html.querySelector('[name=aCuenta]')).toBeNull();   // sin cobro acumulado, solo con tarjeta
+  });
+
+  it('una empresa con cobro acumulado puede cargarlo a su cuenta', async () => {
+    configurar(perfil({ rol: 'cliente', esEmpleado: false, idCliente: 4, permisos: [] }));
+    const control = TestBed.inject(HttpTestingController);
+    const f = TestBed.createComponent(Enviar);
+    f.detectChanges();
+    control.expectOne('/api/tienda/envios/opciones').flush({
+      tarifas: [], costeRecogida: 0, ivaPorcentaje: 21, almacen: null, recogidaDesde: dia(1), recogidaHasta: dia(14), nombre: 'Moda Sur', telefono: null, direcciones: [], cobroACuenta: dia(5),
+    });
+    await new Promise((r) => setTimeout(r));
+    f.detectChanges();
+    const html = f.nativeElement as HTMLElement;
+    const boton = () => html.querySelector('aside button')!.textContent!.trim();
+    const antes = boton();
+    html.querySelectorAll<HTMLInputElement>('[name=aCuenta]')[1].click();
+    f.detectChanges();
+    expect(boton()).not.toBe(antes);
   });
 });
 

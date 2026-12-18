@@ -141,6 +141,45 @@ public class EnviosTests(ApiAmason api) : IClassFixture<ApiAmason>
     }
 
     [FactBd]
+    public async Task Una_empresa_con_cobro_acumulado_lo_carga_a_su_cuenta_y_puede_adelantarlo_con_tarjeta()
+    {
+        using var ambito = api.Services.CreateScope();
+        var s = ambito.ServiceProvider;
+        var bd = s.GetRequiredService<AmasonContext>();
+        await using var transaccion = await bd.Database.BeginTransactionAsync();
+        const int ModaSur = 14, LibrosNorte = 15;   // acumulado el día 5; inmediato
+        var envios = s.GetRequiredService<ServicioEnvios>();
+        var pedidos = s.GetRequiredService<ServicioPedidos>();
+        var empresa = s.GetRequiredService<ServicioEmpresa>();
+        Assert.Null((await envios.OpcionesAsync(LibrosNorte)).CobroACuenta);
+        foreach (var otro in new[] { LibrosNorte, Lucia })
+            Assert.Equal(403, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => envios.CrearAsync(otro, Regalo() with { ACuenta = true }))).Estado);
+
+        var cobro = (await envios.OpcionesAsync(ModaSur)).CobroACuenta!.Value;
+        Assert.True(cobro > Hoy && cobro.Day == 5);
+        var antes = (await empresa.FacturasAsync(ModaSur)).Pendiente;
+        var creado = await envios.CrearAsync(ModaSur, Regalo() with { ACuenta = true });
+        bd.ChangeTracker.Clear();
+        async Task<(string, string, DateOnly?)> Pago() => await bd.Pago.AsNoTracking().Where(p => p.IdPedido == creado.IdPedido)
+            .Select(p => new ValueTuple<string, string, DateOnly?>(p.Metodo, p.Estado, p.FechaPrevista)).SingleAsync();
+        Assert.Null(creado.Pago);
+        Assert.Equal(("transferencia", "pendiente", cobro), await Pago());
+        Assert.Equal("en_curso", await bd.Pedido.Where(p => p.IdPedido == creado.IdPedido).Select(p => p.Estado).SingleAsync());   // ya entra en el reparto
+        Assert.Equal(antes + 5.45m, (await empresa.FacturasAsync(ModaSur)).Pendiente);
+
+        async Task<int> Avisos() => await bd.Alerta.CountAsync(a => a.Mensaje.StartsWith($"Pedido {creado.IdPedido}:"));
+        Assert.Equal(1, await Avisos());
+        await pedidos.PagarAsync(ModaSur, creado.IdPedido);
+        await PagarAsync(pedidos, bd, creado.IdPedido, "0190");
+        Assert.Equal(("transferencia", "pendiente", cobro), await Pago());   // el banco no acepta la tarjeta: sigue a cuenta
+        await pedidos.PagarAsync(ModaSur, creado.IdPedido);
+        await PagarAsync(pedidos, bd, creado.IdPedido);
+        Assert.Equal(("tarjeta", "pagado", cobro), await Pago());
+        Assert.Equal(antes, (await empresa.FacturasAsync(ModaSur)).Pendiente);
+        Assert.Equal(1, await Avisos());   // a logística no se le avisa dos veces
+    }
+
+    [FactBd]
     public async Task Las_recogidas_de_la_manana_van_primero_y_las_de_la_tarde_al_final()
     {
         using var ambito = api.Services.CreateScope();

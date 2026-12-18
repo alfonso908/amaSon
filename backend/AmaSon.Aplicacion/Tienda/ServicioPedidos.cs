@@ -262,13 +262,16 @@ public sealed class ServicioPedidos(
             t.CodigoRespuesta = r.CodigoRespuesta;
             t.CodigoAutorizacion = r.CodigoAutorizacion;
             t.DatosRespuesta = r.Json;
-            t.IdPagoNavigation.Estado = r.Autorizada ? "pagado" : "fallido";
+            // Un pago a cuenta que la empresa adelanta con tarjeta: si el banco no lo acepta, sigue pendiente para su día de cobro
+            var aCuenta = t.IdPagoNavigation.Metodo == "transferencia";
+            t.IdPagoNavigation.Estado = r.Autorizada ? "pagado" : aCuenta ? "pendiente" : "fallido";
+            if (r.Autorizada) t.IdPagoNavigation.Metodo = "tarjeta";
             t.IdPagoNavigation.ReferenciaRedsys = r.Orden;
             t.IdPagoNavigation.Fecha = DateTime.Now;
             // Un envío pagado queda confirmado: no hay stock que revisar y ya puede entrar en una ruta
             if (r.Autorizada && await bd.Pedido.FirstOrDefaultAsync(x => x.IdPedido == idPedido && x.Tipo == "envio" && x.Estado == "pendiente", ct) is { } envio)
                 envio.Estado = "en_curso";
-            if (r.Autorizada) await AvisarLogisticaAsync(idPedido, ct);
+            if (r.Autorizada && !aCuenta) await AvisarLogisticaAsync(idPedido, ct);   // a cuenta ya se avisó al crearlo
             await bd.SaveChangesAsync(ct);
             if (r.Autorizada) await Cobros.CerrarFacturaSiPagadaAsync(bd, idPedido, ct);
         }
@@ -283,7 +286,7 @@ public sealed class ServicioPedidos(
     /// Aviso en la campana de logística por cada paquete de un pedido que ya se puede preparar: el número de seguimiento
     /// y, si sale del almacén de un vendedor o de casa de un particular, que hay que pasar a recogerlo. No guarda: lo hace quien llama.
     /// </summary>
-    private async Task AvisarLogisticaAsync(int idPedido, CancellationToken ct)
+    internal async Task AvisarLogisticaAsync(int idPedido, CancellationToken ct)
     {
         var departamento = await bd.Departamento
             .Where(d => bd.Configuracion.Any(c => c.Clave == "departamento_alertas_reparto" && c.Valor == d.Nombre))
@@ -484,11 +487,15 @@ public sealed class ServicioPedidos(
         return redsys.FormularioPago(t.DsOrder, pago.Importe, concepto);
     }
 
-    /// <summary>El pago con tarjeta que se puede hacer ahora: el primero sin cobrar cuya fecha ya ha llegado.</summary>
+    /// <summary>
+    /// El pago que se puede hacer ahora con tarjeta: el primero sin cobrar cuya fecha ya ha llegado. Los que se cobran
+    /// por el banco en una fecha se pueden adelantar cuando se quiera.
+    /// </summary>
     internal static Pago? PagoQueToca(IEnumerable<Pago> pagos)
     {
         var hoy = DateOnly.FromDateTime(DateTime.Today);
-        return pagos.Where(x => x.Metodo == "tarjeta" && x.Estado is "pendiente" or "fallido" && (x.FechaPrevista is null || x.FechaPrevista <= hoy))
+        return pagos.Where(x => x.Estado is "pendiente" or "fallido"
+                && (x.Metodo == "transferencia" || (x.Metodo == "tarjeta" && (x.FechaPrevista is null || x.FechaPrevista <= hoy))))
             .OrderBy(x => x.NumeroPlazo ?? 0).ThenBy(x => x.IdPago).FirstOrDefault();
     }
 

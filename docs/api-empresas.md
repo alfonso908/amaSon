@@ -44,6 +44,7 @@ Las empresas que venden en amaSón, y las que usan su logística, pueden conecta
 - `contenido`: carta, regalo u otro. Una carta lleva una tarifa de tipo carta; lo demás, de tipo paquete.
 - Sin `fechaRecogida` ni `franjaRecogida` (manana o tarde), la empresa lleva el paquete al almacén.
 - La respuesta trae `idPedido`. El envío se paga con tarjeta en la web, en **Mis pedidos**: hasta entonces logística no recibe el aviso ni entra en una ruta.
+- Con `"aCuenta": true` se carga a la cuenta de la empresa: entra en el reparto ya y queda pendiente hasta su día de cobro. Solo para empresas con cobro acumulado (si no, 403); `cobroACuenta`, en las opciones, dice qué día sería. Hasta ese día se puede pagar con tarjeta en **Mis pedidos**.
 
 ## Novedades
 

@@ -8,6 +8,7 @@ public sealed record FacturaEmpresa(
     int Id, string Numero, DateOnly Fecha, decimal Total, decimal Pagado, string FormaPago, DateOnly? Vencimiento, string Estado);
 
 /// <param name="Modalidad">inmediato (cada factura se paga sola) o acumulado (las pendientes se cobran juntas el día de cobro).</param>
+/// <param name="Pendiente">Lo que queda por pagar de las facturas y de los envíos cargados a su cuenta, que no llevan factura.</param>
 /// <param name="ProximoCobro">Con cobro acumulado, la próxima fecha en la que se cobrará todo lo pendiente.</param>
 public sealed record FacturasEmpresa(string Modalidad, int? DiaCobro, DateOnly? ProximoCobro, decimal Pendiente, List<FacturaEmpresa> Facturas);
 
@@ -54,6 +55,8 @@ public sealed class ServicioEmpresa(AmasonContext bd)
                 f.Pago.Where(p => p.Estado == "pagado").Sum(p => (decimal?)p.Importe) ?? 0, f.FormaPago, f.FechaVencimiento, f.Estado))
             .ToListAsync(ct);
         var pendiente = facturas.Where(f => f.Estado is "pendiente" or "vencida").Sum(f => Math.Max(0, f.Total - f.Pagado));
+        pendiente += await bd.Pago.Where(p => p.Estado == "pendiente" && p.Metodo == "transferencia" && p.IdPedidoNavigation!.Tipo == "envio"
+            && p.IdPedidoNavigation.IdCliente == cliente.IdCliente && p.IdPedidoNavigation.Estado != "cancelado").SumAsync(p => (decimal?)p.Importe, ct) ?? 0;
         var acumulado = cliente.ModalidadPago == "acumulado" && cliente.DiaCobro is not null;
         return new FacturasEmpresa(cliente.ModalidadPago, cliente.DiaCobro,
             acumulado ? ProximoCobro(DateOnly.FromDateTime(DateTime.Now), cliente.DiaCobro!.Value) : null, pendiente, facturas);
