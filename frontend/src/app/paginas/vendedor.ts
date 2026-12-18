@@ -29,11 +29,11 @@ interface SolicitudVenta {
 interface Foto {
   id: number;
   url: string;
-  /** Lado del producto (de ellas sale el modelo 3D) o null si es una foto más. */
+  /** Lado del producto o null si es una foto más. */
   vista: Vista | null;
 }
 
-/** Las cuatro fotos que hacen falta para generar el modelo 3D del producto. */
+/** Los lados del producto: la foto de delante es obligatoria y es la que sale en la tienda. */
 const VISTAS = ['delante', 'detras', 'arriba', 'abajo'] as const;
 type Vista = (typeof VISTAS)[number];
 
@@ -179,7 +179,7 @@ const fichaVacia = () => ({
                   </fieldset>
                   <fieldset>
                     <legend>{{ 'vender.vistas' | t }}</legend>
-                    <p class="pequeno secundario" id="v-vistas-ayuda">{{ 'vender.vistas.ayuda' | t }}</p>
+                    <p class="pequeno secundario" id="v-vistas-ayuda">{{ 'vender.vistas.consejo' | t }}</p>
                     <div class="vistas">
                       @for (v of vistas; track v) {
                         <div class="campo vista">
@@ -427,10 +427,10 @@ export class Vender {
       stock: revisar(f.stock, obligatorio, numero({ min: 0, max: 100_000 })), pesoKg: revisar(f.pesoKg, obligatorio, numero({ min: 0.01, max: 9999.99, decimales: 2 })),
       fotos: errorFotos(fotos, VISTAS.length + this.otrasFotos().length), origen: f.origenEnvio ? null : t('vender.origen.falta'),
       ...Object.fromEntries(this.medidas.map((m) => [m, revisar(f[m], obligatorio, numero({ min: 0.1, max: 9999.99, decimales: 2 }))])),
-      // Las cuatro fotos son obligatorias: sin ellas no se puede generar el modelo 3D
+      // Solo es obligatoria la de delante, que es la que sale en la tienda
       ...Object.fromEntries(VISTAS.map((v) => {
         const elegida = this.vistasElegidas[v];
-        const error = elegida ? errorFotos([elegida]) : this.fotoDe(v) ? null : t('vender.vista.falta');
+        const error = elegida ? errorFotos([elegida]) : v !== 'delante' || this.fotoDe(v) ? null : t('vender.vista.falta');
         return ['vista_' + v, error];
       })),
     });

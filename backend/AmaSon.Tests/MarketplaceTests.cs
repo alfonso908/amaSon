@@ -4,6 +4,7 @@ using AmaSon.Aplicacion.Administracion;
 using AmaSon.Aplicacion.Comun;
 using AmaSon.Aplicacion.Logistica;
 using AmaSon.Aplicacion.Marketplace;
+using AmaSon.Aplicacion.Registro;
 using AmaSon.Aplicacion.Tienda;
 using AmaSon.Dominio.Entidades;
 using AmaSon.Infraestructura.Datos;
@@ -16,7 +17,7 @@ namespace AmaSon.Tests;
 public sealed class MarketplaceTests : IDisposable
 {
     private const int Vendedora = 50, OtraVendedora = 51, Oficina = ApiEnMemoria.UsuarioEmpleado;
-    private static readonly byte[] Png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==");
+    private static readonly byte[] Png = FotosProductoTests.Foto((x, y) => x is > 0.3 and < 0.7 && y is > 0.2 and < 0.8);
     private readonly ApiEnMemoria api = new ApiEnMemoria().Sembrar();
     private readonly AmasonContext bd;
 
@@ -55,6 +56,33 @@ public sealed class MarketplaceTests : IDisposable
     private static async Task<int> Estado(Func<Task> hacer) => (await Assert.ThrowsAsync<ExcepcionNegocio>(hacer)).Estado;
 
     [Fact]
+    public async Task Quien_puede_aprobar_recibe_el_aviso_y_una_empresa_que_no_vende_tambien_se_aprueba()
+    {
+        const int Ventas = 60, SoloLee = 61, DeBaja = 62;
+        var permiso = new Permiso { Codigo = "empresas", Modulo = "ventas", Descripcion = "Empresas" };
+        foreach (var (id, nivel, activo) in new[] { (Ventas, "editar", true), (SoloLee, "leer", true), (DeBaja, "total", false) })
+        {
+            bd.Usuario.Add(new Usuario { IdUsuario = id, Nombre = "Trabajador " + id, PasswordHash = "x", IdRol = 7, Activo = activo });
+            bd.UsuarioPermiso.Add(new UsuarioPermiso { IdUsuario = id, IdPermisoNavigation = permiso, Nivel = nivel });
+        }
+        bd.SaveChanges();
+        Assert.Equal(2, (await Servicio<ServicioPanel>().PanelAsync(Ventas)).EmpresasPorAprobar);   // las dos cuentas, sin pedir nada todavía
+
+        await Vendedores.SolicitarAsync(Vendedora, Peticion());
+        var aviso = await bd.Alerta.AsNoTracking().SingleAsync(a => a.ClaveTexto == "alerta.empresa_vender");
+        Assert.Equal((Ventas, "Empresa 50 pide vender en la tienda y espera tu aprobación."), (aviso.IdUsuario, aviso.Mensaje));
+
+        var pendientes = await Vendedores.ListarAsync("pendiente");
+        Assert.Null(pendientes.Single(v => v.Id == OtraVendedora).Descripcion);
+        Assert.Equal("Ropa de trabajo", pendientes.Single(v => v.Id == Vendedora).Descripcion);
+        await Vendedores.AprobarAsync(OtraVendedora, Oficina);
+        Assert.Equal(1, await bd.Empresa.CountAsync(e => e.IdCliente == OtraVendedora));
+        Assert.Equal(403, await Estado(() => Productos.ListarAsync(OtraVendedora)));   // ve sus paquetes, pero no vende
+        Assert.DoesNotContain(await Vendedores.ListarAsync("pendiente"), v => v.Id == OtraVendedora);
+        Assert.Equal(1, (await Servicio<ServicioPanel>().PanelAsync(Ventas)).EmpresasPorAprobar);
+    }
+
+    [Fact]
     public async Task Solo_vende_la_empresa_que_lo_pide_y_se_aprueba()
     {
         Assert.Equal(403, await Estado(() => Vendedores.SolicitarAsync(ApiEnMemoria.UsuarioCliente, Peticion())));   // un particular no
@@ -89,8 +117,16 @@ public sealed class MarketplaceTests : IDisposable
         Assert.Equal(404, await Estado(() => Productos.ActivarAsync(Vendedora, 1, false)));   // uno de amaSón
 
         var catalogo = Servicio<ServicioCatalogo>();
-        Assert.Equal("Empresa 50", (await catalogo.FichaAsync(id, null)).Vendedor);
-        Assert.Null((await catalogo.FichaAsync(1, null)).Vendedor);
+        var deLaVendedora = (await catalogo.FichaAsync(id, null)).Producto;
+        Assert.Equal("Empresa 50", deLaVendedora.Proveedor);
+        Assert.Equal((1, "amaSón"), ((await catalogo.FichaAsync(1, null)).Producto.IdProveedor, (await catalogo.FichaAsync(1, null)).Producto.Proveedor));
+
+        // Filtrando por un proveedor solo salen sus productos
+        await Productos.CrearAsync(OtraVendedora, Chaleco());
+        var suyos = await api.CreateClient().GetFromJsonAsync<PaginaProductos>($"/api/tienda/productos?proveedor={deLaVendedora.IdProveedor}");
+        Assert.Equal(("Empresa 50", id), (suyos!.Proveedor, Assert.Single(suyos.Productos).Id));
+        Assert.DoesNotContain((await catalogo.BuscarAsync(new(Proveedor: 1))).Productos, p => p.IdProveedor != 1);
+        Assert.Null((await catalogo.BuscarAsync(new(Proveedor: 999))).Proveedor);
 
         await Productos.ActivarAsync(Vendedora, id, false);
         Assert.Equal(404, await Estado(() => catalogo.FichaAsync(id, null)));
@@ -118,7 +154,11 @@ public sealed class MarketplaceTests : IDisposable
         var web = api.CreateClient();
         var r = await web.GetAsync(una.Url);
         Assert.Equal((HttpStatusCode.OK, "image/png"), (r.StatusCode, r.Content.Headers.ContentType!.MediaType));
-        Assert.Equal(Png, await r.Content.ReadAsByteArrayAsync());
+        // Se guarda sin el fondo: la esquina, transparente; el producto, igual
+        using (var guardada = SkiaSharp.SKBitmap.Decode(await r.Content.ReadAsByteArrayAsync()))
+            Assert.Equal((0, 255), (guardada.GetPixel(0, 0).Alpha, guardada.GetPixel(100, 100).Alpha));
+        var conEscena = FotosProductoTests.Foto((x, y) => (int)(x * 20 + y * 7) % 3 == 0);
+        Assert.Equal(400, await Estado(() => Productos.SubirFotoAsync(Vendedora, id, "escena.png", conEscena.Length, new MemoryStream(conEscena))));
         Assert.Equal(HttpStatusCode.NotFound, (await web.GetAsync("/api/tienda/fotos/..%2F..%2Fclaves.png")).StatusCode);
 
         await Productos.BorrarFotoAsync(Vendedora, id, una.Id);
@@ -128,13 +168,12 @@ public sealed class MarketplaceTests : IDisposable
     }
 
     [Fact]
-    public async Task Con_la_foto_de_cada_lado_y_las_medidas_la_tienda_da_su_modelo_3d()
+    public async Task Cada_lado_tiene_su_foto_y_la_de_delante_es_la_principal()
     {
         await AprobarAsync();
         Assert.Equal(400, await Estado(() => Productos.CrearAsync(Vendedora, Chaleco() with { LargoCm = null })));
         var id = await Productos.CrearAsync(Vendedora, Chaleco());
         var web = api.CreateClient();
-        Assert.Equal(HttpStatusCode.NotFound, (await web.GetAsync($"/api/tienda/productos/{id}/modelo")).StatusCode);
 
         // Una foto más va detrás de las cuatro vistas; la de delante pasa a ser la principal
         var otra = await Productos.SubirFotoAsync(Vendedora, id, "otra.png", Png.Length, new MemoryStream(Png));
@@ -148,13 +187,6 @@ public sealed class MarketplaceTests : IDisposable
         Assert.Equal((30m, 20m, 2m), (mio.AltoCm!.Value, mio.AnchoCm!.Value, mio.LargoCm!.Value));
         Assert.Equal(HttpStatusCode.NotFound, (await web.GetAsync(arriba.Url)).StatusCode);
         Assert.Equal(delante.Url, (await Servicio<ServicioCatalogo>().FichaAsync(id, null)).Producto.ImagenUrl);
-
-        var respuesta = await web.GetAsync($"/api/tienda/productos/{id}/modelo");
-        Assert.True(respuesta.IsSuccessStatusCode, await respuesta.Content.ReadAsStringAsync());
-        var modelo = await respuesta.Content.ReadFromJsonAsync<ModeloProducto>();
-        Assert.Equal((20d, 30d, 2d), (modelo!.Modelo.Ancho, modelo.Modelo.Alto, modelo.Modelo.Largo));
-        Assert.Equal(new Dictionary<string, string> { ["delante"] = delante.Url, ["arriba"] = arriba2.Url }, modelo.Fotos);
-        Assert.NotEmpty(Convert.FromBase64String(modelo.Modelo.Caras));
     }
 
     [Fact]
@@ -174,6 +206,34 @@ public class MarketplaceBdTests(ApiAmason api) : IClassFixture<ApiAmason>
 
     private static DatosProductoVendedor Datos(string nombre, int stock, string origen, int? visto = null) =>
         new(null, nombre, null, null, 20, 21, stock, visto, 0.5m, origen, 30, 20, 2);
+
+    [FactBd]
+    public async Task Al_registrarse_como_proveedor_la_solicitud_para_vender_queda_enviada()
+    {
+        using var ambito = api.Services.CreateScope();
+        var s = ambito.ServiceProvider;
+        var bd = s.GetRequiredService<AmasonContext>();
+        await using var transaccion = await bd.Database.BeginTransactionAsync();
+        var registro = s.GetRequiredService<ServicioRegistro>();
+        var vendedores = s.GetRequiredService<ServicioVendedores>();
+        var productos = s.GetRequiredService<ServicioProductosVendedor>();
+        var p = new PeticionRegistroCliente("proveedor", "Textil Sur SL", null, "B12345674", $"textil.{Guid.NewGuid():N}@example.com", "Provisional1",
+            null, "Calle Feria 3", "Sevilla", "41003", null, true);
+
+        Assert.Equal(400, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => registro.RegistrarClienteAsync(p))).Estado);   // falta qué vende
+        var yo = await registro.RegistrarClienteAsync(p with { Descripcion = "Camisetas" });
+        bd.ChangeTracker.Clear();
+        var suya = await vendedores.MiaAsync(yo);
+        Assert.Equal(("pendiente", "Camisetas", "Calle Feria 3"), (suya.Estado, suya.Descripcion, suya.Direccion));
+        Assert.True(await bd.Alerta.AnyAsync(a => a.IdUsuario == Laura && a.Mensaje == "Textil Sur SL pide vender en la tienda y espera tu aprobación."));
+        await registro.RegistrarClienteAsync(p with { Tipo = "empresa", Nombre = "Papel Sur SL", NifCif = "A46000006", Email = $"papel.{Guid.NewGuid():N}@example.com" });
+        Assert.True(await bd.Alerta.AnyAsync(a => a.IdUsuario == Laura && a.Mensaje == "Papel Sur SL se ha registrado como empresa y espera tu aprobación."));
+        await registro.SolicitarPuntoAsync(new("Librería Feria", "B12345674", $"punto.{Guid.NewGuid():N}@example.com", "Provisional1", "600111222", "Calle Feria 5", "Sevilla", "41003", "L-V 10:00-14:00", true));
+        Assert.True(await bd.Alerta.AnyAsync(a => a.IdUsuario == Laura && a.Mensaje == "Librería Feria pide ser punto de recogida y espera tu aprobación."));
+        Assert.Equal(403, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => productos.ListarAsync(yo))).Estado);   // hasta que se apruebe
+        await vendedores.AprobarAsync(await bd.Cliente.Where(c => c.IdUsuario == yo).Select(c => c.IdCliente).SingleAsync(), Laura);
+        Assert.Empty(await productos.ListarAsync(yo));
+    }
 
     [FactBd]
     public async Task El_envio_sale_del_almacen_que_dice_el_producto()

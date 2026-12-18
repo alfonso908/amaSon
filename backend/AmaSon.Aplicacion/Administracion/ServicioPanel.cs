@@ -1,4 +1,5 @@
 using AmaSon.Aplicacion.Comun;
+using AmaSon.Aplicacion.Marketplace;
 using AmaSon.Aplicacion.Permisos;
 using AmaSon.Infraestructura.Datos;
 using Microsoft.EntityFrameworkCore;
@@ -11,7 +12,7 @@ public sealed record Recuento(string Clave, int N);
 public sealed record PanelDia(
     int? PedidosPorRevisar, int? PedidosSinAlbaran, int? AlbaranesPorFacturar, int? CorreosSinLeer, int? FacturasSinPagar, int? FacturasVencidas,
     int? ReclamacionesAbiertas, List<Recuento>? Solicitudes, int? ContactosPendientes, int? ProductosStockBajo, int AlertasSinLeer,
-    List<AlertaVista> UltimasAlertas);
+    List<AlertaVista> UltimasAlertas, int? EmpresasPorAprobar = null);
 
 public sealed record ResultadoBusqueda(string Tipo, int? Id, string Titulo, string? Detalle, string? Estado);
 
@@ -42,7 +43,8 @@ public sealed class ServicioPanel(AmasonContext bd, ServicioPermisos permisos)
             await Si("lista_confianza", () => bd.ContactoExterno.CountAsync(c => c.Estado == "pendiente", ct)),
             await Si("productos", () => bd.Producto.CountAsync(p => p.StockMinimo != null && p.Stock < p.StockMinimo && p.Activo != false, ct)),
             await alertas.CountAsync(a => !a.Leida, ct),
-            await Vista(alertas.Where(a => !a.Leida).OrderByDescending(a => a.Fecha).Take(5)).ToListAsync(ct));
+            await Vista(alertas.Where(a => !a.Leida).OrderByDescending(a => a.Fecha).Take(5)).ToListAsync(ct),
+            await Si("empresas", async () => await bd.Vendedor.CountAsync(v => v.Estado == "pendiente", ct) + await ServicioVendedores.CuentasPorAprobar(bd).CountAsync(ct)));
     }
 
     /// <summary>

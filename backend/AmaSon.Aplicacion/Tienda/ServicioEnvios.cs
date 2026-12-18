@@ -13,22 +13,25 @@ public sealed record TarifaEnvio(int Id, string Tipo, string Tamano, decimal Pes
 
 /// <param name="CosteRecogida">Lo que se suma si pasamos a recogerlo, sin IVA.</param>
 /// <param name="Almacen">Dónde se lleva si no se contrata la recogida.</param>
+/// <param name="CobroACuenta">Cuándo se cobraría un envío cargado a la cuenta de la empresa. Null si no puede: solo las que tienen cobro acumulado.</param>
 public sealed record OpcionesEnvio(
     List<TarifaEnvio> Tarifas, decimal CosteRecogida, decimal IvaPorcentaje, string? Almacen, DateOnly RecogidaDesde, DateOnly RecogidaHasta,
-    string Nombre, string? Telefono, List<DireccionCliente> Direcciones);
+    string Nombre, string? Telefono, List<DireccionCliente> Direcciones, DateOnly? CobroACuenta);
 
 /// <param name="Nombre">Quién lo entrega (origen) o quién lo recibe (destino).</param>
 public sealed record ExtremoEnvio(string? Nombre, string? Telefono, string? Direccion, string? Ciudad, string? CodigoPostal);
 
 /// <param name="Contenido">carta, regalo u otro. Una carta va con las tarifas de carta; lo demás, con las de paquete.</param>
 /// <param name="FechaRecogida">Con la franja (manana o tarde), si quiere que pasemos a recogerlo. Sin ellas, lo lleva al almacén.</param>
+/// <param name="ACuenta">Cargarlo a la cuenta de la empresa en vez de pagarlo ahora con tarjeta.</param>
 public sealed record PeticionEnvio(
     string? Contenido, int? IdTarifa, decimal? PesoKg, ExtremoEnvio? Origen, ExtremoEnvio? Destino, string? EmailDestino,
-    DateOnly? FechaRecogida, string? FranjaRecogida);
+    DateOnly? FechaRecogida, string? FranjaRecogida, bool ACuenta = false);
 
 /// <summary>
 /// Envíos que contrata un cliente desde la web: cartas, regalos u otros. Es un pedido de tipo "envio" con su paquete y un
-/// solo pago con tarjeta. Cuando se paga queda confirmado (no hay stock que revisar) y entra en el reparto.
+/// solo pago. Con tarjeta, queda confirmado al pagarse (no hay stock que revisar) y entra en el reparto. Las empresas con
+/// cobro acumulado pueden cargarlo a su cuenta: entra ya, y se cobra en su día de cobro si antes no lo pagan con tarjeta.
 /// </summary>
 public sealed class ServicioEnvios(AmasonContext bd, ServicioPedidos pedidos)
 {
@@ -45,18 +48,25 @@ public sealed class ServicioEnvios(AmasonContext bd, ServicioPedidos pedidos)
 
     public async Task<OpcionesEnvio> OpcionesAsync(int yo, CancellationToken ct = default)
     {
+        var cobro = CobroACuenta(await pedidos.ClienteAsync(yo, ct));
         var compra = await pedidos.OpcionesAsync(yo, ct);
         var tarifas = await bd.Tarifa.AsNoTracking().Where(t => t.Activa != false).OrderBy(t => t.TipoEnvio).ThenBy(t => t.PesoMaxKg)
             .Select(t => new TarifaEnvio(t.IdTarifa, t.TipoEnvio, t.Tamano, t.PesoMaxKg, t.Precio)).ToListAsync(ct);
         var almacen = await bd.Almacen.AsNoTracking().Where(a => a.Activo != false).OrderBy(a => a.IdAlmacen)
             .Select(a => a.Direccion + ", " + a.CodigoPostal + " " + a.Ciudad).FirstOrDefaultAsync(ct);
         return new OpcionesEnvio(tarifas, await AjusteAsync("coste_recogida", 0, ct), await AjusteAsync("iva_general", 21, ct), almacen,
-            Hoy.AddDays(1), Hoy.AddDays(DiasParaRecoger), compra.Nombre, compra.Telefono, compra.Direcciones);
+            Hoy.AddDays(1), Hoy.AddDays(DiasParaRecoger), compra.Nombre, compra.Telefono, compra.Direcciones, cobro);
     }
+
+    private static DateOnly? CobroACuenta(Cliente c) =>
+        c is { Tipo: "empresa", ModalidadPago: "acumulado", DiaCobro: { } dia } ? Cobros.ProximoDiaCobro(Hoy, dia) : null;
 
     public async Task<PedidoCreado> CrearAsync(int yo, PeticionEnvio p, CancellationToken ct = default)
     {
         var cliente = await pedidos.ClienteAsync(yo, ct);
+        var cobro = p.ACuenta
+            ? CobroACuenta(cliente) ?? throw new ExcepcionNegocio(403, "Tu cuenta no tiene cobro acumulado. Paga el envío con tarjeta o pídenos que lo activemos.")
+            : (DateOnly?)null;
         if (!Contenidos.Contains(p.Contenido)) throw new ExcepcionNegocio(400, "Elige qué quieres enviar.");
         var tipo = p.Contenido == "carta" ? "carta" : "paquete";
         var tarifa = await bd.Tarifa.AsNoTracking().FirstOrDefaultAsync(t => t.IdTarifa == p.IdTarifa && t.TipoEnvio == tipo && t.Activa != false, ct)
@@ -84,7 +94,8 @@ public sealed class ServicioEnvios(AmasonContext bd, ServicioPedidos pedidos)
         await using var transaccion = bd.Database.CurrentTransaction is null ? await bd.Database.BeginTransactionAsync(ct) : null;
         var pedido = new Pedido
         {
-            IdCliente = cliente.IdCliente, Tipo = "envio", Fecha = DateTime.Now, Canal = "web", Estado = "pendiente", FormaPago = "tarjeta",
+            IdCliente = cliente.IdCliente, Tipo = "envio", Fecha = DateTime.Now, Canal = "web",
+            Estado = p.ACuenta ? "en_curso" : "pendiente", FormaPago = p.ACuenta ? "fecha_indicada" : "tarjeta",
             Subtotal = 0, CosteEnvio = precio, Impuestos = impuestos, Total = precio + impuestos,
         };
         bd.Pedido.Add(pedido);
@@ -102,10 +113,19 @@ public sealed class ServicioEnvios(AmasonContext bd, ServicioPedidos pedidos)
             EmailDestinatario = email, FechaRecogida = p.FechaRecogida, FranjaRecogida = p.FranjaRecogida,
             FechaEstimada = (p.FechaRecogida ?? Hoy).ToDateTime(TimeOnly.MinValue).AddDays(diasEntrega),
         });
-        var pago = new Pago { IdPedido = pedido.IdPedido, Importe = pedido.Total, Metodo = "tarjeta", Estado = "pendiente", Fecha = DateTime.Now };
+        var pago = new Pago
+        {
+            IdPedido = pedido.IdPedido, Importe = pedido.Total, Metodo = p.ACuenta ? "transferencia" : "tarjeta", Estado = "pendiente",
+            Fecha = DateTime.Now, FechaPrevista = cobro,
+        };
         bd.Pago.Add(pago);
         await bd.SaveChangesAsync(ct);
-        var formulario = await pedidos.IniciarPagoAsync(pago, pedido.IdPedido, ct);
+        if (p.ACuenta)
+        {
+            await pedidos.AvisarLogisticaAsync(pedido.IdPedido, ct);
+            await bd.SaveChangesAsync(ct);
+        }
+        var formulario = p.ACuenta ? null : await pedidos.IniciarPagoAsync(pago, pedido.IdPedido, ct);
         if (transaccion is not null) await transaccion.CommitAsync(ct);
         return new PedidoCreado(pedido.IdPedido, formulario);
     }

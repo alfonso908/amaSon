@@ -1,4 +1,5 @@
 using System.Globalization;
+using AmaSon.Aplicacion.Administracion;
 using AmaSon.Aplicacion.Comun;
 using AmaSon.Infraestructura.Datos;
 using Microsoft.EntityFrameworkCore;
@@ -67,6 +68,9 @@ public sealed class ServicioAjustes(AmasonContext bd)
         if (clave.StartsWith("departamento_") && !await bd.Departamento.AnyAsync(d => d.Nombre == valor, ct))
             throw new ExcepcionNegocio(400, "Escribe el nombre de un departamento que exista.");
         if (clave.StartsWith("email_") && !Validaciones.EsEmail(valor)) throw new ExcepcionNegocio(400, "El correo no es válido.");
+        if (clave == "sepa_iban") return Iban.EsValido(valor) ? Iban.Limpio(valor)! : throw new ExcepcionNegocio(400, "Revisa el IBAN: alguna cifra no cuadra.");
+        if (clave == "sepa_identificador")
+            return ServicioRecibos.EsIdentificador(valor.ToUpperInvariant()) ? valor.ToUpperInvariant() : throw new ExcepcionNegocio(400, "Revisa el identificador de acreedor: empieza por ES y tiene 16 caracteres.");
         if (clave.StartsWith("telefono_")) return Validaciones.TelefonoLimpio(valor)!;
         return valor;
     }

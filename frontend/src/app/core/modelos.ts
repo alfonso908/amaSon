@@ -312,6 +312,9 @@ export interface ProductoTienda {
   quedan: number | null;
   valoracion: number | null;
   resenas: number;
+  /** La empresa que lo vende: amaSón u otra del marketplace. */
+  idProveedor: number;
+  proveedor: string;
 }
 
 export interface PaginaProductos {
@@ -319,12 +322,16 @@ export interface PaginaProductos {
   pagina: number;
   porPagina: number;
   productos: ProductoTienda[];
+  /** El nombre del proveedor por el que se filtra, si se filtra. */
+  proveedor: string | null;
 }
 
 export interface CategoriaTienda {
   id: number;
   nombre: string;
   productos: number;
+  /** Foto de uno de sus productos; null si ninguno tiene. */
+  imagenUrl: string | null;
 }
 
 export interface ResenaVista {
@@ -348,8 +355,6 @@ export interface FichaProducto {
   puedoValorar: boolean;
   /** Costes con IVA. */
   envio: { domicilio: number; puntoRecogida: number; dias: number };
-  /** La empresa que lo vende, o null si es de amaSón. */
-  vendedor: string | null;
 }
 
 export type TipoEntrega = 'domicilio' | 'punto_recogida';
@@ -703,6 +708,8 @@ export interface FacturasEmpresa {
   proximoCobro: string | null;
   pendiente: number;
   facturas: { id: number; numero: string; fecha: string; total: number; pagado: number; formaPago: string; vencimiento: string | null; estado: string }[];
+  /** La cuenta donde se le cobra, con el IBAN tapado; null si no la ha dado. */
+  domiciliacion: { iban: string; desde: string } | null;
 }
 
 export interface PuntoAlta {

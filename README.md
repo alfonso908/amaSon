@@ -166,11 +166,11 @@ Para el FTP con un programa (FileZilla Client): `localhost`, puerto 2121, "Requi
 
 ## 4b. Actualizar una base de datos que ya existe
 
-En una base de datos con el esquema v11 que ya esté en uso, ejecuta en este orden `database/marketplace.sql` y `database/envios.sql` **antes** de arrancar la API: sin ellos, la tienda y las rutas no cargan. No borran ni cambian datos y se pueden repetir. Después, ejecuta `database/textos.sql` para los textos. Las instalaciones nuevas no lo necesitan.
+En una base de datos con el esquema v11 que ya esté en uso, ejecuta en este orden `database/marketplace.sql`, `database/envios.sql` y `database/domiciliacion.sql` **antes** de arrancar la API: sin ellos, la tienda, las rutas y las cuentas de los clientes no cargan. No borran ni cambian datos y se pueden repetir. Después, ejecuta `database/textos.sql` para los textos. Las instalaciones nuevas no lo necesitan.
 
 ## 4c. Vincular una empresa colaboradora
 
-Una empresa se registra sola en la web, pero no ve los paquetes que amaSón reparte por ella hasta que se vincula su cuenta. Comprueba antes que la cuenta es suya: verá los datos de todos los destinatarios.
+Una empresa se registra sola en la web, pero no ve los paquetes que amaSón reparte por ella hasta que la oficina la aprueba en **Ventas > Empresas vendedoras** (permiso de empresas). Quien puede aprobarla recibe un aviso en su campana. Comprueba antes que la cuenta es suya: verá los datos de todos los destinatarios. También se puede hacer con un comando:
 
 ```powershell
 dotnet run --project backend/AmaSon.Api -- vincular-empresa CIF_DE_LA_EMPRESA
@@ -303,9 +303,16 @@ En el área de empleado, quien tiene el permiso `rutas` (por ejemplo, `elena`) e
 
 Los datos de prueba tienen las rutas del 11/12/2026: para verlas moverse otro día, cambia la fecha de la ruta 1 a hoy.
 
+## Recibos a las empresas
+
+1. En **Ajustes**, rellena `sepa_iban` (la cuenta de amaSón) y `sepa_identificador` (el identificador de acreedor, que da el banco).
+2. La empresa, con cobro acumulado, autoriza su cuenta en **Facturas y solicitudes** y carga envíos a su cuenta.
+3. Antes del día de cobro, en **Contabilidad > Pagos**, elige la fecha y pulsa **Preparar recibos**. Se descarga el fichero: súbelo a la web del banco.
+4. Si el banco devuelve un recibo, pulsa **Recibo devuelto** en ese pago.
+
 ## Rutas del día y reparto
 
-1. Entra con `elena` en **Rutas del día** y pulsa **Proponer rutas**: reparte lo que no tiene ruta (paquetes 8 y 11 y dos devoluciones) entre Pedro y Luis. Las direcciones se buscan en Nominatim (OpenStreetMap), así que hace falta conexión.
+1. Entra con `elena` en **Rutas del día** y pulsa **Proponer rutas**: reparte lo que no tiene ruta (paquetes 8 y 11 y dos devoluciones) entre Pedro y Luis. Las direcciones se buscan en OpenRouteService, como en la app (clave `ORS_CLAVE` en el `.env`), y si no hay clave o no la encuentra, en Nominatim (OpenStreetMap), así que hace falta conexión.
 2. Revisa cada ruta (**Dar por revisada**). Se puede cambiar el repartidor o el vehículo, quitar o añadir paradas, llevar vehículos al taller y cambiar la disponibilidad de los repartidores.
 3. Entra con `pedro.reparto` (mejor en el móvil) en **Reparto**: escanea el QR de cada paquete al cargarlo (o escribe su número), empieza la ruta, entrega con el código de 4 cifras, el DNI y la firma, y termina la ruta.
 4. Con `elena`, **Pruebas de entrega** muestra el DNI, la hora, la firma y el historial de un paquete.

@@ -52,6 +52,14 @@ export function esDniONie(v: string): boolean {
   return LETRAS_DNI[numero % 23] === x[8];
 }
 
+/** IBAN con sus cifras de control (resto 1 al dividir entre 97); los españoles, de 24 caracteres. */
+export const iban: Regla = (v) => {
+  const x = texto(v).replace(/ /g, '').toUpperCase();
+  const bien = /^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(x) && (!x.startsWith('ES') || x.length === 24)
+    && [...x.slice(4) + x.slice(0, 4)].reduce((r, c) => Number(`${r}${parseInt(c, 36)}`) % 97, 0) === 1;
+  return bien ? null : t('validar.iban');
+};
+
 export const dni: Regla = (v) => (esDniONie(texto(v)) ? null : t('validar.dni'));
 
 /** Solo la forma: el carácter de control no se calcula porque los CIF de prueba del grupo no lo llevan bien. */

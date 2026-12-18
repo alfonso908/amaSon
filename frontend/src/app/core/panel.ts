@@ -32,6 +32,7 @@ export interface PanelDia {
   productosStockBajo: number | null;
   alertasSinLeer: number;
   ultimasAlertas: AlertaVista[];
+  empresasPorAprobar: number | null;
 }
 
 /** Una tarea del día: una cifra que lleva a la pantalla donde se resuelve. */
@@ -55,6 +56,7 @@ export function cifrasDe(p: PanelDia): Cifra[] {
     { n: p.facturasVencidas, texto: 'admin.panel.facturas_vencidas', ruta: '/admin/facturas', filtro: { estado: 'vencida' }, aviso: true },
     { n: p.correosSinLeer, texto: 'admin.panel.correos', ruta: '/correo/entrada', filtro: {}, aviso: false },
     { n: p.contactosPendientes, texto: 'admin.panel.contactos', ruta: '/lista-confianza', filtro: {}, aviso: true },
+    { n: p.empresasPorAprobar, texto: 'admin.panel.empresas', ruta: '/admin/vendedores', filtro: {}, aviso: true },
     { n: p.productosStockBajo, texto: 'admin.panel.stock_bajo', ruta: '/admin/productos', filtro: { estado: 'stock_bajo' }, aviso: true },
     { n: p.reclamacionesAbiertas, texto: 'admin.panel.reclamaciones', ruta: '/reclamaciones', filtro: {}, aviso: true },
     { n: solicitudes, texto: 'admin.panel.solicitudes', ruta: '/admin/solicitudes', filtro: {}, aviso: true },

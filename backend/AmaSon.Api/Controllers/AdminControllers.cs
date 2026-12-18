@@ -207,6 +207,25 @@ public sealed class AdminVentasController(ServicioPedidosAdmin pedidos, Servicio
         return NoContent();
     }
 
+    /// <summary>Qué recibos saldrían en el fichero para el banco, sin cobrar nada todavía.</summary>
+    [HttpGet("recibos")]
+    [Permiso("pagos", NivelPermiso.Editar)]
+    public Task<RecibosPrevios> Recibos([FromQuery] DateOnly fecha, [FromServices] ServicioRecibos recibos, CancellationToken ct) => recibos.PreverAsync(fecha, ct);
+
+    [HttpPost("recibos")]
+    [Permiso("pagos", NivelPermiso.Editar)]
+    [Accion("preparar_recibos", "pago")]
+    public Task<FicheroRecibos> PrepararRecibos(PeticionRecibos p, [FromServices] ServicioRecibos recibos, CancellationToken ct) => recibos.GenerarAsync(p.Fecha, ct);
+
+    [HttpPost("pagos/{id:int}/devuelto")]
+    [Permiso("pagos", NivelPermiso.Editar)]
+    [Accion("devolver_recibo", "pago")]
+    public async Task<IActionResult> Devuelto(int id, [FromServices] ServicioRecibos recibos, CancellationToken ct)
+    {
+        await recibos.DevolverAsync(id, ct);
+        return NoContent();
+    }
+
     // Comisiones de los puntos de recogida: las paga contabilidad, con el mismo permiso que los pagos
     [HttpGet("comisiones")]
     [Permiso("pagos")]

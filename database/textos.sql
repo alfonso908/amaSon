@@ -297,6 +297,7 @@ INSERT INTO t_texto VALUES
   <li><strong>Uso y seguridad:</strong> accesos, acciones realizadas, errores y dirección IP.</li>
   <li><strong>Ubicación:</strong> solo si pulsa «Cerca de mí» y lo autoriza. Sirve para ordenar los puntos por cercanía y no se guarda en su cuenta.</li>
 </ul>
+<p>Si una empresa autoriza el cobro en su cuenta bancaria, guardamos el IBAN y la fecha de la autorización hasta que la quita.</p>
 <p><strong>No almacenamos los datos de su tarjeta.</strong> Los introduce en la pasarela de Redsys y nosotros conservamos la referencia y el resultado del pago.</p>
 
 <h2>4. De dónde proceden</h2>
@@ -327,6 +328,7 @@ INSERT INTO t_texto VALUES
   <li><strong>Redsys y entidades bancarias</strong>, para gestionar los pagos.</li>
   <li><strong>Google (Gmail)</strong>, para enviar y recibir correos.</li>
   <li><strong>OpenStreetMap</strong>, para mostrar mapas y localizar direcciones mediante Nominatim. Al abrir un mapa, recibe su dirección IP.</li>
+  <li><strong>OpenRouteService (HeiGIT, Alemania)</strong>, para localizar direcciones y calcular las rutas. Recibe la calle, el portal y el código postal, sin nombres.</li>
   <li><strong>Administraciones, juzgados y fuerzas de seguridad</strong>, cuando la ley lo exija.</li>
 </ul>
 <p>No vendemos sus datos. La base de datos se aloja en servidores propios.</p>
@@ -384,6 +386,7 @@ INSERT INTO t_texto VALUES
   <li><strong>Use and security:</strong> sign-ins, actions taken, errors and IP address.</li>
   <li><strong>Location:</strong> only if you press “Near me” and allow it. It is used to sort pickup points by distance and is not stored in your account.</li>
 </ul>
+<p>If a company authorises payment from its bank account, we keep the IBAN and the date of the authorisation until it is removed.</p>
 <p><strong>We do not store your card details.</strong> You enter them in the Redsys payment gateway, and we keep the payment reference and result.</p>
 
 <h2>4. Where the data comes from</h2>
@@ -414,6 +417,7 @@ INSERT INTO t_texto VALUES
   <li><strong>Redsys and banks</strong>, to process payments.</li>
   <li><strong>Google (Gmail)</strong>, to send and receive emails.</li>
   <li><strong>OpenStreetMap</strong>, to show maps and find addresses through Nominatim. When you open a map, it receives your IP address.</li>
+  <li><strong>OpenRouteService (HeiGIT, Germany)</strong>, to find addresses and work out routes. It receives the street, number and postcode, without names.</li>
   <li><strong>Public authorities, courts and law enforcement</strong>, when required by law.</li>
 </ul>
 <p>We do not sell your data. The database is hosted on our own servers.</p>
@@ -700,6 +704,9 @@ INSERT INTO t_texto VALUES
     ('registro.tipo.particular.texto','registro','ayuda',  'Compra en la tienda y sigue tus pedidos.', 'Shop with us and track your orders.'),
     ('registro.tipo.empresa',      'registro', 'etiqueta', 'Empresa', 'Business'),
     ('registro.tipo.empresa.texto','registro', 'ayuda',    'Compra en la tienda y consulta los paquetes que repartimos por tu empresa.', 'Shop and check the parcels we deliver for your company.'),
+    ('registro.tipo.proveedor',    'registro', 'etiqueta', 'Proveedor', 'Supplier'),
+    ('registro.tipo.proveedor.texto','registro','ayuda',   'Vende tus productos en la tienda de amaSón.', 'Sell your products in the amaSón shop.'),
+    ('registro.proveedor.aviso',   'registro', 'aviso',    'Creamos la cuenta de tu empresa y enviamos tu solicitud para vender. Cuando la oficina la apruebe, podrás publicar tus productos.', 'We create your business account and send your application to sell. Once the office approves it, you can publish your products.'),
     ('registro.tipo.punto',        'registro', 'etiqueta', 'Punto de recogida', 'Pickup point'),
     ('registro.tipo.punto.texto',  'registro', 'ayuda',    'Tu tienda guarda paquetes y cobra comisión.', 'Your shop keeps parcels and earns a commission.'),
     ('registro.punto.aviso',       'registro', 'aviso',    'Logística revisará tu solicitud. Mientras tanto podrás entrar y ver en qué estado está.', 'Logistics will review your application. Meanwhile you can sign in and check its status.'),
@@ -1071,11 +1078,6 @@ INSERT INTO t_texto VALUES
     ('producto.anadido',             'producto',  'mensaje',  'Añadido al carrito', 'Added to cart'),
     ('producto.ir_carrito',          'producto',  'enlace',   'Ver el carrito', 'View cart'),
     ('producto.volver',              'producto',  'enlace',   'Volver a la tienda', 'Back to the shop'),
-    ('producto.vista3d',              'producto', 'etiqueta', '{nombre} en 3D. Usa las flechas para girarlo.', '{nombre} in 3D. Use the arrow keys to turn it.'),
-    ('producto.vista3d.ayuda',        'producto', 'ayuda',    'Arrastra para girarlo como quieras y verlo por todos sus lados.', 'Drag to turn it any way you like and see every side.'),
-    ('producto.vista3d.cargando',     'producto', 'estado',   'Preparando el modelo 3D', 'Preparing the 3D model'),
-    ('producto.vista3d.miniatura',    'producto', 'boton',    '3D', '3D'),
-    ('producto.vista3d.frente',       'producto', 'boton',    'Ver de frente', 'Face forward'),
     ('producto.fotos',               'producto',  'etiqueta', 'Fotos del producto', 'Product photos'),
     ('producto.foto',                'producto',  'etiqueta', 'Ver la foto {n}', 'See photo {n}'),
     ('producto.iva_incluido',        'producto',  'etiqueta', 'IVA incluido', 'VAT included'),
@@ -1502,6 +1504,18 @@ INSERT INTO t_texto (clave, pantalla, tipo, es, en) VALUES
     ('admin.pago.origen.devolucion','admin_facturacion','etiqueta','Devolución', 'Return'),
     ('admin.pago.marcar_cobrado','admin_facturacion','boton',   'Marcar como cobrado', 'Mark as collected'),
     ('admin.pago.marcar_cobrado.mensaje','admin_facturacion','mensaje','Se apuntará que se han cobrado {importe} €.', 'It will be recorded that {importe} € were collected.'),
+    ('admin.recibos', 'admin_facturacion', 'titulo', 'Recibos al banco', 'Direct debits'),
+    ('admin.recibos.texto', 'admin_facturacion', 'parrafo', 'Prepara el fichero con los envíos que las empresas tienen a cuenta y ya les toca pagar. Después súbelo a la web del banco.', 'Prepare the file with the shipments companies have on account and are due. Then upload it to the bank website.'),
+    ('admin.recibos.fecha', 'admin_facturacion', 'etiqueta', 'Fecha de cobro', 'Collection date'),
+    ('admin.recibos.sin_fecha', 'admin_facturacion', 'error', 'Elige la fecha de cobro.', 'Choose the collection date.'),
+    ('admin.recibos.preparar', 'admin_facturacion', 'boton', 'Preparar recibos', 'Prepare direct debits'),
+    ('admin.recibos.mensaje', 'admin_facturacion', 'mensaje', 'Total: {total} €. Empresas: {empresas}. Envíos: {envios}. Quedarán marcados como cobrados y se descargará el fichero para el banco.', 'Total: {total} €. Companies: {empresas}. Shipments: {envios}. They will be marked as collected and the bank file will be downloaded.'),
+    ('admin.recibos.sin_cuenta', 'admin_facturacion', 'mensaje', 'No han dado su cuenta y no van en el fichero: {empresas}.', 'These have not given an account and are not in the file: {empresas}.'),
+    ('admin.recibos.ninguno', 'admin_facturacion', 'mensaje', 'No hay ningún recibo que cobrar en esa fecha.', 'There is nothing to collect on that date.'),
+    ('admin.recibos.hecho', 'admin_facturacion', 'mensaje', 'Fichero descargado. Súbelo a la web del banco para que se cobre.', 'File downloaded. Upload it to the bank website to collect it.'),
+    ('admin.recibos.devuelto', 'admin_facturacion', 'boton', 'Recibo devuelto', 'Debit returned'),
+    ('admin.recibos.devuelto.mensaje', 'admin_facturacion', 'mensaje', 'Todos los envíos del recibo de {cliente} volverán a estar pendientes y saldrán en el próximo fichero.', 'All the shipments in the debit for {cliente} will be pending again and included in the next file.'),
+    ('admin.recibos.devuelto.hecho', 'admin_facturacion', 'mensaje', 'Los envíos del recibo vuelven a estar pendientes.', 'The shipments in the debit are pending again.'),
     ('admin.pago.cobrado',      'admin_facturacion', 'mensaje', 'Pago marcado como cobrado.', 'Payment marked as collected.'),
     ('admin.pago.registrar',    'admin_facturacion', 'boton',   'Registrar un pago', 'Record a payment'),
     ('admin.pago.registrar.mensaje','admin_facturacion','mensaje','Se apuntará un pago de {importe} € ({metodo}) en la factura {numero}.', 'A payment of {importe} € ({metodo}) will be recorded on invoice {numero}.'),
@@ -1738,6 +1752,18 @@ INSERT INTO t_texto (clave, pantalla, tipo, es, en) VALUES
     ('empresa.cobro',           'empresa', 'titulo',   'Pendiente de pago', 'Pending payment'),
     ('empresa.cobro.acumulado', 'empresa', 'parrafo',  'Tienes cobro acumulado: lo pendiente se cobra junto el día {dia} de cada mes. Próximo cobro: {fecha}.', 'You have accumulated billing: everything pending is charged together on day {dia} of each month. Next charge: {fecha}.'),
     ('empresa.cobro.inmediato', 'empresa', 'parrafo',  'Cada factura se paga por separado según su forma de pago.', 'Each invoice is paid separately according to its payment method.'),
+    ('validar.iban', 'validar', 'error', 'Revisa el IBAN: alguna cifra no cuadra.', 'Check the IBAN: some of the digits are wrong.'),
+    ('empresa.banco', 'empresa', 'titulo', 'Cobro en tu cuenta bancaria', 'Payment from your bank account'),
+    ('empresa.banco.texto', 'empresa', 'parrafo', 'Danos una cuenta y el día de cobro te cargaremos los envíos que no hayas pagado con tarjeta.', 'Give us an account and on your billing day we will charge the shipments you have not paid by card.'),
+    ('empresa.banco.iban', 'empresa', 'etiqueta', 'IBAN', 'IBAN'),
+    ('empresa.banco.autorizo', 'empresa', 'etiqueta', 'Autorizo a amaSón a enviar recibos a mi banco y a mi banco a cargarlos en esta cuenta. Puedo pedir a mi banco la devolución de un recibo en las 8 semanas siguientes al cargo.', 'I authorise amaSón to send direct debits to my bank and my bank to debit this account. I can ask my bank for a refund within 8 weeks of the debit.'),
+    ('empresa.banco.autorizo.falta', 'empresa', 'error', 'Marca la casilla para autorizar el cobro.', 'Tick the box to authorise the payment.'),
+    ('empresa.banco.guardar', 'empresa', 'boton', 'Autorizar el cobro', 'Authorise payment'),
+    ('empresa.banco.guardada', 'empresa', 'mensaje', 'Cuenta guardada. Ahí te cobraremos los envíos en tu día de cobro.', 'Account saved. We will charge your shipments there on your billing day.'),
+    ('empresa.banco.activa', 'empresa', 'parrafo', 'Te cobramos en la cuenta {iban}, autorizada el {fecha}.', 'We charge the account {iban}, authorised on {fecha}.'),
+    ('empresa.banco.quitar', 'empresa', 'boton', 'Quitar la cuenta', 'Remove account'),
+    ('empresa.banco.quitar.mensaje', 'empresa', 'mensaje', 'Dejaremos de cobrarte en esta cuenta. Los envíos pendientes los tendrás que pagar con tarjeta.', 'We will stop charging this account. You will have to pay pending shipments by card.'),
+    ('empresa.banco.quitada', 'empresa', 'mensaje', 'Cuenta quitada.', 'Account removed.'),
     ('empresa.facturas',        'empresa', 'titulo',   'Facturas', 'Invoices'),
     ('empresa.facturas.vacio',  'empresa', 'mensaje',  'Todavía no tienes facturas.', 'You have no invoices yet.'),
     ('empresa.col.numero',      'empresa', 'etiqueta', 'Factura', 'Invoice'),
@@ -2219,7 +2245,7 @@ INSERT INTO t_texto VALUES
     ('vender.origen.falta', 'vender', 'error', 'Elige dónde está el producto.', 'Choose where the product is.'),
     ('vender.fotos', 'vender', 'etiqueta', 'Más fotos', 'More photos'),
     ('vender.vistas', 'vender', 'etiqueta', 'Fotos de cada lado', 'Photos of each side'),
-    ('vender.vistas.ayuda', 'vender', 'ayuda', 'Con estas cuatro fotos y las medidas se genera el modelo 3D que el cliente puede girar. Haz cada foto con el producto entero sobre un fondo liso. La de arriba, con la parte de delante hacia abajo de la foto, y la de abajo, con la parte de delante hacia arriba.', 'These four photos and the sizes are used to build the 3D model customers can turn. Take each photo with the whole product on a plain background. Take the top one with the front of the product at the bottom of the photo, and the bottom one with the front at the top.'),
+    ('vender.vistas.consejo', 'vender', 'ayuda', 'La de delante es obligatoria y es la que sale en la tienda; las demás ayudan a ver cómo es. Haz cada foto con el producto entero sobre un fondo liso.', 'The front photo is required and is the one shown in the shop; the others help customers see what it is like. Take each photo with the whole product on a plain background.'),
     ('vender.vista.delante', 'vender', 'etiqueta', 'Delante', 'Front'),
     ('vender.vista.detras', 'vender', 'etiqueta', 'Detrás', 'Back'),
     ('vender.vista.arriba', 'vender', 'etiqueta', 'Arriba', 'Top'),
@@ -2254,8 +2280,18 @@ INSERT INTO t_texto VALUES
     ('vendedores.aprobar.mensaje', 'admin_vendedores', 'mensaje', 'Podrá publicar productos en la tienda en cuanto la apruebes.', 'It will be able to publish products in the shop as soon as you approve it.'),
     ('vendedores.aprobada', 'admin_vendedores', 'mensaje', '{nombre} ya puede vender.', '{nombre} can now sell.'),
     ('vendedores.rechazada', 'admin_vendedores', 'mensaje', 'Solicitud de {nombre} rechazada.', 'Application from {nombre} rejected.'),
+    ('vendedores.entrada_todas', 'admin_vendedores', 'parrafo', 'Empresas recién registradas y empresas que piden vender en la tienda. Solo las aprobadas ven sus paquetes o publican productos.', 'Newly registered companies and companies applying to sell in the shop. Only approved ones see their parcels or publish products.'),
+    ('vendedores.solo_cuenta', 'admin_vendedores', 'parrafo', 'Cuenta de empresa. No ha pedido vender en la tienda.', 'Company account. It has not applied to sell in the shop.'),
+    ('vendedores.aprobar_cuenta.mensaje', 'admin_vendedores', 'mensaje', 'Verá los paquetes que repartimos para ella. Si quiere vender en la tienda, tendrá que pedirlo.', 'It will see the parcels we deliver for it. If it wants to sell in the shop, it will have to apply.'),
+    ('vendedores.cuenta_aprobada', 'admin_vendedores', 'mensaje', 'La cuenta de {nombre} está aprobada.', 'The account of {nombre} is approved.'),
+    ('admin.panel.empresas', 'admin_panel', 'etiqueta', 'Empresas por aprobar', 'Companies to approve'),
+    ('alerta.empresa_nueva', 'admin_panel', 'mensaje', '{empresa} se ha registrado como empresa y espera tu aprobación.', '{empresa} has registered as a company and is waiting for your approval.'),
+    ('alerta.punto_nuevo', 'admin_panel', 'mensaje', '{punto} pide ser punto de recogida y espera tu aprobación.', '{punto} is applying to be a pickup point and is waiting for your approval.'),
+    ('alerta.empresa_vender', 'admin_panel', 'mensaje', '{empresa} pide vender en la tienda y espera tu aprobación.', '{empresa} is applying to sell in the shop and is waiting for your approval.'),
     ('seccion.vendedores.texto', 'area', 'parrafo', 'Solicitudes para vender en la tienda.', 'Applications to sell in the shop.'),
-    ('producto.vendido_por', 'producto', 'etiqueta', 'Vendido por {empresa}', 'Sold by {empresa}'),
+    ('producto.proveedor', 'producto', 'etiqueta', 'Proveedor', 'Supplier'),
+    ('productos.de_proveedor', 'productos', 'titulo', 'Productos de {proveedor}', 'Products from {proveedor}'),
+    ('productos.todos_proveedores', 'productos', 'enlace', 'Ver los productos de todos los proveedores', 'See products from all suppliers'),
     ('rutas.recoger_paquete', 'rutas_dia', 'etiqueta', 'Recoger un paquete', 'Collect a parcel'),
     ('rutas.sale_de', 'rutas_dia', 'etiqueta', 'Hay que recogerlo en {origen}', 'To be collected from {origen}');
 
@@ -2293,6 +2329,11 @@ INSERT INTO t_texto VALUES
     ('enviar.recogida', 'enviar', 'etiqueta', 'Recogida', 'Collection'),
     ('enviar.resumen', 'enviar', 'titulo', 'Resumen', 'Summary'),
     ('enviar.resumen.vacio', 'enviar', 'mensaje', 'Elige el tamaño para ver el precio.', 'Choose the size to see the price.'),
+    ('enviar.pago', 'enviar', 'titulo', 'Cómo lo pagas', 'How you pay'),
+    ('enviar.pago.tarjeta', 'enviar', 'etiqueta', 'Ahora, con tarjeta', 'Now, by card'),
+    ('enviar.pago.cuenta', 'enviar', 'etiqueta', 'A la cuenta de la empresa', 'On the company account'),
+    ('enviar.pago.cuenta.texto', 'enviar', 'ayuda', 'Se cobra el {fecha}, tu día de cobro. Hasta entonces puedes pagarlo con tarjeta en Mis pedidos.', 'It is charged on {fecha}, your billing day. Until then you can pay it by card in My orders.'),
+    ('enviar.contratar', 'enviar', 'boton', 'Contratar envío', 'Book shipment'),
     ('enviar.pagar', 'enviar', 'boton', 'Pagar y contratar', 'Pay and book'),
     ('enviar.pagar.texto', 'enviar', 'ayuda', 'Pagas con tarjeta en la página segura del banco. Al volver tendrás tu número de seguimiento.', 'You pay by card on the bank''s secure page. When you return you will have your tracking number.'),
     ('enviar.acepto', 'enviar', 'parrafo', 'Al contratarlo aceptas los', 'By booking you accept the'),

@@ -521,7 +521,7 @@ export class ResultadoPago {
                           <p class="pequeno">{{ 'enviar.contenido.' + o.contenido | t }}, {{ 'mis_pedidos.envio.desde' | t: { direccion: o.direccion } }}</p>
                           @if (p.estado === 'en_preparacion') {
                             <p>{{ o.fechaRecogida ? ('mis_pedidos.envio.recogida' | t: { fecha: (o.fechaRecogida | date: ('formato.fecha' | t)) ?? '', franja: ('enviar.franja.' + o.franjaRecogida | t) }) : ('mis_pedidos.envio.llevar' | t) }}</p>
-                            <p class="pequeno secundario">{{ (r.puedePagar ? 'mis_pedidos.envio.sin_pagar' : 'mis_pedidos.envio.etiqueta') | t }}</p>
+                            <p class="pequeno secundario">{{ (r.estado === 'pendiente' ? 'mis_pedidos.envio.sin_pagar' : 'mis_pedidos.envio.etiqueta') | t }}</p>
                           }
                         }
                         <p class="pequeno">{{ 'carrito.entrega.' + p.tipoEntrega | t }}: {{ p.destino }}</p>

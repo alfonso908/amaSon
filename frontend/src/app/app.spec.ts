@@ -16,6 +16,7 @@ import { mensajeError } from './ui/campo';
 import { textoEstado } from './ui/etiqueta-estado';
 import { BarraFases } from './ui/barra-fases';
 import { passwordSegura } from './paginas/acceso/recuperar';
+import { Registro } from './paginas/acceso/registro';
 import { CarritoServicio } from './core/carrito';
 import { Cuenta } from './paginas/cuenta';
 import { Reclamaciones } from './paginas/reclamaciones';
@@ -598,6 +599,24 @@ describe('Vender en amaSón', () => {
   });
 });
 
+describe('Registro', () => {
+  it('un proveedor tiene que decir qué quiere vender; una empresa, no', async () => {
+    configurar(null);
+    const f = TestBed.createComponent(Registro);
+    f.componentRef.setInput('tipo', 'proveedor');
+    await f.whenStable();
+    const html = f.nativeElement as HTMLElement;
+    html.querySelector('form')!.dispatchEvent(new Event('submit'));
+    await f.whenStable();
+    expect(html.querySelector('textarea')!.getAttribute('aria-invalid')).toBe('true');
+    expect(html.querySelector('textarea')!.closest('app-campo')!.querySelector('.error')).not.toBeNull();
+    html.querySelector<HTMLInputElement>('input[value=empresa]')!.click();
+    await f.whenStable();
+    expect(html.querySelector('textarea')).toBeNull();
+    TestBed.inject(HttpTestingController).expectNone('/api/registro/cliente');
+  });
+});
+
 describe('Enviar un paquete', () => {
   it('el precio se redondea como en la API', () => {
     expect(precioEnvio(4.5, 0, 21).total).toBeCloseTo(5.45, 5);
@@ -630,6 +649,26 @@ describe('Enviar un paquete', () => {
     control.expectNone((r) => r.method === 'POST');
     for (const id of ['e-tamano', 'e-peso', 'd-nombre', 'd-cp', 'e-dia', 'e-franja']) expect(html.querySelector('#' + id)!.getAttribute('aria-invalid')).withContext(id).toBe('true');
     expect(html.querySelector('#o-dir')!.hasAttribute('aria-invalid')).toBeFalse();
+    expect(html.querySelector('[name=aCuenta]')).toBeNull();   // sin cobro acumulado, solo con tarjeta
+  });
+
+  it('una empresa con cobro acumulado puede cargarlo a su cuenta', async () => {
+    configurar(perfil({ rol: 'cliente', esEmpleado: false, idCliente: 4, permisos: [] }));
+    const control = TestBed.inject(HttpTestingController);
+    const f = TestBed.createComponent(Enviar);
+    f.detectChanges();
+    control.expectOne('/api/tienda/envios/opciones').flush({
+      tarifas: [], costeRecogida: 0, ivaPorcentaje: 21, almacen: null, recogidaDesde: dia(1), recogidaHasta: dia(14), nombre: 'Moda Sur', telefono: null, direcciones: [], cobroACuenta: dia(5),
+    });
+    await new Promise((r) => setTimeout(r));
+    f.detectChanges();
+    const html = f.nativeElement as HTMLElement;
+    await new Promise((r) => setTimeout(r));   // ngModel conecta los campos en la siguiente vuelta
+    const boton = () => html.querySelector('aside button')!.textContent!.trim();
+    const antes = boton();
+    html.querySelectorAll<HTMLInputElement>('[name=aCuenta]')[1].click();
+    f.detectChanges();
+    expect(boton()).not.toBe(antes);
   });
 });
 

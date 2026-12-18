@@ -13,7 +13,7 @@ public sealed record LineaFacturaVista(string Concepto, decimal Cantidad, decima
 
 public sealed record PagoAdmin(
     int Id, DateTime Fecha, decimal Importe, string Metodo, string Estado, string Origen, int? IdPedido, int? IdFactura, string? Factura,
-    string? Cliente, int? NumeroPlazo, DateOnly? FechaPrevista, bool PuedeMarcarCobrado);
+    string? Cliente, int? NumeroPlazo, DateOnly? FechaPrevista, bool PuedeMarcarCobrado, bool PuedeDevolver);
 
 public sealed record FacturaDetalle(
     FacturaAdmin Resumen, ClienteBreve Cliente, decimal BaseImponible, decimal Iva, List<LineaFacturaVista> Lineas,
@@ -312,5 +312,5 @@ public sealed class ServicioFacturas(AmasonContext bd)
         p.IdPedido is not null ? "pedido" : p.IdFactura is not null ? "factura" : "devolucion",
         p.IdPedido, p.IdFactura, p.IdFacturaNavigation?.Numero,
         p.IdPedidoNavigation?.IdClienteNavigation.Nombre ?? p.IdFacturaNavigation?.IdClienteNavigation.Nombre,
-        p.NumeroPlazo, p.FechaPrevista, PuedeMarcarCobrado(p));
+        p.NumeroPlazo, p.FechaPrevista, PuedeMarcarCobrado(p), ServicioRecibos.PuedeDevolver(p));
 }

@@ -22,7 +22,7 @@ public sealed class TiendaController(ServicioCatalogo catalogo, ServicioCarrito 
 
     [HttpGet("categorias")]
     [AllowAnonymous]
-    public Task<List<CategoriaTienda>> Categorias(CancellationToken ct) => catalogo.CategoriasAsync(ct);
+    public Task<List<CategoriaTienda>> Categorias([FromQuery] int? proveedor, CancellationToken ct) => catalogo.CategoriasAsync(proveedor, ct);
 
     [HttpGet("productos")]
     [AllowAnonymous]
@@ -31,12 +31,6 @@ public sealed class TiendaController(ServicioCatalogo catalogo, ServicioCarrito 
     [HttpGet("productos/{id:int}")]
     [AllowAnonymous]
     public Task<FichaProducto> Producto(int id, CancellationToken ct) => catalogo.FichaAsync(id, User.IdUsuario(), ct);
-
-    /// <summary>El producto en 3D, generado de sus fotos (delante, detrás, arriba y abajo) y sus medidas.</summary>
-    [HttpGet("productos/{id:int}/modelo")]
-    [AllowAnonymous]
-    [SinCajaNegra]
-    public Task<ModeloProducto> Modelo(int id, [FromServices] ServicioModelos3d modelos, CancellationToken ct) => modelos.ModeloAsync(id, ct);
 
     [HttpPut("productos/{id:int}/resena")]
     [Authorize]
