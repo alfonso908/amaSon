@@ -5,7 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { mensajeDeError } from '../../core/errores';
 import {
-  PendientePlan, Planificacion, PruebaEntrega, RepartidorPlan, ResultadoPropuesta, RutaPlan, TipoParada, VehiculoPlan,
+  EmpresaCliente, PaqueteEmpresaCliente, PendientePlan, Planificacion, PruebaEntrega, RepartidorPlan, ResultadoPropuesta, RutaPlan, TipoParada, VehiculoPlan,
 } from '../../core/modelos';
 import { SesionServicio } from '../../core/sesion';
 import { T, t } from '../../core/textos';
@@ -68,8 +68,8 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
         <p class="resumen" role="status">{{ 'rutas.resumen' | t: { rutas: d.rutas.length, revisar: porRevisar(), sin: d.sinRuta.length } }}</p>
         <div class="pestanas" role="group" [attr.aria-label]="'rutas.ver' | t">
           @for (p of pestanas; track p) {
-            <button type="button" class="pestana" [class.pestana--activa]="pestana() === p" [attr.aria-pressed]="pestana() === p" (click)="pestana.set(p)">
-              {{ 'rutas.pestana.' + p | t: { n: p === 'sin_ruta' ? d.sinRuta.length : d.rutas.length } }}
+            <button type="button" class="pestana" [class.pestana--activa]="pestana() === p" [attr.aria-pressed]="pestana() === p" (click)="elegirPestana(p)">
+              {{ 'rutas.pestana.' + p | t: { n: p === 'sin_ruta' ? d.sinRuta.length : p === 'empresas' ? (empresas()?.length ?? '…') : d.rutas.length } }}
             </button>
           }
         </div>
@@ -113,6 +113,7 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
                         <span>{{ p.destinatario }}, {{ p.direccion }}</span>
                         <span class="pequeno secundario">
                           {{ quePasa(p.tipo) | t }}.
+                          @if (p.empresa) { {{ 'rutas.de_empresa' | t: { empresa: p.empresa } }}. }
                           @if (p.franja) { {{ 'enviar.franja.' + p.franja | t }}. }
                           @if (p.horaEstimada) { {{ 'mapa_logistica.llegada' | t: { hora: p.horaEstimada.slice(0, 5) } }}. }
                           {{ p.pesoKg | number: '1.0-2' }} kg
@@ -174,20 +175,32 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
           @if (d.sinRuta.length === 0) {
             <p class="vacio">{{ 'rutas.sin_ruta.vacio' | t }}</p>
           } @else {
+            @if (empresasSinRuta().length > 1) {
+              <div class="campo filtro">
+                <label for="filtro-empresa">{{ 'rutas.filtro.empresa' | t }}</label>
+                <select id="filtro-empresa" [ngModel]="filtroEmpresa()" (ngModelChange)="filtroEmpresa.set($event)">
+                  <option [ngValue]="null">{{ 'rutas.filtro.todas' | t: { n: d.sinRuta.length } }}</option>
+                  @for (e of empresasSinRuta(); track e.nombre) {
+                    <option [ngValue]="e.nombre">{{ e.nombre }} ({{ e.n }})</option>
+                  }
+                </select>
+              </div>
+            }
             <div class="tabla-contenedor">
               <table class="tabla">
                 <caption class="solo-lectores">{{ 'rutas.sin_ruta' | t }}</caption>
                 <thead>
                   <tr>
-                    <th scope="col">{{ 'rutas.col.numero' | t }}</th><th scope="col">{{ 'rutas.col.que' | t }}</th>
-                    <th scope="col">{{ 'rutas.col.destino' | t }}</th><th scope="col">{{ 'rutas.col.peso' | t }}</th>
+                    <th scope="col">{{ 'rutas.col.numero' | t }}</th><th scope="col">{{ 'rutas.col.empresa' | t }}</th>
+                    <th scope="col">{{ 'rutas.col.que' | t }}</th><th scope="col">{{ 'rutas.col.destino' | t }}</th><th scope="col">{{ 'rutas.col.peso' | t }}</th>
                     @if (planificadas().length && puede('rutas')) { <th scope="col">{{ 'rutas.col.anadir' | t }}</th> }
                   </tr>
                 </thead>
                 <tbody>
-                  @for (p of d.sinRuta; track p.tipo + p.id) {
+                  @for (p of sinRutaFiltrada(); track p.tipo + p.id) {
                     <tr>
                       <td>{{ p.numero }}</td>
+                      <td>{{ p.empresa ?? '—' }}</td>
                       <td>{{ quePasa(p.tipo) | t }}@if (p.origen) {<br /><span class="pequeno">{{ 'rutas.sale_de' | t: { origen: p.origen } }}</span>}
                         @if (p.fechaRecogida) {<br /><span class="pequeno">{{ p.fechaRecogida | date: 'dd/MM/yyyy' }}@if (p.franja) {, {{ 'enviar.franja.' + p.franja | t }}}</span>}
                         @if (p.loTrae) {<br /><span class="pequeno">{{ 'rutas.lo_trae' | t }}</span>}</td>
@@ -212,6 +225,87 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
               </table>
             </div>
           }
+        </section>
+        }
+
+        @if (pestana() === 'empresas') {
+        <section aria-labelledby="titulo-empresas">
+          <h2 id="titulo-empresas">{{ 'rutas.empresas' | t }}</h2>
+          <p class="secundario entrada">{{ 'rutas.empresas.texto' | t }}</p>
+          <app-estado-vista [cargando]="empresas() === null && !errorEmpresas()" [error]="errorEmpresas()" (reintentar)="cargarEmpresas()">
+            @if (empresas()?.length === 0) {
+              <p class="vacio">{{ 'rutas.empresas.vacio' | t }}</p>
+            } @else {
+              <div class="tabla-contenedor">
+                <table class="tabla">
+                  <caption class="solo-lectores">{{ 'rutas.empresas' | t }}</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ 'rutas.col.empresa' | t }}</th>
+                      <th scope="col" class="num">{{ 'rutas.empresas.por_preparar' | t }}</th>
+                      <th scope="col" class="num">{{ 'rutas.empresas.en_camino' | t }}</th>
+                      <th scope="col" class="num">{{ 'rutas.empresas.en_punto' | t }}</th>
+                      <th scope="col" class="num">{{ 'rutas.empresas.entregados' | t }}</th>
+                      <th scope="col" class="num">{{ 'rutas.empresas.incidencias' | t }}</th>
+                      <th scope="col"><span class="solo-lectores">{{ 'rutas.empresas.acciones' | t }}</span></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (e of empresas(); track e.id) {
+                      <tr>
+                        <th scope="row" class="empresa">
+                          {{ e.nombre }}
+                          @if (e.tipo === 'propia') { <span class="pequeno secundario">{{ 'rutas.empresas.propia' | t }}</span> }
+                          @if (!e.activa) { <span class="pequeno pendiente">{{ 'rutas.empresas.de_baja' | t }}</span> }
+                        </th>
+                        <td class="num">{{ e.porPreparar }}</td>
+                        <td class="num">{{ e.enCamino }}</td>
+                        <td class="num">{{ e.enPunto }}</td>
+                        <td class="num">{{ e.entregados }}</td>
+                        <td class="num" [class.pendiente]="e.incidencias > 0">{{ e.incidencias }}</td>
+                        <td>
+                          <div class="en-linea">
+                            <button type="button" class="boton boton--texto" [attr.aria-expanded]="abierta() === e.id" [attr.aria-controls]="'paquetes-' + e.id"
+                                    [disabled]="e.porPreparar + e.enCamino + e.enPunto === 0" (click)="verPaquetes(e)">
+                              {{ (abierta() === e.id ? 'rutas.empresas.ocultar' : 'rutas.empresas.ver') | t }}<span class="solo-lectores"> {{ e.nombre }}</span>
+                            </button>
+                            @if (sinRutaDe(e.nombre) > 0) {
+                              <button type="button" class="boton boton--texto" (click)="verSinRuta(e.nombre)">
+                                {{ 'rutas.empresas.ver_sin_ruta' | t: { n: sinRutaDe(e.nombre) } }}<span class="solo-lectores"> {{ e.nombre }}</span>
+                              </button>
+                            }
+                          </div>
+                        </td>
+                      </tr>
+                      @if (abierta() === e.id) {
+                        <tr [id]="'paquetes-' + e.id" class="detalle">
+                          <td colspan="7">
+                            <app-estado-vista [cargando]="paquetes() === null && !errorPaquetes()" [error]="errorPaquetes()" (reintentar)="verPaquetes(e, true)">
+                              <ul class="paquetes">
+                                @for (p of paquetes(); track p.id) {
+                                  <li>
+                                    <span class="paradas__numero">{{ p.numero }}</span>
+                                    <app-etiqueta-estado [estado]="p.estado" />
+                                    <span>{{ p.destinatario }}, {{ p.destino }}</span>
+                                    <span class="pequeno secundario">
+                                      {{ p.ruta ? ('mapa_logistica.ruta' | t: { id: p.ruta }) : ('rutas.sin_ruta' | t) }}.
+                                      @if (p.recoger) { {{ 'rutas.recoger_paquete' | t }}. }
+                                      @if (p.fechaEstimada) { {{ 'rutas.empresas.estimada' | t: { fecha: (p.fechaEstimada | date: 'dd/MM/yyyy') } }}. }
+                                      {{ p.pesoKg | number: '1.0-2' }} kg
+                                    </span>
+                                  </li>
+                                }
+                              </ul>
+                            </app-estado-vista>
+                          </td>
+                        </tr>
+                      }
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          </app-estado-vista>
         </section>
         }
 
@@ -333,6 +427,12 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
     .plegable summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 500; color: var(--verde-medio); }
     .plegable[open] summary { margin-bottom: 0.5rem; }
     .en-linea { display: flex; gap: 0.5rem; align-items: center; min-width: 16rem; }
+    .filtro { max-width: 22rem; margin-bottom: 0.75rem; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .empresa { display: grid; gap: 0.125rem; justify-items: start; text-align: left; }
+    .detalle td { background: var(--verde-claro); }
+    .paquetes { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+    .paquetes li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; }
     .flota { display: grid; grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr)); gap: 1.25rem; align-items: start; }
 
     @media (max-width: 60rem) {
@@ -364,8 +464,67 @@ export class RutasDia {
     return { paquete: 'rutas.entregar', devolucion: 'rutas.recoger', recogida: 'rutas.recoger_paquete' }[tipo];
   }
 
-  protected readonly pestanas = ['rutas', 'sin_ruta', 'flota'] as const;
+  protected readonly pestanas = ['rutas', 'sin_ruta', 'empresas', 'flota'] as const;
   protected readonly pestana = signal<(typeof this.pestanas)[number]>('rutas');
+
+  // Empresas cliente (PB-73): amaSón y las colaboradoras, con lo que logística tiene de cada una
+  protected readonly empresas = signal<EmpresaCliente[] | null>(null);
+  protected readonly errorEmpresas = signal<string | null>(null);
+  /** La empresa cuyos paquetes se están viendo. */
+  protected readonly abierta = signal<number | null>(null);
+  protected readonly paquetes = signal<PaqueteEmpresaCliente[] | null>(null);
+  protected readonly errorPaquetes = signal<string | null>(null);
+  /** En Sin ruta, solo lo de esta empresa. */
+  protected readonly filtroEmpresa = signal<string | null>(null);
+
+  /** Las empresas que tienen algo sin ruta, con cuántos. */
+  protected readonly empresasSinRuta = computed(() => {
+    const cuenta = new Map<string, number>();
+    for (const p of this.datos()?.sinRuta ?? []) if (p.empresa) cuenta.set(p.empresa, (cuenta.get(p.empresa) ?? 0) + 1);
+    return [...cuenta].map(([nombre, n]) => ({ nombre, n })).sort((a, b) => a.nombre.localeCompare(b.nombre));
+  });
+
+  protected readonly sinRutaFiltrada = computed(() => {
+    const filtro = this.filtroEmpresa();
+    const lista = this.datos()?.sinRuta ?? [];
+    return filtro ? lista.filter((p) => p.empresa === filtro) : lista;
+  });
+
+  protected sinRutaDe(empresa: string): number {
+    return this.empresasSinRuta().find((e) => e.nombre === empresa)?.n ?? 0;
+  }
+
+  protected elegirPestana(p: (typeof this.pestanas)[number]): void {
+    this.pestana.set(p);
+    if (p === 'empresas') this.cargarEmpresas();
+  }
+
+  protected cargarEmpresas(): void {
+    this.errorEmpresas.set(null);
+    this.http.get<EmpresaCliente[]>('/api/logistica/empresas').subscribe({
+      next: (e) => this.empresas.set(e),
+      error: (e) => this.errorEmpresas.set(mensajeDeError(e)),
+    });
+  }
+
+  protected verPaquetes(e: EmpresaCliente, otraVez = false): void {
+    if (this.abierta() === e.id && !otraVez) {
+      this.abierta.set(null);
+      return;
+    }
+    this.abierta.set(e.id);
+    this.paquetes.set(null);
+    this.errorPaquetes.set(null);
+    this.http.get<PaqueteEmpresaCliente[]>(`/api/logistica/empresas/${e.id}/paquetes`).subscribe({
+      next: (p) => this.abierta() === e.id && this.paquetes.set(p),
+      error: (err) => this.abierta() === e.id && this.errorPaquetes.set(mensajeDeError(err)),
+    });
+  }
+
+  protected verSinRuta(empresa: string): void {
+    this.filtroEmpresa.set(empresa);
+    this.pestana.set('sin_ruta');
+  }
   protected readonly porRevisar = computed(() => this.planificadas().filter((r) => !r.revisadaPor).length);
 
   protected readonly planificadas = computed(() => (this.datos()?.rutas ?? []).filter((r) => r.estado === 'planificada'));
@@ -432,6 +591,8 @@ export class RutasDia {
     this.http.get<Planificacion>('/api/logistica/planificacion', { params: { fecha: this.fecha() } }).subscribe({
       next: (d) => {
         this.datos.set(d);
+        if (!d.sinRuta.some((p) => p.empresa === this.filtroEmpresa())) this.filtroEmpresa.set(null);
+        if (this.empresas() !== null) this.cargarEmpresas();
         this.cambios.set({});
         this.cargando.set(false);
       },

@@ -518,6 +518,8 @@ export interface ParadaPlan {
   longitud: number | null;
   /** De una recogida a domicilio: manana o tarde. */
   franja: string | null;
+  /** La empresa cliente de la que es el paquete (amaSón u otra). */
+  empresa: string | null;
 }
 
 export interface RutaPlan {
@@ -549,6 +551,35 @@ export interface PendientePlan {
   franja: string | null;
   /** Lo lleva el cliente al almacén. */
   loTrae: boolean;
+  /** La empresa cliente de la que es el paquete (amaSón u otra). */
+  empresa: string | null;
+}
+
+/** Una empresa cuyos paquetes reparte logística: amaSón (propia) o una colaboradora. */
+export interface EmpresaCliente {
+  id: number;
+  nombre: string;
+  tipo: 'propia' | 'colaboradora';
+  activa: boolean;
+  porPreparar: number;
+  enCamino: number;
+  enPunto: number;
+  /** En los últimos 30 días. */
+  entregados: number;
+  incidencias: number;
+}
+
+export interface PaqueteEmpresaCliente {
+  id: number;
+  numero: string;
+  estado: string;
+  destinatario: string;
+  destino: string;
+  pesoKg: number;
+  fechaEstimada: string | null;
+  ruta: number | null;
+  /** Hay que pasar a recogerlo antes de entregarlo. */
+  recoger: boolean;
 }
 
 export interface RepartidorPlan {

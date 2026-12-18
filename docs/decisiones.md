@@ -311,6 +311,14 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - amaSón no llama a las empresas (sin webhooks). Ellas consultan `GET /api/vendedor/novedades` y `GET /api/empresa/novedades` con `desde`, y reciben los pedidos nuevos y los pasos del envío. La guía está en docs/api-empresas.md.
 - Al pagarse un pedido, o al crearse si no se paga con tarjeta, logística recibe en su campana un aviso por paquete. Va al departamento de `departamento_alertas_reparto`, con tipo `cambio_estado_paquete`, porque el ENUM de alerta no tiene otro mejor y no se toca el esquema. El aviso dice si hay que recogerlo en el almacén del vendedor.
 
+## Logística con varias empresas cliente (PB-73) y aviso al comprar (PB-72) (18/12)
+
+- **Logística como servicio aparte.** Reparte para varias empresas cliente y amaSón es una más: la tienda es la empresa `propia` y las demás, las `colaboradoras`. Todo se planifica junto, en las mismas rutas; no hay rutas ni almacenes por empresa.
+- **Empresas cliente.** En Rutas del día, la pestaña «Empresas cliente» enseña cada empresa con lo que tiene por preparar, en camino, en un punto de recogida, lo entregado en los últimos 30 días y sus incidencias abiertas (`GET /api/logistica/empresas`, permiso `rutas`). Desde ahí se ven sus paquetes en curso (`GET /api/logistica/empresas/{id}/paquetes`, 200 como mucho) o lo suyo que está sin ruta. Las dadas de baja solo salen si aún tienen algo en curso.
+- **De quién es cada paquete.** Las paradas y la lista «Sin ruta» dicen de qué empresa es cada paquete, y «Sin ruta» se puede filtrar por empresa.
+- **Envíos que contrata una empresa.** Si quien contrata un envío en «Enviar un paquete» es una empresa colaboradora dada de alta, el paquete es de esa empresa y no de amaSón. Así lo ve en sus paquetes, le llega en sus novedades (`/api/empresa/novedades`) y logística sabe para quién trabaja. Los de los particulares siguen siendo de amaSón.
+- **Aviso a logística (PB-72).** El aviso de la campana sale al pagarse el pedido o al crearse si no se paga con tarjeta, también en los pedidos por teléfono. Los de teléfono con tarjeta avisan cuando el cliente paga por el enlace. Ahora dice de qué empresa es el paquete y va con clave de texto (`alerta.logistica.preparar` o `alerta.logistica.recoger`) para leerse en el idioma de cada uno. El esquema no cambia.
+
 ## Modelo 3D de cada producto (17/12)
 
 - El backend genera solo el modelo 3D de cada producto a partir de sus fotos y sus medidas (alto, ancho y largo). Saca la silueta de cada foto y talla el volumen que encaja en todas (envolvente visual). Así un altavoz redondo sale redondo porque desde arriba se ve redondo.
