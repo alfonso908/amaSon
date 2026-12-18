@@ -195,6 +195,8 @@ Desde esta carpeta ejecuta `iniciar.bat` para Windows o `instalar-movil.bat` par
 
 Para probar cambios de la API antes de publicarlos, usa `iniciar-local.bat` (Windows) o `instalar-movil-local.bat` (Android): arrancan la API de tu PC en el puerto 5165 y la app se conecta a ella. Los datos son los de la conexión que tengas en los user-secrets. Al terminar, cierra la app y la ventana «amaSon API local». Para volver al modo habitual en el móvil, ejecuta `instalar-movil.bat`.
 
+Para programar, usa `iniciar-dev.bat` (Windows). Abre la API de tu PC y la app, y las deja vigilando `src` con `dotnet watch`: al guardar un cambio se vuelve a compilar y se abre de nuevo lo que haya cambiado. Si el código tiene un error, sale en la ventana y se espera a que lo corrijas. Compila en `%TEMP%\amaSon-dev`, aparte de los demás lanzadores, y usa el puerto 5165, así que no puede estar abierto a la vez que `iniciar-local.bat`. Para terminar, cierra su ventana y la de «amaSon API dev». Si no has guardado la conexión a MySQL en este PC, no arranca la API: abre solo la app, con la API de Render, y los cambios de la API no se ven.
+
 El lanzador de Android usa letras de unidad temporales para acortar las rutas de compilación y evitar el error `APT2265` de AAPT2 cuando hay tildes en la ruta. Las libera al terminar la compilación.
 
 ### Base local para hacer pruebas
@@ -237,7 +239,7 @@ Entra con la cuenta de un repartidor. **Inicio** enseña su ruta actual: la que 
 
 **Pedidos** muestra la matrícula y las entregas y recogidas de la ruta actual, con su estado. Las paradas pendientes conservan el orden del recorrido. Toca una para abrirla en **Mapa**. En Android se usa el GPS para seguir el trayecto y recalcularlo si te desvías.
 
-En **Mapa**, pulsa **Simular** para iniciar el trayecto. **Pausar** mantiene la furgoneta en su posición y **Reanudar** continúa desde ahí. **Reiniciar** vuelve al inicio del trayecto simulado y arranca de nuevo.
+En **Mapa**, pulsa **Simular** para iniciar el trayecto. **Pausar** mantiene la furgoneta en su posición y **Reanudar** continúa desde ahí. **Reiniciar** vuelve al inicio del trayecto simulado y arranca de nuevo. Durante la simulación también se puede entregar, o pulsar **El cliente no está**: se usa la posición simulada y, al confirmar, la simulación sigue sola hacia la siguiente parada. La entrega se guarda de verdad en la base y, a diferencia de las posiciones, no queda marcada como simulada.
 
 Con la ruta en curso, **Confirmar entrega** pide el QR del paquete y, según el destino:
 
@@ -263,14 +265,44 @@ Reinicia la API tras configurar los secretos. La clave anterior `Rutas:ApiKey` t
 
 `sql/direcciones_malaga.sql` pasa a calles reales de Málaga las direcciones que estén fuera (clientes, paquetes, puntos, almacén, proveedores y pasos de los paquetes). Para ejecutarlo en la base que usa la API de este PC, haz doble clic en `cambiar-direcciones-malaga.bat`: enseña qué hay fuera, pide confirmación y guarda antes en Documentos un `.sql` con los valores de antes (importándolo se vuelve atrás).
 
+### Mapa del repartidor
+
+**Solo mapa** esconde la indicación y la ficha de la parada para ver el mapa entero; **Mostrar paneles** los devuelve. Vuelven solos al desviarse, al llegar, al perder la señal GPS o si hay un error.
+
+La ficha solo tiene **Navegar** (abre la parada en el navegador del móvil) y **Verificar entrega**. Al tocar la dirección, se copia. El mapa de día, de noche o automático se elige en **Mi cuenta**.
+
+### Si el cliente no está en casa
+
+En la pantalla de la entrega, **El cliente no está** busca el punto de recogida aprobado y activo más cercano al domicilio (en línea recta) y, tras confirmarlo, cambia el destino del paquete (`tipo_entrega` e `id_punto`; `direccion_destino` conserva la del cliente). El mapa pasa a guiar hasta el punto. Se guarda una incidencia `ausente`, que avisa a logística, y al cliente le llegan una alerta en su cuenta y un correo. Cuando el paquete se deja en el punto, recibe otro correo con el código de recogida.
+
+### Entregas de días anteriores
+
+Una ruta de un día anterior sale como **Terminada** o, si le queda algo por entregar o recoger, como **Atrasada**: en el mapa del administrador, en el detalle del pedido y en Inicio y Pedidos del repartidor. Se calcula con la fecha de la ruta.
+
+Los repartos se terminan en el día. Por eso al repartidor le sale la ruta atrasada antes que la de hoy, aunque no llegara a empezarla (si ya está en la calle con la de hoy, primero la acaba). El recorrido se rehace desde el almacén solo con lo que falta, sin el orden del primer día. Al salir con la siguiente, la API cierra la ruta que ya no tiene nada pendiente y deja libre su furgoneta.
+
+### Qué furgoneta lleva cada pedido
+
+Lo decide **Proponer rutas** en la web de logística (`ServicioRutas` y `ZonasReparto`, en `backend/`). Las paradas a menos de 300 m en línea recta van siempre en la misma furgoneta, salvo que no quepan por peso. Si ya hay una ruta de ese día sin salir que pasa cerca, el pedido se añade a ella y queda pendiente de revisar. Lo que volvió al almacén sin entregar al terminar una ruta entra de nuevo y sale primero.
+
+### Correo al cliente cuando su paquete llega al punto
+
+Al confirmar una entrega en un punto de recogida, la API escribe al cliente del pedido con la dirección, el horario y el mapa del punto, su código de recogida y el contenido del pedido. El correo sale del buzón activo de `cuenta_correo`, el mismo de la web, y necesita su contraseña de aplicación de Gmail:
+
+```powershell
+dotnet user-secrets set "Correo:PasswordApp" "LA_CONTRASEÑA_DE_APLICACION" --project src/AmaSonApi
+```
+
+Sin ella, o si el correo falla, la entrega se guarda igual y la API lo anota en su registro. El servidor es `smtp.gmail.com:587`. Se puede cambiar con `Correo:SmtpHost`, `Correo:SmtpPuerto` y, si el usuario no es el propio buzón, `Correo:SmtpUsuario`.
+
 ### Administrador
 
-Entra con una cuenta con rol Ceo o Logistica para ver la barra del administrador:
+Entra con una cuenta con rol Ceo o Logistica para ver las secciones del administrador (en la cabecera, como en la web):
 
-- **Rutas**: todas las rutas en un mapa, cada una de un color, con el almacén y las paradas: las que están en curso, las planificadas desde hoy y las 50 últimas finalizadas. Las terminadas (también las que tienen todo entregado aunque nadie las haya cerrado) salen en tonos claros y con la línea discontinua. Toca una tarjeta de abajo, o la línea de una ruta en el mapa, para acercarte a ella (la tarjeta otra vez, o **Ver todas las rutas**, para volver). Los cuadrados lima con una tienda son los puntos de recogida aprobados y activos: tócalos para ver la dirección, el horario, el teléfono y cuántos paquetes tienen. Cada chincheta del color de su ruta es un paquete ya dejado (con un ✓ si fue a domicilio o una tienda si fue a un punto de recogida): tócala para ver la dirección, la hora, el destinatario, el repartidor y el código, y abrir su pedido. Si al entregar no se guardó la posición, la marca se pone en la dirección de destino y lo indica. Si una furgoneta se aleja más de 150 m de su recorrido (se cambia con `Rutas:DesvioMetros`), sale un aviso naranja bajo el resumen con el repartidor, la distancia y desde qué hora; su furgoneta lleva un anillo naranja y su tarjeta se marca. Tocar el aviso acerca el mapa a ella. Además, en cualquier pestaña del administrador salta una notificación (en Windows, una ventana) una vez por desvío, mientras la app está abierta. Si alguna dirección no se localiza, se vigila el recorrido con las demás y puede avisar al ir a la parada que falta. Para probarlo sin moverte, con la ruta en curso pulsa **Simular** y **Desviar** en el mapa del repartidor. Necesita el recorrido calculado (clave de OpenRouteService) y no avisa cuando ya ha hecho todas las entregas y vuelve al almacén. Las líneas necesitan la clave de OpenRouteService, igual que el mapa del repartidor.
-- **Repartidores**: la lista con la furgoneta y el progreso de cada uno. Toca **Activos**, **Con ruta** o **De baja** para ver solo ese grupo. **+ Nuevo** da de alta a un repartidor, con su cuenta `nombre@amason.com` y su ficha de empleado (la contraseña se guarda con BCrypt y debe tener al menos 8 caracteres). **Dar de baja** impide que vuelva a iniciar sesión, pero no borra sus rutas ni sus entregas; **Reactivar** lo deshace.
-- **Pedidos**: los pedidos de los clientes, del más reciente al más antiguo, con buscador (cliente o número) y filtro por estado. Al tocar uno se ven sus productos (cantidad, precio e importe), los totales, el cliente, la forma de pago y los paquetes en los que se envía.
-- **Puntos**: los puntos de recogida con su dirección, su QR y cuántos paquetes tienen en el punto y en camino. **+ Nuevo** da de alta una tienda o kiosco: sus datos (nombre comercial, CIF, dirección, horario y teléfono) y el email y la contraseña con los que entrará en la app como punto de recogida.
+- **Rutas**: las rutas de un día en un mapa, cada una de un color, con el almacén y las paradas. Al abrirlo sale el día de hoy; con las flechas, o tocando la fecha, se elige otro, y solo se ven las rutas de ese día (planificadas, en curso y terminadas). Hoy salen también las atrasadas, porque se tienen que hacer hoy. Las furgonetas en directo solo salen cuando el día es hoy. **Solo mapa** esconde los paneles y **Mostrar paneles** los devuelve. Las terminadas (también las que tienen todo entregado aunque nadie las haya cerrado) salen en tonos claros y con la línea discontinua. Toca una tarjeta de abajo, o la línea de una ruta en el mapa, para acercarte a ella (la tarjeta otra vez, o **Ver todas**, para volver). Los cuadrados lima con una tienda son los puntos de recogida aprobados y activos: tócalos para ver la dirección, el horario, el teléfono y cuántos paquetes tienen. Cada chincheta del color de su ruta es un paquete ya dejado (con un ✓ si fue a domicilio o una tienda si fue a un punto de recogida): tócala para ver la dirección, la hora, el destinatario, el repartidor y el código, y abrir su pedido. Si al entregar no se guardó la posición, la marca se pone en la dirección de destino y lo indica. Si una furgoneta se aleja más de 150 m de su recorrido (se cambia con `Rutas:DesvioMetros`), sale un aviso naranja bajo el resumen con el repartidor, la distancia y desde qué hora; su furgoneta lleva un anillo naranja y su tarjeta se marca. Tocar el aviso acerca el mapa a ella. Además, en cualquier pestaña del administrador salta una notificación (en Windows, una ventana) una vez por desvío, mientras la app está abierta. Si alguna dirección no se localiza, se vigila el recorrido con las demás y puede avisar al ir a la parada que falta. Para probarlo sin moverte, con la ruta en curso pulsa **Simular** y **Desviar** en el mapa del repartidor. Necesita el recorrido calculado (clave de OpenRouteService) y no avisa cuando ya ha hecho todas las entregas y vuelve al almacén. Las líneas necesitan la clave de OpenRouteService, igual que el mapa del repartidor.
+- **Repartidores**: la lista con la furgoneta y el progreso de cada uno. Toca **Activos**, **Con ruta** o **De baja** para ver solo ese grupo. **Nuevo** da de alta a un repartidor, con su cuenta `nombre@amason.com` y su ficha de empleado (la contraseña se guarda con BCrypt y debe tener al menos 8 caracteres). **Dar de baja** impide que vuelva a iniciar sesión, pero no borra sus rutas ni sus entregas; **Reactivar** lo deshace.
+- **Pedidos**: los pedidos de los clientes, del más reciente al más antiguo, con buscador (cliente o número) y filtro por estado. Al tocar uno se ven sus productos y cantidades (sin precios: logística no los ve, y la API no los manda), el cliente, la forma de pago y los paquetes en los que se envía.
+- **Puntos**: los puntos de recogida con su dirección, su QR y cuántos paquetes tienen en el punto y en camino. **Nuevo** da de alta una tienda o kiosco: sus datos (nombre comercial, CIF, dirección, horario y teléfono) y el email y la contraseña con los que entrará en la app como punto de recogida.
 
 La API protege todo esto con el rol del token: un repartidor recibe un 403 si llama a `api/admin/...`. En MySQL, los pedidos salen de `pedido`, `linea_pedido`, `producto`, `categoria`, `cliente` y `paquete`; el alta de un punto crea, en una sola transacción, su fila en `usuario` (con el rol de punto de recogida) y la de `punto_colaborador`, ya aprobada.
 
@@ -349,6 +381,7 @@ En el servidor la API usa el puerto de la variable `PORT` y funciona en modo `Pr
 | `ConnectionStrings__AmaSonLectura` | `Server=HOST;Port=3306;Database=1DAM_alumnoXX;User=USUARIO;Password='CLAVE';` |
 | `OpenRouteService__ApiKey`         | La clave de OpenRouteService (la misma que en user-secrets)                                  |
 | `Jwt__Key`                         | La genera Render. Si cambia, todos tienen que volver a iniciar sesión                        |
+| `Correo__PasswordApp`              | Contraseña para avisar por correo al cliente. Opcional. El plan gratuito de Render bloquea el puerto 587: usa un servicio con el 2525 (por ejemplo, Brevo) con `Correo__SmtpHost`, `Correo__SmtpPuerto` y `Correo__SmtpUsuario` |
 
 Los valores se escriben **solo en Render**, nunca en Git. En los nombres, `__` (dos guiones bajos) equivale a `:`.
 

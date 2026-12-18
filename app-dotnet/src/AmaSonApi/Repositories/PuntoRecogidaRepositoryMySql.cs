@@ -1,4 +1,5 @@
 using AmaSon.Shared.Dtos;
+using AmaSonApi.Models;
 using MySqlConnector;
 
 namespace AmaSonApi.Repositories;
@@ -93,6 +94,71 @@ internal sealed class PuntoRecogidaRepositoryMySql(MySqlDataSource mysql) : IPun
         {
             Terminados = terminados.OrderByDescending(paquete => paquete.Cambios.LastOrDefault()?.Fecha).ToList()
         };
+    }
+
+    public async Task<AvisoPunto?> BuscarAvisoAsync(string codigoPaquete, CancellationToken cancellationToken)
+    {
+        // El cliente es el del pedido o, si no hay pedido, el que envía el paquete
+        const string sqlAviso = """
+            SELECT COALESCE(c.email, p.email_destinatario), COALESCE(c.nombre, p.nombre_destinatario),
+                   p.numero_seguimiento, p.codigo_recogida, p.nombre_destinatario,
+                   pc.nombre_comercial, pc.direccion, pc.codigo_postal, pc.ciudad, pc.horario, pc.telefono,
+                   pe.id_pedido, pe.fecha, pe.subtotal, pe.coste_envio, pe.impuestos, pe.total,
+                   (SELECT COUNT(*) FROM paquete otro WHERE otro.id_pedido = p.id_pedido),
+                   EXISTS (SELECT 1 FROM incidencia_paquete i WHERE i.id_paquete = p.id_paquete AND i.tipo = 'ausente')
+            FROM paquete p
+            JOIN punto_colaborador pc ON pc.id_usuario = p.id_punto
+            LEFT JOIN pedido pe ON pe.id_pedido = p.id_pedido
+            LEFT JOIN cliente c ON c.id_cliente = COALESCE(pe.id_cliente, p.id_cliente)
+            WHERE p.codigo_qr = @codigo AND p.tipo_entrega = 'punto_recogida'
+            """;
+        const string sqlProductos = """
+            SELECT l.cantidad, pr.nombre
+            FROM linea_pedido l
+            JOIN producto pr ON pr.id_producto = l.id_producto
+            WHERE l.id_pedido = @pedido
+            ORDER BY pr.nombre
+            """;
+
+        await using var conexion = await mysql.OpenConnectionAsync(cancellationToken);
+        AvisoPunto aviso;
+        await using (var comando = new MySqlCommand(sqlAviso, conexion))
+        {
+            comando.Parameters.AddWithValue("@codigo", codigoPaquete);
+            await using var lector = await comando.ExecuteReaderAsync(cancellationToken);
+            if (!await lector.ReadAsync(cancellationToken) || lector.IsDBNull(0))
+                return null;
+
+            string? Texto(int columna) => lector.IsDBNull(columna) ? null : lector.GetString(columna);
+            decimal? Importe(int columna) => lector.IsDBNull(columna) ? null : lector.GetDecimal(columna);
+            aviso = new AvisoPunto(lector.GetString(0), lector.GetString(1), lector.GetString(2), lector.GetString(3),
+                lector.GetString(4), lector.GetString(5), lector.GetString(6), lector.GetString(7), lector.GetString(8),
+                Texto(9), Texto(10), lector.IsDBNull(11) ? null : lector.GetInt32(11),
+                lector.IsDBNull(12) ? null : lector.GetDateTime(12),
+                Importe(13), Importe(14), Importe(15), Importe(16), Convert.ToInt32(lector.GetValue(17)))
+            {
+                ClienteAusente = Convert.ToInt32(lector.GetValue(18)) == 1
+            };
+        }
+        if (aviso.Pedido is not int pedido)
+            return aviso;
+
+        var productos = new List<(int, string)>();
+        await using (var comando = new MySqlCommand(sqlProductos, conexion))
+        {
+            comando.Parameters.AddWithValue("@pedido", pedido);
+            await using var lector = await comando.ExecuteReaderAsync(cancellationToken);
+            while (await lector.ReadAsync(cancellationToken))
+                productos.Add((lector.GetInt32(0), lector.GetString(1)));
+        }
+        return aviso with { Productos = productos };
+    }
+
+    public async Task<string?> BuzonEmpresaAsync(CancellationToken cancellationToken)
+    {
+        await using var conexion = await mysql.OpenConnectionAsync(cancellationToken);
+        await using var comando = new MySqlCommand("SELECT email FROM cuenta_correo WHERE activa = TRUE LIMIT 1", conexion);
+        return await comando.ExecuteScalarAsync(cancellationToken) as string;
     }
 
     public async Task<IReadOnlyList<PuntoAdminDto>> ListarAsync(CancellationToken cancellationToken)

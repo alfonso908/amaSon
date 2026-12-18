@@ -3,14 +3,12 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              x:Class="AmaSonReparto.Controles.CampoContrasena">
     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
-        <Entry x:Name="Entrada"
+        <Entry x:Name="Entrada" x:FieldModifier="internal"
                IsPassword="True"
                IsSpellCheckEnabled="False"
                IsTextPredictionEnabled="False"
                HandlerChanged="AlCambiarHandler"
-               FontFamily="BricolageRegular"
                BackgroundColor="Transparent"
-               TextColor="{StaticResource Marca}"
                PlaceholderColor="{StaticResource TextoSuave}" />
         <ImageButton x:Name="Ojo"
                      Grid.Column="1"

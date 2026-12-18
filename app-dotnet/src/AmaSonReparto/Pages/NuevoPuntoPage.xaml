@@ -4,96 +4,63 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:controles="clr-namespace:AmaSonReparto.Controles"
              x:Class="AmaSonReparto.Pages.NuevoPuntoPage"
-             BackgroundColor="{StaticResource FondoSuave}">
-
-    <ContentPage.Resources>
-        <!-- Cajas redondeadas con el fondo suave, como las del login -->
-        <Style x:Key="Caja" TargetType="Border">
-            <Setter Property="BackgroundColor" Value="{StaticResource FondoSuave}" />
-            <Setter Property="StrokeThickness" Value="0" />
-            <Setter Property="StrokeShape" Value="RoundRectangle 26" />
-            <Setter Property="Padding" Value="20,4" />
-        </Style>
-        <Style TargetType="Entry">
-            <Setter Property="TextColor" Value="{StaticResource Marca}" />
-            <Setter Property="PlaceholderColor" Value="{StaticResource TextoSuave}" />
-            <Setter Property="FontFamily" Value="BricolageRegular" />
-            <Setter Property="BackgroundColor" Value="Transparent" />
-        </Style>
-    </ContentPage.Resources>
+             ControlTemplate="{StaticResource MarcoFormulario}">
 
     <ScrollView>
         <VerticalStackLayout Padding="16,24,16,24" Spacing="16">
-            <Border Style="{StaticResource Tarjeta}"
-                    StrokeShape="RoundRectangle 28"
-                    Padding="20,24">
-                <VerticalStackLayout Spacing="14">
-                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
-                        <controles:BotonVolver />
-                        <Label Grid.Column="1" Text="ALTA" Style="{StaticResource Seccion}" VerticalOptions="Center" />
-                    </Grid>
-                    <Label Text="Nuevo punto de recogida" Style="{StaticResource Titulo}" FontSize="28" />
-                    <Label Text="La tienda o kiosco entrará en la app con este email y esta contraseña para ver sus paquetes y su QR."
-                           FontSize="15"
-                           TextColor="{StaticResource TextoSuave}"
-                           Margin="0,0,0,6" />
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                <controles:BotonVolver VerticalOptions="Start" />
+                <Label Grid.Column="1" Text="Nuevo punto de recogida" Style="{StaticResource Titulo}" VerticalOptions="Center" />
+            </Grid>
 
-                    <Border Style="{StaticResource Caja}">
-                        <Entry x:Name="NombreEntry" Placeholder="Nombre comercial (Kiosco Alameda)" Keyboard="Text" MaxLength="100" />
-                    </Border>
-                    <Border Style="{StaticResource Caja}">
-                        <Entry x:Name="CifEntry" Placeholder="CIF o NIF" Keyboard="Text" MaxLength="9" />
-                    </Border>
-                    <Label Text="DIRECCIÓN" Style="{StaticResource Seccion}" Margin="4,6,0,0" />
-                    <Border Style="{StaticResource Caja}">
-                        <Entry x:Name="DireccionEntry" Placeholder="Calle y número" Keyboard="Text" MaxLength="255" />
-                    </Border>
+            <Border Style="{StaticResource Tarjeta}" Padding="20">
+                <VerticalStackLayout Spacing="16">
+                    <Label Text="La tienda o kiosco entrará en la app con este correo y esta contraseña para ver sus paquetes y su QR."
+                           Style="{StaticResource Subtitulo}" FontSize="16" />
+
+                    <controles:Campo Etiqueta="Nombre comercial">
+                        <Entry x:Name="NombreEntry" Keyboard="Text" MaxLength="100" />
+                    </controles:Campo>
+                    <controles:Campo Etiqueta="CIF o NIF">
+                        <Entry x:Name="CifEntry" Keyboard="Text" MaxLength="9" />
+                    </controles:Campo>
+                    <Label Text="Dirección" Style="{StaticResource Seccion}" Margin="0,8,0,0" />
+                    <controles:Campo Etiqueta="Calle y número">
+                        <Entry x:Name="DireccionEntry" Keyboard="Text" MaxLength="255" />
+                    </controles:Campo>
                     <Grid ColumnDefinitions="2*,3*" ColumnSpacing="10">
-                        <Border Style="{StaticResource Caja}">
-                            <Entry x:Name="CodigoPostalEntry" Placeholder="C. postal" Keyboard="Numeric" MaxLength="5" />
-                        </Border>
-                        <Border Grid.Column="1" Style="{StaticResource Caja}">
-                            <Entry x:Name="CiudadEntry" Placeholder="Ciudad" Keyboard="Text" MaxLength="100" />
-                        </Border>
+                        <controles:Campo Etiqueta="Código postal">
+                            <Entry x:Name="CodigoPostalEntry" Keyboard="Numeric" MaxLength="5" />
+                        </controles:Campo>
+                        <controles:Campo Grid.Column="1" Etiqueta="Ciudad">
+                            <Entry x:Name="CiudadEntry" Keyboard="Text" MaxLength="100" />
+                        </controles:Campo>
                     </Grid>
-                    <Border Style="{StaticResource Caja}">
-                        <Entry x:Name="HorarioEntry" Placeholder="Horario (L-S 09:00-21:00)" Keyboard="Text" MaxLength="100" />
-                    </Border>
-                    <Border Style="{StaticResource Caja}">
-                        <Entry x:Name="TelefonoEntry" Placeholder="Teléfono" Keyboard="Telephone" MaxLength="20" />
-                    </Border>
-                    <Label Text="ACCESO A LA APP" Style="{StaticResource Seccion}" Margin="4,6,0,0" />
-                    <Border Style="{StaticResource Caja}">
-                        <Entry x:Name="EmailEntry" Placeholder="Email" Keyboard="Email" MaxLength="150" />
-                    </Border>
-                    <Border Style="{StaticResource Caja}" Padding="20,4,8,4">
-                        <controles:CampoContrasena x:Name="PasswordEntry" Placeholder="Contraseña (mínimo 8 caracteres)" />
-                    </Border>
+                    <controles:Campo Etiqueta="Horario">
+                        <Entry x:Name="HorarioEntry" Placeholder="L-S 09:00-21:00" Keyboard="Text" MaxLength="100" />
+                    </controles:Campo>
+                    <controles:Campo Etiqueta="Teléfono">
+                        <Entry x:Name="TelefonoEntry" Keyboard="Telephone" MaxLength="20" />
+                    </controles:Campo>
+                    <Label Text="Acceso a la app" Style="{StaticResource Seccion}" Margin="0,8,0,0" />
+                    <controles:Campo Etiqueta="Correo">
+                        <Entry x:Name="EmailEntry" Keyboard="Email" MaxLength="150" />
+                    </controles:Campo>
+                    <controles:Campo Etiqueta="Contraseña (mínimo 8 caracteres)">
+                        <controles:CampoContrasena x:Name="PasswordEntry" />
+                    </controles:Campo>
 
                     <!-- Mensaje de error: oculto hasta que algo falle -->
-                    <Border x:Name="ErrorBorder"
-                            IsVisible="False"
-                            BackgroundColor="{StaticResource Aviso}"
-                            StrokeThickness="0"
-                            StrokeShape="RoundRectangle 16"
-                            Padding="16,12">
-                        <Label x:Name="ErrorLabel" TextColor="{StaticResource Marca}" />
-                    </Border>
+                    <controles:Aviso x:Name="ErrorAviso" Tipo="Error" IsVisible="False" />
 
                     <Button x:Name="CrearButton"
                             Text="Dar de alta"
                             Style="{StaticResource BotonPrincipal}"
-                            Clicked="OnCrearClicked"
-                            FontSize="18"
-                            HeightRequest="56"
-                            CornerRadius="28"
-                            Margin="0,6,0,0" />
+                            Clicked="OnCrearClicked" />
                     <Button x:Name="CancelarButton"
                             Text="Cancelar"
                             Style="{StaticResource BotonSecundario}"
-                            Clicked="OnCancelarClicked"
-                            HeightRequest="48"
-                            CornerRadius="24" />
+                            Clicked="OnCancelarClicked" />
                     <ActivityIndicator x:Name="Cargando" IsRunning="False" Color="{StaticResource Marca}"
                                        IsVisible="{Binding IsRunning, Source={x:Reference Cargando}}" />
                 </VerticalStackLayout>

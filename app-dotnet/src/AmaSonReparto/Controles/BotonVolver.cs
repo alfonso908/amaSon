@@ -16,7 +16,6 @@ public sealed class BotonVolver : Button
         HeightRequest = 44;
         MinimumWidthRequest = 44;
         MinimumHeightRequest = 44;
-        CornerRadius = 22;
         Padding = 0;
         VerticalOptions = LayoutOptions.Center;
         HorizontalOptions = LayoutOptions.Start;

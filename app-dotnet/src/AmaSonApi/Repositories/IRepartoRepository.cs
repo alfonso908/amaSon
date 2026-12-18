@@ -9,9 +9,15 @@ public interface IRepartoRepository
     Task<string?> ComenzarRutaAsync(int idRepartidor, int idRuta, CancellationToken cancellationToken);
 
     // La petición ya viene validada, salvo lo que depende del paquete (tipo de entrega, estado y punto).
-    Task<(EntregaHechaDto? Entrega, string? Error)> ConfirmarEntregaAsync(
+    // Nueva es false si ya estaba confirmada (petición repetida): así no se avisa dos veces al cliente.
+    Task<(EntregaHechaDto? Entrega, string? Error, bool Nueva)> ConfirmarEntregaAsync(
         int idRepartidor, int idRuta, ConfirmarEntregaRequest peticion, CoordenadaDto posicion,
         CancellationToken cancellationToken);
+
+    // El cliente no está: el paquete pasa a entregarse en un punto de recogida. Guarda la incidencia (que avisa a
+    // logística) y la alerta del cliente. Nueva es false si ya se había hecho (petición repetida).
+    Task<(string? Error, bool Nueva)> DesviarAPuntoAsync(
+        int idRepartidor, int idRuta, ClienteAusenteRequest peticion, CancellationToken cancellationToken);
 
     // Solo guarda la posición si el repartidor tiene una ruta en curso.
     Task GuardarPosicionAsync(int idRepartidor, double latitud, double longitud, bool simulada,

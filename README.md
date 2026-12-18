@@ -218,7 +218,7 @@ Todos tienen la contraseña **`Amason2026!`** (solo para desarrollo). Se entra c
 | GET | `/api/reclamaciones?buscar=`, `/api/reclamaciones/{id}/documento` | Permiso `reclamaciones` (leer) |
 | POST | `/api/reclamaciones` | Permiso `reclamaciones` (editar): la guarda unida al cliente y genera su documento |
 | GET | `/api/reclamaciones/clientes?buscar=`, `/api/reclamaciones/clientes/{id}/referencias`, `/api/reclamaciones/departamentos` | Permiso `reclamaciones` (editar) |
-| GET | `/api/logistica/mapa?fecha=` | Permiso `rutas` (leer) |
+| GET | `/api/logistica/mapa?fecha=` | Permiso `rutas` (leer): rutas del día (hoy, también las atrasadas), entregas hechas, puntos de recogida y almacén |
 | POST | `/api/logistica/rutas/{id}/iniciar` | Permiso `rutas` (editar) |
 | GET | `/api/logistica/planificacion?fecha=` | Permiso `rutas` (leer): rutas, sin ruta, repartidores y vehículos |
 | POST | `/api/logistica/rutas/proponer?fecha=`, `/api/logistica/rutas/{id}/revisar`, `.../paradas`, `.../paradas/quitar` | Permiso `rutas` (editar) |

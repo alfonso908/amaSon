@@ -1,54 +1,76 @@
 import {
-  ChangeDetectionStrategy, Component, ElementRef, OnDestroy, afterNextRender, effect, input, output, viewChild,
+  ChangeDetectionStrategy, Component, ElementRef, OnDestroy, afterNextRender, booleanAttribute, effect, input, output, viewChild,
 } from '@angular/core';
 import * as L from 'leaflet';
-import { T } from '../core/textos';
+import { T, t } from '../core/textos';
+import { MEDIDAS, TipoMarcador, VERDE, icono } from './mapa-iconos';
+
+/** Lo que se lee al tocar una marca, en un globo encima de ella. */
+export interface Ficha {
+  titulo: string;
+  lineas: (string | null | undefined)[];
+  enlace?: { texto: string; url: string };
+}
 
 export interface Marcador {
   id: string | number;
   lat: number;
   lng: number;
   titulo: string;
-  /**
-   * "destacado" usa el punto lima, igual que el logo; "vehiculo" es una furgoneta;
-   * "alerta" es una furgoneta fuera de su ruta; "parada" es una entrega pendiente.
-   */
-  tipo?: 'normal' | 'destacado' | 'vehiculo' | 'alerta' | 'parada';
+  tipo?: TipoMarcador;
+  color?: string;
+  /** La ruta a la que pertenece: al elegirla con [foco], el mapa se acerca a ella y las demás se apagan. */
+  grupo?: string | number;
+  /** No cuenta para encuadrar el mapa (los puntos de recogida, que son de toda la ciudad). */
+  fuera?: boolean;
+  ficha?: Ficha;
+  rumbo?: number;
+  alerta?: boolean;
+  etiqueta?: string;
 }
 
 export interface Linea {
   puntos: [number, number][];
-  /** "prevista": el recorrido planificado, discontinuo. "real": por donde ha ido de verdad, continuo. */
-  tipo: 'prevista' | 'real';
-  /** Las líneas de la ruta elegida se dibujan más gruesas; las demás, más claras. */
-  apagada?: boolean;
+  color?: string;
+  /** Las terminadas. */
+  discontinua?: boolean;
+  /** Por donde ha ido de verdad la furgoneta: una línea fina de puntos. */
+  huella?: boolean;
+  grupo?: string | number;
 }
 
-const ICONOS = {
-  normal: L.divIcon({ className: 'mapa-marcador', iconSize: [20, 20], iconAnchor: [10, 10] }),
-  destacado: L.divIcon({ className: 'mapa-marcador mapa-marcador--destacado', iconSize: [26, 26], iconAnchor: [13, 13] }),
-  vehiculo: L.divIcon({ className: 'mapa-marcador mapa-marcador--vehiculo', iconSize: [24, 24], iconAnchor: [12, 12] }),
-  alerta: L.divIcon({ className: 'mapa-marcador mapa-marcador--alerta', iconSize: [28, 28], iconAnchor: [14, 14] }),
-  parada: L.divIcon({ className: 'mapa-marcador mapa-marcador--parada', iconSize: [14, 14], iconAnchor: [7, 7] }),
-};
+/** Píxeles alrededor de una marca en los que hay "otra en el mismo sitio". */
+const RADIO_TOQUE = 28;
 
 /**
- * Mapa de OpenStreetMap con marcadores y líneas. Se encuadra solo la primera vez que tiene datos
- * (o si cambia de tamaño), para que refrescar posiciones no le quite el zoom a quien lo está mirando.
+ * Mapa de OpenStreetMap con marcadores y líneas. Se encuadra solo la primera vez que tiene datos, si cambia de tamaño
+ * o al elegir una ruta, para que refrescar posiciones no le quite el zoom a quien lo está mirando.
  */
 @Component({
   selector: 'app-mapa',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [T],
+  host: { '[class.suave]': 'suave()' },
   template: `<div #lienzo class="lienzo" role="region" [attr.aria-label]="etiqueta() || ('comun.mapa' | t)"></div>`,
   styles: `
     :host { display: block; }
-    .lienzo { height: var(--alto-mapa, 22rem); border-radius: var(--radio-panel); border: 1px solid var(--borde); z-index: 0; }
+    .lienzo { height: var(--alto-mapa, 22rem); border-radius: var(--radio-panel); border: 1px solid var(--borde); z-index: 0; background: var(--verde-claro); }
+    :host(.suave) ::ng-deep .leaflet-tile-pane { opacity: 0.5; }
     :host ::ng-deep .mapa-marcador { border-radius: 50%; background: var(--verde-oscuro); border: 3px solid var(--blanco); box-shadow: 0 0 0 1px var(--verde-oscuro); }
     :host ::ng-deep .mapa-marcador--destacado { background: var(--lima); border: 4px solid var(--verde-oscuro); box-shadow: none; }
-    :host ::ng-deep .mapa-marcador--vehiculo { border-radius: 6px; background: var(--lima); border: 3px solid var(--verde-oscuro); box-shadow: none; }
-    :host ::ng-deep .mapa-marcador--alerta { border-radius: 6px; background: var(--melocoton); border: 4px solid var(--verde-oscuro); box-shadow: 0 0 0 4px var(--blanco); }
-    :host ::ng-deep .mapa-marcador--parada { border-radius: 2px; background: var(--blanco); border: 3px solid var(--verde-oscuro); box-shadow: none; }
+    :host ::ng-deep .mapa-icono svg { display: block; }
+    :host ::ng-deep .mapa-icono__etiqueta {
+      position: absolute; left: 50%; transform: translateX(-50%); padding: 0 0.375rem; border: 2px solid; border-radius: 6px;
+      background: var(--blanco); color: var(--verde-oscuro); font: 700 var(--t-xs)/1.5 var(--fuente); white-space: nowrap;
+    }
+    :host ::ng-deep .leaflet-popup-content-wrapper { border-radius: var(--radio-panel); }
+    :host ::ng-deep .leaflet-popup-content { margin: 0.75rem 0.875rem; font: 400 var(--t-s)/1.4 var(--fuente); color: var(--texto); }
+    :host ::ng-deep .ficha { display: grid; gap: 0.25rem; overflow-wrap: anywhere; }
+    :host ::ng-deep .ficha p { margin: 0; }
+    :host ::ng-deep .ficha__titulo { display: flex; align-items: center; gap: 0.5rem; font-size: var(--t-m); }
+    :host ::ng-deep .ficha__punto { flex: none; width: 0.75rem; height: 0.75rem; border-radius: 50%; }
+    :host ::ng-deep .ficha__acciones { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.375rem; }
+    :host ::ng-deep .ficha__acciones .boton { min-height: 36px; padding: 0.25rem 0.75rem; font-size: var(--t-s); color: var(--verde-oscuro); }
   `,
 })
 export class Mapa implements OnDestroy {
@@ -56,17 +78,24 @@ export class Mapa implements OnDestroy {
   readonly lineas = input<Linea[]>([]);
   readonly etiqueta = input('');
   readonly seleccionado = input<string | number | null>(null);
+  /** El grupo (ruta) elegido: se encuadra y los demás se ven más claros. */
+  readonly foco = input<string | number | null>(null);
+  /** Fondo más claro, para que destaquen las rutas. */
+  readonly suave = input(false, { transform: booleanAttribute });
   readonly elegir = output<string | number>();
+  readonly elegirGrupo = output<string | number>();
 
   private readonly lienzo = viewChild.required<ElementRef<HTMLDivElement>>('lienzo');
   private mapa?: L.Map;
   private capa = L.layerGroup();
+  private globo?: L.Popup;
   private observador?: ResizeObserver;
   private encuadrado = false;
+  private focoAnterior: string | number | null = null;
 
   constructor() {
     afterNextRender(() => {
-      this.mapa = L.map(this.lienzo().nativeElement, { scrollWheelZoom: false }).setView([40.4168, -3.7038], 12);
+      this.mapa = L.map(this.lienzo().nativeElement, { scrollWheelZoom: false }).setView([36.7213, -4.4214], 12);
       L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
         attribution: '&copy; colaboradores de OpenStreetMap',
@@ -75,6 +104,7 @@ export class Mapa implements OnDestroy {
       // Leaflet no se entera si su caja cambia de tamaño (al cargar datos, al girar el móvil)
       this.observador = new ResizeObserver(() => {
         this.mapa?.invalidateSize();
+        if (this.globo?.isOpen()) return;   // a quien está leyendo una ficha no se le mueve el mapa
         this.encuadrado = false;
         this.dibujar();
       });
@@ -85,41 +115,127 @@ export class Mapa implements OnDestroy {
       this.marcadores();
       this.lineas();
       this.seleccionado();
+      if (this.foco() !== this.focoAnterior) {
+        this.focoAnterior = this.foco();
+        this.encuadrado = false;
+        this.globo?.remove();
+      }
       this.dibujar();
     });
   }
 
-  /** Vuelve a encuadrar todo con los próximos datos (por ejemplo, al buscar otra cosa). */
+  /** Vuelve a encuadrar todo con los próximos datos (por ejemplo, al buscar otra cosa) y cierra la ficha abierta. */
   encuadrar(): void {
     this.encuadrado = false;
+    this.globo?.remove();
   }
 
   private dibujar(): void {
     if (!this.mapa) return;
     this.capa.clearLayers();
+    const foco = this.foco();
     const puntos: L.LatLngExpression[] = [];
-    for (const l of this.lineas()) {
+    // La ruta elegida, la última: queda encima
+    const lineas = [...this.lineas()].sort((a, b) => Number(a.grupo === foco) - Number(b.grupo === foco));
+    for (const l of lineas) {
       if (l.puntos.length < 2) continue;
+      const elegida = foco !== null && l.grupo === foco;
+      const apagada = foco !== null && !elegida;
       L.polyline(l.puntos, {
-        color: l.tipo === 'real' ? '#2F7A57' : '#0F3D2E',
-        weight: l.apagada ? 3 : 5,
-        opacity: l.apagada ? 0.35 : 0.9,
-        dashArray: l.tipo === 'prevista' ? '8 8' : undefined,
+        color: l.color ?? VERDE,
+        weight: l.huella ? 3 : elegida ? 7 : 5,
+        opacity: apagada ? 0.25 : 0.95,
+        dashArray: l.huella ? '1 7' : l.discontinua ? '12 10' : undefined,
+        interactive: false,
       }).addTo(this.capa);
-      puntos.push(...l.puntos);
+      if (l.grupo !== undefined && !l.huella)   // Una línea invisible más ancha, para acertar con el dedo
+        L.polyline(l.puntos, { weight: 24, opacity: 0 }).on('click', () => this.elegirGrupo.emit(l.grupo!)).addTo(this.capa);
+      if (!apagada) puntos.push(...l.puntos);
     }
+    const etiquetas: L.Point[] = [];
     for (const m of this.marcadores()) {
-      const tipo = m.id === this.seleccionado() && m.tipo !== 'alerta' && m.tipo !== 'vehiculo' ? 'destacado' : (m.tipo ?? 'normal');
-      L.marker([m.lat, m.lng], { icon: ICONOS[tipo], title: m.titulo, alt: m.titulo, keyboard: true, zIndexOffset: tipo === 'parada' ? 0 : 500 })
-        .bindTooltip(m.titulo)
-        .on('click', () => this.elegir.emit(m.id))
-        .addTo(this.capa);
-      puntos.push([m.lat, m.lng]);
+      const tipo = m.id === this.seleccionado() && (m.tipo ?? 'normal') === 'normal' ? 'destacado' : (m.tipo ?? 'normal');
+      const apagada = foco !== null && m.grupo !== undefined && m.grupo !== foco;
+      let bajada = 0;
+      if (m.etiqueta) {
+        const sitio = this.mapa.latLngToContainerPoint([m.lat, m.lng]);
+        bajada = etiquetas.filter((e) => Math.abs(e.x - sitio.x) < 130 && Math.abs(e.y - sitio.y) < 30).length * 24;
+        etiquetas.push(sitio);
+      }
+      const marca = L.marker([m.lat, m.lng], {
+        icon: icono({ tipo, color: m.color ?? VERDE, rumbo: m.rumbo, alerta: m.alerta, etiqueta: m.etiqueta, bajada }),
+        title: m.titulo, alt: m.titulo, keyboard: true, opacity: apagada ? 0.35 : 1,
+        zIndexOffset: MEDIDAS[tipo].capa + (foco !== null && m.grupo === foco ? 100 : 0),
+      }).on('click', () => (m.ficha ? this.abrirFicha(m) : this.elegir.emit(m.id)));
+      if (!m.ficha) marca.bindTooltip(m.titulo);
+      marca.addTo(this.capa);
+      if (!apagada && !m.fuera && (foco === null || m.grupo === foco)) puntos.push([m.lat, m.lng]);
     }
     if (this.encuadrado || puntos.length === 0) return;
     this.encuadrado = true;
     if (puntos.length === 1) this.mapa.setView(puntos[0], 15);
-    else this.mapa.fitBounds(L.latLngBounds(puntos), { padding: [32, 32], maxZoom: 16 });
+    // Más margen por arriba, para que quepan enteras las chinchetas
+    else this.mapa.fitBounds(L.latLngBounds(puntos), { paddingTopLeft: [32, 56], paddingBottomRight: [32, 32], maxZoom: 16 });
+  }
+
+  /** La ficha de la marca tocada. Si hay más en el mismo sitio, se va pasando de una a otra. */
+  private abrirFicha(tocada: Marcador): void {
+    const sitio = this.punto(tocada);
+    const foco = this.foco();
+    const juntas = this.marcadores()
+      .filter((m) => m.ficha && m !== tocada && (foco === null || m.grupo === undefined || m.grupo === foco))
+      .map((m) => ({ m, lejos: this.punto(m).distanceTo(sitio) }))
+      .filter((x) => x.lejos <= RADIO_TOQUE)
+      .sort((a, b) => a.lejos - b.lejos)
+      .map((x) => x.m);
+    this.mostrarFicha([tocada, ...juntas], 0);
+  }
+
+  private punto(m: Marcador): L.Point {
+    return this.mapa!.latLngToContainerPoint([m.lat, m.lng]);
+  }
+
+  private mostrarFicha(marcas: Marcador[], n: number): void {
+    const m = marcas[n];
+    const ficha = m.ficha!;
+    // Con textContent: los datos vienen de fuera y no se interpretan como HTML
+    const crear = (etiqueta: string, clase = '', texto = '') => {
+      const e = document.createElement(etiqueta);
+      e.className = clase;
+      e.textContent = texto;
+      return e;
+    };
+    const boton = (texto: string, hacer: () => void) => {
+      const b = crear('button', 'boton', texto) as HTMLButtonElement;
+      b.type = 'button';
+      b.addEventListener('click', hacer);
+      return b;
+    };
+    const caja = crear('div', 'ficha');
+    const titulo = crear('p', 'ficha__titulo');
+    const color = crear('span', 'ficha__punto');
+    color.style.background = m.color ?? VERDE;
+    titulo.append(color, crear('strong', '', ficha.titulo));
+    caja.append(titulo, ...ficha.lineas.filter((l) => !!l).map((l) => crear('p', '', l!)));
+    const acciones = crear('div', 'ficha__acciones');
+    if (ficha.enlace) {
+      const a = crear('a', 'boton', ficha.enlace.texto) as HTMLAnchorElement;
+      a.href = ficha.enlace.url;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      acciones.append(a);
+    }
+    if (marcas.length > 1)
+      acciones.append(boton(t('mapa.siguiente', { n: n + 1, total: marcas.length }), () => this.mostrarFicha(marcas, (n + 1) % marcas.length)));
+    acciones.append(boton(t('mapa.cerrar'), () => this.globo?.remove()));
+    caja.append(acciones);
+    L.DomEvent.disableClickPropagation(caja);
+
+    // Suelto en el mapa, no atado a la marca: así no se cierra cada vez que se refrescan las posiciones
+    this.globo?.remove();
+    this.globo = L.popup({ offset: [0, 8 - MEDIDAS[m.tipo ?? 'normal'].alto], closeButton: false, minWidth: 220, maxWidth: 280,
+      autoPanPaddingTopLeft: [52, 12], autoPanPaddingBottomRight: [12, 12] })   // a la izquierda están los botones de acercar
+      .setLatLng([m.lat, m.lng]).setContent(caja).openOn(this.mapa!);
   }
 
   ngOnDestroy(): void {

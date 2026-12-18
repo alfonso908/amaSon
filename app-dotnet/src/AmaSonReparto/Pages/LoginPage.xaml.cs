@@ -19,12 +19,12 @@ public partial class LoginPage : ContentPage
     private async void OnEntrarClicked(object? sender, EventArgs e)
     {
         if (!EntrarButton.IsEnabled) return;
-        ErrorBorder.IsVisible = false;
+        ErrorAviso.IsVisible = false;
 
         // 1. Comprobar que ha escrito algo
         if (string.IsNullOrWhiteSpace(EmailEntry.Text) || string.IsNullOrWhiteSpace(PasswordEntry.Text))
         {
-            MostrarError("Escribe tu email y tu contraseña.");
+            MostrarError("Escribe tu correo y tu contraseña.");
             return;
         }
 
@@ -45,7 +45,7 @@ public partial class LoginPage : ContentPage
             // 4. Si la API dice 401, los datos están mal
             if (respuesta.StatusCode == HttpStatusCode.Unauthorized)
             {
-                MostrarError("Email o contraseña incorrectos.");
+                MostrarError("Correo o contraseña incorrectos.");
                 return;
             }
             if (!respuesta.IsSuccessStatusCode)
@@ -114,7 +114,7 @@ public partial class LoginPage : ContentPage
 
     private void MostrarError(string mensaje)
     {
-        ErrorLabel.Text = mensaje;
-        ErrorBorder.IsVisible = true;
+        ErrorAviso.Texto = mensaje;
+        ErrorAviso.IsVisible = true;
     }
 }

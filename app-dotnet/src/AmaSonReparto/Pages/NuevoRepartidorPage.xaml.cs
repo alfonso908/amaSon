@@ -20,7 +20,7 @@ public partial class NuevoRepartidorPage : ContentPage
         if (_enviando)
             return;
 
-        ErrorBorder.IsVisible = false;
+        ErrorAviso.IsVisible = false;
         var nuevo = new NuevoRepartidorRequest
         {
             Nombre = NombreEntry.Text?.Trim() ?? "",
@@ -74,7 +74,7 @@ public partial class NuevoRepartidorPage : ContentPage
 
     private void MostrarError(string mensaje)
     {
-        ErrorLabel.Text = mensaje;
-        ErrorBorder.IsVisible = true;
+        ErrorAviso.Texto = mensaje;
+        ErrorAviso.IsVisible = true;
     }
 }

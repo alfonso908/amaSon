@@ -131,6 +131,10 @@ export interface ParadaMapa {
   horaEstimada: string | null;
   latitud: number | null;
   longitud: number | null;
+  /** El nombre del punto de recogida, si se entrega en uno. */
+  punto: string | null;
+  /** Dónde y cuándo se dejó. "aproximada": no se guardó la posición y es la de la parada. */
+  entrega: { latitud: number; longitud: number; fechaHora: string; aproximada: boolean } | null;
 }
 
 export interface RutaMapa {
@@ -148,6 +152,21 @@ export interface RutaMapa {
   desvioKm: number | null;
   desviada: boolean;
   paradas: ParadaMapa[];
+  fecha: string;
+  /** De un día anterior y con algo por hacer todavía. */
+  atrasada: boolean;
+}
+
+export interface PuntoMapa {
+  id: number;
+  nombre: string;
+  direccion: string;
+  horario: string | null;
+  telefono: string | null;
+  latitud: number;
+  longitud: number;
+  enElPunto: number;
+  enCamino: number;
 }
 
 export interface VehiculoMapa {
@@ -163,6 +182,8 @@ export interface MapaLogistica {
   desvioMaxKm: number;
   rutas: RutaMapa[];
   vehiculos: VehiculoMapa[];
+  puntos: PuntoMapa[] | null;
+  almacen: [number, number] | null;
 }
 
 export interface EstadoSimulador {

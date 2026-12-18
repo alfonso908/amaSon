@@ -273,16 +273,16 @@ export class Reparto {
 
   protected readonly lineas = computed<Linea[]>(() => {
     const r = this.datos()?.ruta;
-    return r ? [{ tipo: 'prevista', puntos: r.recorrido }] : [];
+    return r ? [{ puntos: r.recorrido, discontinua: r.estado === 'finalizada' }] : [];
   });
 
   protected readonly marcadores = computed<Marcador[]>(() => {
     const r = this.datos()?.ruta;
     if (!r) return [];
-    const m: Marcador[] = r.recorrido.length ? [{ id: 'almacen', lat: r.recorrido[0][0], lng: r.recorrido[0][1], titulo: t('rutas.almacen'), tipo: 'destacado' }] : [];
+    const m: Marcador[] = r.recorrido.length ? [{ id: 'almacen', lat: r.recorrido[0][0], lng: r.recorrido[0][1], titulo: t('rutas.almacen'), tipo: 'almacen' }] : [];
     for (const p of r.paradas)
       if (p.latitud !== null && p.longitud !== null)
-        m.push({ id: `${p.tipo}-${p.id}`, lat: p.latitud, lng: p.longitud, titulo: `${p.orden}. ${p.destinatario}`, tipo: this.hecha(p) ? 'normal' : 'parada' });
+        m.push({ id: `${p.tipo}-${p.id}`, lat: p.latitud, lng: p.longitud, titulo: `${p.orden}. ${p.destinatario}`, tipo: this.hecha(p) ? 'entrega' : 'parada' });
     return m;
   });
 

@@ -16,6 +16,64 @@ public class RepartoTests(ApiAmason api) : IClassFixture<ApiAmason>
     private static DateOnly Hoy => DateOnly.FromDateTime(DateTime.Now);
 
     [FactBd]
+    public async Task Lo_cercano_va_a_la_ruta_que_ya_pasa_por_alli_y_lo_que_volvio_sin_entregar_sale_primero()
+    {
+        using var ambito = api.Services.CreateScope();
+        var s = ambito.ServiceProvider;
+        var bd = s.GetRequiredService<AmasonContext>();
+        await using var transaccion = await bd.Database.BeginTransactionAsync();
+        var rutas = s.GetRequiredService<ServicioRutas>();
+        var manana = Hoy.AddDays(1);
+        await rutas.ProponerAsync(manana);
+        bd.ChangeTracker.Clear();
+        var ruta = (await rutas.PlanificacionAsync(manana)).Rutas.First(r => r.Paradas.Count(p => p.Tipo == TipoParada.Paquete) > 0);
+        await rutas.RevisarAsync(ruta.Id, 6);
+        var vecino = ruta.Paradas.First(p => p.Tipo == TipoParada.Paquete);
+
+        // Un paquete de una ruta ya terminada que volvió al almacén, con la dirección de al lado
+        var vuelto = await bd.Paquete.AsNoTracking().FirstAsync(p => p.IdRuta != null && p.IdRuta != ruta.Id && p.Estado == "en_reparto");
+        await bd.Ruta.Where(r => r.IdRuta == vuelto.IdRuta).ExecuteUpdateAsync(r => r.SetProperty(x => x.Estado, "finalizada").SetProperty(x => x.Fecha, Hoy.AddDays(-1)));
+        var suyo = await bd.Paquete.AsNoTracking().SingleAsync(p => p.IdPaquete == vecino.Id);
+        await bd.Paquete.Where(p => p.IdPaquete == vuelto.IdPaquete).ExecuteUpdateAsync(p => p.SetProperty(x => x.TipoEntrega, suyo.TipoEntrega)
+            .SetProperty(x => x.IdPunto, suyo.IdPunto).SetProperty(x => x.DireccionDestino, suyo.DireccionDestino).SetProperty(x => x.CpDestino, suyo.CpDestino));
+        bd.ChangeTracker.Clear();
+        Assert.Contains((await rutas.PlanificacionAsync(manana)).SinRuta, p => p.Id == vuelto.IdPaquete);
+
+        await rutas.ProponerAsync(manana);
+        bd.ChangeTracker.Clear();
+        var despues = (await rutas.PlanificacionAsync(manana)).Rutas.Single(r => r.Id == ruta.Id);
+        Assert.Equal((TipoParada.Paquete, vuelto.IdPaquete), (despues.Paradas[0].Tipo, despues.Paradas[0].Id));
+        Assert.True(despues.Paradas.Count > ruta.Paradas.Count);
+        Assert.Null(despues.RevisadaPor);
+    }
+
+    [FactBd]
+    public async Task El_repartidor_hace_la_ruta_atrasada_antes_que_la_de_hoy()
+    {
+        using var ambito = api.Services.CreateScope();
+        var s = ambito.ServiceProvider;
+        var bd = s.GetRequiredService<AmasonContext>();
+        await using var transaccion = await bd.Database.BeginTransactionAsync();
+        var rutas = s.GetRequiredService<ServicioRutas>();
+        await rutas.ProponerAsync(Hoy.AddDays(1));
+        bd.ChangeTracker.Clear();
+        var ruta = (await rutas.PlanificacionAsync(Hoy.AddDays(1))).Rutas[0];
+        // Solo quedan la suya, planificada ayer, y otra de hoy sin salir
+        var yo = ruta.IdRepartidor;
+        await bd.Ruta.Where(r => r.IdRepartidor == yo && r.IdRuta != ruta.Id).ExecuteUpdateAsync(r => r.SetProperty(x => x.Estado, "finalizada"));
+        await bd.Ruta.Where(r => r.IdRuta == ruta.Id).ExecuteUpdateAsync(r => r.SetProperty(x => x.Fecha, Hoy.AddDays(-1)).SetProperty(x => x.RevisadaPor, 6));
+        bd.Ruta.Add(new AmaSon.Dominio.Entidades.Ruta { IdRepartidor = yo, IdVehiculo = ruta.IdVehiculo, Fecha = Hoy, Estado = "planificada" });
+        await bd.SaveChangesAsync();
+        bd.ChangeTracker.Clear();
+
+        var reparto = s.GetRequiredService<ServicioReparto>();
+        Assert.Equal(ruta.Id, (await reparto.HoyAsync(yo)).Ruta!.Id);
+        await reparto.EmpezarAsync(ruta.Id, yo);
+        bd.ChangeTracker.Clear();
+        Assert.Equal("en_curso", (await reparto.HoyAsync(yo)).Ruta!.Estado);
+    }
+
+    [FactBd]
     public async Task Propone_las_rutas_con_lo_que_no_tiene_ruta_y_los_repartidores_libres()
     {
         using var ambito = api.Services.CreateScope();
@@ -156,6 +214,7 @@ public class RepartoTests(ApiAmason api) : IClassFixture<ApiAmason>
         var reparto = s.GetRequiredService<ServicioReparto>();
         var qr = await bd.Paquete.Where(p => p.IdPaquete == 7).Select(p => p.CodigoQr).SingleAsync();
 
+        api.Smtp.Enviados.Clear();
         var hoy = await reparto.HoyAsync(7);
         var escaneo = await reparto.EscanearAsync(new PeticionEscaneo(qr), 7);
         var cancelado = await Assert.ThrowsAsync<ExcepcionNegocio>(() => reparto.EscanearAsync(new PeticionEscaneo("ams000000005"), 7));
@@ -167,6 +226,13 @@ public class RepartoTests(ApiAmason api) : IClassFixture<ApiAmason>
         Assert.Equal("en_punto_recogida", await Estado(bd, 7));
         Assert.Contains("CANCELADO", cancelado.Message);
         Assert.Equal(409, ajeno.Estado);
+
+        // Al cliente le llega dónde está y el código para recogerlo
+        var paquete = await bd.Paquete.AsNoTracking().Include(p => p.IdPuntoNavigation).SingleAsync(p => p.IdPaquete == 7);
+        var correo = Assert.Single(api.Smtp.Enviados);
+        Assert.Contains(paquete.IdPuntoNavigation!.Direccion, correo.Cuerpo);
+        Assert.Contains($"Código de recogida: {paquete.CodigoRecogida}", correo.Cuerpo);
+        Assert.Contains(paquete.NumeroSeguimiento, correo.Cuerpo);
     }
 
     [FactBd]

@@ -131,8 +131,9 @@ public sealed class ServicioRutas(AmasonContext bd, GeocodificadorNominatim geo,
     }
 
     /// <summary>
-    /// Reparte lo que no tiene ruta entre los repartidores y vehículos libres de ese día: por zonas alrededor del almacén
-    /// (barrido por ángulo), sin pasar de la carga del vehículo, y cada ruta en orden de la parada más cercana.
+    /// Reparte lo que no tiene ruta. Lo que está cerca de una ruta de ese día que aún no ha salido se añade a ella; lo demás
+    /// se reparte por zonas (ZonasReparto) entre los repartidores y vehículos libres, sin pasar de la carga del vehículo.
+    /// Cada ruta sale del almacén, hace primero lo atrasado y sigue por la parada más cercana.
     /// Las rutas quedan planificadas y sin revisar.
     /// </summary>
     public async Task<ResultadoPropuesta> ProponerAsync(DateOnly fecha, CancellationToken ct = default)
@@ -141,10 +142,13 @@ public sealed class ServicioRutas(AmasonContext bd, GeocodificadorNominatim geo,
         var central = await AlmacenAsync(ct) ?? throw new ExcepcionNegocio(409, "No hay un almacén activo con su posición en el mapa.");
         var origen = ((double)central.Latitud!.Value, (double)central.Longitud!.Value);
 
-        var repartidores = await RepartidoresLibres(fecha).OrderBy(e => e.IdUsuario).Select(e => e.IdUsuario).ToListAsync(ct);
-        var vehiculos = await VehiculosLibres(fecha).OrderByDescending(v => v.CapacidadKg).ThenBy(v => v.IdVehiculo).ToListAsync(ct);
+        // Quien tiene una ruta atrasada la hace antes: se elige primero a los demás, y a las furgonetas que no la esperan
+        var atrasadas = RutasAtrasadas();
+        var repartidores = await RepartidoresLibres(fecha).OrderBy(e => atrasadas.Any(r => r.IdRepartidor == e.IdUsuario)).ThenBy(e => e.IdUsuario)
+            .Select(e => e.IdUsuario).ToListAsync(ct);
+        var vehiculos = await VehiculosLibres(fecha).OrderBy(v => atrasadas.Any(r => r.IdVehiculo == v.IdVehiculo))
+            .ThenByDescending(v => v.CapacidadKg).ThenBy(v => v.IdVehiculo).ToListAsync(ct);
         var huecos = Math.Min(repartidores.Count, vehiculos.Count);
-        if (huecos == 0) throw new ExcepcionNegocio(409, "Ese día no quedan repartidores disponibles con un vehículo libre.");
 
         var paquetes = await PaquetesSinRuta(fecha).Include(p => p.IdPuntoNavigation).OrderBy(p => p.IdPaquete).ToListAsync(ct);
         var devoluciones = await DevolucionesSinRuta().Include(d => d.IdPaqueteNavigation).Include(d => d.IdPuntoNavigation)
@@ -165,7 +169,8 @@ public sealed class ServicioRutas(AmasonContext bd, GeocodificadorNominatim geo,
                 }
                 recogidas[p.IdPaquete] = recogida;
             }
-            if (await CoordenadasAsync(p, null, ct) is { } c) paradas.Add(new Parada(TipoParada.Paquete, p.IdPaquete, c, p.PesoKg, p.NumeroSeguimiento));
+            if (await CoordenadasAsync(p, null, ct) is { } c) paradas.Add(new Parada(TipoParada.Paquete, p.IdPaquete, c, p.PesoKg, p.NumeroSeguimiento,
+                Atrasada: p.IdRuta is not null));
             else sinCoordenadas.Add(p.NumeroSeguimiento);
         }
         foreach (var d in devoluciones)
@@ -175,11 +180,16 @@ public sealed class ServicioRutas(AmasonContext bd, GeocodificadorNominatim geo,
             else sinCoordenadas.Add(d.IdPaqueteNavigation.NumeroSeguimiento);
         }
 
-        var (grupos, sinSitio) = Repartir(origen, paradas, vehiculos.Take(huecos).Select(v => v.CapacidadKg).ToList());
         var op = await OpcionesLogistica.LeerAsync(bd, ct);
         var inicio = await HoraInicioAsync(ct);
 
         await using var transaccion = bd.Database.CurrentTransaction is null ? await bd.Database.BeginTransactionAsync(ct) : null;
+        var total = paradas.Count;
+        await AnadirCercanasAsync(fecha, paradas, recogidas, op, inicio, ct);
+        var anadidas = total - paradas.Count;
+        if (huecos == 0 && anadidas == 0) throw new ExcepcionNegocio(409, "Ese día no quedan repartidores disponibles con un vehículo libre.");
+        var (grupos, sinSitio) = ZonasReparto.Repartir(origen, paradas, vehiculos.Take(huecos).Select(v => v.CapacidadKg).ToList());
+
         var creadas = 0;
         for (var i = 0; i < grupos.Count; i++)
         {
@@ -192,7 +202,46 @@ public sealed class ServicioRutas(AmasonContext bd, GeocodificadorNominatim geo,
         }
         await bd.SaveChangesAsync(ct);
         if (transaccion is not null) await transaccion.CommitAsync(ct);
-        return new ResultadoPropuesta(creadas, grupos.Sum(g => g.Count), sinSitio.Select(p => p.Numero).ToList(), sinCoordenadas);
+        return new ResultadoPropuesta(creadas, grupos.Sum(g => g.Count) + anadidas, sinSitio.Select(p => p.Numero).ToList(), sinCoordenadas);
+    }
+
+    /// <summary>
+    /// Las paradas que están cerca de otra de una ruta de ese día que aún no ha salido van en esa misma ruta, si caben:
+    /// se quitan de la lista y la ruta se vuelve a ordenar y queda sin revisar.
+    /// </summary>
+    private async Task AnadirCercanasAsync(DateOnly fecha, List<Parada> paradas, Dictionary<int, Parada> recogidas,
+        OpcionesLogistica op, TimeOnly inicio, CancellationToken ct)
+    {
+        var rutas = await bd.Ruta.Include(r => r.IdVehiculoNavigation).Where(r => r.Fecha == fecha && r.Estado == "planificada")
+            .OrderBy(r => r.IdRuta).ToListAsync(ct);
+        var abiertas = new List<(Ruta Ruta, (double, double) Origen, List<Parada> Paradas)>();
+        foreach (var r in rutas)
+        {
+            var (salida, suyas) = await ParadasDeAsync(r, ct);
+            if (suyas.Count > 0) abiertas.Add((r, salida, suyas));
+        }
+        var cambiadas = new HashSet<int>();
+        // Cada parada que entra puede acercar a otra: se sigue hasta que no entre ninguna más
+        while (true)
+        {
+            var mejor = abiertas.SelectMany(a => paradas
+                    .Where(p => a.Paradas.Where(x => x.Tipo == TipoParada.Paquete).Sum(x => x.PesoKg)
+                        + (p.Tipo == TipoParada.Paquete ? p.PesoKg : 0) <= a.Ruta.IdVehiculoNavigation.CapacidadKg)
+                    .Select(p => (Abierta: a, Parada: p, Distancia: a.Paradas.Min(x => ZonasReparto.DistanciaKm(x, p)))))
+                .Where(x => x.Distancia <= ZonasReparto.CercaKm)
+                .OrderByDescending(x => x.Parada.Atrasada).ThenBy(x => x.Distancia).FirstOrDefault();
+            if (mejor.Parada is null) break;
+            if (mejor.Parada.Tipo == TipoParada.Paquete && recogidas.TryGetValue(mejor.Parada.Id, out var recogida)) mejor.Abierta.Paradas.Add(recogida);
+            mejor.Abierta.Paradas.Add(mejor.Parada);
+            paradas.Remove(mejor.Parada);
+            cambiadas.Add(mejor.Abierta.Ruta.IdRuta);
+        }
+        foreach (var (ruta, salida, suyas) in abiertas.Where(a => cambiadas.Contains(a.Ruta.IdRuta)))
+        {
+            ruta.RevisadaPor = null;
+            await GuardarRecorridoAsync(ruta, salida, OrdenCercano(salida, suyas), op, inicio, ct);
+        }
+        await bd.SaveChangesAsync(ct);
     }
 
     /// <summary>Cambia el repartidor o el vehículo de una ruta planificada. Vuelve a quedar sin revisar.</summary>
@@ -359,17 +408,21 @@ public sealed class ServicioRutas(AmasonContext bd, GeocodificadorNominatim geo,
 
     // ---------------------------------------------------------------------
 
-    private sealed record Parada(string Tipo, int Id, (double Lat, double Lng) Punto, decimal PesoKg, string Numero, string? Franja = null);
-
     private static DateOnly Hoy => DateOnly.FromDateTime(DateTime.Now);
 
     /// <summary>
     /// Lo que se puede repartir ese día. Un envío contratado entra cuando está pagado; si lleva recogida, desde su día
-    /// (y los siguientes, si no se llegó a pasar a por él).
+    /// (y los siguientes, si no se llegó a pasar a por él). También lo que volvió al almacén sin entregar al terminar su ruta.
     /// </summary>
     private IQueryable<Paquete> PaquetesSinRuta(DateOnly fecha) =>
-        bd.Paquete.Where(p => p.IdRuta == null && (p.Estado == "enviado" || (p.Estado == "en_preparacion"
+        bd.Paquete.Where(p => (p.IdRuta != null && p.IdRutaNavigation!.Estado == "finalizada" && (p.Estado == "enviado" || p.Estado == "en_reparto"))
+            || p.IdRuta == null && (p.Estado == "enviado" || (p.Estado == "en_preparacion"
             && (p.FechaRecogida == null || p.FechaRecogida <= fecha) && (p.Contenido == null || p.IdPedidoNavigation!.Estado == "en_curso"))));
+
+    /// <summary>De un día anterior y con algo por entregar o recoger.</summary>
+    private IQueryable<Ruta> RutasAtrasadas() => bd.Ruta.Where(r => r.Fecha < Hoy && r.Estado != "finalizada"
+        && (r.Paquete.Any(p => p.Estado == "en_preparacion" || p.Estado == "enviado" || p.Estado == "en_reparto")
+            || r.Devolucion.Any(d => d.Estado == "pendiente")));
 
     private IQueryable<Devolucion> DevolucionesSinRuta() => bd.Devolucion.Where(d => d.IdRuta == null && d.Estado == "pendiente");
 
@@ -407,11 +460,12 @@ public sealed class ServicioRutas(AmasonContext bd, GeocodificadorNominatim geo,
         var origen = rec?.Puntos[0] ?? (central is null ? throw new ExcepcionNegocio(409, "No hay un almacén activo con su posición en el mapa.")
             : ((double)central.Latitud!.Value, (double)central.Longitud!.Value));
         var paquetes = await bd.Paquete.AsNoTracking().Where(p => p.IdRuta == ruta.IdRuta)
-            .Select(p => new { p.IdPaquete, p.OrdenRuta, p.OrdenRecogida, p.FranjaRecogida, p.PesoKg, p.NumeroSeguimiento }).ToListAsync(ct);
+            .Select(p => new { p.IdPaquete, p.Estado, p.OrdenRuta, p.OrdenRecogida, p.FranjaRecogida, p.PesoKg, p.NumeroSeguimiento }).ToListAsync(ct);
         var devoluciones = await bd.Devolucion.AsNoTracking().Where(d => d.IdRuta == ruta.IdRuta)
             .Select(d => new { d.IdDevolucion, d.OrdenRuta, d.IdPaqueteNavigation.PesoKg, d.IdPaqueteNavigation.NumeroSeguimiento }).ToListAsync(ct);
         (double, double) Punto(short? orden) => rec is not null && orden is > 0 && orden < rec.Paradas ? rec.Puntos[orden.Value] : origen;
-        var paradas = paquetes.Select(p => (p.OrdenRuta, new Parada(TipoParada.Paquete, p.IdPaquete, Punto(p.OrdenRuta), p.PesoKg, p.NumeroSeguimiento)))
+        var paradas = paquetes.Select(p => (p.OrdenRuta, new Parada(TipoParada.Paquete, p.IdPaquete, Punto(p.OrdenRuta), p.PesoKg, p.NumeroSeguimiento,
+                Atrasada: ruta.Estado == "planificada" && p.Estado == "en_reparto")))   // ya salió otro día y volvió
             .Concat(devoluciones.Select(d => (d.OrdenRuta, new Parada(TipoParada.Devolucion, d.IdDevolucion, Punto(d.OrdenRuta), d.PesoKg, d.NumeroSeguimiento))))
             .Concat(paquetes.Where(p => p.OrdenRecogida is not null)
                 .Select(p => (OrdenRuta: p.OrdenRecogida, new Parada(TipoParada.Recogida, p.IdPaquete, Punto(p.OrdenRecogida), p.PesoKg, p.NumeroSeguimiento, p.FranjaRecogida))))
@@ -496,32 +550,7 @@ public sealed class ServicioRutas(AmasonContext bd, GeocodificadorNominatim geo,
         new(409, $"No se ha encontrado en el mapa la dirección de {numero}. Revísala y vuelve a intentarlo.");
 
     /// <summary>
-    /// Barrido: las paradas ordenadas por su ángulo alrededor del almacén se van llenando en las rutas, a partes iguales
-    /// y sin pasar de la capacidad de cada vehículo. Lo que no cabe se queda sin ruta.
-    /// </summary>
-    private static (List<List<Parada>> Grupos, List<Parada> SinSitio) Repartir((double Lat, double Lng) origen, List<Parada> paradas, List<decimal> capacidades)
-    {
-        var grupos = capacidades.Select(_ => new List<Parada>()).ToList();
-        var sinSitio = new List<Parada>();
-        var porRuta = (int)Math.Ceiling(paradas.Count / (double)capacidades.Count);
-        var i = 0;
-        foreach (var p in paradas.OrderBy(p => Math.Atan2(p.Punto.Lat - origen.Lat, p.Punto.Lng - origen.Lng)).ThenBy(p => p.Id))
-        {
-            while (i < grupos.Count && (grupos[i].Count >= porRuta || grupos[i].Sum(x => x.PesoKg) + p.PesoKg > capacidades[i])) i++;
-            if (i < grupos.Count) grupos[i].Add(p);
-            else
-            {
-                // Puede que quepa en una ruta anterior que aún tiene peso libre
-                var hueco = grupos.FindIndex(g => g.Sum(x => x.PesoKg) + p.PesoKg <= capacidades[grupos.IndexOf(g)]);
-                if (hueco >= 0) grupos[hueco].Add(p);
-                else sinSitio.Add(p);
-            }
-        }
-        return (grupos, sinSitio);
-    }
-
-    /// <summary>
-    /// Desde el almacén, siempre a la parada más cercana que quede. Un paquete no se entrega antes de recogerlo, las recogidas
+    /// Desde el almacén, primero lo atrasado y siempre a la parada más cercana que quede. Un paquete no se entrega antes de recogerlo, las recogidas
     /// de la mañana van antes que nada y las de la tarde, después de todo lo que no depende de ellas.
     /// </summary>
     private static List<Parada> OrdenCercano((double Lat, double Lng) origen, List<Parada> paradas)
@@ -533,7 +562,7 @@ public sealed class ServicioRutas(AmasonContext bd, GeocodificadorNominatim geo,
         {
             var porRecoger = quedan.Where(p => p.Tipo == TipoParada.Recogida).Select(p => p.Id).ToHashSet();
             var siguiente = quedan.Where(p => p.Tipo != TipoParada.Paquete || !porRecoger.Contains(p.Id))
-                .GroupBy(p => p.Franja switch { "manana" => 0, "tarde" => 2, _ => 1 }).MinBy(g => g.Key)!.MinBy(p => Geo.DistanciaKm(aqui.Lat, aqui.Lng, p.Punto.Lat, p.Punto.Lng))!;
+                .GroupBy(p => p.Atrasada ? -1 : p.Franja switch { "manana" => 0, "tarde" => 2, _ => 1 }).MinBy(g => g.Key)!.MinBy(p => Geo.DistanciaKm(aqui.Lat, aqui.Lng, p.Punto.Lat, p.Punto.Lng))!;
             orden.Add(siguiente);
             quedan.Remove(siguiente);
             aqui = siguiente.Punto;

@@ -43,6 +43,8 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **Hora estimada.** Con cada posición se recalcula `paquete.hora_estimada` de los paquetes en reparto: km que faltan hasta su parada a `velocidad_media_kmh`, más `minutos_por_parada` por cada entrega anterior. La parada de un paquete es el punto `orden_ruta` del recorrido. El cliente la ve en el seguimiento, con o sin sesión (no revela la ubicación).
 - **Iniciar ruta.** Logística puede dar salida a una ruta planificada de hoy si su vehículo está disponible y el repartidor no está de baja ni de vacaciones. Cambiar los paquetes a "en reparto" y entregarlos es de la fase de reparto.
 - **Tiempo real.** El mapa pide las posiciones cada 5 segundos. Es suficiente para esta escala y evita añadir SignalR.
+- **El mapa, como el de la app móvil.** Un color por ruta; las finalizadas, en tonos claros y línea discontinua. Al elegir una ruta (en su tarjeta o en el mapa) se acerca a ella y las demás se apagan. Las entregas hechas, las paradas y los puntos de recogida enseñan sus datos en un globo al tocarlos. Las furgonetas solo salen si el día es hoy y hoy han enviado su posición. Los dibujos y colores están en `frontend/src/app/ui/mapa-iconos.ts`.
+- **Rutas atrasadas.** El mapa de un día enseña solo las rutas de ese día; el de hoy, también las de días anteriores que tienen algo por entregar o recoger.
 
 ## Fase 4: correo de la empresa
 
@@ -139,6 +141,7 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **Coordenadas.** Las de los puntos de recogida salen de la base de datos; las direcciones de los clientes, de Nominatim (una petición por segundo, como pide su política). Lo que no se encuentra se queda sin ruta y se avisa. Las coordenadas de cada parada se guardan en `ruta.recorrido_previsto` (posición 0 el almacén, posición i la parada i), porque `paquete` no tiene columnas de posición.
 - **Revisión.** El repartidor no puede empezar una ruta sin revisar. Cambiar el repartidor, el vehículo o las paradas la deja otra vez sin revisar. Solo se tocan rutas planificadas.
 - **Escaneo.** En el almacén, escanear un paquete lo pasa a "enviado" (cargado). Al empezar la ruta, los cargados pasan a "en reparto". Con la ruta en marcha, escanear un paquete de un punto lo deja "en punto de recogida". La entrega en el domicilio no se hace escaneando: pide el código de 4 cifras, el DNI o NIE y la firma.
+- **Aviso de llegada al punto.** Al dejar el paquete en el punto, el cliente recibe un correo con la ubicación, el código de recogida y su pedido. Lo manda quien registra la entrega: esta API (`AvisoPuntoRecogida`) o la de la app (`CorreoPunto`). Si el correo falla, la entrega no se deshace.
 - **Firma.** PNG de como mucho 300 KB, guardado en la carpeta `firmas` del servidor (junto a los adjuntos). Solo se ve con el permiso de paquetes y cada consulta queda en la caja negra.
 - **Terminar.** Lo no entregado se queda en la ruta para que logística lo vea; las devoluciones recogidas pasan a "recibida" y, si el paquete estaba entregado, a "devuelto". El vehículo vuelve a estar disponible y suma los km previstos de la ruta.
 - **Incidencias.** "No se ha podido entregar" guarda una `incidencia_paquete` (el trigger avisa a logística). El paquete sigue en la ruta.

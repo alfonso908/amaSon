@@ -6,7 +6,7 @@
              xmlns:controles="clr-namespace:AmaSonReparto.Controles"
              xmlns:pages="clr-namespace:AmaSonReparto.Pages"
              x:Class="AmaSonReparto.Pages.PuntosPage"
-             Shell.NavBarIsVisible="False"
+             ControlTemplate="{StaticResource MarcoEmpleado}"
              Title="Puntos">
 
     <RefreshView x:Name="Refresco" Refreshing="OnRefrescando" RefreshColor="{StaticResource Marca}">
@@ -14,69 +14,39 @@
             <CollectionView.Header>
                 <VerticalStackLayout Padding="16,24,16,8" Spacing="16">
                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-                        <controles:BotonVolver />
+                        <controles:BotonVolver VerticalOptions="Start" />
                         <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
                             <Label Text="Puntos de recogida" Style="{StaticResource Titulo}" />
                             <Label x:Name="EstadoLabel" Text="Cargando…" Style="{StaticResource Subtitulo}" />
                         </VerticalStackLayout>
-                        <Button Grid.Column="2"
-                                Text="+  Nuevo"
-                                Style="{StaticResource BotonPrincipal}"
-                                Clicked="OnNuevoClicked"
-                                FontSize="15"
-                                HeightRequest="46"
-                                CornerRadius="23"
-                                Padding="20,0"
-                                VerticalOptions="Center">
-                            <Button.Shadow>
-                                <Shadow />
-                            </Button.Shadow>
-                        </Button>
+                        <Button Grid.Column="2" Text="Nuevo" Style="{StaticResource BotonPrincipal}"
+                                Clicked="OnNuevoClicked" VerticalOptions="Start" />
                     </Grid>
 
-                    <Border x:Name="AvisoBorder" IsVisible="False" Style="{StaticResource Tarjeta}">
-                        <Label x:Name="AvisoLabel" Style="{StaticResource Subtitulo}" />
-                    </Border>
+                    <controles:Aviso x:Name="AvisoLista" IsVisible="False" />
                     <Button x:Name="ReintentarButton" Text="Volver a cargar" IsVisible="False"
-                            Style="{StaticResource BotonMarca}" HorizontalOptions="Start"
+                            Style="{StaticResource BotonSecundario}" HorizontalOptions="Start"
                             Clicked="OnReintentarClicked" />
                 </VerticalStackLayout>
             </CollectionView.Header>
 
             <CollectionView.ItemTemplate>
                 <DataTemplate x:DataType="pages:FilaPunto">
-                    <Grid Padding="16,4,16,10">
+                    <Grid Padding="16,6">
                         <Border Style="{StaticResource Tarjeta}">
-                            <VerticalStackLayout Spacing="12">
-                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
-                                    <Border Style="{StaticResource Avatar}">
-                                        <Label Text="{Binding Iniciales}" Style="{StaticResource TextoAvatar}" />
-                                    </Border>
-                                    <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
-                                        <Label Text="{Binding Nombre}" FontSize="17" FontFamily="BricolageBold"
-                                               MaxLines="2" LineBreakMode="WordWrap" />
-                                        <Label Text="{Binding Email}" Style="{StaticResource Subtitulo}" FontSize="13"
-                                               LineBreakMode="TailTruncation" />
-                                    </VerticalStackLayout>
-                                </Grid>
-
+                            <VerticalStackLayout Spacing="8">
                                 <VerticalStackLayout Spacing="2">
-                                    <Label Text="{Binding Direccion}" FontSize="14" />
-                                    <Label Text="{Binding Contacto}" Style="{StaticResource Subtitulo}" FontSize="13"
-                                           IsVisible="{Binding TieneContacto}" />
+                                    <Label Text="{Binding Nombre}" FontFamily="RedHatBold" />
+                                    <Label Text="{Binding Direccion}" />
+                                    <Label Text="{Binding Contacto}" FontSize="14" IsVisible="{Binding TieneContacto}" />
+                                    <Label Text="{Binding Email}" Style="{StaticResource Subtitulo}" LineBreakMode="TailTruncation" />
                                 </VerticalStackLayout>
+                                <BoxView HeightRequest="1" Color="{StaticResource Borde}" />
 
                                 <!-- Paquetes y código del QR del punto -->
-                                <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8">
-                                    <Border Style="{StaticResource Chip}" BackgroundColor="{StaticResource Boton}">
-                                        <Label Text="{Binding EnElPunto}" Style="{StaticResource TextoChip}" />
-                                    </Border>
-                                    <Border Grid.Column="1" Style="{StaticResource Chip}" BackgroundColor="{StaticResource FondoSuave}">
-                                        <Label Text="{Binding EnCamino}" Style="{StaticResource TextoChip}" />
-                                    </Border>
-                                    <Label Grid.Column="2" Text="{Binding CodigoQr}" FontSize="12"
-                                           FontFamily="BricolageSemiBold" TextColor="{StaticResource TextoSuave}"
-                                           HorizontalOptions="End" VerticalOptions="Center" />
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                    <Label Text="{Binding Paquetes}" FontFamily="RedHatMedium" FontSize="14" />
+                                    <Label Grid.Column="1" Text="{Binding CodigoQr}" Style="{StaticResource Subtitulo}" />
                                 </Grid>
                             </VerticalStackLayout>
                         </Border>

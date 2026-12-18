@@ -7,10 +7,12 @@ namespace AmaSon.Shared.Dtos;
 // Ruta.Entregas son las que le faltan; Entregadas, las que ya ha hecho.
 public sealed record RutaAdminDto(int IdRepartidor, string Repartidor, RutaRepartoDto Ruta, int Entregadas)
 {
-    // Finalizada en la base de datos, o con todo entregado aunque nadie la haya cerrado
+    // Finalizada en la base de datos, o sin nada pendiente aunque nadie la haya cerrado.
+    // Una ruta de un día anterior está siempre terminada o atrasada (Ruta.Atrasada)
     [System.Text.Json.Serialization.JsonIgnore]
     public bool Terminada => Ruta.Estado == "finalizada"
-        || Ruta.Entregas.Count == 0 && Entregadas > 0;
+        || Ruta.Entregas.Count == 0 && !Ruta.Atrasada
+            && (Entregadas > 0 || Ruta.Fecha < DateOnly.FromDateTime(DateTime.Today));
 }
 
 // Un repartidor de la lista, con un resumen de su ruta actual (si tiene).

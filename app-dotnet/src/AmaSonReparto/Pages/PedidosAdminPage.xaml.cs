@@ -55,7 +55,7 @@ public partial class PedidosAdminPage : ContentPage
         _carga?.Cancel();
         using var carga = new CancellationTokenSource();
         _carga = carga;
-        AvisoBorder.IsVisible = ReintentarButton.IsVisible = false;
+        AvisoLista.IsVisible = ReintentarButton.IsVisible = false;
 
         try
         {
@@ -72,8 +72,9 @@ public partial class PedidosAdminPage : ContentPage
             if (!carga.IsCancellationRequested)
             {
                 EstadoLabel.Text = "No se pudieron cargar los pedidos";
-                AvisoLabel.Text = AdminClient.MensajeError(error);
-                AvisoBorder.IsVisible = ReintentarButton.IsVisible = true;
+                AvisoLista.Tipo = Controles.TipoAviso.Error;
+                AvisoLista.Texto = AdminClient.MensajeError(error);
+                AvisoLista.IsVisible = ReintentarButton.IsVisible = true;
             }
         }
         finally
@@ -96,12 +97,10 @@ public partial class PedidosAdminPage : ContentPage
                 || (numero != "" && pedido.Id.ToString(CultureInfo.InvariantCulture).StartsWith(numero, StringComparison.Ordinal)))
             .ToList();
 
-        var total = visibles.Sum(pedido => pedido.Estado == "cancelado" ? 0 : pedido.Total);
-        EstadoLabel.Text = visibles.Count == 1
-            ? $"1 pedido · {FilaPedidoAdmin.Euros(total)}"
-            : $"{visibles.Count} pedidos · {FilaPedidoAdmin.Euros(total)}";
-        AvisoLabel.Text = _pedidos.Count == 0 ? "Todavía no hay pedidos." : "Ningún pedido coincide con la búsqueda.";
-        AvisoBorder.IsVisible = visibles.Count == 0;
+        EstadoLabel.Text = visibles.Count == 1 ? "1 pedido" : $"{visibles.Count} pedidos";
+        AvisoLista.Tipo = Controles.TipoAviso.Vacio;
+        AvisoLista.Texto = _pedidos.Count == 0 ? "Todavía no hay pedidos." : "Ningún pedido coincide con la búsqueda.";
+        AvisoLista.IsVisible = visibles.Count == 0;
         Lista.ItemsSource = visibles.Select(FilaPedidoAdmin.Crear).ToList();
     }
 
@@ -111,12 +110,7 @@ public partial class PedidosAdminPage : ContentPage
         foreach (var boton in Filtros.Children.OfType<Button>())
         {
             var elegido = (boton.CommandParameter as string ?? "") == _filtro;
-            boton.Style = (Style)Application.Current!.Resources[elegido ? "BotonMarca" : "BotonSecundario"];
-            boton.HeightRequest = 38;
-            boton.MinimumHeightRequest = 38;
-            boton.CornerRadius = 19;
-            boton.Padding = new Thickness(16, 0);
-            boton.FontSize = 13;
+            boton.Style = (Style)Application.Current!.Resources[elegido ? "BotonFiltroElegido" : "BotonFiltro"];
         }
     }
 }
@@ -130,14 +124,11 @@ public sealed class FilaPedidoAdmin
     public string Numero { get; init; } = "";
     public string Cliente { get; init; } = "";
     public string Detalle { get; init; } = "";
-    public string Total { get; init; } = "";
     public string Estado { get; init; } = "";
-    public Color ColorEstado { get; init; } = Colors.Transparent;
-    public Color ColorTextoEstado { get; init; } = Colors.Transparent;
+    public string Tono { get; init; } = "";   // El estado que da color a la etiqueta
 
     public static FilaPedidoAdmin Crear(PedidoResumenDto pedido)
     {
-        var (texto, fondo, letra) = EstiloEstado(pedido.Estado);
         return new FilaPedidoAdmin
         {
             Id = pedido.Id,
@@ -145,24 +136,20 @@ public sealed class FilaPedidoAdmin
             Cliente = pedido.Cliente,
             Detalle = $"{pedido.Fecha.ToString("d MMM, HH:mm", Espanol)} · "
                 + (pedido.Articulos == 1 ? "1 artículo" : $"{pedido.Articulos} artículos"),
-            Total = Euros(pedido.Total),
-            Estado = texto,
-            ColorEstado = fondo,
-            ColorTextoEstado = letra
+            Estado = TextoEstado(pedido.Estado),
+            Tono = pedido.Estado
         };
     }
 
     public static string NumeroPedido(int id) => $"Pedido #{id:D4}";
 
-    public static string Euros(decimal importe) => importe.ToString("C", Espanol);
-
-    // Texto y colores de la etiqueta de cada estado (los mismos en la lista y en el detalle)
-    public static (string Texto, Color Fondo, Color Letra) EstiloEstado(string estado) => estado switch
+    // Texto de cada estado (el mismo en la lista y en el detalle)
+    public static string TextoEstado(string estado) => estado switch
     {
-        "pendiente" => ("Pendiente", Color.FromArgb("#F3F6EF"), Color.FromArgb("#0F3D2E")),
-        "en_curso" => ("En curso", Color.FromArgb("#0F3D2E"), Color.FromArgb("#C8F04B")),
-        "entregado" => ("Entregado", Color.FromArgb("#C8F04B"), Color.FromArgb("#0F3D2E")),
-        "cancelado" => ("Cancelado", Color.FromArgb("#FF9A76"), Color.FromArgb("#0F3D2E")),
-        _ => (estado, Color.FromArgb("#F3F6EF"), Color.FromArgb("#0F3D2E"))
+        "pendiente" => "Pendiente",
+        "en_curso" => "En curso",
+        "entregado" => "Entregado",
+        "cancelado" => "Cancelado",
+        _ => estado.Replace('_', ' ')
     };
 }

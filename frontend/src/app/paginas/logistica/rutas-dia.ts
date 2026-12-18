@@ -14,6 +14,7 @@ import { Confirmacion } from '../../ui/confirmacion';
 import { EstadoVista } from '../../ui/estado-vista';
 import { EtiquetaEstado } from '../../ui/etiqueta-estado';
 import { Linea, Mapa, Marcador } from '../../ui/mapa';
+import { coloresDeRutas } from '../../ui/mapa-iconos';
 
 const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hora local
 
@@ -75,7 +76,8 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
 
         @if (pestana() === 'rutas') {
         <div class="panel">
-          <app-mapa class="panel__mapa" [marcadores]="marcadores()" [lineas]="lineas()" [etiqueta]="'rutas.mapa' | t" />
+          <app-mapa class="panel__mapa" suave [marcadores]="marcadores()" [lineas]="lineas()" [foco]="elegida()"
+                    (elegirGrupo)="elegida.set(+$event)" [etiqueta]="'rutas.mapa' | t" />
 
           <div class="rutas">
             @if (d.rutas.length === 0) {
@@ -87,7 +89,7 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
                 <header class="ruta__cabecera">
                   <h2 [id]="'ruta-' + r.id">
                     <button type="button" class="ruta__nombre" (click)="elegida.set(r.id === elegida() ? null : r.id)"
-                            [attr.aria-pressed]="r.id === elegida()">{{ 'mapa_logistica.ruta' | t: { id: r.id } }}</button>
+                            [attr.aria-pressed]="r.id === elegida()"><span class="ruta__color" aria-hidden="true" [style.background]="colores().get(r.id)"></span>{{ 'mapa_logistica.ruta' | t: { id: r.id } }}</button>
                   </h2>
                   <app-etiqueta-estado [estado]="r.estado" />
                 </header>
@@ -312,6 +314,7 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
     .ruta__cabecera { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
     .ruta__cabecera h2 { margin: 0; }
     .ruta__nombre { all: unset; cursor: pointer; min-height: 44px; display: inline-flex; align-items: center; color: var(--verde-oscuro); }
+    .ruta__color { flex: none; width: 0.75rem; height: 0.75rem; margin-right: 0.5rem; border-radius: 50%; }
     .ruta__nombre:hover { text-decoration: underline; }
     .ruta__nombre:focus-visible { outline: 3px solid var(--verde-oscuro); outline-offset: 2px; }
     .ruta__acciones { display: flex; flex-wrap: wrap; gap: 0.5rem; }
@@ -367,19 +370,22 @@ export class RutasDia {
 
   protected readonly planificadas = computed(() => (this.datos()?.rutas ?? []).filter((r) => r.estado === 'planificada'));
 
-  protected readonly lineas = computed<Linea[]>(() => {
-    const elegida = this.elegida();
-    return (this.datos()?.rutas ?? []).map((r) => ({ tipo: 'prevista' as const, puntos: r.recorrido, apagada: elegida !== null && elegida !== r.id }));
-  });
+  /** Un color por ruta, como en el mapa de logística y en la app. */
+  protected readonly colores = computed(() =>
+    coloresDeRutas((this.datos()?.rutas ?? []).map((r) => ({ id: r.id, terminada: r.estado === 'finalizada' }))));
+
+  protected readonly lineas = computed<Linea[]>(() =>
+    (this.datos()?.rutas ?? []).map((r) => ({ puntos: r.recorrido, color: this.colores().get(r.id), discontinua: r.estado === 'finalizada', grupo: r.id })));
 
   protected readonly marcadores = computed<Marcador[]>(() => {
     const d = this.datos();
     if (!d) return [];
-    const m: Marcador[] = d.almacen ? [{ id: 'almacen', lat: d.almacen[0], lng: d.almacen[1], titulo: t('rutas.almacen'), tipo: 'destacado' }] : [];
+    const m: Marcador[] = d.almacen ? [{ id: 'almacen', lat: d.almacen[0], lng: d.almacen[1], titulo: t('rutas.almacen'), tipo: 'almacen' }] : [];
     for (const r of d.rutas)
       for (const p of r.paradas)
         if (p.latitud !== null && p.longitud !== null)
-          m.push({ id: `${r.id}-${p.tipo}-${p.id}`, lat: p.latitud, lng: p.longitud, titulo: `${t('mapa_logistica.ruta', { id: r.id })}, ${p.orden}: ${p.numero}`, tipo: 'parada' });
+          m.push({ id: `${r.id}-${p.tipo}-${p.id}`, lat: p.latitud, lng: p.longitud, titulo: `${t('mapa_logistica.ruta', { id: r.id })}, ${p.orden}: ${p.numero}`,
+            tipo: ['entregado', 'en_punto_recogida'].includes(p.estado) ? 'entrega' : 'parada', color: this.colores().get(r.id), grupo: r.id });
     return m;
   });
 

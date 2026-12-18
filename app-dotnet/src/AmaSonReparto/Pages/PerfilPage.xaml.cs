@@ -16,7 +16,7 @@ public partial class PerfilPage : ContentPage
         var nombre = Preferences.Get("nombre", "");
         var rol = Preferences.Get("rol", "");
         NombreLabel.Text = nombre;
-        InicialesLabel.Text = Iniciales(nombre);
+        SaludoLabel.Text = nombre == "" ? "Mi cuenta" : $"Hola, {nombre.Split(' ')[0]}";
         var email = Preferences.Get("email", "");
         EmailLabel.Text = email == "" ? "—" : email;
         RolLabel.Text = rol == Roles.PuntoRecogida ? "Punto de recogida" : rol;
@@ -26,22 +26,27 @@ public partial class PerfilPage : ContentPage
             Roles.PuntoRecogida => "Ver los paquetes que llegan a tu punto y enseñar tu QR al repartidor.",
             _ => "Ver tu ruta, navegar hasta cada entrega y confirmarlas."
         };
+        AjustesMapa.IsVisible = rol == Roles.Repartidor;
+        MarcarTemaMapa();
     }
 
-    // "Ana López Castro" → "AL"
-    public static string Iniciales(string nombre)
+    // El orden de los botones es el valor que se guarda: 0 automático, 1 día, 2 noche
+    private void OnTemaMapaClicked(object? sender, EventArgs e)
     {
-        var partes = nombre.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        return string.Concat(partes.Take(2).Select(parte => char.ToUpperInvariant(parte[0])));
+        Preferences.Set("mapa.tema", TemasMapa.Children.IndexOf((Button)sender!));
+        MarcarTemaMapa();
     }
 
-    private async void OnCerrarSesionClicked(object? sender, EventArgs e)
+    private void MarcarTemaMapa()
     {
-        // Borrar el token y los datos guardados, y volver al login
-        SecureStorage.Remove("token");
-        Preferences.Remove("nombre");
-        Preferences.Remove("rol");
-        Preferences.Remove("email");
-        await Shell.Current.GoToAsync("//login");
+        var elegido = Preferences.Get("mapa.tema", 0);
+        for (var i = 0; i < TemasMapa.Children.Count; i++)
+        {
+            var boton = (Button)TemasMapa.Children[i];
+            boton.Style = (Style)Application.Current!.Resources[i == elegido ? "BotonFiltroElegido" : "BotonFiltro"];
+            SemanticProperties.SetHint(boton, i == elegido ? "Elegido" : "");
+        }
     }
+
+    private async void OnCerrarSesionClicked(object? sender, EventArgs e) => await Sesion.CerrarAsync();
 }

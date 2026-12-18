@@ -8,12 +8,25 @@ namespace AmaSonReparto;
 // Usa el mismo HttpClient y el mismo token que RutaRepartoClient.
 internal static class AdminClient
 {
+    // La ruta actual de cada repartidor, sea del día que sea
     public static Task<List<RutaAdminDto>> ObtenerRutasAsync(CancellationToken cancellationToken) =>
         ObtenerListaAsync<RutaAdminDto>("api/admin/rutas", cancellationToken);
 
-    // Las siguientes de cada repartidor y las terminadas
-    public static Task<List<RutaAdminDto>> ObtenerOtrasRutasAsync(CancellationToken cancellationToken) =>
-        ObtenerListaAsync<RutaAdminDto>("api/admin/rutas/otras", cancellationToken);
+    // Todas las rutas de un día: planificadas, en curso y terminadas
+    public static async Task<List<RutaAdminDto>> ObtenerRutasDelDiaAsync(DateOnly fecha, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await ObtenerListaAsync<RutaAdminDto>($"api/admin/rutas/dia?fecha={fecha:yyyy'-'MM'-'dd}", cancellationToken);
+        }
+        catch (HttpRequestException error) when (error.StatusCode == HttpStatusCode.NotFound)
+        {
+            // Una API anterior no sabe buscar por día: se piden todas y se separan aquí
+            var rutas = await ObtenerRutasAsync(cancellationToken);
+            rutas.AddRange(await ObtenerListaAsync<RutaAdminDto>("api/admin/rutas/otras", cancellationToken));
+            return rutas.Where(ruta => ruta.Ruta.Fecha == fecha).DistinctBy(ruta => ruta.Ruta.Id).ToList();
+        }
+    }
 
     public static Task<List<RepartidorDto>> ObtenerRepartidoresAsync(CancellationToken cancellationToken) =>
         ObtenerListaAsync<RepartidorDto>("api/admin/repartidores", cancellationToken);

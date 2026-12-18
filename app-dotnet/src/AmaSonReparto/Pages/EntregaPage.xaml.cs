@@ -8,11 +8,13 @@ namespace AmaSonReparto.Pages;
 // Pasos de la entrega:
 //   Cliente:           1) QR del paquete  2) DNI de quien lo recoge  3) Su firma
 //   Punto de recogida: 1) QR del paquete  2) QR del punto de recogida
+// Si el cliente no está, el paquete se lleva al punto de recogida más cercano y se le avisa.
 // Al confirmar, la API lo comprueba; si está bien, se vuelve al mapa con el siguiente pedido.
 public partial class EntregaPage : ContentPage
 {
     private readonly RutaDto _ruta;
     private readonly Func<ConfirmarEntregaRequest, Task<string?>> _enviar; // Devuelve el error, o null si va bien
+    private readonly Func<Task<(CoordenadaDto? Posicion, string? Error)>> _ubicar; // Dónde está el repartidor
     private CameraBarcodeReaderView? _camara;
 
     private string? _codigoPedido;
@@ -20,15 +22,21 @@ public partial class EntregaPage : ContentPage
     private bool _enviando;
     private bool _visible;
 
+    // Entregado, o cambiado de destino porque el cliente no estaba
+    public bool Hecha { get; private set; }
+
     private bool EsCliente => _ruta.TipoEntrega == TipoEntrega.Cliente;
 
-    public EntregaPage(RutaDto ruta, Func<ConfirmarEntregaRequest, Task<string?>> enviar)
+    public EntregaPage(RutaDto ruta, Func<ConfirmarEntregaRequest, Task<string?>> enviar,
+        Func<Task<(CoordenadaDto? Posicion, string? Error)>> ubicar, bool simulacion = false)
     {
         InitializeComponent();
         _ruta = ruta;
         _enviar = enviar;
+        _ubicar = ubicar;
 
-        TipoLabel.Text = EsCliente ? "ENTREGA A CLIENTE" : "PUNTO DE RECOGIDA";
+        TipoLabel.Text = EsCliente ? "Entrega a domicilio" : "Entrega en un punto de recogida";
+        if (simulacion) TipoLabel.Text += " · Simulación: se guarda de verdad";
         DestinoLabel.Text = ruta.Destino;
         DireccionLabel.Text = ruta.DireccionDestino;
         MostrarPaso();
@@ -89,7 +97,7 @@ public partial class EntregaPage : ContentPage
     {
         if (_enviando || _segundo != null) return;
         texto = texto.Trim().ToUpperInvariant();
-        ErrorLabel.IsVisible = false;
+        ErrorAviso.IsVisible = false;
 
         if (_codigoPedido == null)
         {
@@ -133,6 +141,7 @@ public partial class EntregaPage : ContentPage
         var firmando = listo && EsCliente;
         ZonaFirma.IsVisible = firmando;
         Escribir.IsVisible = !listo;
+        AusenteButton.IsVisible = EsCliente && _segundo == null; // Con el DNI escrito, hay alguien para recibirlo
         ActualizarConfirmar();
 
         // La cámara se ve mientras haya algo que escanear (el DNI se escribe)
@@ -199,6 +208,7 @@ public partial class EntregaPage : ContentPage
         ConfirmarButton.Text = "Confirmar entrega";
         if (error == null)
         {
+            Hecha = true;
             await Navigation.PopModalAsync();
             return;
         }
@@ -214,6 +224,54 @@ public partial class EntregaPage : ContentPage
         MostrarError(error);
     }
 
+    private async void OnAusenteClicked(object? sender, EventArgs e)
+    {
+        if (_enviando) return;
+        _enviando = true;
+        AusenteButton.IsEnabled = false;
+        AusenteButton.Text = "Buscando el punto más cercano…";
+        ErrorAviso.IsVisible = false;
+        try
+        {
+            var (posicion, problema) = await _ubicar();
+            if (posicion is null)
+            {
+                MostrarError(problema ?? "No se pudo obtener tu ubicación.");
+                return;
+            }
+
+            var punto = await RutaRepartoClient.PuntoCercanoAsync(_ruta.CodigoPedido, posicion, CancellationToken.None);
+            var distancia = punto.Metros < 1000 ? $"{punto.Metros:0} m" : $"{punto.Metros / 1000:0.0} km";
+            if (!await DisplayAlertAsync("¿Llevarlo a un punto de recogida?",
+                $"{punto.Nombre}\n{punto.Direccion}, {punto.CodigoPostal}\nA {distancia} en línea recta" +
+                (string.IsNullOrWhiteSpace(punto.Horario) ? "" : $"\nHorario: {punto.Horario}") +
+                "\n\nEl paquete cambiará de destino y se avisará al cliente.", "Llevarlo allí", "Volver"))
+                return;
+
+            AusenteButton.Text = "Cambiando el destino…";
+            if (await RutaRepartoClient.ClienteAusenteAsync(
+                new(_ruta.CodigoPedido, punto.Id, posicion.Latitud, posicion.Longitud)) is { } error)
+            {
+                MostrarError(error);
+                return;
+            }
+            Hecha = true;
+            await DisplayAlertAsync("Destino cambiado", $"Lleva el paquete a {punto.Nombre}. El mapa te guiará hasta allí.", "Entendido");
+            await Navigation.PopModalAsync();
+        }
+        catch (Exception error) when (error is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        {
+            MostrarError(error is HttpRequestException { StatusCode: System.Net.HttpStatusCode.NotFound } ? error.Message
+                : "No se pudo buscar un punto de recogida. Comprueba la conexión e inténtalo de nuevo.");
+        }
+        finally
+        {
+            _enviando = false;
+            AusenteButton.IsEnabled = true;
+            AusenteButton.Text = "El cliente no está";
+        }
+    }
+
     protected override bool OnBackButtonPressed() => _enviando || base.OnBackButtonPressed();
 
     private async void OnCancelarClicked(object? sender, EventArgs e)
@@ -224,8 +282,8 @@ public partial class EntregaPage : ContentPage
 
     private void MostrarError(string mensaje)
     {
-        ErrorLabel.Text = mensaje;
-        ErrorLabel.IsVisible = true;
+        ErrorAviso.Texto = mensaje;
+        ErrorAviso.IsVisible = true;
     }
 
     private static void Vibrar()

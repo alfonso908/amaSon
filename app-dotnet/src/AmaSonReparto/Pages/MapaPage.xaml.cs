@@ -32,7 +32,6 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     private readonly IDispatcherTimer _vigilarGps;
     private readonly IDispatcherTimer _relojTema;
     private readonly Mapsui.Tiling.Layers.TileLayer _callejero;
-    private int _modoTema = Preferences.Get("mapa.tema", 0);
     private bool? _noche;
     private bool _abriendoEntrega;
     private bool GpsReciente => _posicionGps.HasValue && CalidadGps.Reciente(_ultimaLectura, DateTimeOffset.UtcNow);
@@ -53,6 +52,8 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     private int? _paqueteActual;
     private (double Latitud, double Longitud)? _posicionGps;
     private CoordenadaDto? _origenTrasEntrega;
+    private EntregaPage? _entregaSimulada;  // Entrega abierta desde el simulador: usa la posición simulada
+    private bool _seguirSimulando;          // Al cargar la siguiente parada, seguir con el simulador desde la anterior
     private bool _cargando;
     private Navegacion? _navegacion;
     private MPoint[] _trazado = [];
@@ -87,6 +88,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
             _manteniendoPantalla = false;
         }
     }
+    private bool _avisado;                 // Ya se han enseñado los paneles por el desvío o la llegada actual
     private bool _siguiendo;               // La cámara sigue a la furgoneta y gira con ella
     private DateTime _ultimoCalculo = DateTime.MinValue;
     private DateTime _ultimoEnvio = DateTime.MinValue;
@@ -94,7 +96,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     public MapaPage()
     {
         InitializeComponent();
-        SizeChanged += (_, _) => AccionesScroll.MaximumHeightRequest = Math.Max(120, Height * .48);
+        SizeChanged += (_, _) => AccionesScroll.MaximumHeightRequest = Math.Max(120, Height * .4);
         _vigilarGps = Dispatcher.CreateTimer();
         _vigilarGps.Interval = TimeSpan.FromSeconds(5);
         _vigilarGps.Tick += (_, _) =>
@@ -129,35 +131,33 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         };
     }
 
-    private void CambiarTema(object? sender, EventArgs e)
+    // Esconde los paneles para ver solo el mapa, o los vuelve a enseñar
+    private void OnSoloMapaClicked(object? sender, EventArgs e) => MostrarPaneles(!Ficha.IsVisible);
+
+    private void MostrarPaneles(bool mostrar)
     {
-        _modoTema = (_modoTema + 1) % 3;
-        Preferences.Set("mapa.tema", _modoTema);
-        AplicarTema();
+        PanelIndicacion.IsVisible = Ficha.IsVisible = mostrar;
+        SoloMapaButton.Text = mostrar ? "Solo mapa" : "Mostrar paneles";
     }
 
+    // Día, noche o automático se elige en Mi cuenta
     private void AplicarTema()
     {
-        var noche = Navegacion.EsNoche(_modoTema, DateTime.Now.Hour);
-        TemaMapa.Text = _modoTema switch
-        {
-            1 => "Mapa · Día", 2 => "Mapa · Noche",
-            _ => "Mapa · Automático (20:00 a 07:00)"
-        };
+        var noche = Navegacion.EsNoche(Preferences.Get("mapa.tema", 0), DateTime.Now.Hour);
         if (_noche == noche) return;
         _noche = noche;
         var recursos = Application.Current!.Resources;
         Microsoft.Maui.Graphics.Color Tinta(string clave) => (Microsoft.Maui.Graphics.Color)recursos[clave];
         Ficha.BackgroundColor = noche ? Microsoft.Maui.Graphics.Color.FromArgb("#0B261F") : Tinta("Base");
-        DestinoLabel.TextColor = noche ? Tinta("FondoSuave") : Tinta("Marca");
+        DestinoLabel.TextColor = noche ? Tinta("FondoSuave") : Tinta("Texto");
         RestanteLabel.TextColor = noche ? Tinta("Boton") : Tinta("Marca");
         FurgonetaLabel.TextColor = noche ? Tinta("FondoSuave") : Tinta("TextoSuave");
-        RedLabel.TextColor = GpsLabel.TextColor = noche ? Tinta("Aviso") : Tinta("AlertaOscura");
-        foreach (var boton in Atajos.Children.Concat(Opciones.Children).OfType<Button>().Append(Camara))
+        RedLabel.TextColor = GpsLabel.TextColor = noche ? Tinta("Aviso") : Tinta("Error");
+        foreach (var boton in new[] { NavegarButton, Camara, SoloMapaButton })
         {
             boton.BackgroundColor = noche ? Tinta("Marca") : Tinta("Base");
             boton.TextColor = noche ? Tinta("FondoSuave") : Tinta("Marca");
-            boton.BorderColor = noche ? Tinta("TextoSuave") : Tinta("Borde");
+            boton.BorderColor = noche ? Tinta("TextoSuave") : Tinta("Marca");
         }
         Mapa.Map.BackColor = Color.FromString(noche ? "#061C17" : "#F3F6EF");
         _callejero.Opacity = noche ? .36f : .78f;
@@ -186,7 +186,11 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         _posicionGps = null;
         _abriendoEntrega = false;
         EntregarButton.IsEnabled = true;
-        var origen = CalidadGps.Reciente(_ultimaLectura, DateTimeOffset.UtcNow) ? _origenTrasEntrega : null;
+        // Si se ha entregado simulando, se sigue desde ahí. Si solo se ha vuelto atrás, la simulación continúa donde estaba.
+        _seguirSimulando = _entregaSimulada is { Hecha: true };
+        var origen = _seguirSimulando
+            || (_entregaSimulada is null && CalidadGps.Reciente(_ultimaLectura, DateTimeOffset.UtcNow)) ? _origenTrasEntrega : null;
+        _entregaSimulada = null;
         _origenTrasEntrega = null;
         if (_posicionSimulada is null || origen is not null || _correoSimulacion != Preferences.Get("email", "")
             || (_paqueteSeleccionado is int elegido && elegido != _paqueteActual))
@@ -315,9 +319,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
                 if (recogidas > 0) tareas.Add(recogidas == 1 ? "1 recogida" : $"{recogidas} recogidas");
                 FurgonetaLabel.Text = $"Parada {ruta.NumeroParada}/{ruta.TotalParadas} · {string.Join(" · ", tareas)}";
             }
-            Atajos.IsVisible = !string.IsNullOrWhiteSpace(ruta.DireccionDestino);
-            Mas.IsVisible = ruta.Puntos.Count >= 2;
-            if (!Mas.IsVisible) Opciones.IsVisible = false;
+            NavegarButton.IsVisible = !string.IsNullOrWhiteSpace(ruta.DireccionDestino);
             DestinoLabel.Text = ruta.IdPaquete is null ? "" : $"Parada {ruta.NumeroParada}/{ruta.TotalParadas} · {ruta.DireccionDestino}";
             RestanteLabel.Text = "";
             DibujarRuta();
@@ -365,11 +367,6 @@ public partial class MapaPage : ContentPage, IQueryAttributable
                 var previa = _navegacion.Actualizar(inicio[0], inicio[1]);
                 MostrarIndicacion(previa with { HaLlegado = false });
                 Camara.IsVisible = false;
-                if (DeviceInfo.Platform == DevicePlatform.WinUI)
-                {
-                    GpsLabel.Text = "Vista previa · Sin seguimiento GPS";
-                    GpsLabel.IsVisible = true;
-                }
                 // Permite que la primera posición fiable recalcule el trayecto desde la calle.
                 _ultimoCalculo = DateTime.MinValue;
             }
@@ -408,7 +405,13 @@ public partial class MapaPage : ContentPage, IQueryAttributable
                 _cargando = false;
         }
 
-        if (!token.IsCancellationRequested && _navegacion != null)
+        if (token.IsCancellationRequested || _navegacion == null) return;
+        if (_seguirSimulando)
+        {
+            _seguirSimulando = false;
+            ReiniciarSimulacion();
+        }
+        else
             await IniciarGpsAsync(token);
     }
 
@@ -416,8 +419,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     {
         PararGps();
         Seguir(false);
-        Atajos.IsVisible = Opciones.IsVisible = Camara.IsVisible = false;
-        Mas.Text = "Más";
+        NavegarButton.IsVisible = Camara.IsVisible = false;
         Proximidad.IsVisible = false;
         _ultimaVista = null;
         _ruta = null;
@@ -529,13 +531,10 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         if (_siguiendo && _ultimaVista is { } vista) DibujarPosicion(vista);
     }
 
-    private async void VerOpciones(object? sender, EventArgs e)
+    // Al tocar el aviso del GPS
+    private async void ReintentarGps(object? sender, EventArgs e)
     {
-        if (_cargando) return;
-        PanelDemo.IsVisible = false;
-        Opciones.IsVisible = !Opciones.IsVisible;
-        ActualizarControlesSimulacion();
-        if (Opciones.IsVisible && !_gpsActivo && _pantalla != null)
+        if (!_cargando && !_gpsActivo && _pantalla != null)
             await IniciarGpsAsync(_pantalla.Token);
     }
 
@@ -543,16 +542,18 @@ public partial class MapaPage : ContentPage, IQueryAttributable
 
     private async void Copiar(object? sender, EventArgs e)
     {
+        const string copiada = "Dirección copiada";
+        // Sin acciones a la vista, la furgoneta está en marcha
+        if (Direccion == "" || !AccionesParada.IsVisible || DestinoLabel.Text == copiada) return;
         try
         {
             await Clipboard.Default.SetTextAsync(Direccion);
-            if (sender is Button boton)
-            {
-                boton.Text = "Copiada";
-                SemanticScreenReader.Default.Announce("Dirección copiada");
-                await Task.Delay(1500);
-                boton.Text = "Copiar";
-            }
+            SemanticScreenReader.Default.Announce(copiada);
+            var direccion = DestinoLabel.Text;
+            DestinoLabel.Text = copiada;
+            await Task.Delay(1500);
+            // Si mientras tanto ha cambiado la parada, ya está puesta la nueva
+            if (DestinoLabel.Text == copiada) DestinoLabel.Text = direccion;
         }
         catch (Exception) { await DisplayAlertAsync("No se pudo copiar", Direccion, "Cerrar"); }
     }
@@ -573,7 +574,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
 
     private async void OnEntregarClicked(object? sender, EventArgs e)
     {
-        if (_abriendoEntrega || _cargando || _simulacion != EstadoSimulacion.Inactiva ||
+        if (_abriendoEntrega || _cargando ||
             _ruta is not { PermiteConfirmar: true, IdPaquete: int id } ruta || id <= 0)
             return;
 
@@ -581,35 +582,44 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         EntregarButton.IsEnabled = false;
         _paqueteSeleccionado = id;
         // Al cancelar se conserva la parada, nunca se toma el portal como posición GPS.
-        _origenTrasEntrega = GpsReciente && _posicionGps is { } gps ? new(gps.Latitud, gps.Longitud) : null;
+        var simulada = _simulacion != EstadoSimulacion.Inactiva ? _posicionSimulada : null;
+        _origenTrasEntrega = simulada != null ? new(simulada.Lat, simulada.Lon)
+            : GpsReciente && _posicionGps is { } gps ? new(gps.Latitud, gps.Longitud) : null;
         var pagina = new EntregaPage(ruta, async entrega =>
         {
-            var posicion = _origenTrasEntrega;
-            if (posicion is null || !CalidadGps.Reciente(_ultimaLectura, DateTimeOffset.UtcNow))
-            {
-                try
-                {
-                    var lectura = await Geolocation.Default.GetLocationAsync(
-                        new GeolocationRequest(GeolocationAccuracy.High, TimeSpan.FromSeconds(10)));
-                    if (lectura == null || !CalidadGps.Fiable(lectura.Latitude, lectura.Longitude,
-                            lectura.Accuracy, lectura.Timestamp, DateTimeOffset.UtcNow))
-                        return "Falta una posición GPS precisa. Comprueba la señal y vuelve a confirmar.";
-                    posicion = new(lectura.Latitude, lectura.Longitude);
-                    _ultimaLectura = lectura.Timestamp;
-                    _origenTrasEntrega = posicion;
-                }
-                catch (Exception)
-                {
-                    return "No se pudo obtener tu ubicación. Revisa el GPS y el permiso antes de reintentar.";
-                }
-            }
+            var (posicion, problema) = await UbicarEntregaAsync();
+            if (posicion is null) return problema;
             entrega.Lat = posicion.Latitud;
             entrega.Lon = posicion.Longitud;
             var error = await RutaRepartoClient.ConfirmarEntregaAsync(entrega);
             if (error is null) _paqueteSeleccionado = null;
             return error;
-        });
+        }, UbicarEntregaAsync, simulada != null); // Si el cliente no está, se sigue con el mismo paquete hacia el punto de recogida
+        _entregaSimulada = simulada != null ? pagina : null;
         await Navigation.PushModalAsync(pagina);
+    }
+
+    // Dónde está el repartidor al entregar: la última posición si es reciente o, si no, una nueva
+    private async Task<(CoordenadaDto? Posicion, string? Error)> UbicarEntregaAsync()
+    {
+        if (_origenTrasEntrega is { } reciente
+            && (_entregaSimulada != null || CalidadGps.Reciente(_ultimaLectura, DateTimeOffset.UtcNow)))
+            return (reciente, null);
+
+        try
+        {
+            var lectura = await Geolocation.Default.GetLocationAsync(
+                new GeolocationRequest(GeolocationAccuracy.High, TimeSpan.FromSeconds(10)));
+            if (lectura == null || !CalidadGps.Fiable(lectura.Latitude, lectura.Longitude,
+                    lectura.Accuracy, lectura.Timestamp, DateTimeOffset.UtcNow))
+                return (null, "Falta una posición GPS precisa. Comprueba la señal y vuelve a confirmar.");
+            _ultimaLectura = lectura.Timestamp;
+            return (_origenTrasEntrega = new(lectura.Latitude, lectura.Longitude), null);
+        }
+        catch (Exception)
+        {
+            return (null, "No se pudo obtener tu ubicación. Revisa el GPS y el permiso antes de reintentar.");
+        }
     }
 
     // 3. Cada vez que llega una posición (GPS o simulador): ajustarla a la carretera,
@@ -673,7 +683,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         if (Proximidad.IsVisible)
         {
             var portal = estado.MetrosRestantes <= 50 ? Navegacion.Portal(SinCodigoPostal(Direccion)) : null;
-            ProximidadLabel.FontSize = portal != null ? 24 : 16;
+            ProximidadLabel.FontSize = portal != null ? 20 : 15;
             var distancia = estado.HaLlegado ? "En destino" : $"A {Navegacion.FormatearDistancia(estado.MetrosRestantes)}";
             ProximidadLabel.Text = portal != null ? $"Portal {portal} · {distancia}" :
                 estado.HaLlegado ? "En destino" : $"Destino a {Navegacion.FormatearDistancia(estado.MetrosRestantes)}";
@@ -699,6 +709,10 @@ public partial class MapaPage : ContentPage, IQueryAttributable
             + (_ruta.DestinoExacto ? "" : " (aprox.)");
 
         if (ReintentarButton.IsVisible) return;
+        // Al desviarse o al llegar vuelven los paneles, una sola vez: si los esconde otra vez, se quedan escondidos
+        var avisar = estado.FueraDeRuta || estado.HaLlegado;
+        if (avisar && !_avisado) MostrarPaneles(true);
+        _avisado = avisar;
         if (estado.FueraDeRuta)
         {
             RestanteLabel.Text = "Tiempo por calcular";
@@ -751,7 +765,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     private void MostrarAviso(string titulo, string mensaje)
     {
         Proximidad.IsVisible = false;
-        PanelIndicacion.BackgroundColor = (Microsoft.Maui.Graphics.Color)Application.Current!.Resources["AlertaOscura"];
+        PanelIndicacion.BackgroundColor = (Microsoft.Maui.Graphics.Color)Application.Current!.Resources["Error"];
         FlechaLabel.Text = "!";
         SalidaLabel.IsVisible = false;
         DistanciaManiobraLabel.Text = titulo;
@@ -762,6 +776,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     private void MostrarReintento(bool mostrar)
     {
         ReintentarButton.IsVisible = ReintentarButton.IsEnabled = mostrar;
+        if (mostrar) MostrarPaneles(true);
         ActualizarControlesSimulacion();
     }
 
@@ -808,7 +823,6 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     private void AlternarDemo(object? sender, EventArgs e)
     {
         if (_cargando || !DevButton.IsVisible) return;
-        Opciones.IsVisible = false;
         PanelDemo.IsVisible = !PanelDemo.IsVisible;
         ActualizarControlesSimulacion();
     }
@@ -859,7 +873,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         _posicionGps = null;
         _simulacion = EstadoSimulacion.EnMarcha;
         GpsLabel.IsVisible = true;
-        GpsLabel.Text = "Simulación · Sin confirmación de entregas";
+        GpsLabel.Text = "Simulación · Las entregas se guardan de verdad";
         ActualizarControlesSimulacion();
         Seguir(true);
         if (_posicionSimulada is { } guardada)
@@ -937,9 +951,8 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     private void ActualizarControlesSimulacion()
     {
         var disponible = _navegacion is not null && !ReintentarButton.IsVisible;
-        EntregarButton.IsEnabled = _simulacion == EstadoSimulacion.Inactiva && !_abriendoEntrega
+        EntregarButton.IsEnabled = !_abriendoEntrega
             && (!ReintentarButton.IsVisible || _ruta is { Puntos.Count: < 2 });
-        Mas.Text = Opciones.IsVisible ? "Menos" : "Más";
 #if DEBUG
         DevButton.IsVisible = disponible && AccionesParada.IsVisible;
 #else
@@ -980,7 +993,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
                 token.ThrowIfCancellationRequested();
                 if (permiso != PermissionStatus.Granted)
                 {
-                    GpsLabel.Text = "Sin permiso de ubicación: actívalo en los ajustes de la app";
+                    GpsLabel.Text = "Sin permiso de ubicación: actívalo en los ajustes del móvil y toca aquí";
                     GpsLabel.IsVisible = true;
                     return;
                 }
@@ -1003,7 +1016,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
                 }
                 else if (!_gpsActivo)
                 {
-                    GpsLabel.Text = "GPS no disponible. Reintenta desde Más.";
+                    GpsLabel.Text = "GPS no disponible. Toca aquí para reintentar.";
                     GpsLabel.IsVisible = true;
                 }
             }
@@ -1022,7 +1035,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
             if (!token.IsCancellationRequested)
             {
                 GpsLabel.Text = error is FeatureNotEnabledException
-                    ? "El GPS está apagado: actívalo para seguir la ruta"
+                    ? "El GPS está apagado: actívalo y toca aquí"
                     : "No se puede utilizar el GPS en este dispositivo";
                 GpsLabel.IsVisible = true;
             }
@@ -1041,10 +1054,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
                 DistanceUnits.Kilometers) * 1000 / (lectura.Timestamp - _ultimaLectura).TotalSeconds;
 
         if (velocidad >= 2)
-        {
-            AccionesParada.IsVisible = Opciones.IsVisible = false;
-            Mas.Text = "Más";
-        }
+            AccionesParada.IsVisible = false;
         if (velocidad is >= 0 and < 1)
         {
             _detenidoDesde ??= lectura.Timestamp;
@@ -1079,6 +1089,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         RestanteLabel.Text = "Esperando GPS";
         MostrarAviso("Guía en pausa", "Se reanudará al recuperar la ubicación.");
         GpsLabel.Text = "Sin señal GPS reciente";
+        if (!GpsLabel.IsVisible) MostrarPaneles(true);
         GpsLabel.IsVisible = true;
     }
 
@@ -1188,7 +1199,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         Font = new Mapsui.Styles.Font { Size = 12, Bold = true },
         ForeColor = Marca,
         BackColor = new Mapsui.Styles.Brush(Color.White),
-        BorderColor = Color.FromString("#E3E8DE"),
+        BorderColor = Color.FromString("#E2E8DE"),
         BorderThickness = 1,
         CornerRounding = 6,
         Offset = new Offset(0, 24)

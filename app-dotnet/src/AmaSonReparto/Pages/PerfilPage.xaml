@@ -1,68 +1,60 @@
 <?xml version="1.0" encoding="utf-8" ?>
-<!-- Pestaña "Perfil": quién ha iniciado sesión, con qué rol, y el botón para cerrar sesión. -->
+<!-- Pestaña "Mi cuenta": quién ha iniciado sesión, con qué rol, y el botón para cerrar sesión. -->
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:controles="clr-namespace:AmaSonReparto.Controles"
              x:Class="AmaSonReparto.Pages.PerfilPage"
-             Shell.NavBarIsVisible="False"
-             Title="Perfil">
+             ControlTemplate="{StaticResource MarcoEmpleado}"
+             Title="Mi cuenta">
 
     <ScrollView>
-        <VerticalStackLayout Padding="16,24,16,24" Spacing="16">
+        <VerticalStackLayout Padding="16,24" Spacing="20" MaximumWidthRequest="704">
 
-            <!-- Título con el botón para volver atrás -->
-            <HorizontalStackLayout Spacing="12" Margin="4,0,0,0">
-                <controles:BotonVolver />
-                <Label Text="Perfil" Style="{StaticResource Titulo}" VerticalOptions="Center" />
-            </HorizontalStackLayout>
+            <!-- Saludo con el botón para volver atrás -->
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                <controles:BotonVolver VerticalOptions="Start" />
+                <Label x:Name="SaludoLabel" Grid.Column="1" Style="{StaticResource Titulo}" VerticalOptions="Center" />
+            </Grid>
 
-            <!-- Cabecera verde: iniciales, nombre y rol -->
-            <Border Style="{StaticResource TarjetaMarca}" Padding="20,24">
-                <VerticalStackLayout Spacing="14">
-                    <Border Style="{StaticResource Avatar}"
-                            BackgroundColor="{StaticResource Boton}"
-                            WidthRequest="72" HeightRequest="72"
-                            StrokeShape="RoundRectangle 36"
-                            HorizontalOptions="Start">
-                        <Label x:Name="InicialesLabel"
-                               Style="{StaticResource TextoAvatar}"
-                               FontSize="28"
-                               TextColor="{StaticResource Marca}" />
-                    </Border>
-                    <VerticalStackLayout Spacing="6">
-                        <Label x:Name="NombreLabel"
-                               FontSize="26" FontFamily="BricolageBold"
-                               TextColor="{StaticResource Base}" />
-                        <!-- Rol con el que ha entrado: Administrador o Repartidor -->
-                        <Border Style="{StaticResource Chip}" BackgroundColor="{StaticResource Boton}">
-                            <Label x:Name="RolLabel" Style="{StaticResource TextoChip}" />
-                        </Border>
+            <Border Style="{StaticResource Tarjeta}" Padding="20">
+                <VerticalStackLayout Spacing="16">
+                    <Label Text="Tu perfil" Style="{StaticResource Seccion}" />
+                    <VerticalStackLayout>
+                        <Label Text="Nombre" Style="{StaticResource Subtitulo}" />
+                        <Label x:Name="NombreLabel" FontFamily="RedHatMedium" />
+                    </VerticalStackLayout>
+                    <VerticalStackLayout>
+                        <Label Text="Tipo de cuenta" Style="{StaticResource Subtitulo}" />
+                        <Label x:Name="RolLabel" FontFamily="RedHatMedium" />
+                    </VerticalStackLayout>
+                    <VerticalStackLayout>
+                        <Label Text="Correo" Style="{StaticResource Subtitulo}" />
+                        <Label x:Name="EmailLabel" FontFamily="RedHatMedium" />
                     </VerticalStackLayout>
                 </VerticalStackLayout>
             </Border>
 
-            <!-- Datos de la cuenta -->
-            <Border Style="{StaticResource Tarjeta}">
-                <VerticalStackLayout Spacing="14">
-                    <Label Text="Cuenta" Style="{StaticResource Seccion}" />
-                    <VerticalStackLayout Spacing="2">
-                        <Label Text="Email" Style="{StaticResource Subtitulo}" FontSize="13" />
-                        <Label x:Name="EmailLabel" FontSize="16" FontFamily="BricolageSemiBold" />
-                    </VerticalStackLayout>
-                    <BoxView HeightRequest="1" Color="{StaticResource Borde}" />
-                    <VerticalStackLayout Spacing="2">
-                        <Label Text="Qué puedes hacer" Style="{StaticResource Subtitulo}" FontSize="13" />
-                        <Label x:Name="PermisosLabel" FontSize="15" />
-                    </VerticalStackLayout>
+            <Border Style="{StaticResource Tarjeta}" Padding="20">
+                <VerticalStackLayout Spacing="8">
+                    <Label Text="Tus permisos" Style="{StaticResource Seccion}" />
+                    <Label x:Name="PermisosLabel" />
                 </VerticalStackLayout>
             </Border>
 
-            <Button Text="Cerrar sesión"
-                    Style="{StaticResource BotonSecundario}"
-                    Clicked="OnCerrarSesionClicked"
-                    HeightRequest="52"
-                    CornerRadius="26"
-                    Margin="0,8,0,0" />
+            <!-- Solo para el repartidor: los demás no usan el mapa de navegación -->
+            <Border x:Name="AjustesMapa" Style="{StaticResource Tarjeta}" Padding="20" IsVisible="False">
+                <VerticalStackLayout Spacing="12">
+                    <Label Text="Aspecto del mapa" Style="{StaticResource Seccion}" />
+                    <Grid x:Name="TemasMapa" ColumnDefinitions="Auto,*,*" ColumnSpacing="8">
+                        <Button Text="Automático" Padding="12,8" Clicked="OnTemaMapaClicked" />
+                        <Button Grid.Column="1" Text="Día" Padding="4,8" Clicked="OnTemaMapaClicked" />
+                        <Button Grid.Column="2" Text="Noche" Padding="4,8" Clicked="OnTemaMapaClicked" />
+                    </Grid>
+                    <Label Text="En automático se oscurece de 20:00 a 07:00." Style="{StaticResource Subtitulo}" />
+                </VerticalStackLayout>
+            </Border>
+
+            <Button Text="Cerrar sesión" Style="{StaticResource BotonSecundario}" Clicked="OnCerrarSesionClicked" />
         </VerticalStackLayout>
     </ScrollView>
 </ContentPage>

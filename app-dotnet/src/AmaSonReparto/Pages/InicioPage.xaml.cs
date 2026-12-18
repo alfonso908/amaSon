@@ -30,9 +30,8 @@ public partial class InicioPage : ContentPage
         SinLeer.IsVisible = false;
         Cerrar(this, EventArgs.Empty);
         var nombre = Preferences.Get("nombre", "").Trim().Split(' ')[0];
-        Saludo.Text = nombre.Length == 0 ? "Hola" : $"Hola, {nombre}";
         var fecha = DateTime.Now.ToString("dddd, d 'de' MMMM", CultureInfo.GetCultureInfo("es-ES"));
-        Fecha.Text = char.ToUpper(fecha[0]) + fecha[1..];
+        Saludo.Text = (nombre.Length == 0 ? "Hola" : $"Hola, {nombre}") + $". Hoy es {fecha}.";
         await Ejecutar(Cargar);
     }
 
@@ -65,7 +64,7 @@ public partial class InicioPage : ContentPage
                 await Shell.Current.GoToAsync("//login");
                 return;
             }
-            Error.Text = (_ruta == null ? "" : "Datos sin actualizar. ") + RutaRepartoClient.MensajeError(ex);
+            Error.Texto = (_ruta == null ? "" : "Datos sin actualizar. ") + RutaRepartoClient.MensajeError(ex);
             Problema.IsVisible = true;
         }
         finally
@@ -109,32 +108,37 @@ public partial class InicioPage : ContentPage
         var avance = total == 0 ? 0 : (double)gestionados / total;
         Recogidas.Text = recogidas.ToString();
         PorRecoger.Text = pendientes.ToString();
-        Numero.Text = $"Ruta #{r.Id:D4}";
-        Estado.Text = planificada ? "Planificada" : fin ? "Sin pendientes" : "En curso";
+        Numero.Text = $"Ruta {r.Id}";
+        Estado.Estado = r.Atrasada ? "atrasado" : planificada ? "planificada" : fin ? "finalizada" : "en_curso";
+        Estado.Texto = r.Atrasada ? $"Atrasada · {r.Fecha:dd/MM}" : planificada ? "Planificada" : fin ? "Sin pendientes" : "En curso";
         Hechos.Text = hechos.ToString();
         Pendientes.Text = r.Entregas.Count.ToString();
         Cancelados.Text = r.Cancelados.ToString();
         Porcentaje.Text = $"{avance * 100:0} %";
-        Progreso.Text = $"{gestionados} de {total} tareas gestionadas";
-        Distancia.Text = r.Plan is { } plan ? $"{plan.Metros / 1000:N1} km {(planificada ? "totales" : "restantes")}" : r.Matricula;
+        Progreso.Text = $"{gestionados} de {total} paradas hechas";
+        Distancia.Text = $"Vehículo {r.Matricula}." +
+            (r.Plan is { } plan ? $" {(planificada ? "Recorrido de" : "Quedan")} {plan.Metros / 1000:N1} km." : "");
         this.AbortAnimation("avance");
         new Animation(v => Barra.Progress = v, Barra.Progress, avance)
             .Commit(this, "avance", length: 420, easing: Easing.CubicOut);
         SinLeer.IsVisible = HayRecogidasNuevas(r) || !string.IsNullOrEmpty(r.AvisoPlan) && Preferences.Get(ClaveAvisos(r), "") != r.AvisoPlan;
         SemanticProperties.SetDescription(Campana, SinLeer.IsVisible ? "Avisos sin leer" : "Avisos");
-        AvisoPlan.Text = r.AvisoPlan;
-        AvisoPlan.IsVisible = !string.IsNullOrEmpty(r.AvisoPlan);
-        Accion.Text = fin ? "Ver resumen" : planificada ? "Comenzar ruta" : "Continuar ruta";
+        AvisoPlan.Texto = string.Join("\n", new[]
+        {
+            r.Atrasada ? $"Es la ruta del {r.Fecha:dd/MM} y va antes que las demás. Sal del almacén: el recorrido se ha rehecho con lo que falta." : null,
+            r.AvisoPlan
+        }.Where(aviso => !string.IsNullOrEmpty(aviso)));
+        AvisoPlan.IsVisible = AvisoPlan.Texto != "";
+        Accion.Text = fin ? "Ver resumen" : planificada ? "Empezar la ruta" : "Seguir la ruta";
         Accion.IsEnabled = !planificada || quedan > 0;
         Accion.ImageSource = quedan > 0 ? "inicio_navegar.png" : null;
-        IconoParada.Source = quedan > 0 || planificada ? "inicio_destino.png" : "inicio_fin.png";
         DatosParada.IsVisible = quedan > 0;
         if (visitas.FirstOrDefault() is { } primera)
         {
             var portal = visitas.Where(e => e.Direccion == primera.Direccion && e.CodigoPostal == primera.CodigoPostal).ToArray();
             var cantidad = portal.Length;
             var retiros = portal.Count(e => e.IdPaquete < 0);
-            Siguiente.Text = planificada ? "PRIMERA PARADA" : "PRÓXIMA PARADA";
+            Siguiente.Text = planificada ? "Primera parada" : "Siguiente parada";
             Direccion.Text = primera.Direccion;
             Detalle.Text = (primera.IdPaquete < 0 ? "Recoger devolución · " : "") + $"{primera.CodigoPostal} · " +
                 (primera.Tipo == TipoEntrega.Cliente ? "Domicilio" : "Punto de recogida");
@@ -151,7 +155,7 @@ public partial class InicioPage : ContentPage
         }
         else
         {
-            Siguiente.Text = planificada ? "PREPARACIÓN" : "FIN DEL REPARTO";
+            Siguiente.Text = planificada ? "Preparación" : "Fin del reparto";
             Direccion.Text = planificada ? "Sin paquetes asignados" : "Reparto completado";
             Detalle.Text = planificada ? "Actualiza cuando te asignen paquetes." :
                 $"{hechos} entregados · {recogidas} recogidas";
@@ -184,7 +188,7 @@ public partial class InicioPage : ContentPage
         if (_ruta is not { } r) return;
         if (r.Visitas.Count == 0)
         {
-            await DisplayAlertAsync($"Ruta #{r.Id:D4}", $"{r.Matricula} · {r.Fecha:dd/MM/yyyy}\n{Progreso.Text}\n{Hechos.Text} entregados · {Cancelados.Text} cancelados · {Recogidas.Text} recogidas", "Cerrar");
+            await DisplayAlertAsync($"Ruta {r.Id}", $"{r.Matricula} · {r.Fecha:dd/MM/yyyy}\n{Progreso.Text}\n{Hechos.Text} entregados · {Cancelados.Text} cancelados · {Recogidas.Text} recogidas", "Cerrar");
             return;
         }
         // La salida queda guardada en la base de datos: logística y el punto de recogida la ven al momento.
@@ -217,10 +221,10 @@ public partial class InicioPage : ContentPage
 
     private void Fila(string titulo, string detalle)
     {
-        Filas.Add(new BoxView { Color = Color.FromArgb("#E3E8DE"), HeightRequest = 1 });
+        Filas.Add(new BoxView { Color = (Color)Application.Current!.Resources["Borde"], BackgroundColor = Colors.Transparent, HeightRequest = 1 });
         var contenido = new VerticalStackLayout { Spacing = 3, VerticalOptions = LayoutOptions.Center };
-        contenido.Add(new Label { Text = titulo, FontFamily = "BricolageBold", FontSize = 15 });
-        contenido.Add(new Label { Text = detalle, TextColor = Color.FromArgb("#5F6F68"), FontSize = 13 });
+        contenido.Add(new Label { Text = titulo, FontFamily = "RedHatBold" });
+        contenido.Add(new Label { Text = detalle, Style = (Style)Application.Current!.Resources["Subtitulo"] });
         Filas.Add(contenido);
     }
 

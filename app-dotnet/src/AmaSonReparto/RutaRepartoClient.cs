@@ -39,6 +39,16 @@ internal static class RutaRepartoClient
         return ObtenerAsync<RutaDto>(ruta, cancellationToken);
     }
 
+    public static async Task<PuntoCercanoDto> PuntoCercanoAsync(
+        string codigo, CoordenadaDto posicion, CancellationToken cancellationToken) =>
+        (await ObtenerAsync<PuntoCercanoDto>(string.Create(CultureInfo.InvariantCulture,
+            $"api/entregas/punto-cercano?codigo={Uri.EscapeDataString(codigo)}&lat={posicion.Latitud:F6}&lon={posicion.Longitud:F6}"),
+            cancellationToken))!;
+
+    // El cliente no está: su paquete pasa al punto de recogida. Devuelve el error, o null si va bien.
+    public static Task<string?> ClienteAusenteAsync(ClienteAusenteRequest ausente) =>
+        EnviarAsync("api/entregas/ausente", ausente, "No se pudo cambiar el destino del paquete.");
+
     private static async Task<T?> ObtenerAsync<T>(string ruta, CancellationToken cancellationToken)
     {
         using var peticion = await CrearPeticionAsync(HttpMethod.Get, ruta);

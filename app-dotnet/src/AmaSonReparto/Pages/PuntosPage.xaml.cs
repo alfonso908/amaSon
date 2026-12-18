@@ -39,7 +39,7 @@ public partial class PuntosPage : ContentPage
         _carga?.Cancel();
         using var carga = new CancellationTokenSource();
         _carga = carga;
-        AvisoBorder.IsVisible = ReintentarButton.IsVisible = false;
+        AvisoLista.IsVisible = ReintentarButton.IsVisible = false;
 
         try
         {
@@ -49,8 +49,9 @@ public partial class PuntosPage : ContentPage
             var enPunto = puntos.Sum(punto => punto.EnElPunto);
             EstadoLabel.Text = (puntos.Count == 1 ? "1 punto" : $"{puntos.Count} puntos")
                 + (enPunto == 1 ? " · 1 paquete esperando" : $" · {enPunto} paquetes esperando");
-            AvisoLabel.Text = "Todavía no hay puntos de recogida. Pulsa «Nuevo» para dar de alta el primero.";
-            AvisoBorder.IsVisible = puntos.Count == 0;
+            AvisoLista.Tipo = Controles.TipoAviso.Vacio;
+            AvisoLista.Texto = "Todavía no hay puntos de recogida. Pulsa «Nuevo» para dar de alta el primero.";
+            AvisoLista.IsVisible = puntos.Count == 0;
             Lista.ItemsSource = puntos.Select(FilaPunto.Crear).ToList();
         }
         catch (HttpRequestException error) when (!carga.IsCancellationRequested && error.StatusCode == HttpStatusCode.Unauthorized)
@@ -62,8 +63,9 @@ public partial class PuntosPage : ContentPage
             if (!carga.IsCancellationRequested)
             {
                 EstadoLabel.Text = "No se pudieron cargar los puntos";
-                AvisoLabel.Text = AdminClient.MensajeError(error);
-                AvisoBorder.IsVisible = ReintentarButton.IsVisible = true;
+                AvisoLista.Tipo = Controles.TipoAviso.Error;
+                AvisoLista.Texto = AdminClient.MensajeError(error);
+                AvisoLista.IsVisible = ReintentarButton.IsVisible = true;
             }
         }
         finally
@@ -79,24 +81,20 @@ public partial class PuntosPage : ContentPage
 public sealed class FilaPunto
 {
     public string Nombre { get; init; } = "";
-    public string Iniciales { get; init; } = "";
     public string Email { get; init; } = "";
     public string Direccion { get; init; } = "";
     public string Contacto { get; init; } = "";
     public bool TieneContacto => Contacto != "";
-    public string EnElPunto { get; init; } = "";
-    public string EnCamino { get; init; } = "";
+    public string Paquetes { get; init; } = "";
     public string CodigoQr { get; init; } = "";
 
     public static FilaPunto Crear(PuntoAdminDto punto) => new()
     {
         Nombre = punto.Nombre,
-        Iniciales = PerfilPage.Iniciales(punto.Nombre),
         Email = punto.Email,
         Direccion = $"{punto.Direccion}, {punto.CodigoPostal} {punto.Ciudad}",
         Contacto = string.Join(" · ", new[] { punto.Horario, punto.Telefono }.Where(dato => !string.IsNullOrEmpty(dato))),
-        EnElPunto = $"{punto.EnElPunto} en el punto",
-        EnCamino = $"{punto.EnCamino} en camino",
+        Paquetes = $"{punto.EnElPunto} en el punto · {punto.EnCamino} en camino",
         CodigoQr = punto.CodigoQr
     };
 }

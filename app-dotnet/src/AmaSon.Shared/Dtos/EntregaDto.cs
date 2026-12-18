@@ -20,6 +20,13 @@ public class ConfirmarEntregaRequest
     public double? Lon { get; set; }
 }
 
+// El punto de recogida más cercano a una entrega (GET api/entregas/punto-cercano)
+public sealed record PuntoCercanoDto(
+    int Id, string Nombre, string Direccion, string CodigoPostal, string? Horario, double Metros);   // En línea recta
+
+// El cliente no está: su paquete pasa a ese punto de recogida (POST api/entregas/ausente)
+public sealed record ClienteAusenteRequest(string CodigoPedido, int IdPunto, double Lat, double Lon);
+
 // Un pedido ya entregado: la marca en el mapa
 public class EntregaHechaDto
 {

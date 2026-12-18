@@ -14,14 +14,17 @@ using ColorMaui = Microsoft.Maui.Graphics.Color;
 
 namespace AmaSonReparto.Pages;
 
-// Mapa del administrador: todas las rutas a la vez, cada una con su color (las terminadas, en tonos claros
+// Mapa del administrador: las rutas del día elegido (al abrirlo, hoy), cada una con su color (las terminadas, en tonos claros
 // y con la línea discontinua), los puntos donde se ha dejado cada paquete (tócalos para ver sus datos)
-// y las furgonetas moviéndose en tiempo real (se pide su posición a la API cada pocos segundos).
+// y, si el día es hoy, las furgonetas moviéndose en tiempo real (se pide su posición a la API cada pocos segundos).
 public partial class AdminMapaPage : ContentPage, IQueryAttributable
 {
     // Un color por ruta. El primero es el verde de marca; los demás se distinguen bien entre sí.
     private static readonly string[] ColoresRuta =
         ["#0F3D2E", "#2F6FDB", "#E0673A", "#8E44AD", "#1C9C74", "#C9A100", "#D6336C", "#5F6F68"];
+
+    // Furgoneta que reparte hoy con una ruta de otro día
+    private const string ColorOtroDia = "#5F6F68";
 
     // Las terminadas, en tonos claros: se distinguen entre sí y de las que están en marcha
     private static readonly string[] ColoresTerminada =
@@ -39,7 +42,6 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
 
     // Píxeles libres alrededor de una ruta al acercarse a ella
     private const double MargenRuta = 32;
-    private const double AltoVerTodas = 48;   // El botón "Ver todas las rutas" con su separación
 
     // Lado de la marca de un punto de recogida
     private const double LadoPunto = 36;
@@ -62,7 +64,7 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
     private List<RutaAdminDto> _rutas = [];
     private CancellationTokenSource? _carga;
     private Dictionary<int, string> _colores = [];   // Color de cada ruta, por su id
-    private Dictionary<int, int> _rutaActual = [];   // La ruta actual de cada repartidor
+    private DateOnly _fecha = Hoy;   // El día que se está viendo
     private List<PuntoAdminDto> _puntos = [];
     private List<Marca> _tocadas = [];   // Entregas y puntos de recogida bajo el último toque
     private int _tocada;
@@ -72,6 +74,7 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
     public AdminMapaPage()
     {
         InitializeComponent();
+        MostrarFecha();
         _temporizador = Dispatcher.CreateTimer();
         _temporizador.Interval = EsperaEntrePosiciones;
         _temporizador.Tick += async (_, _) => await ActualizarPosicionesAsync();
@@ -126,6 +129,58 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
 
     private async void OnRecargarClicked(object? sender, EventArgs e) => await CargarAsync();
 
+    // ---- Día que se ve ----
+
+    private static DateOnly Hoy => DateOnly.FromDateTime(DateTime.Today);
+
+    private bool EsHoy => _fecha == Hoy;
+
+    private async void OnDiaAnteriorClicked(object? sender, EventArgs e) => await CambiarFechaAsync(_fecha.AddDays(-1));
+
+    private async void OnDiaSiguienteClicked(object? sender, EventArgs e) => await CambiarFechaAsync(_fecha.AddDays(1));
+
+    private async void OnHoyClicked(object? sender, EventArgs e) => await CambiarFechaAsync(Hoy);
+
+    private async void OnFechaElegida(object? sender, DateChangedEventArgs e)
+    {
+        if (e.NewDate is DateTime elegida)
+            await CambiarFechaAsync(DateOnly.FromDateTime(elegida));
+    }
+
+    private async Task CambiarFechaAsync(DateOnly fecha)
+    {
+        if (fecha == _fecha)
+            return;
+
+        PonerFecha(fecha);
+        await CargarAsync();
+        await ActualizarPosicionesAsync();
+    }
+
+    // Las rutas del día anterior se quitan ya, para que no se confundan con las del nuevo mientras carga
+    private void PonerFecha(DateOnly fecha)
+    {
+        _fecha = fecha;
+        MostrarFecha();
+        _rutaSeleccionada = null;
+        _posiciones = [];
+        MostrarEntregas([]);
+        MostrarRutas([]);
+    }
+
+    private void MostrarFecha()
+    {
+        FechaPicker.Date = _fecha.ToDateTime(TimeOnly.MinValue);
+        HoyButton.IsVisible = !EsHoy;
+    }
+
+    // Esconde los paneles o los vuelve a enseñar. El mapa no se mueve: sigue donde se estaba mirando
+    private void OnSoloMapaClicked(object? sender, EventArgs e)
+    {
+        PanelFecha.IsVisible = PanelTarjetas.IsVisible = !PanelFecha.IsVisible;
+        SoloMapaButton.Text = PanelFecha.IsVisible ? "Solo mapa" : "Mostrar paneles";
+    }
+
     private void OnVerTodasClicked(object? sender, EventArgs e) => Seleccionar(null);
 
     // Tocar el aviso acerca el mapa a la furgoneta desviada (si hay varias, va pasando de una a otra)
@@ -157,28 +212,28 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
 
         try
         {
-            var rutas = await AdminClient.ObtenerRutasAsync(carga.Token);
+            _ = CargarPuntosAsync(carga.Token);
+            // Desde Repartidores se abre la ruta actual de uno, que puede ser de otro día
+            RutaRepartoDto? pedida = null;
+            if (_repartidorPedido is int repartidor)
+            {
+                pedida = (await AdminClient.ObtenerRutasAsync(carga.Token))
+                    .FirstOrDefault(ruta => ruta.IdRepartidor == repartidor)?.Ruta;
+                carga.Token.ThrowIfCancellationRequested();
+                _repartidorPedido = null;
+                if (pedida is not null && pedida.Fecha != _fecha)
+                {
+                    PonerFecha(pedida.Fecha);
+                    ResumenLabel.Text = "Cargando rutas…";
+                }
+            }
+
+            var rutas = await AdminClient.ObtenerRutasDelDiaAsync(_fecha, carga.Token);
             carga.Token.ThrowIfCancellationRequested();
             MostrarEntregas([]);
-            if (_repartidorPedido is int repartidor)
-                _rutaSeleccionada = rutas.FirstOrDefault(ruta => ruta.IdRepartidor == repartidor)?.Ruta.Id;
-            _repartidorPedido = null;
-
-            // Las que están en marcha se enseñan ya; las demás tardan más y se añaden después
-            // (mientras tanto se siguen viendo las de la carga anterior)
-            MostrarRutas(rutas, _rutas);
-            _ = CargarPuntosAsync(carga.Token);
-            try
-            {
-                var otras = await AdminClient.ObtenerOtrasRutasAsync(carga.Token);
-                carga.Token.ThrowIfCancellationRequested();
-                MostrarRutas(rutas, otras);
-            }
-            catch (Exception error) when (!carga.IsCancellationRequested
-                && error is not HttpRequestException { StatusCode: HttpStatusCode.Unauthorized })
-            {
-                ResumenLabel.Text += " · No se pudieron cargar las terminadas";
-            }
+            if (pedida is not null)
+                _rutaSeleccionada = pedida.Id;
+            MostrarRutas(rutas);
         }
         catch (HttpRequestException error) when (!carga.IsCancellationRequested && error.StatusCode == HttpStatusCode.Unauthorized)
         {
@@ -217,15 +272,11 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
         }
     }
 
-    // Las terminadas, al final y las más recientes primero
-    private void MostrarRutas(IReadOnlyCollection<RutaAdminDto> actuales, IReadOnlyCollection<RutaAdminDto> otras)
+    // Las terminadas, al final
+    private void MostrarRutas(IReadOnlyCollection<RutaAdminDto> rutas)
     {
-        var rutas = actuales.Concat(otras).DistinctBy(ruta => ruta.Ruta.Id).ToList();
-        _rutas = rutas.Where(ruta => !ruta.Terminada)
-            .Concat(rutas.Where(ruta => ruta.Terminada).OrderByDescending(ruta => ruta.Ruta.Fecha)).ToList();
+        _rutas = rutas.OrderBy(ruta => ruta.Terminada).ToList();
         _colores = Colorear(_rutas);
-        _rutaActual = actuales.DistinctBy(ruta => ruta.IdRepartidor).ToDictionary(ruta => ruta.IdRepartidor, ruta => ruta.Ruta.Id);
-        _posiciones = _posiciones.Select(ConRuta).ToList();
         if (!_colores.ContainsKey(_rutaSeleccionada ?? 0))
             _rutaSeleccionada = null;
 
@@ -233,36 +284,33 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
         Dibujar();
     }
 
-    // Una API anterior no dice de qué ruta es cada furgoneta: es la actual de su repartidor
-    private PosicionFurgonetaDto ConRuta(PosicionFurgonetaDto posicion) =>
-        posicion.IdRuta == 0 && _rutaActual.TryGetValue(posicion.IdRepartidor, out var idRuta)
-            ? posicion with { IdRuta = idRuta } : posicion;
-
     // ---- Furgonetas en tiempo real ----
 
     private async Task ActualizarPosicionesAsync()
     {
         var pantalla = _pantalla;
-        if (pantalla is null || _pidiendoPosiciones)
+        if (pantalla is null || _pidiendoPosiciones || !EsHoy)
             return;
 
         _pidiendoPosiciones = true;
         try
         {
             var posiciones = await AdminClient.ObtenerPosicionesAsync(pantalla.Token);
-            if (pantalla.IsCancellationRequested)
+            // Mientras llegaban se ha podido elegir otro día
+            if (pantalla.IsCancellationRequested || !EsHoy)
                 return;
 
-            _posiciones = posiciones.Select(ConRuta).ToList();
+            _posiciones = posiciones;
             DibujarFurgonetas();
         }
-        catch (Exception) when (!pantalla.IsCancellationRequested)
+        catch (Exception) when (!pantalla.IsCancellationRequested && EsHoy)
         {
             // Sin conexión un momento: se deja la última posición y se vuelve a intentar en unos segundos
             DirectoLabel.Text = "Sin conexión: posiciones sin actualizar";
         }
-        catch (OperationCanceledException)
+        catch (Exception)
         {
+            // Se ha salido de la pantalla o se está viendo otro día: ya no hacen falta
         }
         finally
         {
@@ -277,8 +325,8 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
         var resolucion = Mapa.Map.Navigator.Viewport.Resolution;   // Metros del mapa que ocupa cada píxel
         foreach (var posicion in _posiciones)
         {
-            if (!_colores.TryGetValue(posicion.IdRuta, out var color))
-                continue;   // Ruta nueva que aún no está en el mapa: saldrá al recargar
+            // Se ven todas las que están repartiendo, aunque su ruta empezara otro día y no esté en el mapa
+            var color = _colores.GetValueOrDefault(posicion.IdRuta, ColorOtroDia);
 
             var apagada = _rutaSeleccionada is not null && posicion.IdRuta != _rutaSeleccionada;
             var punto = APunto(new(posicion.Latitud, posicion.Longitud));
@@ -302,6 +350,7 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
         Mapa.Map.RefreshGraphics();
         MostrarDesvios();
 
+        DirectoLabel.IsVisible = EsHoy;
         DirectoLabel.Text = elementos.Count switch
         {
             0 => "Ninguna furgoneta está enviando su posición",
@@ -354,12 +403,15 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
     private static string Resumen(IReadOnlyCollection<RutaAdminDto> rutas)
     {
         if (rutas.Count == 0)
-            return "Todavía no hay rutas.";
+            return "No hay rutas este día.";
 
         var pendientes = rutas.Where(ruta => !ruta.Terminada).Sum(ruta => ruta.Ruta.Entregas.Count);
         var entregadas = rutas.Sum(ruta => ruta.Entregadas);
         var terminadas = rutas.Count(ruta => ruta.Terminada);
-        return $"{Plural(rutas.Count, "ruta", "rutas")} ({Plural(terminadas, "terminada", "terminadas")}) · {Plural(pendientes, "pendiente", "pendientes")} · "
+        var atrasadas = rutas.Count(ruta => ruta.Ruta.Atrasada);
+        var detalle = Plural(terminadas, "terminada", "terminadas")
+            + (atrasadas > 0 ? $", {Plural(atrasadas, "atrasada", "atrasadas")}" : "");
+        return $"{Plural(rutas.Count, "ruta", "rutas")} ({detalle}) · {Plural(pendientes, "pendiente", "pendientes")} · "
             + Plural(entregadas, "entregada", "entregadas");
     }
 
@@ -630,13 +682,11 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
         DibujarFurgonetas();
 
         ActualizarTarjetas();
-        // El botón aún no ha ocupado su sitio cuando se calcula el hueco: se reserva aquí
-        var reservado = _rutaSeleccionada is not null && !VerTodasButton.IsVisible ? AltoVerTodas : 0;
         VerTodasButton.IsVisible = _rutaSeleccionada is not null;
         Mapa.Map.RefreshGraphics();
         // Si se está leyendo una entrega, no se le mueve el mapa
         if (_tocadas.Count == 0)
-            Encuadrar(reservado);
+            Encuadrar();
     }
 
     private void DibujarPuntos()
@@ -659,15 +709,13 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
 
     private static string NombreCapa(int? idRuta) => $"Ruta {idRuta}";
 
-    // Encuadra la ruta elegida. Si no hay ninguna, las que están en marcha y las de hoy (o todas, si no hay):
-    // una ruta antigua en otra ciudad alejaría demasiado el mapa
-    private void Encuadrar(double reservado = 0)
+    // Encuadra la ruta elegida o, si no hay ninguna, todas las del día
+    private void Encuadrar()
     {
         if (Mapa.Width <= 0 || Mapa.Height <= 0)
             return;
 
-        var rutas = Seleccionada() is { } elegida ? [elegida]
-            : _rutas.Any(DeHoy) ? _rutas.Where(DeHoy).ToList() : _rutas;
+        List<RutaAdminDto> rutas = Seleccionada() is { } elegida ? [elegida] : _rutas;
         var puntos = new List<MPoint>();
         foreach (var asignada in rutas)
         {
@@ -685,7 +733,7 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
 
         // La parte del mapa que se ve: la que queda entre la cabecera y las tarjetas de abajo
         var arriba = Math.Max(0, Cabecera.Y + Cabecera.Height);
-        var abajo = Pie.Height > 0 ? Pie.Y - reservado : Mapa.Height;
+        var abajo = Pie.Height > 0 ? Pie.Y : Mapa.Height;
         if (abajo - arriba < 150)
             (arriba, abajo) = (0, Mapa.Height);   // Ventana muy baja: no hay hueco entre las dos
 
@@ -699,9 +747,6 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
             new MPoint(caja.Centroid.X, caja.Centroid.Y + (centro - Mapa.Height / 2) * resolucion), resolucion,
             _rutas.Count > 0 && Seleccionada() is not null ? 400 : 0);
     }
-
-    private static bool DeHoy(RutaAdminDto ruta) =>
-        !ruta.Terminada || ruta.Ruta.Fecha == DateOnly.FromDateTime(DateTime.Today);
 
     private static MPoint APunto(CoordenadaDto coordenada)
     {
@@ -818,16 +863,14 @@ public sealed class TarjetaRuta
 {
     public int IdRuta { get; init; }
     public string Repartidor { get; init; } = "";
-    public string Furgoneta { get; init; } = "";
-    public string Estado { get; init; } = "";
+    public string Detalle { get; init; } = "";   // "En curso · 1234ABC"
+    public ColorMaui ColorDetalle { get; init; } = Colors.Transparent;
     public string Progreso { get; init; } = "";
     public double Avance { get; init; }   // De 0 a 1, para la barra
     public string Aviso { get; init; } = "";
     public bool HayAviso => Aviso != "";
     public ColorMaui Color { get; init; } = Colors.Transparent;
     public Microsoft.Maui.Controls.Brush Pincel => new Microsoft.Maui.Controls.SolidColorBrush(Color);
-    public ColorMaui ColorEstado { get; init; } = Colors.Transparent;
-    public ColorMaui ColorTextoEstado { get; init; } = Colors.Transparent;
     public ColorMaui ColorBorde { get; init; } = Colors.Transparent;
     public double GrosorBorde { get; init; }
 
@@ -836,16 +879,13 @@ public sealed class TarjetaRuta
         var ruta = asignada.Ruta;
         var total = ruta.Entregas.Count + asignada.Entregadas;
         var enCurso = ruta.Estado == "en_curso" && !asignada.Terminada;
-        var dia = ruta.Fecha == DateOnly.FromDateTime(DateTime.Today) ? "" : $" · {ruta.Fecha:dd/MM}";
+        var estado = asignada.Terminada ? "Terminada" : ruta.Atrasada ? $"Atrasada {ruta.Fecha:dd/MM}" : enCurso ? "En curso" : "Planificada";
         return new TarjetaRuta
         {
             IdRuta = ruta.Id,
             Repartidor = asignada.Repartidor,
-            Furgoneta = $"Furgoneta {ruta.Matricula}{dia}",
-            // "En curso" en verde de marca con texto lima; "Planificada" en el fondo suave; "Terminada" en gris
-            Estado = asignada.Terminada ? "Terminada" : enCurso ? "En curso" : "Planificada",
-            ColorEstado = ColorMaui.FromArgb(asignada.Terminada ? "#E3E8DE" : enCurso ? "#0F3D2E" : "#F3F6EF"),
-            ColorTextoEstado = ColorMaui.FromArgb(enCurso ? "#C8F04B" : "#0F3D2E"),
+            Detalle = $"{estado} · {ruta.Matricula}",
+            ColorDetalle = (ColorMaui)Application.Current!.Resources[ruta.Atrasada ? "Error" : "TextoSuave"],
             Progreso = total == 0 ? "Sin paquetes" : $"{asignada.Entregadas}/{total}",
             Avance = total == 0 ? 0 : (double)asignada.Entregadas / total,
             // El desvío es lo más urgente, así que va antes que cualquier otro aviso
@@ -855,7 +895,7 @@ public sealed class TarjetaRuta
             Color = ColorMaui.FromArgb(color),
             // La tarjeta elegida lleva un borde de su color; la desviada, uno del color de aviso
             ColorBorde = desvio is not null ? ColorMaui.FromArgb("#FF9A76")
-                : seleccionada ? ColorMaui.FromArgb(color) : ColorMaui.FromArgb("#E3E8DE"),
+                : seleccionada ? ColorMaui.FromArgb(color) : ColorMaui.FromArgb("#E2E8DE"),
             GrosorBorde = desvio is not null || seleccionada ? 2.5 : 1
         };
     }

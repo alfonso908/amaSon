@@ -55,6 +55,11 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<!-- Para iniciar-dev.bat (dotnet watch): actualizar la app también al guardar pantallas e imágenes -->
+		<Watch Include="**\*.xaml;Resources\**\*" Exclude="bin\**;obj\**" />
+	</ItemGroup>
+
+	<ItemGroup>
 		<PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
 		<PackageReference Include="Microsoft.Maui.Controls" Version="10.0.130" />
 		<PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="10.0.0" />

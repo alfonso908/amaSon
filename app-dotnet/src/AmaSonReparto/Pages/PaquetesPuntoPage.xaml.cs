@@ -60,7 +60,7 @@ public partial class PaquetesPuntoPage : ContentPage
         _carga = carga;
         if (!silenciosa)
         {
-            AvisoBorder.IsVisible = ReintentarButton.IsVisible = false;
+            AvisoLista.IsVisible = ReintentarButton.IsVisible = false;
             if (!Refresco.IsRefreshing)
                 DireccionLabel.Text = "Cargando…";
         }
@@ -82,10 +82,11 @@ public partial class PaquetesPuntoPage : ContentPage
                 .Concat(punto.Terminados)
                 .Select(FilaPaquetePunto.Crear)
                 .ToList();
-            SeccionLabel.IsVisible = filas.Any(fila => fila.HayCambios);
+            SeccionLabel.IsVisible = filas.Count > 0;
             ReintentarButton.IsVisible = false;
-            AvisoBorder.IsVisible = filas.Count == 0;
-            AvisoLabel.Text = "No hay envíos para tu punto.";
+            AvisoLista.IsVisible = filas.Count == 0;
+            AvisoLista.Tipo = Controles.TipoAviso.Vacio;
+            AvisoLista.Texto = "No hay envíos para tu punto.";
 
             foreach (var fila in filas)
                 fila.Abierto = _abiertos.Contains(fila.Codigo);
@@ -103,8 +104,9 @@ public partial class PaquetesPuntoPage : ContentPage
             if (!carga.IsCancellationRequested && !silenciosa)
             {
                 DireccionLabel.Text = "";
-                AvisoLabel.Text = PuntoClient.MensajeError(error);
-                AvisoBorder.IsVisible = ReintentarButton.IsVisible = true;
+                AvisoLista.Tipo = Controles.TipoAviso.Error;
+                AvisoLista.Texto = PuntoClient.MensajeError(error);
+                AvisoLista.IsVisible = ReintentarButton.IsVisible = true;
             }
         }
         finally
@@ -123,7 +125,7 @@ public sealed class FilaPaquetePunto : INotifyPropertyChanged
 
     public IReadOnlyList<FilaCambio> Cambios { get; init; } = [];
     public bool HayCambios => Cambios.Count > 0;
-    public string TextoAbrir => Abierto ? "Ocultar cambios ▴" : $"Ver cambios de estado ({Cambios.Count}) ▾";
+    public string TextoAbrir => Abierto ? "Ocultar los cambios" : $"Ver los cambios de estado ({Cambios.Count})";
     public string Huella => $"{Codigo}|{Estado}|{Detalle}|{Cambios.Count}";
 
     public bool Abierto
@@ -140,10 +142,8 @@ public sealed class FilaPaquetePunto : INotifyPropertyChanged
     public string Codigo { get; init; } = "";
     public string Detalle { get; init; } = "";
     public string Estado { get; init; } = "";
-    public string Icono { get; init; } = "";
-    public Color ColorEstado { get; init; } = Colors.Transparent;
-    public Color ColorIcono { get; init; } = Colors.Transparent;
-    public Color ColorTextoIcono { get; init; } = Colors.Transparent;
+    public string Tono { get; init; } = "";   // El estado que da color a la etiqueta
+    public Color ColorFranja { get; init; } = Colors.Transparent;
 
     public static FilaPaquetePunto Crear(PaquetePuntoDto paquete)
     {
@@ -167,24 +167,17 @@ public sealed class FilaPaquetePunto : INotifyPropertyChanged
         {
             Codigo = paquete.Codigo,
             Detalle = detalle,
-            // "En el punto" en lima, como lo que está listo; el resto en el fondo suave
-            // (los terminados, en los mismos tonos que usan las demás pantallas)
             Estado = paquete.EstadoActual is { } actual ? NombreEstado(actual) : enPunto ? "En el punto" : "En camino",
-            ColorEstado = Color.FromArgb(paquete.EstadoActual switch
-            {
-                "entregado" => "#DBF4D6",
-                "devuelto" => "#FFE2B8",
-                "cancelado" => "#FFDCCA",
-                _ => enPunto ? "#C8F04B" : "#F3F6EF"
-            }),
+            Tono = paquete.EstadoActual ?? (enPunto ? "en_punto_recogida" : "en_reparto"),
             Cambios = paquete.Cambios.Reverse().Select((cambio, i) => new FilaCambio(
                 NombreEstado(cambio.Estado), Cuando(cambio.Fecha.ToLocalTime()),
-                Color.FromArgb(i == 0 ? "#0F3D2E" : "#E3E8DE"))).ToList(),
-            Icono = paquete.EstadoActual is "devuelto" or "cancelado" ? "×" : enPunto || terminado ? "✓" : "→",
-            ColorIcono = Color.FromArgb(enPunto ? "#0F3D2E" : "#F3F6EF"),
-            ColorTextoIcono = Color.FromArgb(enPunto ? "#C8F04B" : "#0F3D2E")
+                Recurso(i == 0 ? "Marca" : "BordeCampo"))).ToList(),
+            // Como en la web: verde lo que espera, melocotón lo cancelado y apagado lo terminado
+            ColorFranja = Recurso(paquete.EstadoActual == "cancelado" ? "Aviso" : terminado ? "Borde" : "Marca")
         };
     }
+
+    private static Color Recurso(string clave) => (Color)Application.Current!.Resources[clave];
 
     private static string NombreEstado(string estado) => estado switch
     {
@@ -209,4 +202,7 @@ public sealed class FilaPaquetePunto : INotifyPropertyChanged
 }
 
 // Un cambio de estado dentro de un envío
-public sealed record FilaCambio(string Estado, string Fecha, Color Color);
+public sealed record FilaCambio(string Estado, string Fecha, Color Color)
+{
+    public Brush Pincel => new SolidColorBrush(Color);
+}
