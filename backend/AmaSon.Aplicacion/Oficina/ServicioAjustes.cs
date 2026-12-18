@@ -18,7 +18,8 @@ public sealed record PeticionTarifa(decimal? PesoMaxKg, decimal? Precio, bool? A
 
 /// <summary>
 /// Ajustes generales (configuracion) y tarifas. Un valor nuevo tiene que ser del mismo tipo que el que había:
-/// número, sí/no, hora o el nombre de un departamento. El simulador se enciende desde el mapa de logística.
+/// número, sí/no, hora o el nombre de un departamento. El simulador se enciende desde el mapa de logística y los destinos
+/// de los archivos se eligen en Archivos.
 /// </summary>
 public sealed class ServicioAjustes(AmasonContext bd)
 {
@@ -26,7 +27,7 @@ public sealed class ServicioAjustes(AmasonContext bd)
 
     public async Task<Ajustes> LeerAsync(CancellationToken ct = default)
     {
-        var generales = await bd.Configuracion.AsNoTracking().Where(c => !NoEditables.Contains(c.Clave)).OrderBy(c => c.Clave)
+        var generales = await bd.Configuracion.AsNoTracking().Where(c => !NoEditables.Contains(c.Clave) && !c.Clave.StartsWith(ServicioArchivado.Prefijo)).OrderBy(c => c.Clave)
             .Select(c => new AjusteVista(c.Clave, c.Valor, c.Descripcion,
                 c.ModificadoPorNavigation == null ? null : c.ModificadoPorNavigation.Nombre, c.FechaModificacion))
             .ToListAsync(ct);
@@ -38,7 +39,7 @@ public sealed class ServicioAjustes(AmasonContext bd)
 
     public async Task GuardarAsync(int yo, string clave, PeticionAjuste p, CancellationToken ct = default)
     {
-        var c = await bd.Configuracion.FirstOrDefaultAsync(x => x.Clave == clave && !NoEditables.Contains(x.Clave), ct)
+        var c = await bd.Configuracion.FirstOrDefaultAsync(x => x.Clave == clave && !NoEditables.Contains(x.Clave) && !x.Clave.StartsWith(ServicioArchivado.Prefijo), ct)
             ?? throw new ExcepcionNegocio(404, "No existe ese ajuste.");
         var valor = Validaciones.Limpio(p.Valor) ?? throw new ExcepcionNegocio(400, "Escribe el valor.");
         if (valor.Length > 255) throw new ExcepcionNegocio(400, "El valor puede tener como mucho 255 caracteres.");

@@ -153,6 +153,19 @@ public sealed class CorreoController(ServicioCorreo correo, ServicioDestinatario
         return File(contenido, "application/octet-stream", nombre);
     }
 
+    /// <summary>Guarda en Archivos el adjunto de un correo propio. Los de remitentes sin aprobar no se pueden guardar.</summary>
+    [HttpPost("adjuntos/{id:int}/archivar")]
+    [Accion("archivar_adjunto", "documento")]
+    [Permiso("correo", NivelPermiso.Leer)]
+    [Permiso("documentos", NivelPermiso.Editar)]
+    public async Task<Creado> Archivar(int id, AmaSon.Aplicacion.Oficina.PeticionArchivar p, [FromServices] AmaSon.Aplicacion.Oficina.ServicioDocumentos documentos, CancellationToken ct)
+    {
+        var (nombre, contenido) = await correo.AdjuntoAsync(Yo, id, ct, entregado: true);
+        var idDocumento = await documentos.GuardarCopiaAsync(Yo, nombre, p.Departamento, p.Carpeta, contenido, ct);
+        HttpContext.Items[ClavesContexto.IdAfectado] = (long)idDocumento;
+        return new Creado(idDocumento);
+    }
+
     /// <summary>Revisa ahora la cuenta propia, sin esperar a la revisión de cada minuto.</summary>
     [HttpPost("revisar")]
     [Accion("revisar_correo", "cuenta_correo")]

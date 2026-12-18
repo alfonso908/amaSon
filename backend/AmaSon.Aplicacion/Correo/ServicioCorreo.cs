@@ -242,12 +242,13 @@ public sealed class ServicioCorreo(
     }
 
     /// <summary>Solo lo descarga quien escribió o recibió el correo (o el retenido de su cuenta).</summary>
-    public async Task<(string Nombre, byte[] Contenido)> AdjuntoAsync(int yo, int id, CancellationToken ct = default)
+    /// <param name="entregado">Sin los retenidos: lo de un remitente sin aprobar no se guarda en los archivos de todos.</param>
+    public async Task<(string Nombre, byte[] Contenido)> AdjuntoAsync(int yo, int id, CancellationToken ct = default, bool entregado = false)
     {
         var a = await bd.Adjunto.AsNoTracking().FirstOrDefaultAsync(a => a.IdAdjunto == id && (
                     (a.IdMensajeNavigation != null && (a.IdMensajeNavigation.IdRemitente == yo
                         || (!a.IdMensajeNavigation.Borrador && a.IdMensajeNavigation.MensajeDestinatario.Any(d => d.IdUsuario == yo))))
-                    || (a.IdMensajeRetenidoNavigation != null && a.IdMensajeRetenidoNavigation.IdDestinatario == yo)), ct)
+                    || (!entregado && a.IdMensajeRetenidoNavigation != null && a.IdMensajeRetenidoNavigation.IdDestinatario == yo)), ct)
                 ?? throw new ExcepcionNegocio(404, "No se ha encontrado ese adjunto.");
         var contenido = await almacen.LeerAsync(a.RutaFichero, ct)
                         ?? throw new ExcepcionNegocio(404, "El fichero de este adjunto ya no está en el servidor.");

@@ -9,20 +9,30 @@ using Microsoft.EntityFrameworkCore;
 namespace AmaSon.Aplicacion.Oficina;
 
 /// <param name="Carpeta">Dónde está dentro de su departamento ("" es la carpeta principal), como "Facturas/2026".</param>
+/// <param name="Nivel">Hasta dónde llega quien lo pide: "total" en lo de su departamento; en lo compartido, el nivel que le dieron.</param>
 public sealed record DocumentoVista(
     int Id, string Nombre, string Tipo, int IdDepartamento, string Departamento, string SubidoPor, DateTime Fecha, int Version, bool Eliminado,
-    string Carpeta, string Extension);
+    string Carpeta, string Extension, string Nivel);
 
 /// <param name="Buscar">Con texto, busca en todas las carpetas de lo que puede ver; sin él, lista la carpeta.</param>
 /// <param name="Orden">fecha (lo último primero), nombre o tipo.</param>
+/// <param name="Compartidos">Solo lo que otros departamentos han compartido con él o con el suyo.</param>
 public sealed record FiltroDocumentos(int? Departamento = null, string? Carpeta = null, string? Buscar = null, string? Tipo = null,
-    string? Orden = null, bool Eliminados = false);
+    string? Orden = null, bool Eliminados = false, bool Compartidos = false);
 
 public sealed record PeticionCarpetaArchivos(int? Departamento, string? Carpeta, string? Nombre);
 
 public sealed record PeticionMover(string? Carpeta);
 
-public sealed record VersionDocumento(int Version, string SubidoPor, DateTime Fecha, string? Comentario);
+public sealed record VersionDocumento(int Version, string SubidoPor, DateTime Fecha, string? Comentario, string Extension);
+
+/// <param name="Con">El departamento o la persona con quien está compartido.</param>
+public sealed record PermisoDocumento(int Id, string Con, string Nivel, DateTime Fecha);
+
+/// <param name="Departamentos">Con cuáles se puede compartir: todos menos el suyo y Dirección, que ya lo ven.</param>
+public sealed record PermisosDeDocumento(List<PermisoDocumento> Permisos, List<DepartamentoOpcionOficina> Departamentos);
+
+public sealed record PeticionCompartir(int Departamento, string? Nivel);
 
 public sealed record AccesoDocumento(DateTime Fecha, string? Usuario, string Accion, string Resultado);
 
@@ -38,7 +48,7 @@ public sealed record DepartamentoOpcionOficina(int Id, string Nombre);
 /// Archivos por departamento, organizados en carpetas como un drive. Las carpetas son carpetas de verdad del FTP:
 /// documentos/d{departamento}/{carpeta}/{fichero}. Cada empleado con el permiso de documentos ve los de su departamento;
 /// Dirección y quien tiene el permiso en nivel total ven todos. documento_permiso puede abrir un documento a otro
-/// departamento o usuario. Cada apertura queda en la caja negra con tabla_afectada = 'documento' (lo hace el controlador).
+/// departamento o usuario, solo para leerlo o también para subir versiones. Cada apertura queda en la caja negra con tabla_afectada = 'documento' (lo hace el controlador).
 /// </summary>
 public sealed class ServicioDocumentos(AmasonContext bd, AlmacenAdjuntos almacen, ServicioPermisos permisos)
 {
@@ -63,8 +73,13 @@ public sealed class ServicioDocumentos(AmasonContext bd, AlmacenAdjuntos almacen
     {
         var docs = bd.Documento.AsQueryable();
         return q.VeTodos ? docs : docs.Where(d => d.IdDepartamento == q.Departamento
-            || d.DocumentoPermiso.Any(p => p.IdUsuario == q.Id || p.IdDepartamento == q.Departamento));
+            || d.DocumentoPermiso.Any(p => p.IdUsuario == q.Id || (p.IdDepartamento != null && p.IdDepartamento == q.Departamento)));
     }
+
+    /// <summary>Lo que puede hacer con un documento: todo en los suyos; en los compartidos, el nivel más alto que le dieron.</summary>
+    private static NivelPermiso NivelEn(Quien q, int departamento, IEnumerable<string> compartido) =>
+        q.VeTodos || departamento == q.Departamento ? NivelPermiso.Total
+            : compartido.Select(NivelesPermiso.Desde).DefaultIfEmpty(NivelPermiso.Leer).Max();
 
     public async Task<DocumentosDe> ListarAsync(int yo, FiltroDocumentos f, CancellationToken ct = default)
     {
@@ -77,15 +92,21 @@ public sealed class ServicioDocumentos(AmasonContext bd, AlmacenAdjuntos almacen
         var docs = Visibles(q).AsNoTracking().Where(d => d.Eliminado == f.Eliminados);
         if (f.Tipo is { Length: > 0 } tipo) docs = docs.Where(d => d.Tipo == tipo);
         // Con texto se busca en todo lo que puede ver (también lo compartido con él); sin texto, solo su carpeta
-        docs = texto is null ? docs.Where(d => d.IdDepartamento == dep) : docs.Where(d => d.Nombre.Contains(texto));
+        if (f.Compartidos)
+            docs = docs.Where(d => d.IdDepartamento != q.Departamento
+                && d.DocumentoPermiso.Any(p => p.IdUsuario == q.Id || (p.IdDepartamento != null && p.IdDepartamento == q.Departamento)));
+        else if (texto is null) docs = docs.Where(d => d.IdDepartamento == dep);
+        if (texto is not null) docs = docs.Where(d => d.Nombre.Contains(texto));
         // shortcut: la carpeta se filtra en memoria; vale mientras un departamento tenga unos pocos miles de documentos
         var lista = (await docs.OrderByDescending(d => d.FechaSubida).Take(2000)
                 .Select(d => new { d.IdDocumento, d.Nombre, d.Tipo, d.IdDepartamento, Dep = d.IdDepartamentoNavigation.Nombre,
-                    Quien = d.SubidoPorNavigation.Nombre + " " + d.SubidoPorNavigation.Apellidos, d.FechaSubida, d.Version, d.Eliminado, d.RutaFichero })
+                    Quien = d.SubidoPorNavigation.Nombre + " " + d.SubidoPorNavigation.Apellidos, d.FechaSubida, d.Version, d.Eliminado, d.RutaFichero,
+                    Niveles = d.DocumentoPermiso.Where(p => p.IdUsuario == q.Id || (p.IdDepartamento != null && p.IdDepartamento == q.Departamento)).Select(p => p.Nivel).ToList() })
                 .ToListAsync(ct))
             .Select(d => new DocumentoVista(d.IdDocumento, d.Nombre, d.Tipo, d.IdDepartamento, d.Dep, d.Quien, d.FechaSubida, d.Version, d.Eliminado,
-                CarpetaDe(d.RutaFichero, d.IdDepartamento), Path.GetExtension(d.RutaFichero).TrimStart('.').ToLowerInvariant()))
-            .Where(d => texto is not null || d.Carpeta == carpeta);
+                CarpetaDe(d.RutaFichero, d.IdDepartamento), Extension(d.RutaFichero),
+                NivelesPermiso.Texto(NivelEn(q, d.IdDepartamento, d.Niveles))))
+            .Where(d => texto is not null || f.Compartidos || d.Carpeta == carpeta);
         lista = f.Orden switch
         {
             "nombre" => lista.OrderBy(d => d.Nombre, StringComparer.CurrentCultureIgnoreCase),
@@ -151,10 +172,34 @@ public sealed class ServicioDocumentos(AmasonContext bd, AlmacenAdjuntos almacen
         return await SubirAsync(yo, nombre, tipo, dep, new MemoryStream(contenido), fichero, contenido.LongLength, ct, carpeta);
     }
 
+    /// <summary>
+    /// Guarda una copia de un fichero que llega de otro sitio (el adjunto de un correo). Dos ficheros distintos con el mismo nombre
+    /// no son versiones del mismo documento: el segundo se llama "nombre (2)". Si ya estaba el mismo, no se guarda otra vez.
+    /// </summary>
+    public async Task<int> GuardarCopiaAsync(int yo, string fichero, int? departamento, string? carpeta, byte[] contenido, CancellationToken ct = default)
+    {
+        var dep = await DepartamentoAsync(await QuienAsync(yo, ct), departamento, ct);
+        var limpia = Carpeta(carpeta);
+        var destino = Ruta(dep, limpia) + "/";
+        var nombre = Validaciones.Limpio(Path.GetFileNameWithoutExtension(fichero)) ?? "Adjunto";
+        if (nombre.Length > 140) nombre = nombre[..140];
+        var ya = (await bd.Documento.AsNoTracking().Where(d => d.IdDepartamento == dep && !d.Eliminado && d.RutaFichero.StartsWith(destino) && d.Nombre.StartsWith(nombre))
+                .Select(d => new { d.IdDocumento, d.Nombre, d.RutaFichero }).ToListAsync(ct))
+            .Where(d => CarpetaDe(d.RutaFichero, dep) == limpia).ToList();
+        var libre = nombre;
+        for (var n = 2; ya.FirstOrDefault(d => string.Equals(d.Nombre, libre, StringComparison.OrdinalIgnoreCase)) is { } otro; n++)
+        {
+            if (Extension(otro.RutaFichero) == Extension(fichero) && await almacen.LeerAsync(otro.RutaFichero, ct) is { } suyo && suyo.AsSpan().SequenceEqual(contenido))
+                return otro.IdDocumento;
+            libre = $"{nombre} ({n})";
+        }
+        return await SubirAsync(yo, libre, "otro", dep, new MemoryStream(contenido), fichero, contenido.LongLength, ct, limpia);
+    }
+
     /// <summary>Un fichero nuevo es una versión nueva: el trigger sube el número y guarda la anterior en documento_version.</summary>
     public async Task<int> NuevaVersionAsync(int yo, int id, Stream contenido, string fichero, long tamano, CancellationToken ct = default)
     {
-        var d = await DeAsync(yo, id, ct);
+        var d = await DeAsync(yo, id, ct, NivelPermiso.Editar);
         if (d.Eliminado) throw new ExcepcionNegocio(409, "Ese documento está eliminado.");
         Ficheros.ComprobarDocumento(fichero, tamano, contenido);
         // La versión nueva se queda en la misma carpeta que la anterior
@@ -213,6 +258,10 @@ public sealed class ServicioDocumentos(AmasonContext bd, AlmacenAdjuntos almacen
             foreach (var d in docs) d.RutaFichero = a + d.RutaFichero[de.Length..];
             await bd.SaveChangesAsync(ct);
             await ComentarVersionesAsync(docs, $"Carpeta «{vieja}» renombrada a «{nueva}»", ct);
+            // Si ahí se guardan solas las facturas o los informes, el destino también cambia de nombre
+            foreach (var c in await bd.Configuracion.Where(c => c.Clave.StartsWith(ServicioArchivado.Prefijo)).ToListAsync(ct))
+                if (c.Valor == $"{dep}|{vieja}" || c.Valor.StartsWith($"{dep}|{vieja}/")) c.Valor = $"{dep}|{nueva}" + c.Valor[$"{dep}|{vieja}".Length..];
+            await bd.SaveChangesAsync(ct);
             if (transaccion is not null) await transaccion.CommitAsync(ct);
         }
         catch
@@ -246,26 +295,37 @@ public sealed class ServicioDocumentos(AmasonContext bd, AlmacenAdjuntos almacen
         var vieja = d.RutaFichero;
         var nueva = Ruta(d.IdDepartamento, destino) + "/" + vieja[(vieja.LastIndexOf('/') + 1)..];
         if (nueva == vieja) return;
-        await almacen.MoverAsync(vieja, nueva, false, ct);
+        // Todo o nada: si algo falla, la base no cambia y los ficheros que ya se habían movido vuelven a su sitio
+        var movidos = new List<(string De, string A)>();
+        async Task Llevar(string de, string a)
+        {
+            await almacen.MoverAsync(de, a, false, ct);
+            movidos.Add((de, a));
+        }
+        await Llevar(vieja, nueva);
         try
         {
+            await using var transaccion = bd.Database.CurrentTransaction is null ? await bd.Database.BeginTransactionAsync(ct) : null;
             d.RutaFichero = nueva;
             await bd.SaveChangesAsync(ct);
             // Las versiones anteriores se van con él, para que la carpeta de antes quede vacía y se pueda borrar
             foreach (var v in await bd.DocumentoVersion.Where(v => v.IdDocumento == id && v.RutaFichero != vieja && v.RutaFichero != nueva).ToListAsync(ct))
             {
                 var a = Ruta(d.IdDepartamento, destino) + "/" + v.RutaFichero[(v.RutaFichero.LastIndexOf('/') + 1)..];
-                if (await almacen.ExisteAsync(v.RutaFichero, ct)) await almacen.MoverAsync(v.RutaFichero, a, false, ct);
+                if (v.RutaFichero == a) continue;
+                // Dos versiones pueden ser el mismo fichero (al moverlo solo cambia de sitio): ya se ha llevado
+                if (!movidos.Any(m => m.De == v.RutaFichero) && await almacen.ExisteAsync(v.RutaFichero, ct)) await Llevar(v.RutaFichero, a);
                 v.RutaFichero = a;
             }
             foreach (var v in await bd.DocumentoVersion.Where(v => v.IdDocumento == id && v.RutaFichero == vieja).ToListAsync(ct))
                 v.RutaFichero = nueva;
             await bd.SaveChangesAsync(ct);
             await ComentarVersionesAsync([d], destino == "" ? "Movido a la carpeta principal" : $"Movido a «{destino}»", ct);
+            if (transaccion is not null) await transaccion.CommitAsync(ct);
         }
         catch
         {
-            await almacen.MoverAsync(nueva, vieja, false, CancellationToken.None);
+            foreach (var (de, a) in Enumerable.Reverse(movidos)) await almacen.MoverAsync(a, de, false, CancellationToken.None);
             throw;
         }
     }
@@ -273,7 +333,7 @@ public sealed class ServicioDocumentos(AmasonContext bd, AlmacenAdjuntos almacen
     /// <summary>Se marca como eliminado; el fichero y su historial se quedan.</summary>
     public async Task EliminarAsync(int yo, int id, bool eliminar, CancellationToken ct = default)
     {
-        var d = await DeAsync(yo, id, ct);
+        var d = await DeAsync(yo, id, ct, NivelPermiso.Total);
         d.Eliminado = eliminar;
         await bd.SaveChangesAsync(ct);
     }
@@ -293,9 +353,48 @@ public sealed class ServicioDocumentos(AmasonContext bd, AlmacenAdjuntos almacen
     public async Task<List<VersionDocumento>> VersionesAsync(int yo, int id, CancellationToken ct = default)
     {
         await DeAsync(yo, id, ct);
-        return await bd.DocumentoVersion.AsNoTracking().Where(v => v.IdDocumento == id).OrderByDescending(v => v.Version)
-            .Select(v => new VersionDocumento(v.Version, v.SubidoPorNavigation.Nombre + " " + v.SubidoPorNavigation.Apellidos, v.FechaSubida, v.Comentario))
-            .ToListAsync(ct);
+        return (await bd.DocumentoVersion.AsNoTracking().Where(v => v.IdDocumento == id).OrderByDescending(v => v.Version)
+                .Select(v => new { v.Version, Quien = v.SubidoPorNavigation.Nombre + " " + v.SubidoPorNavigation.Apellidos, v.FechaSubida, v.Comentario, v.RutaFichero })
+                .ToListAsync(ct))
+            .Select(v => new VersionDocumento(v.Version, v.Quien, v.FechaSubida, v.Comentario, Extension(v.RutaFichero))).ToList();
+    }
+
+    /// <summary>Con quién está compartido. Lo ve y lo cambia quien lleva el documento, no quien lo recibe.</summary>
+    public async Task<PermisosDeDocumento> PermisosAsync(int yo, int id, CancellationToken ct = default)
+    {
+        var d = await MioAsync(yo, id, ct);
+        var lista = await bd.DocumentoPermiso.AsNoTracking().Where(p => p.IdDocumento == id).OrderBy(p => p.IdDocumentoPermiso)
+            .Select(p => new PermisoDocumento(p.IdDocumentoPermiso,
+                p.IdDepartamentoNavigation != null ? p.IdDepartamentoNavigation.Nombre : p.IdUsuarioNavigation!.Nombre + " " + (p.IdUsuarioNavigation.Apellidos ?? ""),
+                p.Nivel, p.Fecha)).ToListAsync(ct);
+        return new PermisosDeDocumento(lista, await bd.Departamento.AsNoTracking()
+            .Where(x => x.IdDepartamento != d.IdDepartamento && x.IdDepartamento != Direccion)
+            .OrderBy(x => x.Nombre).Select(x => new DepartamentoOpcionOficina(x.IdDepartamento, x.Nombre)).ToListAsync(ct));
+    }
+
+    /// <summary>Comparte con otro departamento, o cambia el nivel si ya lo estaba. Eliminar sigue siendo cosa de su departamento.</summary>
+    public async Task CompartirAsync(int yo, int id, PeticionCompartir p, CancellationToken ct = default)
+    {
+        var d = await MioAsync(yo, id, ct);
+        if (p.Nivel is not ("leer" or "editar")) throw new ExcepcionNegocio(400, "Elige si lo pueden leer o también cambiar.");
+        if (d.Eliminado) throw new ExcepcionNegocio(409, "Ese documento está eliminado.");
+        if (p.Departamento == d.IdDepartamento) throw new ExcepcionNegocio(400, "Ese departamento ya ve el documento: es suyo.");
+        if (!await bd.Departamento.AnyAsync(x => x.IdDepartamento == p.Departamento, ct)) throw new ExcepcionNegocio(400, "Ese departamento no existe.");
+        var ya = await bd.DocumentoPermiso.FirstOrDefaultAsync(x => x.IdDocumento == id && x.IdDepartamento == p.Departamento, ct);
+        if (ya is null) bd.DocumentoPermiso.Add(ya = new DocumentoPermiso { IdDocumento = id, IdDepartamento = p.Departamento });
+        ya.Nivel = p.Nivel;
+        ya.AsignadoPor = yo;
+        ya.Fecha = DateTime.Now;
+        await bd.SaveChangesAsync(ct);
+    }
+
+    public async Task DejarDeCompartirAsync(int yo, int id, int idPermiso, CancellationToken ct = default)
+    {
+        await MioAsync(yo, id, ct);
+        var p = await bd.DocumentoPermiso.FirstOrDefaultAsync(x => x.IdDocumentoPermiso == idPermiso && x.IdDocumento == id, ct)
+            ?? throw new ExcepcionNegocio(404, "Ya no estaba compartido.");
+        bd.DocumentoPermiso.Remove(p);
+        await bd.SaveChangesAsync(ct);
     }
 
     /// <summary>Registro de accesos del documento: lo que la caja negra guardó con tabla_afectada = 'documento'.</summary>
@@ -310,12 +409,26 @@ public sealed class ServicioDocumentos(AmasonContext bd, AlmacenAdjuntos almacen
             .ToListAsync(ct);
     }
 
-    private async Task<Documento> DeAsync(int yo, int id, CancellationToken ct)
+    private async Task<Documento> DeAsync(int yo, int id, CancellationToken ct, NivelPermiso nivel = NivelPermiso.Leer)
     {
         var q = await QuienAsync(yo, ct);
-        return await Visibles(q).FirstOrDefaultAsync(d => d.IdDocumento == id, ct)
+        var d = await Visibles(q).FirstOrDefaultAsync(d => d.IdDocumento == id, ct)
             ?? throw new ExcepcionNegocio(404, "No existe ese documento o no es de tu departamento.");
+        if (nivel == NivelPermiso.Leer) return d;
+        var compartido = await bd.DocumentoPermiso.Where(p => p.IdDocumento == id
+            && (p.IdUsuario == q.Id || (p.IdDepartamento != null && p.IdDepartamento == q.Departamento))).Select(p => p.Nivel).ToListAsync(ct);
+        return NivelesPermiso.Suficiente(NivelEn(q, d.IdDepartamento, compartido), nivel) ? d
+            : throw new ExcepcionNegocio(403, "Ese documento es de otro departamento y solo puedes leerlo.");
     }
+
+    private async Task<Documento> MioAsync(int yo, int id, CancellationToken ct)
+    {
+        var q = await QuienAsync(yo, ct);
+        var d = await DeAsync(yo, id, ct);
+        return q.VeTodos || d.IdDepartamento == q.Departamento ? d : throw new ExcepcionNegocio(403, "Solo puede compartirlo el departamento que lleva el documento.");
+    }
+
+    private static string Extension(string ruta) => Path.GetExtension(ruta).TrimStart('.').ToLowerInvariant();
 
     /// <summary>El departamento que se pide, o el suyo. Solo Dirección o el nivel total entran en los de otros.</summary>
     private async Task<int> DepartamentoAsync(Quien q, int? pedido, CancellationToken ct)

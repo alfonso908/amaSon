@@ -1,10 +1,12 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
+using AmaSon.Aplicacion.Administracion;
 using AmaSon.Aplicacion.Autenticacion;
 using AmaSon.Aplicacion.Comun;
 using AmaSon.Aplicacion.Oficina;
 using AmaSon.Aplicacion.Solicitudes;
+using AmaSon.Dominio.Entidades;
 using AmaSon.Infraestructura.Correo;
 using AmaSon.Infraestructura.Datos;
 using Microsoft.EntityFrameworkCore;
@@ -96,6 +98,95 @@ public class OficinaTests(ApiAmason api) : IClassFixture<ApiAmason>
 
         var almacen = s.GetRequiredService<AlmacenAdjuntos>();
         await almacen.BorrarAsync((await bd.Documento.AsNoTracking().SingleAsync(d => d.IdDocumento == id)).RutaFichero);
+    }
+
+    [FactBd]
+    public async Task Lo_compartido_respeta_su_nivel_y_solo_lo_comparte_su_departamento()
+    {
+        using var ambito = api.Services.CreateScope();
+        var s = ambito.ServiceProvider;
+        var bd = s.GetRequiredService<AmasonContext>();
+        await using var transaccion = await bd.Database.BeginTransactionAsync();
+        var documentos = s.GetRequiredService<ServicioDocumentos>();
+        static MemoryStream Texto(string t) => new(Encoding.UTF8.GetBytes(t));
+        static async Task<int> Estado(Func<Task> hacer) => (await Assert.ThrowsAsync<ExcepcionNegocio>(hacer)).Estado;
+
+        var id = await documentos.SubirAsync(Laura, "Tarifas", "otro", 6, Texto("v1"), "tarifas.txt", 2);
+        Assert.Equal(404, await Estado(() => documentos.FicheroAsync(Elena, id, null)));
+        await documentos.CompartirAsync(Laura, id, new PeticionCompartir(3, "leer"));
+        Assert.Equal("v1", Encoding.UTF8.GetString((await documentos.FicheroAsync(Elena, id, null)).Contenido));
+        Assert.Equal("leer", (await documentos.ListarAsync(Elena, new FiltroDocumentos(Compartidos: true))).Documentos.Single(d => d.Id == id).Nivel);
+        Assert.Equal(403, await Estado(() => documentos.NuevaVersionAsync(Elena, id, Texto("no"), "tarifas.txt", 2)));
+        Assert.Equal(403, await Estado(() => documentos.CompartirAsync(Elena, id, new PeticionCompartir(5, "leer"))));
+        Assert.Equal(403, await Estado(() => documentos.MoverAsync(Elena, id, new PeticionMover(""))));
+
+        await documentos.CompartirAsync(Laura, id, new PeticionCompartir(3, "editar"));   // cambia el nivel, no lo duplica
+        Assert.Equal(2, await documentos.NuevaVersionAsync(Elena, id, Texto("a;b"), "tarifas.csv", 3));
+        Assert.Equal(403, await Estado(() => documentos.EliminarAsync(Elena, id, true)));
+        // La versión anterior se descarga tal como era, con su extensión
+        Assert.Equal(["csv", "txt"], (await documentos.VersionesAsync(Elena, id)).Select(v => v.Extension));
+        var anterior = await documentos.FicheroAsync(Elena, id, 1);
+        Assert.Equal(("v1", "Tarifas v1.txt"), (Encoding.UTF8.GetString(anterior.Contenido), anterior.Nombre));
+        // Y sigue ahí después de mover el documento
+        var carpeta = "Prueba " + Guid.NewGuid().ToString("N")[..6];
+        await documentos.CrearCarpetaAsync(Laura, new PeticionCarpetaArchivos(6, null, carpeta));
+        await documentos.MoverAsync(Laura, id, new PeticionMover(carpeta));
+        Assert.Equal("v1", Encoding.UTF8.GetString((await documentos.FicheroAsync(Elena, id, 1)).Contenido));
+        Assert.Equal("a;b", Encoding.UTF8.GetString((await documentos.FicheroAsync(Elena, id, 2)).Contenido));
+
+        var permiso = Assert.Single((await documentos.PermisosAsync(Laura, id)).Permisos);
+        await documentos.DejarDeCompartirAsync(Laura, id, permiso.Id);
+        Assert.Equal(404, await Estado(() => documentos.FicheroAsync(Elena, id, null)));
+
+        // Alguien sin departamento no ve lo que se ha compartido con una persona concreta
+        bd.DocumentoPermiso.Add(new DocumentoPermiso { IdDocumento = id, IdUsuario = Elena, Nivel = "leer", AsignadoPor = Laura, Fecha = DateTime.Now });
+        await bd.SaveChangesAsync();
+        Assert.Equal(404, await Estado(() => documentos.FicheroAsync(11, id, null)));
+        await s.GetRequiredService<AlmacenAdjuntos>().BorrarCarpetaAsync(ServicioDocumentos.Ruta(6, carpeta));
+    }
+
+    [FactBd]
+    public async Task Lo_que_se_genera_va_solo_a_la_carpeta_elegida_y_un_adjunto_no_pisa_a_otro()
+    {
+        using var ambito = api.Services.CreateScope();
+        var s = ambito.ServiceProvider;
+        var bd = s.GetRequiredService<AmasonContext>();
+        await using var transaccion = await bd.Database.BeginTransactionAsync();
+        var documentos = s.GetRequiredService<ServicioDocumentos>();
+        var archivado = s.GetRequiredService<ServicioArchivado>();
+        var facturas = s.GetRequiredService<ServicioFacturas>();
+        var carpeta = "Prueba " + Guid.NewGuid().ToString("N")[..6];
+
+        Assert.Equal(new DestinoArchivo("factura", 6, "Facturas"), (await archivado.DestinosAsync()).Single(d => d.Clase == "factura"));
+        await archivado.GuardarDestinoAsync(Laura, "factura", new PeticionArchivar(6, carpeta));
+        await documentos.RenombrarCarpetaAsync(Laura, new PeticionCarpetaArchivos(6, carpeta, carpeta + " bis"));   // el destino la sigue
+        // Elena es de Logística: la guarda la aplicación aunque ella no pueda entrar en Contabilidad
+        var id = await facturas.CrearManualAsync(Elena, new PeticionFacturaManual(1, "efectivo", [new LineaManual("Embalaje", 1, 10, 21)], null));
+        Assert.True(await archivado.FacturaAsync(Elena, id));
+        var numero = (await facturas.DetalleAsync(id)).Resumen.Numero;
+        var sitio = (await archivado.FacturaGuardadaAsync(numero))!;
+        Assert.Equal(("Contabilidad", carpeta + " bis", 1), (sitio.Departamento, sitio.Carpeta, sitio.Version));
+        // Movida a mano, la anulada es una versión nueva allí donde esté
+        await documentos.MoverAsync(Laura, sitio.Id, new PeticionMover(""));
+        await facturas.AnularAsync(id);
+        Assert.True(await archivado.FacturaAsync(Laura, id));
+        var despues = (await archivado.FacturaGuardadaAsync(numero))!;
+        Assert.Equal((sitio.Id, "", 3), (despues.Id, despues.Carpeta, despues.Version));
+        Assert.NotEqual((await documentos.FicheroAsync(Laura, sitio.Id, 1)).Contenido, (await documentos.FicheroAsync(Laura, sitio.Id, 3)).Contenido);
+        Assert.DoesNotContain((await s.GetRequiredService<ServicioAjustes>().LeerAsync()).Generales, a => a.Clave.StartsWith("archivos_"));
+
+        Task<int> Adjunto(string t, string nombre = "factura.txt") => documentos.GuardarCopiaAsync(Elena, nombre, null, carpeta, Encoding.UTF8.GetBytes(t));
+        var uno = await Adjunto("de uno");
+        Assert.Equal(uno, await Adjunto("de uno"));
+        Assert.NotEqual(uno, await Adjunto("de otro"));
+        Assert.Equal(["factura", "factura (2)"], (await documentos.ListarAsync(Elena, new FiltroDocumentos(Carpeta: carpeta, Orden: "nombre"))).Documentos.Select(d => d.Nombre));
+        await Assert.ThrowsAsync<ExcepcionNegocio>(() => Adjunto("x", "programa.exe"));
+        Assert.Equal(403, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => documentos.GuardarCopiaAsync(Elena, "a.txt", 6, "", [65]))).Estado);
+
+        var almacen = s.GetRequiredService<AlmacenAdjuntos>();
+        foreach (var ruta in await bd.DocumentoVersion.Where(v => v.IdDocumento == sitio.Id).Select(v => v.RutaFichero).Distinct().ToListAsync()) await almacen.BorrarAsync(ruta);
+        await almacen.BorrarCarpetaAsync(ServicioDocumentos.Ruta(6, carpeta + " bis"));
+        await almacen.BorrarCarpetaAsync(ServicioDocumentos.Ruta(3, carpeta));
     }
 
     [FactBd]

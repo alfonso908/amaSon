@@ -2132,15 +2132,12 @@ INSERT INTO t_texto VALUES
     ('panel.areas',                      'admin_panel', 'titulo',  'Tus áreas', 'Your areas'),
     ('panel.archivos',                   'admin_panel', 'boton',   'Abrir los archivos', 'Open the files'),
     ('archivos.destino.titulo',          'admin_facturacion', 'titulo',  'Guardar en Archivos', 'Save to Files'),
-    ('archivos.destino.texto',           'admin_facturacion', 'parrafo', 'Se guarda el PDF de la factura en la carpeta que elijas. Si ya estaba ahí, se guarda como versión nueva.', 'The invoice PDF is saved in the folder you choose. If it was already there, it is saved as a new version.'),
     ('archivos.destino.carpeta',         'admin_facturacion', 'etiqueta','Carpeta', 'Folder'),
     ('archivos.destino.principal',       'admin_facturacion', 'etiqueta','Carpeta principal', 'Main folder'),
     ('archivos.destino.guardar',         'admin_facturacion', 'boton',   'Guardar el PDF aquí', 'Save the PDF here'),
     ('archivos.destino.ir',              'admin_facturacion', 'boton',   'Abrir Archivos', 'Open Files'),
-    ('archivos.destino.al_crear',        'admin_facturacion', 'etiqueta','Guardar también el PDF en Archivos', 'Also save the PDF to Files'),
     ('archivos.destino.guardada',        'admin_facturacion', 'mensaje', 'PDF guardado en Archivos, en la carpeta «{carpeta}».', 'PDF saved to Files, in the «{carpeta}» folder.'),
     ('archivos.destino.guardada_principal','admin_facturacion','mensaje','PDF guardado en Archivos, en la carpeta principal.', 'PDF saved to Files, in the main folder.'),
-    ('archivos.destino.fallo',           'admin_facturacion', 'error',   'La factura está creada, pero no se ha podido guardar en Archivos: {motivo} Puedes guardarla desde aquí.', 'The invoice was created, but it could not be saved to Files: {motivo} You can save it from here.'),
     ('archivos.destino.error',           'admin_facturacion', 'error',   'No se han podido cargar las carpetas.', 'The folders could not be loaded.'),
     ('panel.abrir',                      'area',        'enlace',  'Abrir', 'Open');
 
@@ -2346,6 +2343,44 @@ INSERT INTO t_texto VALUES
     ('mis_pedidos.envio.sin_pagar', 'mis_pedidos', 'aviso', 'El envío no se pondrá en marcha hasta que esté pagado.', 'The shipment will not start until it is paid.'),
     ('pedido_resultado.envio', 'pedido_resultado', 'parrafo', 'Tu envío está contratado. Su número de seguimiento es', 'Your shipment is booked. Its tracking number is'),
     ('rutas.lo_trae', 'rutas_dia', 'etiqueta', 'Lo trae el cliente al almacén', 'The customer brings it to the warehouse');
+
+-- Archivos: carpetas automáticas, compartir con otros departamentos y adjuntos del correo
+INSERT INTO t_texto (clave, pantalla, tipo, es, en) VALUES
+    ('archivos.destino.nueva_en', 'admin_facturacion', 'etiqueta', 'Carpeta nueva dentro de «{carpeta}»', 'New folder inside "{carpeta}"'),
+    ('archivos.factura.guardada', 'admin_facturacion', 'mensaje', 'PDF guardado en Archivos: {donde} (versión {version})', 'PDF saved to Files: {donde} (version {version})'),
+    ('archivos.factura.sin_guardar', 'admin_facturacion', 'aviso', 'El PDF no está en Archivos', 'The PDF is not in Files'),
+    ('archivos.factura.texto', 'admin_facturacion', 'parrafo', 'Puedes guardar otra copia en la carpeta que elijas. Si ya estaba ahí, se guarda como versión nueva.', 'You can save another copy in the folder you choose. If it was already there, it is saved as a new version.'),
+    ('archivos.factura.sola', 'admin_facturacion', 'parrafo', 'El PDF se guarda solo en Archivos, en la carpeta de las facturas.', 'The PDF is saved to Files automatically, in the invoices folder.'),
+    ('archivos.factura.otra', 'admin_facturacion', 'etiqueta', 'Guardar esta en otra carpeta', 'Save this one in another folder'),
+    ('archivos.auto.titulo', 'oficina_documentos', 'titulo', 'Carpetas automáticas', 'Automatic folders'),
+    ('archivos.auto.texto', 'oficina_documentos', 'parrafo', 'Lo que genera la aplicación se guarda solo en estas carpetas. Si cambias una, vale para lo que se genere a partir de ahora.', 'Whatever the application generates is saved in these folders automatically. A change applies to files generated from now on.'),
+    ('archivos.auto.factura', 'oficina_documentos', 'etiqueta', 'Facturas', 'Invoices'),
+    ('archivos.auto.informe', 'oficina_documentos', 'etiqueta', 'Informes', 'Reports'),
+    ('archivos.auto.recibos', 'oficina_documentos', 'etiqueta', 'Recibos para el banco', 'Direct debits for the bank'),
+    ('archivos.auto.reclamacion', 'oficina_documentos', 'etiqueta', 'Reclamaciones', 'Complaints'),
+    ('archivos.auto.su_departamento', 'oficina_documentos', 'mensaje', 'En el departamento que la resuelve / {carpeta}', 'In the department that handles it / {carpeta}'),
+    ('archivos.auto.cambiar', 'oficina_documentos', 'boton', 'Cambiar carpeta', 'Change folder'),
+    ('archivos.auto.cambiar_de', 'oficina_documentos', 'boton', 'Cambiar carpeta: {clase}', 'Change folder: {clase}'),
+    ('archivos.auto.guardado', 'oficina_documentos', 'mensaje', 'Carpeta cambiada.', 'Folder changed.'),
+    ('oficina.documentos.compartidos', 'oficina_documentos', 'etiqueta', 'Solo los compartidos conmigo', 'Only shared with me'),
+    ('oficina.documentos.compartidos_texto', 'oficina_documentos', 'mensaje', 'Lo que otros departamentos han compartido contigo.', 'What other departments have shared with you.'),
+    ('oficina.documentos.compartido_por', 'oficina_documentos', 'mensaje', 'Compartido por {departamento}', 'Shared by {departamento}'),
+    ('oficina.documentos.compartir', 'oficina_documentos', 'boton', 'Compartir', 'Share'),
+    ('oficina.documentos.compartir.titulo', 'oficina_documentos', 'titulo', 'Con quién se comparte «{nombre}»', 'Who "{nombre}" is shared with'),
+    ('oficina.documentos.compartir.nadie', 'oficina_documentos', 'mensaje', 'Solo lo ve su departamento.', 'Only its own department can see it.'),
+    ('oficina.documentos.compartir.quitar', 'oficina_documentos', 'boton', 'Dejar de compartir', 'Stop sharing'),
+    ('oficina.documentos.compartir.quitar_de', 'oficina_documentos', 'boton', 'Dejar de compartir con {con}', 'Stop sharing with {con}'),
+    ('oficina.documentos.compartir.hecho', 'oficina_documentos', 'mensaje', '«{nombre}» compartido.', '"{nombre}" shared.'),
+    ('oficina.documentos.compartir.quitado', 'oficina_documentos', 'mensaje', '«{nombre}» ha dejado de compartirse.', '"{nombre}" is no longer shared.'),
+    ('oficina.documentos.nivel', 'oficina_documentos', 'etiqueta', 'Qué puede hacer', 'What they can do'),
+    ('oficina.documentos.nivel.leer', 'oficina_documentos', 'etiqueta', 'Verlo y descargarlo', 'View and download it'),
+    ('oficina.documentos.nivel.editar', 'oficina_documentos', 'etiqueta', 'También subir versiones', 'Also upload versions'),
+    ('oficina.documentos.nivel.total', 'oficina_documentos', 'etiqueta', 'También eliminarlo', 'Also delete it'),
+    ('oficina.documentos.version_bajar', 'oficina_documentos', 'boton', 'Descargar la versión {n} ({extension})', 'Download version {n} ({extension})'),
+    ('correo.adjunto.guardar', 'correo', 'boton', 'Guardar en Archivos', 'Save to Files'),
+    ('correo.adjunto.guardar_de', 'correo', 'boton', 'Guardar {nombre} en Archivos', 'Save {nombre} to Files'),
+    ('correo.adjunto.guardar_aqui', 'correo', 'boton', 'Guardar aquí', 'Save here'),
+    ('correo.adjunto.guardado', 'correo', 'mensaje', '«{nombre}» guardado en Archivos, en «{carpeta}».', '"{nombre}" saved to Files, in "{carpeta}".');
 
 -- Se pasa todo a las tablas de textos
 INSERT IGNORE INTO texto (clave, id_pantalla, tipo)

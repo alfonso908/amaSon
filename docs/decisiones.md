@@ -236,7 +236,7 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **Carpetas.** Son carpetas de verdad del FTP: `documentos/d{departamento}/{carpeta}/{fichero}`. No hay tabla de carpetas: la lista sale del FTP y de las rutas de los documentos. Los documentos subidos antes están en la carpeta principal de su departamento.
 - **Mover y renombrar.** Al cambiar `ruta_fichero`, el trigger sube la versión del documento. Se aprovecha: la versión nueva lleva en `comentario` el cambio ("Movido a «Facturas»", "Carpeta … renombrada …"), así queda en el historial. Las versiones anteriores se mueven con el documento.
 - **Borrar carpeta.** Solo si no queda ningún documento dentro, tampoco eliminados ni versiones antiguas.
-- **Quién ve qué.** Hace falta el permiso `documentos`. Cada uno ve su departamento; Dirección y el nivel total ven todos. Lo compartido con `documento_permiso` sale al buscar. Crear, mover y renombrar piden editar; eliminar un documento, total.
+- **Quién ve qué.** Hace falta el permiso `documentos`. Cada uno ve su departamento; Dirección y el nivel total ven todos. Lo compartido con `documento_permiso` sale al buscar y en «Solo los compartidos conmigo» (ver «Archivos: guardado automático y permisos»). Crear, mover y renombrar piden editar; eliminar un documento, total.
 - **Buscar.** Con texto busca en todas las carpetas de lo que puede ver y dice dónde está cada resultado; sin texto, enseña la carpeta abierta.
 - **Ficheros.** Hasta 10 MB y solo PDF, Office/OpenOffice, texto, CSV, imágenes y ZIP. Lo comprueba la API; la web avisa antes.
 - **Panel.** Quien tiene el permiso de documentos ve el botón "Abrir los archivos" junto al buscador.
@@ -283,7 +283,7 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 
 - Desde la ficha de una factura, o al crear una factura manual, se guarda su PDF en Archivos, en el departamento y la carpeta que se elijan. Hace falta ver facturas y editar documentos; lo comprueba la API.
 - Si ya hay un documento con ese nombre en esa carpeta, se guarda como versión nueva en vez de duplicarlo.
-- Si la factura manual se crea pero no se puede guardar en Archivos, la factura no se deshace: se avisa en su ficha y se puede guardar desde allí.
+- Desde el 18/12 se guardan solas: ver «Archivos: guardado automático y permisos».
 
 ## Fluidez de archivos y correo (17/12)
 
@@ -376,3 +376,16 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - No entra un envío cuyo pago con tarjeta se empezó hace menos de una hora.
 - Solo van los envíos a cuenta. Las facturas que hace la oficina se siguen cobrando como antes.
 - El fichero no se ha validado con un banco: pasa primero uno por su validador.
+
+## Archivos: guardado automático y permisos (18/12)
+
+- **Lo que se genera se guarda solo.** Facturas (PDF), informes (CSV), el fichero de recibos para el banco (XML) y las reclamaciones van a su carpeta sin que nadie haga nada. Los albaranes no, porque no generan fichero.
+- **A qué carpeta.** Se elige en Archivos, «Carpetas automáticas», con el permiso total de documentos. Se guarda en `configuracion` (`archivos_factura` = `6|Facturas/2026`); la fila se crea al cambiarla, así que no hay script ni cambios de esquema. Sin elegir, van al departamento que recibe las alertas de facturas (Contabilidad): «Facturas», «Informes» y «Recibos del banco». Las reclamaciones van siempre al departamento que las resuelve, en «Reclamaciones». Si se renombra la carpeta, el destino cambia con ella.
+- **Lo guarda la aplicación, no la persona.** Quien hace una factura no necesita entrar en Contabilidad para que su PDF llegue allí. Elegir otra carpeta a mano sí pide poder editar en ella.
+- **Si el FTP falla,** la factura, el informe o los recibos no se deshacen. La ficha de la factura dice dónde está su PDF, o que no está y deja guardarlo.
+- **Versiones.** Una factura anulada guarda su PDF con «ANULADA» como versión nueva, allí donde esté el documento aunque lo hayan movido. Cada versión se descarga con su número y con la extensión que tenía entonces. Si al mover un documento falla algo a medias, los ficheros vuelven a su sitio.
+- **Facturas anteriores.** No se guardan solas las que ya existían; se puede hacer desde su ficha.
+- **Adjuntos del correo.** En un correo abierto, cada adjunto se puede guardar en Archivos, en una carpeta que ya existe o en una nueva. Los de remitentes sin aprobar no. Si ya hay otro archivo distinto con ese nombre se guarda como «nombre (2)», y si es el mismo no se repite.
+- **Compartir.** El departamento que lleva un documento lo comparte con otro para verlo o también para subir versiones. Quien lo recibe no puede moverlo, eliminarlo ni compartirlo. Antes el nivel no se miraba y con «leer» se podía cambiar o eliminar.
+- **Corregido.** Quien no tenía departamento veía los documentos compartidos con cualquier persona concreta.
+- No se pueden compartir carpetas enteras: no hay tabla para eso.
