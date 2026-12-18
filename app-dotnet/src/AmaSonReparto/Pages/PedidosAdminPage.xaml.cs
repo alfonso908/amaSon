@@ -6,6 +6,7 @@ namespace AmaSonReparto.Pages;
 
 public partial class PedidosAdminPage : ContentPage
 {
+    private static readonly CultureInfo Espanol = CultureInfo.GetCultureInfo("es-ES");
     private List<PedidoResumenDto> _pedidos = [];
     private string _filtro = "";   // "" = todos; si no, el estado ("pendiente", "en_curso"...)
     private CancellationTokenSource? _carga;
@@ -48,6 +49,25 @@ public partial class PedidosAdminPage : ContentPage
 
         Lista.SelectedItem = null;
         await Navigation.PushAsync(new PedidoDetallePage(fila.Id));
+    }
+
+    private async void OnEscanearClicked(object? sender, EventArgs e) =>
+        await Navigation.PushModalAsync(new EscanerPage("Escanea una etiqueta para abrir su pedido.", AbrirPedidoAsync));
+
+    private async Task<ResultadoEscaner> AbrirPedidoAsync(string codigo)
+    {
+        try
+        {
+            var paquete = await AdminClient.BuscarPaqueteAsync(codigo, CancellationToken.None);
+            if (paquete.IdPedido is not int idPedido)
+                return new($"{paquete.Numero} es un envío sin pedido. Estado: {FilaPaquetePedido.TextoEstado(paquete.Estado).ToLower(Espanol)}.");
+            return new($"Abriendo el pedido de {paquete.Numero}…",
+                AlCerrar: () => Navigation.PushAsync(new PedidoDetallePage(idPedido)));
+        }
+        catch (Exception error) when (error is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        {
+            return new(AdminClient.MensajeError(error), Bien: false);
+        }
     }
 
     private async Task CargarAsync()

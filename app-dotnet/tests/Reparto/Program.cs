@@ -32,6 +32,15 @@ Verificar(OpenRouteServiceCliente.CalleYPortal("Prado, 14") != OpenRouteServiceC
 Verificar(ValidadorDni.Error("12345678Z") == null && ValidadorDni.Error("12345678A") != null, "Control DNI");
 Verificar(FirmaCompacta.EsValida(FirmaCompacta.Crear([[(0, 0), (1, 1)]])) && !FirmaCompacta.EsValida("firma:"), "Firma");
 
+const string qr = "3f2c9a10-7b1e-11f0-9c55-0242ac120002";
+Verificar(CodigoPaquete.Es($" {qr.ToUpperInvariant()} ", qr, "AMS000000007") && CodigoPaquete.Es("ams000000007", qr, "AMS000000007")
+    && !CodigoPaquete.Es("AMS000000008", qr, "AMS000000007") && !CodigoPaquete.Es("", qr, null) && !CodigoPaquete.Es(null, qr, null),
+    "Etiqueta por QR o por número");
+Verificar(!CodigoPaquete.EsValido(" ") && !CodigoPaquete.EsValido(new string('A', 65)) && CodigoPaquete.EsValido(qr), "Longitud del código");
+var lectura = new LecturaQr();
+Verificar(lectura.EsNueva("A", ahora) && !lectura.EsNueva("A", ahora.AddSeconds(1.5)) && !lectura.EsNueva("A", ahora.AddSeconds(3))
+    && lectura.EsNueva("B", ahora.AddSeconds(3.1)) && lectura.EsNueva("B", ahora.AddSeconds(6)), "Un QR delante de la cámara cuenta una vez");
+
 var ruta = new RutaRepartoDto(1, new DateOnly(2026, 12, 16), "en_curso", "QA",
     [new(1, 1, "A", "Prado 1", "28014"), new(2, 2, "B", "Prado 1", "28014"),
      new(3, 3, "C", "Prado 1", "28015")])

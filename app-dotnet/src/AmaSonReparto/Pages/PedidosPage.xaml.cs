@@ -227,7 +227,7 @@ public sealed class FilaPedido
         IdPaquete = entrega.IdPaquete,
         Numero = numero,
         Direccion = string.IsNullOrWhiteSpace(entrega.Direccion) ? "Dirección sin indicar" : entrega.Direccion,
-        Codigo = entrega.Codigo,
+        Codigo = entrega.Numero ?? entrega.Codigo,
         Detalle = (string.IsNullOrEmpty(entrega.CodigoPostal) ? "" : $"CP {entrega.CodigoPostal} · ") +
             (entrega.Tipo == TipoEntrega.Cliente ? "Domicilio" : "Punto de recogida"),
         Tipo = atrasado ? "Atrasado" : TextoEstado(entrega),

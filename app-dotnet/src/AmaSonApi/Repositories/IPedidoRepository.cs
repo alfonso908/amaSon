@@ -9,4 +9,7 @@ public interface IPedidoRepository
 
     // null si no existe.
     Task<PedidoDetalleDto?> BuscarAsync(int idPedido, CancellationToken cancellationToken);
+
+    // De qué pedido es el paquete con ese QR o número de seguimiento. null si no existe.
+    Task<PaqueteEscaneadoDto?> BuscarPaqueteAsync(string codigo, CancellationToken cancellationToken);
 }

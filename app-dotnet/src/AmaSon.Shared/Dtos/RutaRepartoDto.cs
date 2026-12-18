@@ -62,6 +62,7 @@ public sealed record EntregaDto(
     TipoEntrega Tipo = TipoEntrega.Cliente, int? Orden = null)
 {
     public string? Estado { get; init; }
+    public string? Numero { get; init; }   // Número de seguimiento: el que se lee en la etiqueta, junto al QR
 }
 
 public sealed record CoordenadaDto(double Latitud, double Longitud);

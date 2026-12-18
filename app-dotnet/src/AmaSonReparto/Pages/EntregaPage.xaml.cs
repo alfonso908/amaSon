@@ -1,5 +1,6 @@
 using AmaSon.Shared;
 using AmaSon.Shared.Dtos;
+using AmaSonReparto.Servicios;
 using ZXing.Net.Maui;
 using ZXing.Net.Maui.Controls;
 
@@ -15,6 +16,7 @@ public partial class EntregaPage : ContentPage
     private readonly RutaDto _ruta;
     private readonly Func<ConfirmarEntregaRequest, Task<string?>> _enviar; // Devuelve el error, o null si va bien
     private readonly Func<Task<(CoordenadaDto? Posicion, string? Error)>> _ubicar; // Dónde está el repartidor
+    private readonly LecturaQr _lectura = new();
     private CameraBarcodeReaderView? _camara;
 
     private string? _codigoPedido;
@@ -24,6 +26,9 @@ public partial class EntregaPage : ContentPage
 
     // Entregado, o cambiado de destino porque el cliente no estaba
     public bool Hecha { get; private set; }
+
+    // El número que se lee en la etiqueta, junto al QR
+    private string Numero => _ruta.Numero ?? _ruta.CodigoPedido;
 
     private bool EsCliente => _ruta.TipoEntrega == TipoEntrega.Cliente;
 
@@ -83,7 +88,8 @@ public partial class EntregaPage : ContentPage
         MainThread.BeginInvokeOnMainThread(() =>
         {
             if (_visible && !_enviando && _camara?.IsDetecting == true &&
-                (_codigoPedido == null || !EsCliente && _segundo == null)) Usar(texto);
+                (_codigoPedido == null || !EsCliente && _segundo == null) &&
+                _lectura.EsNueva(texto, DateTimeOffset.UtcNow)) Usar(texto);
         });
     }
 
@@ -102,20 +108,20 @@ public partial class EntregaPage : ContentPage
         if (_codigoPedido == null)
         {
             // Primer paso: el QR del paquete tiene que ser el de este pedido
-            if (texto != _ruta.CodigoPedido.ToUpperInvariant())
+            if (!CodigoPaquete.Es(texto, _ruta.CodigoPedido, _ruta.Numero))
             {
-                MostrarError($"Ese QR no es el de este pedido (se espera {_ruta.CodigoPedido}).");
+                MostrarError($"Ese QR no es el de este pedido (se espera {Numero}).");
                 return;
             }
-            _codigoPedido = texto;
-            PaqueteOkLabel.Text = $"✓ Paquete {texto}";
+            _codigoPedido = _ruta.CodigoPedido; // Se envía siempre el del QR, aunque se haya escrito el número
+            PaqueteOkLabel.Text = $"✓ Paquete {Numero}";
             PaqueteOkLabel.IsVisible = true;
             Vibrar();
         }
         else if (_segundo == null)
         {
             // El mismo QR del paquete otra vez (la cámara lo sigue viendo): no hacer nada
-            if (texto == _codigoPedido) return;
+            if (CodigoPaquete.Es(texto, _ruta.CodigoPedido, _ruta.Numero)) return;
             if (EsCliente)
             {
                 // El DNI/NIE tiene que ser correcto (letra de control incluida) antes de seguir
@@ -152,7 +158,7 @@ public partial class EntregaPage : ContentPage
         if (_codigoPedido == null)
         {
             PasoLabel.Text = _camara != null ? "1. Escanea el QR del paquete" : "1. Escribe el código del paquete";
-            CodigoEntry.Placeholder = _ruta.CodigoPedido;
+            CodigoEntry.Placeholder = Numero;
             CodigoEntry.Keyboard = Keyboard.Default;
         }
         else if (_segundo == null && EsCliente)
@@ -217,6 +223,8 @@ public partial class EntregaPage : ContentPage
         // Con un cliente, el DNI ya se ha comprobado: se conservan el DNI y la firma para reintentarlo.
         if (!EsCliente)
         {
+            // La cámara lo sigue viendo: que no lo vuelva a aceptar y tape el error
+            _lectura.Anotar(_segundo, DateTimeOffset.UtcNow);
             _segundo = null;
             SegundoOkLabel.IsVisible = false;
         }

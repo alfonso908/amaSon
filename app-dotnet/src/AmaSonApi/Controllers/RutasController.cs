@@ -61,8 +61,9 @@ public sealed class RutasController(
             NumeroParada = numeros[tarea.IdPaquete],
             PaquetesParada = numeros.Count(p => p.Key > 0 && p.Value == numeros[tarea.IdPaquete]),
             RecogidasParada = numeros.Count(p => p.Key < 0 && p.Value == numeros[tarea.IdPaquete]),
-            Destino = tarea.Codigo,
+            Destino = tarea.Numero ?? tarea.Codigo,
             CodigoPedido = tarea.Codigo,
+            Numero = tarea.Numero,
             TipoEntrega = tarea.Tipo,
             PermiteConfirmar = tarea.IdPaquete > 0 && asignada.PermiteConfirmar,
             DireccionDestino = (tarea.IdPaquete < 0 ? "Recogida · " : "") + $"{tarea.Direccion}, {tarea.CodigoPostal}"

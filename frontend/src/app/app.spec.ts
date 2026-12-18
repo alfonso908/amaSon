@@ -30,6 +30,8 @@ import { Informes, reglasAjuste } from './paginas/oficina';
 import { errorAdjuntos } from './paginas/correo/escribir';
 import { errorFotos, Vender } from './paginas/vendedor';
 import { Enviar, precioEnvio } from './paginas/enviar';
+import { toDataURL } from 'qrcode';
+import { crearLector } from './ui/escaner';
 
 /** Los textos de verdad están en database/textos.sql; aquí solo los que usan estas pruebas. */
 const TEXTOS: Record<string, string> = {
@@ -677,5 +679,55 @@ describe('TextosServicio', () => {
     await nueva;
     expect(t('prueba.copia')).toBe('De la API');
     expect(JSON.parse(localStorage.getItem('amason.textos.es')!)['prueba.copia']).toBe('De la API');
+  });
+});
+
+describe('Escáner', () => {
+  it('la cámara lee el QR de la etiqueta aunque el navegador no traiga lector', async () => {
+    const codigo = '3f2c9a10-7b1e-11f0-9c55-0242ac120002';
+    const qr = new Image();
+    qr.src = await toDataURL(codigo, { width: 360, margin: 1, errorCorrectionLevel: 'M' });
+    await qr.decode();
+
+    // Una cámara de mentira: la etiqueta, algo girada y sobre un fondo gris
+    const lienzo = document.createElement('canvas');
+    lienzo.width = 1280;
+    lienzo.height = 720;
+    const pincel = lienzo.getContext('2d')!;
+    const pintar = (conQr: boolean) => {
+      pincel.resetTransform();
+      pincel.fillStyle = '#999';
+      pincel.fillRect(0, 0, 1280, 720);
+      pincel.translate(640, 360);
+      pincel.rotate(0.2);
+      pincel.fillStyle = '#fff';
+      pincel.fillRect(-220, -220, 440, 440);
+      if (conQr) pincel.drawImage(qr, -180, -180);
+    };
+    const video = document.createElement('video');
+    video.muted = true;
+    pintar(false);
+    video.srcObject = lienzo.captureStream(30);
+    const navegador = window as unknown as { BarcodeDetector?: unknown };
+    const suyo = navegador.BarcodeDetector;
+    navegador.BarcodeDetector = undefined;
+    const leer = await crearLector().finally(() => (navegador.BarcodeDetector = suyo));
+    let conQr = false;
+    const reloj = setInterval(() => pintar(conQr), 30);
+    try {
+      await video.play();
+      expect(await leer(video)).toBeNull();
+      conQr = true;
+      let leido: string | null = null;
+      for (let i = 0; i < 40 && !leido; i++) {
+        await new Promise((r) => setTimeout(r, 50));
+        leido = await leer(video);
+      }
+      expect(leido).toBe(codigo);
+    } finally {
+      clearInterval(reloj);
+      video.pause();
+      video.srcObject = null;
+    }
   });
 });

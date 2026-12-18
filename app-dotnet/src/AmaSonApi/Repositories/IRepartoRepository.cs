@@ -8,6 +8,11 @@ public interface IRepartoRepository
     // La ruta sale del almacén. Devuelve el motivo si no puede empezar, o null si va bien.
     Task<string?> ComenzarRutaAsync(int idRepartidor, int idRuta, CancellationToken cancellationToken);
 
+    // Escanea la etiqueta de un paquete de su ruta y lo hace avanzar, con las mismas reglas que la web: al cargarlo
+    // sale del almacén, con la ruta en marcha pasa a reparto y, si es una devolución, queda recogida.
+    Task<(EscaneoDto? Escaneo, string? Error)> EscanearAsync(
+        int idRepartidor, string codigo, CancellationToken cancellationToken);
+
     // La petición ya viene validada, salvo lo que depende del paquete (tipo de entrega, estado y punto).
     // Nueva es false si ya estaba confirmada (petición repetida): así no se avisa dos veces al cliente.
     Task<(EntregaHechaDto? Entrega, string? Error, bool Nueva)> ConfirmarEntregaAsync(
