@@ -13,7 +13,7 @@ Aplicación de amaSón: paquetería y tienda web propia.
 
 - Docker Desktop
 - SDK de .NET 10
-- Node.js 22 o superior y Google Chrome (para las pruebas de Angular)
+- Node.js compatible con Angular CLI (22.22.3+, 24.15.0+ o 26+) y Google Chrome (para las pruebas de Angular)
 
 ## 1. Base de datos
 
@@ -107,6 +107,8 @@ La API queda en `http://localhost:5065`.
 ## 3b. Arrancar la web (Angular)
 
 En Windows, con la base local y los secretos configurados, abre `iniciar-web.bat` desde la raíz del repositorio. Reutiliza la API si ya responde en el puerto 5065, instala las dependencias si falta Angular y abre la web en el navegador cuando esté lista. Para arrancar solo la API, abre `iniciar-api-web.bat`. Cierra las ventanas de consola para detener los procesos que hayas iniciado.
+
+Los lanzadores usan la carpeta del BAT y las instalaciones de .NET y Node.js que estén en el `PATH`. Si ya tienes Angular instalado y cambia el fichero `frontend/package-lock.json`, ejecuta `npm ci --prefix frontend` desde la raíz. Puedes ejecutar `.\iniciar-web.bat --sin-navegador` para dejar la web disponible sin abrir una pestaña.
 
 Para arrancar Angular manualmente, con la API arrancada, ejecuta en otra terminal:
 
