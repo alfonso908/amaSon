@@ -2304,7 +2304,30 @@ INSERT INTO t_texto VALUES
     ('mis_pedidos.envio.codigo', 'mis_pedidos', 'etiqueta', 'Código de entrega (dáselo a quien lo recibe, se lo pedirá el repartidor):', 'Delivery code (give it to the recipient, the driver will ask for it):'),
     ('mis_pedidos.envio.sin_pagar', 'mis_pedidos', 'aviso', 'El envío no se pondrá en marcha hasta que esté pagado.', 'The shipment will not start until it is paid.'),
     ('pedido_resultado.envio', 'pedido_resultado', 'parrafo', 'Tu envío está contratado. Su número de seguimiento es', 'Your shipment is booked. Its tracking number is'),
-    ('rutas.lo_trae', 'rutas_dia', 'etiqueta', 'Lo trae el cliente al almacén', 'The customer brings it to the warehouse');
+    ('rutas.lo_trae', 'rutas_dia', 'etiqueta', 'Lo trae el cliente al almacén', 'The customer brings it to the warehouse'),
+    -- Logística con varias empresas cliente (PB-73) y su aviso al comprar (PB-72)
+    ('rutas.pestana.empresas', 'rutas_dia', 'boton', 'Empresas cliente ({n})', 'Client companies ({n})'),
+    ('rutas.de_empresa', 'rutas_dia', 'etiqueta', 'De {empresa}', 'From {empresa}'),
+    ('rutas.filtro.empresa', 'rutas_dia', 'etiqueta', 'Empresa cliente', 'Client company'),
+    ('rutas.filtro.todas', 'rutas_dia', 'etiqueta', 'Todas ({n})', 'All ({n})'),
+    ('rutas.col.empresa', 'rutas_dia', 'etiqueta', 'Empresa', 'Company'),
+    ('rutas.empresas', 'rutas_dia', 'titulo', 'Empresas cliente', 'Client companies'),
+    ('rutas.empresas.texto', 'rutas_dia', 'parrafo', 'Logística reparte para amaSón y para otras empresas. Aquí ves cuánto hay de cada una; todo se planifica junto, en las mismas rutas.', 'Logistics delivers for amaSón and for other companies. Here you can see how much there is from each one; everything is planned together, on the same routes.'),
+    ('rutas.empresas.vacio', 'rutas_dia', 'mensaje', 'Todavía no hay empresas cliente.', 'There are no client companies yet.'),
+    ('rutas.empresas.por_preparar', 'rutas_dia', 'etiqueta', 'Por preparar', 'To prepare'),
+    ('rutas.empresas.en_camino', 'rutas_dia', 'etiqueta', 'En camino', 'On the way'),
+    ('rutas.empresas.en_punto', 'rutas_dia', 'etiqueta', 'En punto de recogida', 'At a pick-up point'),
+    ('rutas.empresas.entregados', 'rutas_dia', 'etiqueta', 'Entregados (30 días)', 'Delivered (30 days)'),
+    ('rutas.empresas.incidencias', 'rutas_dia', 'etiqueta', 'Incidencias abiertas', 'Open incidents'),
+    ('rutas.empresas.acciones', 'rutas_dia', 'etiqueta', 'Acciones', 'Actions'),
+    ('rutas.empresas.propia', 'rutas_dia', 'etiqueta', 'Tienda de amaSón', 'amaSón store'),
+    ('rutas.empresas.de_baja', 'rutas_dia', 'etiqueta', 'Dada de baja', 'Deregistered'),
+    ('rutas.empresas.ver', 'rutas_dia', 'boton', 'Ver paquetes', 'See parcels'),
+    ('rutas.empresas.ocultar', 'rutas_dia', 'boton', 'Ocultar paquetes', 'Hide parcels'),
+    ('rutas.empresas.ver_sin_ruta', 'rutas_dia', 'boton', 'Ver sin ruta ({n})', 'See without a route ({n})'),
+    ('rutas.empresas.estimada', 'rutas_dia', 'etiqueta', 'Llegada prevista: {fecha}', 'Expected: {fecha}'),
+    ('alerta.logistica.preparar', 'comun', 'aviso', 'Pedido {pedido} ({empresa}): el paquete {numero} está listo para preparar en el almacén.', 'Order {pedido} ({empresa}): parcel {numero} is ready to be prepared at the warehouse.'),
+    ('alerta.logistica.recoger', 'comun', 'aviso', 'Pedido {pedido} ({empresa}): hay que recoger el paquete {numero} en {origen}.', 'Order {pedido} ({empresa}): parcel {numero} must be collected at {origen}.');
 
 -- Se pasa todo a las tablas de textos
 INSERT IGNORE INTO texto (clave, id_pantalla, tipo)

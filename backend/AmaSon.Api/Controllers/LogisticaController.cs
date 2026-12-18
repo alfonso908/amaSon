@@ -10,9 +10,20 @@ public sealed record PeticionSimulador(bool Activo);
 
 [ApiController]
 [Route("api/logistica")]
-public sealed class LogisticaController(ServicioMapa mapa, ServicioSimulador simulador, ServicioRutas rutas) : ControllerBase
+public sealed class LogisticaController(ServicioMapa mapa, ServicioSimulador simulador, ServicioRutas rutas, ServicioEmpresasCliente empresas)
+    : ControllerBase
 {
     private int Yo => User.IdUsuario()!.Value;
+
+    /// <summary>Las empresas cliente de logística (amaSón y las colaboradoras) con cuántos paquetes tiene de cada una.</summary>
+    [HttpGet("empresas")]
+    [Permiso("rutas", NivelPermiso.Leer)]
+    public Task<List<EmpresaCliente>> Empresas(CancellationToken ct) => empresas.ListarAsync(ct);
+
+    /// <summary>Los paquetes en curso de una empresa cliente.</summary>
+    [HttpGet("empresas/{id:int}/paquetes")]
+    [Permiso("rutas", NivelPermiso.Leer)]
+    public Task<List<PaqueteEmpresaCliente>> PaquetesEmpresa(int id, CancellationToken ct) => empresas.PaquetesAsync(id, ct);
 
     /// <summary>Rutas de un día, lo que queda sin ruta, repartidores y vehículos.</summary>
     [HttpGet("planificacion")]

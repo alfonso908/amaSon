@@ -106,7 +106,9 @@ La API queda en `http://localhost:5065`.
 
 ## 3b. Arrancar la web (Angular)
 
-Con la API arrancada, en otra terminal:
+En Windows, con la base local y los secretos configurados, abre `iniciar-web.bat` desde la raíz del repositorio. Reutiliza la API si ya responde en el puerto 5065, instala las dependencias si falta Angular y abre la web en el navegador cuando esté lista. Para arrancar solo la API, abre `iniciar-api-web.bat`. Cierra las ventanas de consola para detener los procesos que hayas iniciado.
+
+Para arrancar Angular manualmente, con la API arrancada, ejecuta en otra terminal:
 
 ```powershell
 cd frontend
