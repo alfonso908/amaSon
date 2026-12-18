@@ -8,9 +8,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AmaSon.Aplicacion.Registro;
 
+/// <param name="Tipo">particular, empresa o proveedor: una empresa que además pide vender en la tienda al registrarse.</param>
+/// <param name="Descripcion">Qué quiere vender. Solo los proveedores.</param>
 public sealed record PeticionRegistroCliente(
     string Tipo, string Nombre, string? Apellidos, string NifCif, string Email, string Password,
-    string? Telefono, string Direccion, string Ciudad, string CodigoPostal, string? Provincia, bool AceptaPrivacidad = false);
+    string? Telefono, string Direccion, string Ciudad, string CodigoPostal, string? Provincia, bool AceptaPrivacidad = false,
+    string? Descripcion = null);
 
 public sealed record PeticionRegistroPunto(
     string NombreComercial, string Cif, string Email, string Password, string Telefono,
@@ -29,8 +32,10 @@ public sealed class ServicioRegistro(AmasonContext bd, IPasswordHasher<Usuario> 
     public async Task<int> RegistrarClienteAsync(PeticionRegistroCliente p, CancellationToken ct = default, bool desdeOficina = false)
     {
         var tipo = p.Tipo?.Trim().ToLowerInvariant();
+        var esProveedor = tipo == "proveedor";
+        if (esProveedor) tipo = "empresa";
         if (tipo is not ("particular" or "empresa"))
-            throw new ExcepcionNegocio(400, "Elige si te registras como particular o como empresa.");
+            throw new ExcepcionNegocio(400, "Elige si te registras como particular, como empresa o como proveedor.");
         var nif = p.NifCif?.Trim().ToUpperInvariant() ?? "";
         if (tipo == "particular" && !Validaciones.EsDniONie(nif))
             throw new ExcepcionNegocio(400, "El DNI o NIE no es válido. Revisa los números y la letra.");
@@ -40,6 +45,7 @@ public sealed class ServicioRegistro(AmasonContext bd, IPasswordHasher<Usuario> 
         var apellidos = tipo == "particular" ? Obligatorio(p.Apellidos, "tus apellidos", 150) : null;
         var telefono = Validaciones.TelefonoLimpio(p.Telefono);
         ValidarDireccion(p.Direccion, p.Ciudad, p.CodigoPostal);
+        var descripcion = esProveedor ? Obligatorio(p.Descripcion, "qué quieres vender", 1000) : null;
         var email = await ValidarAccesoAsync(p.Email, p.Password, ct);
 
         if (await bd.Cliente.AnyAsync(c => c.NifCif == nif, ct))
@@ -77,6 +83,13 @@ public sealed class ServicioRegistro(AmasonContext bd, IPasswordHasher<Usuario> 
             Provincia = Validaciones.Limpio(p.Provincia),
             Principal = true
         });
+        // Igual que si la pidiera después en «Vender en amaSón»: la oficina la aprueba o la rechaza
+        if (descripcion is not null)
+            cliente.Vendedor = new Vendedor
+            {
+                Descripcion = descripcion, DireccionAlmacen = cliente.Direccion, CiudadAlmacen = cliente.Ciudad, CpAlmacen = cliente.CodigoPostal,
+                Estado = "pendiente", FechaSolicitud = DateTime.Now
+            };
         bd.Cliente.Add(cliente);
         await bd.SaveChangesAsync(ct);
         return usuario.IdUsuario;

@@ -4,6 +4,7 @@ using AmaSon.Aplicacion.Administracion;
 using AmaSon.Aplicacion.Comun;
 using AmaSon.Aplicacion.Logistica;
 using AmaSon.Aplicacion.Marketplace;
+using AmaSon.Aplicacion.Registro;
 using AmaSon.Aplicacion.Tienda;
 using AmaSon.Dominio.Entidades;
 using AmaSon.Infraestructura.Datos;
@@ -186,6 +187,29 @@ public class MarketplaceBdTests(ApiAmason api) : IClassFixture<ApiAmason>
 
     private static DatosProductoVendedor Datos(string nombre, int stock, string origen, int? visto = null) =>
         new(null, nombre, null, null, 20, 21, stock, visto, 0.5m, origen, 30, 20, 2);
+
+    [FactBd]
+    public async Task Al_registrarse_como_proveedor_la_solicitud_para_vender_queda_enviada()
+    {
+        using var ambito = api.Services.CreateScope();
+        var s = ambito.ServiceProvider;
+        var bd = s.GetRequiredService<AmasonContext>();
+        await using var transaccion = await bd.Database.BeginTransactionAsync();
+        var registro = s.GetRequiredService<ServicioRegistro>();
+        var vendedores = s.GetRequiredService<ServicioVendedores>();
+        var productos = s.GetRequiredService<ServicioProductosVendedor>();
+        var p = new PeticionRegistroCliente("proveedor", "Textil Sur SL", null, "B12345674", $"textil.{Guid.NewGuid():N}@example.com", "Provisional1",
+            null, "Calle Feria 3", "Sevilla", "41003", null, true);
+
+        Assert.Equal(400, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => registro.RegistrarClienteAsync(p))).Estado);   // falta qué vende
+        var yo = await registro.RegistrarClienteAsync(p with { Descripcion = "Camisetas" });
+        bd.ChangeTracker.Clear();
+        var suya = await vendedores.MiaAsync(yo);
+        Assert.Equal(("pendiente", "Camisetas", "Calle Feria 3"), (suya.Estado, suya.Descripcion, suya.Direccion));
+        Assert.Equal(403, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => productos.ListarAsync(yo))).Estado);   // hasta que se apruebe
+        await vendedores.AprobarAsync(await bd.Cliente.Where(c => c.IdUsuario == yo).Select(c => c.IdCliente).SingleAsync(), Laura);
+        Assert.Empty(await productos.ListarAsync(yo));
+    }
 
     [FactBd]
     public async Task El_envio_sale_del_almacen_que_dice_el_producto()

@@ -349,3 +349,7 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 
 - El «Proveedor» que ve el cliente es la empresa que vende el producto (`producto.id_empresa`): amaSón o una empresa del marketplace. La tabla `proveedor` es otra cosa, a quién compra amaSón, y no sale en la tienda.
 - Al pulsarlo se abre `/productos?proveedor=<id>` sin los demás filtros. Las categorías de la izquierda pasan a ser solo las de ese proveedor.
+
+## Registro como empresa o como proveedor (18/12)
+
+- Proveedor es una cuenta de empresa con su solicitud para vender ya enviada; no hay un tipo de cuenta nuevo en la base de datos. La dirección que escribe queda también como la de su almacén. La oficina la aprueba igual que las demás, y una empresa puede pedirlo más tarde en «Vender en amaSón».
