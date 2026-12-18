@@ -2230,7 +2230,9 @@ INSERT INTO t_texto VALUES
     ('vendedores.aprobada', 'admin_vendedores', 'mensaje', '{nombre} ya puede vender.', '{nombre} can now sell.'),
     ('vendedores.rechazada', 'admin_vendedores', 'mensaje', 'Solicitud de {nombre} rechazada.', 'Application from {nombre} rejected.'),
     ('seccion.vendedores.texto', 'area', 'parrafo', 'Solicitudes para vender en la tienda.', 'Applications to sell in the shop.'),
-    ('producto.vendido_por', 'producto', 'etiqueta', 'Vendido por {empresa}', 'Sold by {empresa}'),
+    ('producto.proveedor', 'producto', 'etiqueta', 'Proveedor', 'Supplier'),
+    ('productos.de_proveedor', 'productos', 'titulo', 'Productos de {proveedor}', 'Products from {proveedor}'),
+    ('productos.todos_proveedores', 'productos', 'enlace', 'Ver los productos de todos los proveedores', 'See products from all suppliers'),
     ('rutas.recoger_paquete', 'rutas_dia', 'etiqueta', 'Recoger un paquete', 'Collect a parcel'),
     ('rutas.sale_de', 'rutas_dia', 'etiqueta', 'Hay que recogerlo en {origen}', 'To be collected from {origen}');
 

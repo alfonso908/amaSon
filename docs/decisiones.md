@@ -344,3 +344,8 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - El fondo se sigue desde el borde de vecino en vecino, así que un fondo en degradado o una sombra suave también se quitan. Un hueco grande del color del fondo (dentro de un asa o una diadema) también es fondo; los brillos pequeños siguen siendo producto.
 - Se cambiaron por fotos de estudio de Unsplash (licencia libre, mismo nombre de archivo, así que `imagen_url` no cambia) las de agenda, altavoz, auriculares, bolígrafos, ratón y toallas. El resto sigue igual: las que ya tenían fondo liso, y las que tienen escena y no se encontró una foto de estudio que se pudiera recortar (báscula, alfombrilla, plástico de burbujas, guía, lámpara, batería, novela, camiseta, cuadernos, etiquetas, robot, taza y teclado); su 3D es una caja con la foto delante.
 - Con una sola foto el 3D es una aproximación: la parte de atrás repite la de delante y los laterales estiran sus bordes. Para que se vea de verdad por todos lados hay que subir las fotos de detrás, arriba y abajo.
+
+## Proveedor en los productos (18/12)
+
+- El «Proveedor» que ve el cliente es la empresa que vende el producto (`producto.id_empresa`): amaSón o una empresa del marketplace. La tabla `proveedor` es otra cosa, a quién compra amaSón, y no sale en la tienda.
+- Al pulsarlo se abre `/productos?proveedor=<id>` sin los demás filtros. Las categorías de la izquierda pasan a ser solo las de ese proveedor.

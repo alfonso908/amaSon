@@ -22,7 +22,7 @@ public sealed class TiendaController(ServicioCatalogo catalogo, ServicioCarrito 
 
     [HttpGet("categorias")]
     [AllowAnonymous]
-    public Task<List<CategoriaTienda>> Categorias(CancellationToken ct) => catalogo.CategoriasAsync(ct);
+    public Task<List<CategoriaTienda>> Categorias([FromQuery] int? proveedor, CancellationToken ct) => catalogo.CategoriasAsync(proveedor, ct);
 
     [HttpGet("productos")]
     [AllowAnonymous]

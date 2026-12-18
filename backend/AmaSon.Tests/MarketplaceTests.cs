@@ -89,8 +89,16 @@ public sealed class MarketplaceTests : IDisposable
         Assert.Equal(404, await Estado(() => Productos.ActivarAsync(Vendedora, 1, false)));   // uno de amaSón
 
         var catalogo = Servicio<ServicioCatalogo>();
-        Assert.Equal("Empresa 50", (await catalogo.FichaAsync(id, null)).Vendedor);
-        Assert.Null((await catalogo.FichaAsync(1, null)).Vendedor);
+        var deLaVendedora = (await catalogo.FichaAsync(id, null)).Producto;
+        Assert.Equal("Empresa 50", deLaVendedora.Proveedor);
+        Assert.Equal((1, "amaSón"), ((await catalogo.FichaAsync(1, null)).Producto.IdProveedor, (await catalogo.FichaAsync(1, null)).Producto.Proveedor));
+
+        // Filtrando por un proveedor solo salen sus productos
+        await Productos.CrearAsync(OtraVendedora, Chaleco());
+        var suyos = await api.CreateClient().GetFromJsonAsync<PaginaProductos>($"/api/tienda/productos?proveedor={deLaVendedora.IdProveedor}");
+        Assert.Equal(("Empresa 50", id), (suyos!.Proveedor, Assert.Single(suyos.Productos).Id));
+        Assert.DoesNotContain((await catalogo.BuscarAsync(new(Proveedor: 1))).Productos, p => p.IdProveedor != 1);
+        Assert.Null((await catalogo.BuscarAsync(new(Proveedor: 999))).Proveedor);
 
         await Productos.ActivarAsync(Vendedora, id, false);
         Assert.Equal(404, await Estado(() => catalogo.FichaAsync(id, null)));

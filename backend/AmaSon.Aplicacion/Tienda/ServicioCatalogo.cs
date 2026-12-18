@@ -10,11 +10,13 @@ namespace AmaSon.Aplicacion.Tienda;
 /// <param name="PrecioConIva">El que paga el cliente por unidad.</param>
 /// <param name="Disponibilidad">disponible, pocas (quedan 5 o menos) o agotado.</param>
 /// <param name="Quedan">Solo si quedan pocas.</param>
+/// <param name="Proveedor">La empresa que lo vende: amaSón o una empresa del marketplace. No es a quien amaSón compra (tabla proveedor), que es interno.</param>
 public sealed record ProductoTienda(
     int Id, string Nombre, int? IdCategoria, string? Categoria, decimal Precio, decimal IvaPorcentaje, decimal PrecioConIva,
-    string? ImagenUrl, string Disponibilidad, int? Quedan, double? Valoracion, int Resenas);
+    string? ImagenUrl, string Disponibilidad, int? Quedan, double? Valoracion, int Resenas, int IdProveedor, string Proveedor);
 
-public sealed record PaginaProductos(int Total, int Pagina, int PorPagina, List<ProductoTienda> Productos);
+/// <param name="Proveedor">El nombre del proveedor por el que se filtra; null si no se filtra o no tiene productos en la tienda.</param>
+public sealed record PaginaProductos(int Total, int Pagina, int PorPagina, List<ProductoTienda> Productos, string? Proveedor = null);
 
 /// <param name="ImagenUrl">La foto de uno de sus productos, para la portada; null si ninguno tiene.</param>
 public sealed record CategoriaTienda(int Id, string Nombre, int Productos, string? ImagenUrl);
@@ -26,15 +28,14 @@ public sealed record ResenaVista(string Autor, int Puntuacion, string? Comentari
 /// <summary>Lo que cuesta recibirlo (con IVA) y en cuántos días, según la configuración.</summary>
 public sealed record EnvioVista(decimal Domicilio, decimal PuntoRecogida, int Dias);
 
-/// <param name="Vendedor">La empresa que lo vende, o null si es de amaSón.</param>
 /// <param name="PuedoValorar">El cliente ha recibido este producto en algún pedido.</param>
 public sealed record FichaProducto(
     ProductoTienda Producto, string Sku, string? Descripcion, decimal PesoKg, string? Medidas, bool Fragil,
-    List<ImagenVista> Imagenes, List<ResenaVista> Resenas, List<ProductoTienda> Similares, bool PuedoValorar, EnvioVista Envio, string? Vendedor);
+    List<ImagenVista> Imagenes, List<ResenaVista> Resenas, List<ProductoTienda> Similares, bool PuedoValorar, EnvioVista Envio);
 
 public sealed record FiltroProductos(
     string? Q = null, int? Categoria = null, decimal? PrecioMin = null, decimal? PrecioMax = null,
-    bool SoloDisponibles = false, string? Orden = null, int Pagina = 1, int? ValoracionMin = null);
+    bool SoloDisponibles = false, string? Orden = null, int Pagina = 1, int? ValoracionMin = null, int? Proveedor = null);
 
 public sealed record PeticionResena(int Puntuacion, string? Comentario);
 
@@ -45,13 +46,16 @@ public sealed class ServicioCatalogo(AmasonContext bd)
     public const int PorPagina = 12;
     public const int PocasUnidades = 5;
 
-    public async Task<List<CategoriaTienda>> CategoriasAsync(CancellationToken ct = default) =>
+    /// <param name="proveedor">Solo las categorías con productos de ese proveedor, y cuántos tiene en cada una.</param>
+    public async Task<List<CategoriaTienda>> CategoriasAsync(int? proveedor = null, CancellationToken ct = default) =>
         await bd.Categoria.AsNoTracking()
             .Select(c => new
             {
                 c.IdCategoria, c.Nombre,
-                N = c.Producto.Count(p => p.IdEmpresaNavigation.Activa != false && p.Activo != false && p.Precio != null),
-                Foto = c.Producto.Where(p => p.IdEmpresaNavigation.Activa != false && p.Activo != false && p.Precio != null && p.ImagenUrl != null)
+                N = c.Producto.Count(p => p.IdEmpresaNavigation.Activa != false && p.Activo != false && p.Precio != null
+                    && (proveedor == null || p.IdEmpresa == proveedor)),
+                Foto = c.Producto.Where(p => p.IdEmpresaNavigation.Activa != false && p.Activo != false && p.Precio != null && p.ImagenUrl != null
+                        && (proveedor == null || p.IdEmpresa == proveedor))
                     .OrderBy(p => p.IdProducto).Select(p => p.ImagenUrl).FirstOrDefault(),
             })
             .Where(c => c.N > 0)
@@ -67,6 +71,7 @@ public sealed class ServicioCatalogo(AmasonContext bd)
             var q = f.Q.Trim();
             consulta = consulta.Where(p => p.Nombre.Contains(q) || (p.Descripcion != null && p.Descripcion.Contains(q)));
         }
+        if (f.Proveedor is not null) consulta = consulta.Where(p => p.IdEmpresa == f.Proveedor);
         if (f.Categoria is not null) consulta = consulta.Where(p => p.IdCategoria == f.Categoria);
         // Los precios del filtro son los que ve el cliente, con IVA
         if (f.PrecioMin is not null) consulta = consulta.Where(p => p.Precio * (1 + p.IvaPorcentaje / 100) >= f.PrecioMin);
@@ -86,13 +91,15 @@ public sealed class ServicioCatalogo(AmasonContext bd)
         var pagina = Math.Max(1, f.Pagina);
         var total = await consulta.CountAsync(ct);
         var productos = await Proyectar(consulta.Skip((pagina - 1) * PorPagina).Take(PorPagina)).ToListAsync(ct);
-        return new PaginaProductos(total, pagina, PorPagina, productos.Select(Vista).ToList());
+        var proveedor = f.Proveedor is null ? null
+            : await DeLaTienda().Where(p => p.IdEmpresa == f.Proveedor).Select(p => p.IdEmpresaNavigation.Nombre).FirstOrDefaultAsync(ct);
+        return new PaginaProductos(total, pagina, PorPagina, productos.Select(Vista).ToList(), proveedor);
     }
 
     public async Task<FichaProducto> FichaAsync(int id, int? idUsuario, CancellationToken ct = default)
     {
         var p = await DeLaTienda().Where(x => x.IdProducto == id)
-                    .Include(x => x.IdEmpresaNavigation).Include(x => x.ImagenProducto).Include(x => x.Resena).ThenInclude(r => r.IdClienteNavigation)
+                    .Include(x => x.ImagenProducto).Include(x => x.Resena).ThenInclude(r => r.IdClienteNavigation)
                     .FirstOrDefaultAsync(ct)
                 ?? throw new ExcepcionNegocio(404, "Ese producto no está en la tienda.");
         var datos = await Proyectar(DeLaTienda().Where(x => x.IdProducto == id)).FirstAsync(ct);
@@ -115,8 +122,7 @@ public sealed class ServicioCatalogo(AmasonContext bd)
                 .Select(r => new ResenaVista(Autor(r.IdClienteNavigation.Nombre), r.Puntuacion, r.Comentario, r.Fecha, r.IdCliente == idCliente))
                 .ToList(),
             similares.Select(Vista).ToList(),
-            idCliente is not null && await HaRecibidoAsync(idCliente.Value, id, ct), await EnvioAsync(ct),
-            p.IdEmpresaNavigation.Tipo == "propia" ? null : p.IdEmpresaNavigation.Nombre);
+            idCliente is not null && await HaRecibidoAsync(idCliente.Value, id, ct), await EnvioAsync(ct));
     }
 
     private async Task<EnvioVista> EnvioAsync(CancellationToken ct)
@@ -174,15 +180,15 @@ public sealed class ServicioCatalogo(AmasonContext bd)
     }
 
     private sealed record Fila(int Id, string Nombre, int? IdCategoria, string? Categoria, decimal Precio, decimal Iva,
-        string? ImagenUrl, int Stock, double? Valoracion, int Resenas);
+        string? ImagenUrl, int Stock, double? Valoracion, int Resenas, int IdProveedor, string Proveedor);
 
     private static IQueryable<Fila> Proyectar(IQueryable<Producto> q) =>
         q.Select(p => new Fila(p.IdProducto, p.Nombre, p.IdCategoria, p.IdCategoriaNavigation != null ? p.IdCategoriaNavigation.Nombre : null,
             p.Precio!.Value, p.IvaPorcentaje, p.ImagenUrl, p.Stock ?? 0,
-            p.Resena.Average(r => (double?)r.Puntuacion), p.Resena.Count));
+            p.Resena.Average(r => (double?)r.Puntuacion), p.Resena.Count, p.IdEmpresa, p.IdEmpresaNavigation.Nombre));
 
     private static ProductoTienda Vista(Fila f) =>
         new(f.Id, f.Nombre, f.IdCategoria, f.Categoria, f.Precio, f.Iva, ConIva(f.Precio, f.Iva), f.ImagenUrl,
             Disponibilidad(f.Stock), f.Stock is > 0 and <= PocasUnidades ? f.Stock : null,
-            f.Valoracion is null ? null : Math.Round(f.Valoracion.Value, 1), f.Resenas);
+            f.Valoracion is null ? null : Math.Round(f.Valoracion.Value, 1), f.Resenas, f.IdProveedor, f.Proveedor);
 }

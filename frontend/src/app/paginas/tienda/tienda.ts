@@ -57,6 +57,7 @@ export class ImagenProducto {
       }
     </a>
     <a [routerLink]="['/productos', p.id]" class="nombre">{{ p.nombre }}@if (p.disponibilidad !== 'disponible') {<span class="solo-lectores">, {{ 'estado.' + p.disponibilidad | t }}</span>}</a>
+    <span class="pequeno secundario">{{ 'producto.proveedor' | t }}: <a class="proveedor" routerLink="/productos" [queryParams]="{ proveedor: p.idProveedor }">{{ p.proveedor }}</a></span>
     <span class="pequeno secundario">
       @if (p.valoracion !== null) {
         {{ 'producto.valoracion' | t: { nota: (p.valoracion | number: '1.1-1') } }} · {{ (p.resenas === 1 ? 'producto.resena' : 'producto.resenas') | t: { n: p.resenas } }}
@@ -81,6 +82,7 @@ export class ImagenProducto {
     .enlace app-etiqueta-estado { position: absolute; left: 0.75rem; top: 0.75rem; }
     .nombre { font-weight: 700; color: var(--texto); font-size: var(--t-l); line-height: 1.25; text-decoration: none; }
     .nombre:hover { text-decoration: underline; }
+    .proveedor { display: inline-block; padding-block: 0.25rem; overflow-wrap: anywhere; }
     .precio { margin-top: auto; font-size: 1.5rem; font-weight: 700; color: var(--verde-oscuro); }
     .boton { margin-top: 0.25rem; padding-inline: 0.5rem; }
     .estado { font-size: var(--t-s); min-height: 1.25rem; }
@@ -120,7 +122,16 @@ const ORDENES = ['', 'precio_asc', 'precio_desc', 'valoracion', 'vendidos'] as c
   imports: [RouterLink, FormsModule, T, CampoError, EstadoVista, TarjetaProducto],
   template: `
     <div class="cabecera"><div class="contenedor cabecera__fila">
-      <h1>{{ 'productos.titulo' | t }}</h1>
+      <div>
+        @if (proveedor() && pagina()?.proveedor; as nombre) {
+          <h1>{{ 'productos.de_proveedor' | t: { proveedor: nombre } }}</h1>
+        } @else {
+          <h1>{{ 'productos.titulo' | t }}</h1>
+        }
+        @if (proveedor()) {
+          <a class="todos" routerLink="/productos" [queryParams]="{ proveedor: null, pagina: null }" queryParamsHandling="merge">{{ 'productos.todos_proveedores' | t }}</a>
+        }
+      </div>
       <form class="buscar" role="search" (ngSubmit)="aplicar({ q: texto || null })">
         <label for="buscar-producto" class="solo-lectores">{{ 'productos.buscar' | t }}</label>
         <input id="buscar-producto" name="q" type="search" [(ngModel)]="texto" [placeholder]="'productos.buscar' | t" />
@@ -214,6 +225,7 @@ const ORDENES = ['', 'precio_asc', 'precio_desc', 'valoracion', 'vendidos'] as c
     .cabecera__fila { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1.25rem 3rem; padding-block: 2.75rem; }
     .pagina { padding-block: 2.5rem; }
     h1 { margin: 0; font-size: clamp(2.5rem, 5vw, 3.5rem); line-height: 1; letter-spacing: -0.03em; color: var(--verde-oscuro); }
+    .todos { display: inline-flex; align-items: center; min-height: 44px; }
     .buscar { display: flex; gap: 0.5rem; flex: 1 1 22rem; max-width: 35rem; }
     .buscar input, .buscar .boton { min-height: 3.125rem; }
     .rejilla { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: 2.5rem; align-items: start; }
@@ -259,6 +271,7 @@ export class Productos {
   readonly max = input<string>();
   readonly disponibles = input<string>();
   readonly valoracion = input<string>();
+  readonly proveedor = input<string>();
   readonly paginaPedida = input<string>(undefined, { alias: 'pagina' });
 
   private readonly http = inject(HttpClient);
@@ -283,12 +296,17 @@ export class Productos {
   protected maximo: number | null = null;
 
   constructor() {
-    this.http.get<CategoriaTienda[]>('/api/tienda/categorias').subscribe({ next: (c) => this.categorias.set(c), error: () => undefined });
+    effect((alCambiar) => {
+      const proveedor = this.proveedor();
+      const peticion = this.http.get<CategoriaTienda[]>('/api/tienda/categorias', { params: proveedor ? { proveedor } : {} })
+        .subscribe({ next: (c) => this.categorias.set(c), error: () => undefined });
+      alCambiar(() => peticion.unsubscribe());
+    });
     effect(() => {
       this.texto = this.q() ?? '';
       this.minimo = this.min() ? Number(this.min()) : null;
       this.maximo = this.max() ? Number(this.max()) : null;
-      this.categoria(); this.orden(); this.disponibles(); this.valoracion(); this.actual();
+      this.categoria(); this.orden(); this.disponibles(); this.valoracion(); this.proveedor(); this.actual();
       untracked(() => this.cargar());
     });
   }
@@ -308,7 +326,7 @@ export class Productos {
   protected cargar(): void {
     let params = new HttpParams().set('pagina', this.actual());
     const valores: Record<string, string | undefined> = {
-      q: this.q(), categoria: this.categoria(), orden: this.orden(), precioMin: this.min(), precioMax: this.max(), valoracionMin: this.valoracion(),
+      q: this.q(), categoria: this.categoria(), orden: this.orden(), precioMin: this.min(), precioMax: this.max(), valoracionMin: this.valoracion(), proveedor: this.proveedor(),
       soloDisponibles: this.disponibles() === 'true' ? 'true' : undefined,
     };
     for (const [k, v] of Object.entries(valores)) if (v) params = params.set(k, v);
@@ -377,7 +395,7 @@ export class Productos {
 
             <div class="datos">
               <h1>{{ p.nombre }}</h1>
-              @if (f.vendedor) {<p class="secundario">{{ 'producto.vendido_por' | t: { empresa: f.vendedor } }}</p>}
+              <p class="secundario">{{ 'producto.proveedor' | t }}: <a routerLink="/productos" [queryParams]="{ proveedor: p.idProveedor }">{{ p.proveedor }}</a></p>
               @if (f.descripcion) {<p class="descripcion">{{ f.descripcion }}</p>}
               <p class="valoracion secundario">
                 @if (p.valoracion !== null) {

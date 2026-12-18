@@ -291,6 +291,9 @@ export interface ProductoTienda {
   quedan: number | null;
   valoracion: number | null;
   resenas: number;
+  /** La empresa que lo vende: amaSón u otra del marketplace. */
+  idProveedor: number;
+  proveedor: string;
 }
 
 export interface PaginaProductos {
@@ -298,6 +301,8 @@ export interface PaginaProductos {
   pagina: number;
   porPagina: number;
   productos: ProductoTienda[];
+  /** El nombre del proveedor por el que se filtra, si se filtra. */
+  proveedor: string | null;
 }
 
 export interface CategoriaTienda {
@@ -329,8 +334,6 @@ export interface FichaProducto {
   puedoValorar: boolean;
   /** Costes con IVA. */
   envio: { domicilio: number; puntoRecogida: number; dias: number };
-  /** La empresa que lo vende, o null si es de amaSón. */
-  vendedor: string | null;
 }
 
 export type TipoEntrega = 'domicilio' | 'punto_recogida';
