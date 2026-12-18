@@ -16,6 +16,7 @@ import { mensajeError } from './ui/campo';
 import { textoEstado } from './ui/etiqueta-estado';
 import { BarraFases } from './ui/barra-fases';
 import { passwordSegura } from './paginas/acceso/recuperar';
+import { Registro } from './paginas/acceso/registro';
 import { CarritoServicio } from './core/carrito';
 import { Cuenta } from './paginas/cuenta';
 import { Reclamaciones } from './paginas/reclamaciones';
@@ -593,6 +594,24 @@ describe('Vender en amaSón', () => {
     expect(errorFotos([{ name: 'a.gif', size: 10 }])).toBe('vender.fotos.no_vale');
     expect(errorFotos([{ name: 'a.png', size: 6 * 1024 * 1024 }])).toBe('vender.fotos.no_vale');
     expect(errorFotos([{ name: 'a.png', size: 10 }], 6)).toBe('vender.fotos.muchas');
+  });
+});
+
+describe('Registro', () => {
+  it('un proveedor tiene que decir qué quiere vender; una empresa, no', async () => {
+    configurar(null);
+    const f = TestBed.createComponent(Registro);
+    f.componentRef.setInput('tipo', 'proveedor');
+    await f.whenStable();
+    const html = f.nativeElement as HTMLElement;
+    html.querySelector('form')!.dispatchEvent(new Event('submit'));
+    await f.whenStable();
+    expect(html.querySelector('textarea')!.getAttribute('aria-invalid')).toBe('true');
+    expect(html.querySelector('textarea')!.closest('app-campo')!.querySelector('.error')).not.toBeNull();
+    html.querySelector<HTMLInputElement>('input[value=empresa]')!.click();
+    await f.whenStable();
+    expect(html.querySelector('textarea')).toBeNull();
+    TestBed.inject(HttpTestingController).expectNone('/api/registro/cliente');
   });
 });
 

@@ -176,7 +176,7 @@ const OPCIONES: TipoRegistro[] = ['particular', 'empresa', 'proveedor', 'punto']
     .error { margin: 0; font-size: var(--t-s); color: var(--error); font-weight: 500; }
     .tipos { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); }
     .tipo {
-      position: relative; display: grid; gap: 0.25rem; padding: 1rem 1rem 1rem 3rem; cursor: pointer;
+      position: relative; display: grid; align-content: start; gap: 0.25rem; padding: 1rem 1rem 1rem 3rem; cursor: pointer;
       border: 1px solid #b8c4b5; border-radius: var(--radio-control);
     }
     .tipo input { position: absolute; left: 1rem; top: 1.125rem; }
@@ -211,7 +211,7 @@ export class Registro {
     ciudad: ['', validador(obligatorio, maximo(100))],
     codigoPostal: ['', validador(obligatorio, codigoPostal)],
     provincia: ['', validador(maximo(100))],
-    descripcion: ['', validador((v) => (this.tipo() === 'proveedor' ? obligatorio(v) : null), maximo(1000))],
+    descripcion: ['', validador(obligatorio, maximo(1000))],
     password: ['', passwordSegura],
     aceptaPrivacidad: [false, Validators.requiredTrue],
   });
@@ -235,14 +235,14 @@ export class Registro {
       const tipo = OPCIONES.find((o) => o === t);
       if (tipo) this.tipo.set(tipo);
     });
-    // Las empresas no tienen apellidos
+    // Las empresas no tienen apellidos y solo los proveedores dicen qué quieren vender
     effect(() => {
-      const apellidos = this.cliente.controls.apellidos;
+      const { apellidos, descripcion } = this.cliente.controls;
+      if (this.tipo() === 'proveedor') descripcion.enable();
+      else descripcion.disable();
       if (this.esEmpresa()) apellidos.disable();
       else apellidos.enable();
       this.cliente.controls.nifCif.updateValueAndValidity();   // de particular a empresa cambia de DNI a CIF
-      this.tipo();
-      this.cliente.controls.descripcion.updateValueAndValidity();   // solo se pide a los proveedores
     });
   }
 
