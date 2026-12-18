@@ -134,8 +134,14 @@ public class LogisticaTests(ApiAmason api) : IClassFixture<ApiAmason>
         var alertasAntes = await bd.Alerta.CountAsync(a => a.Tipo == "desvio_ruta");
 
         Assert.Equal(1, await simulador.AvanzarAsync());
+        var opciones = await simulador.EstadoAsync();
+        Assert.Equal(0.5, opciones.IntervaloSeg);
+        var seguimiento = s.GetRequiredService<EstadoSeguimiento>();
+        var antes = seguimiento.Progreso[1];
+        await simulador.AvanzarAsync();
+        Assert.Equal(opciones.VelocidadKmh * opciones.Aceleracion * .5 / 3600, seguimiento.Progreso[1] - antes, 6);
         await simulador.ForzarDesvioAsync(1);
-        for (var i = 0; i < 100 && s.GetRequiredService<EstadoSeguimiento>().DesvioForzado.ContainsKey(1); i++)
+        for (var i = 0; i < 200 && s.GetRequiredService<EstadoSeguimiento>().DesvioForzado.ContainsKey(1); i++)
             await simulador.AvanzarAsync();
         Assert.False(s.GetRequiredService<EstadoSeguimiento>().DesvioForzado.ContainsKey(1));
 

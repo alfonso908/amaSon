@@ -17,12 +17,11 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     // Colores del diseño amaSón (los mismos que Resources/Styles/Colors.xaml)
     private static readonly Color Marca = Color.FromString("#0F3D2E");
 
-    private static readonly TimeSpan PasoSimulacion = TimeSpan.FromMilliseconds(80);
+    private static readonly TimeSpan PasoSimulacion = TimeSpan.FromMilliseconds(50);
     private readonly System.Diagnostics.Stopwatch _paso = new();
     private readonly System.Diagnostics.Stopwatch _envioDemo = new();
     private Simulacion _demo = new();
-    private EstadoNavegacion? _pendiente;
-    private bool _enviandoDemo;
+    private readonly EnvioPosiciones _envios = new(RutaRepartoClient.EnviarPosicionAsync);
 
     // GPS: lecturas con un error mayor que este (en metros) no se usan para guiar
     private DateTimeOffset _ultimaLectura;
@@ -42,7 +41,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     private static readonly TimeSpan EsperaEntreRecalculos = Navegacion.EsperaEntreRecalculos;
 
     // Cada cuánto se manda la posición de la furgoneta a la API (para el mapa del administrador)
-    private static readonly TimeSpan EsperaEntreEnvios = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan EnReposo = TimeSpan.FromSeconds(5);
 
     private readonly SemaphoreSlim _inicioGps = new(1);
     private readonly IDispatcherTimer _temporizador;
@@ -89,7 +88,8 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     private bool _avisado;                 // Ya se han enseñado los paneles por el desvío o la llegada actual
     private bool _siguiendo;               // La cámara sigue a la furgoneta y gira con ella
     private DateTime _ultimoCalculo = DateTime.MinValue;
-    private DateTime _ultimoEnvio = DateTime.MinValue;
+    private (double Lat, double Lon)? _ultimoGpsEnviado;
+    private readonly System.Diagnostics.Stopwatch _envioGps = new();
 
     public MapaPage()
     {
@@ -724,27 +724,19 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     // (el inicio de la ruta, antes de tener GPS) para no enseñar una furgoneta donde no está.
     private void EnviarPosicion(EstadoNavegacion estado)
     {
-        if (!_gpsActivo || _simulacion != EstadoSimulacion.Inactiva || DateTime.UtcNow - _ultimoEnvio < EsperaEntreEnvios)
-            return;
-        _ultimoEnvio = DateTime.UtcNow;
-        _ = RutaRepartoClient.EnviarPosicionAsync(estado.Lat, estado.Lon, false);
+        if (!_gpsActivo || _simulacion != EstadoSimulacion.Inactiva || _pantalla == null) return;
+        var punto = (Math.Round(estado.Lat, 6), Math.Round(estado.Lon, 6));
+        // El sensor ya limita la frecuencia. No perder lecturas por pequeñas variaciones del reloj.
+        if (_ultimoGpsEnviado == punto && _envioGps.Elapsed < EnReposo) return;
+        _ultimoGpsEnviado = punto;
+        _envioGps.Restart();
+        _ = _envios.PublicarAsync(estado.Lat, estado.Lon, false, _pantalla.Token);
     }
 
-    // Una sola petición en vuelo. Si la red tarda, conservar únicamente la muestra más reciente.
-    private async Task EnviarDemoAsync(EstadoNavegacion estado)
+    private void EnviarDemo(EstadoNavegacion estado)
     {
-        _pendiente = estado;
-        if (_enviandoDemo) return;
-        _enviandoDemo = true;
-        try
-        {
-            while (_pendiente is { } siguiente && _pantalla != null && !_sinRed)
-            {
-                _pendiente = null;
-                await RutaRepartoClient.EnviarPosicionAsync(siguiente.Lat, siguiente.Lon, true, _pantalla.Token);
-            }
-        }
-        finally { _enviandoDemo = false; }
+        if (_pantalla != null && !_sinRed)
+            _ = _envios.PublicarAsync(estado.Lat, estado.Lon, true, _pantalla.Token);
     }
 
     private void MostrarIndicacion(EstadoNavegacion estado)
@@ -956,23 +948,23 @@ public partial class MapaPage : ContentPage, IQueryAttributable
             _posicionSimulada = estado;
             DibujarPosicion(estado);
         }
-        if (_sinRed || !forzar && _envioDemo.ElapsedMilliseconds < (_demo.EnElLimite ? 5000 : 1000)) return;
+        if (_sinRed || !forzar && _envioDemo.Elapsed < (_demo.EnElLimite ? EnReposo : EnvioPosiciones.Intervalo)) return;
         _envioDemo.Restart();
-        _ = EnviarDemoAsync(estado);
+        EnviarDemo(estado);
     }
 
     private void PausarSimulacion()
     {
         if (!Simulando) return;
         if (_pantalla != null && !_sinRed && _posicionSimulada is { } estado)
-            _ = EnviarDemoAsync(estado);
+            EnviarDemo(estado);
         DetenerTemporizador(EstadoSimulacion.Pausada);
     }
 
     private void RestablecerSimulacion()
     {
         _demo = new() { Factor = _demo.Factor };
-        _pendiente = null;
+        _envios.DescartarPendiente();
         _posicionSimulada = null;
         _correoSimulacion = null;
         DesviarButton.Text = "Desviar";
@@ -1039,7 +1031,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
 
                 Geolocation.LocationChanged += OnUbicacionCambiada;
                 _gpsActivo = await Geolocation.StartListeningForegroundAsync(
-                    new GeolocationListeningRequest(GeolocationAccuracy.Best, TimeSpan.FromSeconds(1)));
+                    new GeolocationListeningRequest(GeolocationAccuracy.Best, EnvioPosiciones.Intervalo));
                 if (token.IsCancellationRequested || _simulacion != EstadoSimulacion.Inactiva)
                     PararGps();
                 else if (_gpsActivo && _simulacion == EstadoSimulacion.Inactiva)
@@ -1114,6 +1106,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         Geolocation.LocationChanged -= OnUbicacionCambiada;
         Geolocation.StopListeningForeground();
         _gpsActivo = false;
+        _ultimoGpsEnviado = null;
         ActualizarPantalla();
     }
 

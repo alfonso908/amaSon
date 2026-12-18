@@ -366,7 +366,7 @@ export class MapaLogistica {
     }
     for (const r of this.repartiendo())
       m.push({
-        id: `r${r.id}`, lat: r.ultima!.latitud, lng: r.ultima!.longitud, tipo: 'furgoneta', animar: r.ultima!.simulada, color: r.color, grupo: r.id,
+        id: `r${r.id}`, lat: r.ultima!.latitud, lng: r.ultima!.longitud, tipo: 'furgoneta', origenGps: r.ultima!.simulada ? 'simulado' : 'real', color: r.color, grupo: r.id,
         rumbo: rumboDe(r.recorrido), alerta: r.desviada, etiqueta: `${r.repartidor.split(' ')[0]} · ${r.matricula}`,
         titulo: t(r.desviada ? 'mapa_logistica.marcador.fuera' : 'mapa_logistica.marcador', { id: r.id, matricula: r.matricula, repartidor: r.repartidor }),
       });
@@ -400,14 +400,14 @@ export class MapaLogistica {
     let completo = Date.now();
     const reloj = setInterval(() => {
       if (document.hidden || this.fecha() !== hoy() || this.ocupado() || this.peticion?.closed === false) return;
-      const sim = this.simulador()?.activo || this.repartiendo().some(r => r.ultima?.simulada);
-      if (Date.now() - completo >= (sim ? 15000 : 5000)) {
+      const enCurso = this.datos()?.rutas.some(r => r.estado === 'en_curso');
+      if (Date.now() - completo >= (enCurso ? 15000 : 5000)) {
         completo = Date.now();
         this.cargar(true);
-      } else if (sim && this.datos()) {
+      } else if (enCurso) {
         this.actualizarPosiciones();
       }
-    }, 1000);
+    }, 500);
     inject(DestroyRef).onDestroy(() => {
       clearInterval(reloj);
       this.peticion?.unsubscribe();

@@ -50,7 +50,7 @@ public sealed class Simulacion
 
     public static PosicionFurgonetaDto Interpolar(PosicionFurgonetaDto a, PosicionFurgonetaDto b, double t)
     {
-        if (!a.Simulada || !b.Simulada || a.IdRuta != b.IdRuta || t >= 1
+        if (a.Simulada != b.Simulada || a.IdRuta != b.IdRuta || a.IdRepartidor != b.IdRepartidor || t >= 1
             || Math.Abs(a.Latitud - b.Latitud) > .003 || Math.Abs(a.Longitud - b.Longitud) > .004)
             return b;
         var giro = a.Rumbo is double inicio && b.Rumbo is double fin

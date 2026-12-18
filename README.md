@@ -303,7 +303,7 @@ Todos tienen la contraseña **`Amason2026!`** (solo para desarrollo). Se entra c
 
 En el área de empleado, quien tiene el permiso `rutas` (por ejemplo, `elena`) entra en **Mapa de logística** y pulsa **Poner en marcha el simulador**. Solo se mueven las rutas de hoy en curso sin posiciones reales. **Simular un desvío** detiene el avance por el recorrido, separa la furgoneta hasta superar el umbral y vuelve automáticamente al punto de salida. La maniobra es geométrica y puede cruzar calles o edificios.
 
-La API guarda una muestra por segundo con el simulador de fondo habilitado. El panel consulta solo las posiciones entre refrescos completos. En `configuracion`, `simulador_intervalo_seg` regula la frecuencia de recálculo de las horas estimadas. Se conservan la velocidad, la aceleración y el umbral de desvío. Usar solo datos de prueba.
+La API guarda dos muestras por segundo con el simulador de fondo habilitado. El panel visible consulta las posiciones cada 500 ms para rutas en curso, con GPS real o simulado, sin solapar peticiones. En `configuracion`, `simulador_intervalo_seg` regula la frecuencia de recálculo de las horas estimadas. Se conservan la velocidad, la aceleración y el umbral de desvío. Usar solo datos de prueba.
 
 Los datos de prueba tienen las rutas del 11/12/2026: para verlas moverse otro día, cambia la fecha de la ruta 1 a hoy.
 

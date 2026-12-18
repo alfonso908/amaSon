@@ -24,7 +24,7 @@ export interface Marcador {
   /** No cuenta para encuadrar el mapa (los puntos de recogida, que son de toda la ciudad). */
   fuera?: boolean;
   ficha?: Ficha;
-  animar?: boolean;
+  origenGps?: 'simulado' | 'real';
   rumbo?: number;
   alerta?: boolean;
   etiqueta?: string;
@@ -94,7 +94,7 @@ export class Mapa implements OnDestroy {
   private directo = L.layerGroup();
   private versionDibujada?: number;
   private globo?: L.Popup;
-  private moviles = new Map<Marcador['id'], L.Marker>();
+  private moviles = new Map<Marcador['id'], { origen: Marcador['origenGps']; marca: L.Marker }>();
   private fotograma = 0;
   private observador?: ResizeObserver;
   private encuadrado = false;
@@ -186,12 +186,13 @@ export class Mapa implements OnDestroy {
         zIndexOffset: MEDIDAS[tipo].capa + (foco !== null && m.grupo === foco ? 100 : 0),
       }).on('click', () => (m.ficha ? this.abrirFicha(m) : this.elegir.emit(m.id)));
       if (!m.ficha) marca.bindTooltip(m.titulo);
-      if (m.animar) {
-        this.moviles.set(m.id, marca);
-        const a = anteriores.get(m.id)?.getLatLng();
+      if (m.origenGps) {
+        this.moviles.set(m.id, { origen: m.origenGps, marca });
+        const anterior = anteriores.get(m.id);
+        const a = anterior?.origen === m.origenGps ? anterior.marca.getLatLng() : undefined;
         const b = marca.getLatLng();
         // Solo interpolar muestras cercanas. Un reinicio o un corte no dibuja un viaje ficticio.
-        if (animar && a && !a.equals(b) && a.distanceTo(b) < 400) {
+        if (animar && a && !a.equals(b) && a.distanceTo(b) < (m.origenGps === 'real' ? 100 : 400)) {
           marca.setLatLng(a);
           movimientos.push(t => marca.setLatLng([a.lat + (b.lat - a.lat) * t, a.lng + (b.lng - a.lng) * t]));
         }
@@ -202,7 +203,7 @@ export class Mapa implements OnDestroy {
     if (movimientos.length) {
       const inicio = performance.now();
       const mover = (ahora: number) => {
-        const t = Math.max(0, Math.min(1, (ahora - inicio) / 1000));
+        const t = Math.max(0, Math.min(1, (ahora - inicio) / 500));
         for (const paso of movimientos) paso(t);
         if (t < 1) this.fotograma = requestAnimationFrame(mover);
       };

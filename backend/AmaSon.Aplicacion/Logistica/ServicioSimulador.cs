@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AmaSon.Aplicacion.Logistica;
 
-public sealed record EstadoSimulador(bool Activo, int IntervaloSeg, double VelocidadKmh, double Aceleracion, double DesvioMaxKm);
+public sealed record EstadoSimulador(bool Activo, double IntervaloSeg, double VelocidadKmh, double Aceleracion, double DesvioMaxKm);
 
 /// <summary>
 /// Simulador de furgonetas: mueve por su recorrido previsto las rutas de hoy que están en curso y guarda
@@ -14,7 +14,7 @@ public sealed record EstadoSimulador(bool Activo, int IntervaloSeg, double Veloc
 /// </summary>
 public sealed class ServicioSimulador(AmasonContext bd, EstadoSeguimiento estado, ServicioPosiciones posiciones)
 {
-    public const int SegundosPorMuestra = 1;
+    public const double SegundosPorMuestra = 0.5;
 
     public async Task<EstadoSimulador> EstadoAsync(CancellationToken ct = default)
     {

@@ -51,7 +51,7 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
     private const double MargenGlobo = 8;
 
     // Cada cuánto se pregunta a la API dónde están las furgonetas
-    private static readonly TimeSpan EsperaEntrePosiciones = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan EsperaEntrePosiciones = EnvioPosiciones.Intervalo;
 
     private readonly List<MemoryLayer> _capas = [];
     private readonly MemoryLayer _capaPuntos = new("Puntos de recogida") { Style = null };
@@ -87,7 +87,7 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
         _animacion.Interval = TimeSpan.FromMilliseconds(50);
         _animacion.Tick += (_, _) =>
         {
-            var t = Math.Min(1, _tiempo.Elapsed.TotalSeconds);
+            var t = Math.Min(1, _tiempo.Elapsed / EsperaEntrePosiciones);
             DibujarFurgonetas(t);
             if (t >= 1) _animacion.Stop();
         };
@@ -321,13 +321,12 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
             if (pantalla.IsCancellationRequested || !EsHoy)
                 return;
 
-            _temporizador.Interval = posiciones.Any(p => p.Simulada)
-                ? TimeSpan.FromSeconds(1) : EsperaEntrePosiciones;
+            _temporizador.Interval = posiciones.Count == 0 ? TimeSpan.FromSeconds(2) : EsperaEntrePosiciones;
             _animacion.Stop();
             _origen = _posiciones.ToDictionary(p => p.IdRuta);
             _posiciones = posiciones;
-            var mover = posiciones.Any(p => p.Simulada && _origen.TryGetValue(p.IdRuta, out var a)
-                && a.Simulada && (a.Latitud != p.Latitud || a.Longitud != p.Longitud));
+            var mover = posiciones.Any(p => _origen.TryGetValue(p.IdRuta, out var a)
+                && a.Simulada == p.Simulada && (a.Latitud != p.Latitud || a.Longitud != p.Longitud));
             DibujarFurgonetas(mover ? 0 : 1);
             if (mover)
             {
@@ -338,6 +337,7 @@ public partial class AdminMapaPage : ContentPage, IQueryAttributable
         catch (Exception) when (!pantalla.IsCancellationRequested && EsHoy)
         {
             // Sin conexión un momento: se deja la última posición y se vuelve a intentar en unos segundos
+            _temporizador.Interval = TimeSpan.FromSeconds(2);
             DirectoLabel.Text = "Sin conexión: posiciones sin actualizar";
         }
         catch (Exception)

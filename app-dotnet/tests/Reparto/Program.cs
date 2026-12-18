@@ -120,6 +120,24 @@ var bDemo = aDemo with { Latitud = 40.002, Rumbo = 10 };
 var medio = Simulacion.Interpolar(aDemo, bDemo, .5);
 Verificar(Math.Abs(medio.Latitud - 40.001) < .000001 && medio.Rumbo == 0
     && Simulacion.Interpolar(aDemo with { Simulada = false }, bDemo, .5) == bDemo, "Giro corto y separación de GPS");
+var gpsMedio = Simulacion.Interpolar(aDemo with { Simulada = false }, bDemo with { Simulada = false }, .5);
+Verificar(gpsMedio.Latitud == medio.Latitud && !gpsMedio.Simulada, "Interpolación entre dos posiciones reales");
+var lenta = new TaskCompletionSource();
+var recibidas = new List<(double Lat, bool Simulada)>();
+var envios = new EnvioPosiciones(async (lat, lon, sim, ct) =>
+{
+    recibidas.Add((lat, sim));
+    await lenta.Task;
+});
+var primero = envios.PublicarAsync(40, -3, false, default);
+await envios.PublicarAsync(41, -3, false, default);
+await envios.PublicarAsync(42, -3, true, default);
+Verificar(recibidas.Count == 1, "Sin envíos simultáneos");
+lenta.SetResult();
+await primero;
+Verificar(recibidas.SequenceEqual([(40d, false), (42d, true)]), "Red lenta conserva solo la última posición y su origen");
+await envios.PublicarAsync(43, -3, false, new CancellationToken(true));
+Verificar(recibidas.Count == 2, "No se envía tras salir del mapa");
 var cruce = new Navegacion(new RutaDto { Puntos = [[40,-3], [40.001,-3], [40.002,-3]] });
 Verificar(cruce.Actualizar(40.0015, -3).Tramo == 1, "Corte del trazado en el segundo tramo");
 Verificar(Navegacion.Aproximacion(nav.Actualizar(40.009, -3))

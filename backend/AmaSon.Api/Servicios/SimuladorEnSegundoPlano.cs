@@ -4,7 +4,7 @@ using AmaSon.Infraestructura.Datos;
 namespace AmaSon.Api.Servicios;
 
 /// <summary>
-/// Mueve las furgonetas simuladas cada segundo mientras "simulador_activo" sea true.
+/// Mueve las furgonetas simuladas cada medio segundo mientras "simulador_activo" sea true.
 /// Se puede apagar del todo con Simulador:EnSegundoPlano = false (las pruebas lo hacen).
 /// </summary>
 public sealed class SimuladorEnSegundoPlano(IServiceScopeFactory ambitos, IConfiguration configuracion, ILogger<SimuladorEnSegundoPlano> log) : BackgroundService
