@@ -10,6 +10,8 @@
 	<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 	<!-- Cámara: para escanear el QR del paquete y del punto de recogida al entregar -->
 	<uses-permission android:name="android.permission.CAMERA" />
+	<!-- Vibración: avisa al leer un QR. Sin este permiso, MAUI lanza una excepción al vibrar -->
+	<uses-permission android:name="android.permission.VIBRATE" />
 	<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 	<queries>
 		<intent>
