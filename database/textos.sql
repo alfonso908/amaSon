@@ -2342,7 +2342,19 @@ INSERT INTO t_texto VALUES
     ('mis_pedidos.envio.codigo', 'mis_pedidos', 'etiqueta', 'Código de entrega (dáselo a quien lo recibe, se lo pedirá el repartidor):', 'Delivery code (give it to the recipient, the driver will ask for it):'),
     ('mis_pedidos.envio.sin_pagar', 'mis_pedidos', 'aviso', 'El envío no se pondrá en marcha hasta que esté pagado.', 'The shipment will not start until it is paid.'),
     ('pedido_resultado.envio', 'pedido_resultado', 'parrafo', 'Tu envío está contratado. Su número de seguimiento es', 'Your shipment is booked. Its tracking number is'),
-    ('rutas.lo_trae', 'rutas_dia', 'etiqueta', 'Lo trae el cliente al almacén', 'The customer brings it to the warehouse');
+    ('rutas.lo_trae', 'rutas_dia', 'etiqueta', 'Lo trae el cliente al almacén', 'The customer brings it to the warehouse'),
+    -- Avisos de la cuenta de clientes y empresas
+    ('avisos.titulo', 'cuenta', 'titulo', 'Avisos', 'Notifications'),
+    ('avisos.entrada', 'cuenta', 'parrafo', 'Lo que ha pasado con tus envíos, tus productos y tu solicitud para vender.', 'What has happened with your shipments, your products and your application to sell.'),
+    ('avisos.solo_sin_leer', 'cuenta', 'etiqueta', 'Solo los no leídos', 'Unread only'),
+    ('avisos.marcar_todas', 'cuenta', 'boton', 'Marcar todos como leídos', 'Mark all as read'),
+    ('avisos.vacio', 'cuenta', 'mensaje', 'Todavía no tienes avisos.', 'You have no notifications yet.'),
+    ('avisos.vacio_sin_leer', 'cuenta', 'mensaje', 'No tienes avisos sin leer.', 'You have no unread notifications.'),
+    ('avisos.sin_leer_menu', 'comun', 'etiqueta', 'avisos sin leer', 'unread notifications'),
+    ('alerta.empresa.stock_bajo', 'cuenta', 'aviso', 'Quedan {stock} de {producto}.', 'Only {stock} of {producto} left.'),
+    ('alerta.empresa.agotado', 'cuenta', 'aviso', '{producto} se ha agotado: ya no se puede comprar en la tienda hasta que repongas stock.', '{producto} is out of stock: it cannot be bought in the shop until you restock it.'),
+    ('alerta.empresa.vender_aprobada', 'cuenta', 'aviso', 'Tu solicitud para vender en amaSón está aprobada: ya puedes publicar productos.', 'Your application to sell on amaSón has been approved: you can now publish products.'),
+    ('alerta.empresa.vender_rechazada', 'cuenta', 'aviso', 'Tu solicitud para vender en amaSón no se ha aprobado. Motivo: {motivo}', 'Your application to sell on amaSón has not been approved. Reason: {motivo}');
 
 -- Archivos: carpetas automáticas, compartir con otros departamentos y adjuntos del correo
 INSERT INTO t_texto (clave, pantalla, tipo, es, en) VALUES

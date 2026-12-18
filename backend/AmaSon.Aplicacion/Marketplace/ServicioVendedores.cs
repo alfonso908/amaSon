@@ -108,6 +108,7 @@ public sealed class ServicioVendedores(AmasonContext bd, ServicioRegistro regist
         if (!await bd.Empresa.AnyAsync(e => e.IdCliente == id, ct))
             await registro.VincularEmpresaAsync(v.IdClienteNavigation.NifCif, ct);
         Revisar(v, "aprobada", null, yo);
+        await Tienda.AvisosEmpresa.SolicitudAsync(bd, id, true, null, ct);
         await bd.SaveChangesAsync(ct);
         if (transaccion is not null) await transaccion.CommitAsync(ct);
     }
@@ -118,6 +119,7 @@ public sealed class ServicioVendedores(AmasonContext bd, ServicioRegistro regist
         if (v.Estado != "pendiente")
             throw new ExcepcionNegocio(409, "Solo se pueden rechazar las solicitudes pendientes. Para que una empresa deje de vender, dale de baja en Empresas.");
         Revisar(v, "rechazada", ServicioFichas.Texto(p.Motivo, 255, "el motivo", obligatorio: true), yo);
+        await Tienda.AvisosEmpresa.SolicitudAsync(bd, id, false, v.MotivoRechazo, ct);
         await bd.SaveChangesAsync(ct);
     }
 

@@ -233,6 +233,7 @@ Todos tienen la contraseña **`Amason2026!`** (solo para desarrollo). Se entra c
 | GET | `/api/punto` | Puntos de recogida aprobados: paquetes en espera, devoluciones y comisiones de su punto |
 | POST | `/api/punto/entregar`, `/api/punto/devoluciones` | Puntos aprobados, solo paquetes de su punto (entrega con código, DNI y firma) |
 | GET | `/api/empresa/facturas` | Empresas colaboradoras: sus facturas y el próximo cobro acumulado |
+| GET, PUT | `/api/avisos` (+ `/sin-leer`, `/{id}/leida`, `/leidas`) | Clientes y empresas: sus avisos (envíos, stock de sus productos y solicitud para vender) |
 | GET, POST | `/api/tienda/envios/opciones`, `/api/tienda/envios` | Clientes: tarifas y contratar un envío, con recogida a domicilio si se quiere |
 | GET, POST | `/api/vendedor/solicitud` | Cuentas de empresa: pedir vender en la tienda y ver cómo va |
 | GET, POST, PUT | `/api/vendedor/productos` (+ `/{id}`, `/{id}/activo`, `/{id}/fotos`) | Empresas aprobadas para vender: sus productos y sus fotos |

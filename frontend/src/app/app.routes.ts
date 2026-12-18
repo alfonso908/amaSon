@@ -39,6 +39,7 @@ export const routes: Routes = [
       { path: 'restablecer', title: 'titulo.restablecer', loadComponent: () => import('./paginas/acceso/recuperar').then((m) => m.Restablecer) },
 
       { path: 'cuenta', title: 'titulo.cuenta', canActivate: [conRol('cliente', 'puntorecogida')], loadComponent: () => import('./paginas/cuenta').then((m) => m.Cuenta) },
+      { path: 'cuenta/avisos', title: 'avisos.titulo', canActivate: [conRol('cliente')], loadComponent: () => import('./paginas/avisos').then((m) => m.Avisos) },
       { path: 'cuenta/empresa', title: 'empresa.titulo', canActivate: [conRol('cliente')], loadComponent: () => import('./paginas/colaboradores').then((m) => m.EmpresaFacturas) },
       { path: 'enviar', title: 'enviar.titulo', canActivate: [conRol('cliente')], loadComponent: () => import('./paginas/enviar').then((m) => m.Enviar) },
       { path: 'cuenta/vender', title: 'vender.titulo', canActivate: [conRol('cliente')], loadComponent: () => import('./paginas/vendedor').then((m) => m.Vender) },
