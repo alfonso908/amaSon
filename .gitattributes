@@ -4,3 +4,4 @@
 *.sh text eol=lf
 /iniciar-web.bat text eol=crlf
 /iniciar-api-web.bat text eol=crlf
+/iniciar-web-remota.bat text eol=crlf

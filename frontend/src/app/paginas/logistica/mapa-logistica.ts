@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, Subscription } from 'rxjs';
 import { mensajeDeError } from '../../core/errores';
 import { EstadoSimulador, MapaLogistica as DatosMapa, ParadaMapa, RutaMapa } from '../../core/modelos';
 import { SesionServicio } from '../../core/sesion';
@@ -95,7 +95,7 @@ interface RutaVista extends RutaMapa {
         }
         <div class="panel" [class.panel--solo]="soloMapa()">
           <div class="panel__mapa">
-            <app-mapa suave [marcadores]="marcadores()" [lineas]="lineas()" [foco]="elegida()" (elegir)="elegirDesdeMapa($event)"
+            <app-mapa suave [versionBase]="versionBase()" [marcadores]="marcadores()" [lineas]="lineas()" [foco]="elegida()" (elegir)="elegirDesdeMapa($event)"
                       (elegirGrupo)="elegida.set(+$event)" [etiqueta]="'mapa_logistica.mapa' | t" />
             <div class="panel__botones">
               @if (elegida() !== null) {
@@ -145,7 +145,7 @@ interface RutaVista extends RutaMapa {
                   @if (r.horaInicio) { {{ 'mapa_logistica.salio' | t: { hora: r.horaInicio.slice(0, 5) } }} }
                   @if (r.horaFin) { {{ 'mapa_logistica.volvio' | t: { hora: r.horaFin.slice(0, 5) } }} }
                   @if (r.distanciaKm) { {{ 'mapa_logistica.recorrido' | t: { km: (r.distanciaKm | number: '1.1-1') } }} }
-                  @if (r.ultima) { {{ (r.ultima.simulada ? 'mapa_logistica.ultima.simulada' : 'mapa_logistica.ultima') | t: { hora: r.ultima.fechaHora.slice(11, 16) } }} }
+                  @if (r.ultima) { {{ (r.ultima.simulada ? 'mapa_logistica.ultima.simulada' : 'mapa_logistica.ultima') | t: { hora: r.ultima.fechaHora.slice(11, 19) } }} }
                 </p>
 
                 @if (siguiente(r); as p) {
@@ -173,7 +173,7 @@ interface RutaVista extends RutaMapa {
                     @if (r.estado === 'planificada') {
                       <button type="button" class="boton boton--oscuro" [disabled]="ocupado()" (click)="iniciar(r)">{{ 'mapa_logistica.iniciar' | t }}</button>
                     }
-                    @if (r.estado === 'en_curso' && !r.atrasada && simulador()?.activo) {
+                    @if (r.estado === 'en_curso' && !r.atrasada && simulador()?.activo && r.ultima?.simulada !== false) {
                       <button type="button" class="boton" [disabled]="ocupado()" (click)="accionSimulador(r, 'desvio')">{{ 'mapa_logistica.simular_desvio' | t }}</button>
                       <button type="button" class="boton boton--texto" [disabled]="ocupado()" (click)="accionSimulador(r, 'reiniciar')">{{ 'mapa_logistica.reiniciar' | t }}</button>
                     }
@@ -281,6 +281,7 @@ export class MapaLogistica {
   private readonly sesion = inject(SesionServicio);
   private readonly confirmacion = inject(Confirmacion);
 
+  protected readonly versionBase = signal(0);
   protected readonly fecha = signal(hoy());
   protected readonly datos = signal<DatosMapa | null>(null);
   protected readonly simulador = signal<EstadoSimulador | null>(null);
@@ -365,7 +366,7 @@ export class MapaLogistica {
     }
     for (const r of this.repartiendo())
       m.push({
-        id: `r${r.id}`, lat: r.ultima!.latitud, lng: r.ultima!.longitud, tipo: 'furgoneta', color: r.color, grupo: r.id,
+        id: `r${r.id}`, lat: r.ultima!.latitud, lng: r.ultima!.longitud, tipo: 'furgoneta', animar: r.ultima!.simulada, color: r.color, grupo: r.id,
         rumbo: rumboDe(r.recorrido), alerta: r.desviada, etiqueta: `${r.repartidor.split(' ')[0]} · ${r.matricula}`,
         titulo: t(r.desviada ? 'mapa_logistica.marcador.fuera' : 'mapa_logistica.marcador', { id: r.id, matricula: r.matricula, repartidor: r.repartidor }),
       });
@@ -390,14 +391,47 @@ export class MapaLogistica {
         };
   }
 
+  private peticion?: Subscription;
+
   constructor() {
     this.cargar();
     this.cargarSimulador();
     // Refresco mientras se mira hoy: es lo que ve logística en tiempo real
+    let completo = Date.now();
     const reloj = setInterval(() => {
-      if (this.esHoy() && !this.ocupado()) this.cargar(true);
-    }, (this.simulador()?.intervaloSeg ?? 5) * 1000);
-    inject(DestroyRef).onDestroy(() => clearInterval(reloj));
+      if (document.hidden || this.fecha() !== hoy() || this.ocupado() || this.peticion?.closed === false) return;
+      const sim = this.simulador()?.activo || this.repartiendo().some(r => r.ultima?.simulada);
+      if (Date.now() - completo >= (sim ? 15000 : 5000)) {
+        completo = Date.now();
+        this.cargar(true);
+      } else if (sim && this.datos()) {
+        this.actualizarPosiciones();
+      }
+    }, 1000);
+    inject(DestroyRef).onDestroy(() => {
+      clearInterval(reloj);
+      this.peticion?.unsubscribe();
+    });
+  }
+
+  private actualizarPosiciones(): void {
+    type Cambio = Pick<RutaMapa, 'id' | 'ultima' | 'desvioKm' | 'desviada'>;
+    this.peticion = this.http.get<Cambio[]>('/api/logistica/mapa/posiciones').subscribe({
+      next: cambios => {
+        const d = this.datos();
+        if (!d || d.fecha !== hoy()) return;
+        const porId = new Map(cambios.map(c => [c.id, c]));
+        const rutas = d.rutas.map(r => {
+          const cambio = porId.get(r.id);
+          const p = cambio?.ultima;
+          if (!p || (r.ultima?.fechaHora === p.fechaHora && r.ultima.latitud === p.latitud
+              && r.ultima.longitud === p.longitud && r.ultima.simulada === p.simulada)) return r;
+          return { ...r, ...cambio, recorrido: [...r.recorrido, p] };
+        });
+        if (rutas.some((r, i) => r !== d.rutas[i])) this.datos.set({ ...d, rutas });
+      },
+      error: () => undefined, // conservar el mapa hasta el siguiente refresco
+    });
   }
 
   protected cambiarFecha(fecha: string): void {
@@ -434,9 +468,11 @@ export class MapaLogistica {
       this.error.set(null);
     }
     const fecha = this.fecha();
-    this.http.get<DatosMapa>('/api/logistica/mapa', { params: { fecha } }).subscribe({
+    this.peticion?.unsubscribe();
+    this.peticion = this.http.get<DatosMapa>('/api/logistica/mapa', { params: { fecha } }).subscribe({
       next: (d) => {
         if (fecha !== this.fecha()) return;   // ya se ha elegido otro día
+        this.versionBase.update(v => v + 1);
         this.datos.set(d);
         this.cargando.set(false);
       },

@@ -43,8 +43,8 @@ public sealed class EstadoSeguimiento
     public ConcurrentDictionary<int, double> Progreso { get; } = new();
     /// <summary>Rutas desviadas con aviso ya enviado, para no repetirlo en cada posición.</summary>
     public ConcurrentDictionary<int, bool> Avisada { get; } = new();
-    /// <summary>Posiciones que le quedan desviadas a una furgoneta simulada.</summary>
-    public ConcurrentDictionary<int, int> DesvioForzado { get; } = new();
+    public ConcurrentDictionary<int, DateTime> UltimaEstimacion { get; } = new();
+    public ConcurrentDictionary<int, DesvioSimulado> DesvioForzado { get; } = new();
 }
 
 /// <summary>
@@ -76,7 +76,12 @@ public sealed class ServicioPosiciones(AmasonContext bd, EstadoSeguimiento estad
             {
                 await AvisarDesvioAsync(ruta, distancia, ct);
             }
-            await EstimarHorasAsync(ruta.IdRuta, rec, estado.Progreso.GetValueOrDefault(ruta.IdRuta), ahora, op, ct);
+            // El mapa recibe muestras intermedias sin reescribir todos los paquetes cada segundo.
+            if (!simulada || ahora - estado.UltimaEstimacion.GetValueOrDefault(ruta.IdRuta) >= TimeSpan.FromSeconds(op.IntervaloSeg))
+            {
+                await EstimarHorasAsync(ruta.IdRuta, rec, estado.Progreso.GetValueOrDefault(ruta.IdRuta), ahora, op, ct);
+                if (simulada) estado.UltimaEstimacion[ruta.IdRuta] = ahora;
+            }
         }
         await bd.SaveChangesAsync(ct);
     }

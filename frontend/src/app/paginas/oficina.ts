@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { CurrencyPipe, DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -14,6 +14,7 @@ import { Confirmacion } from '../ui/confirmacion';
 import { EstadoVista } from '../ui/estado-vista';
 import { EtiquetaEstado } from '../ui/etiqueta-estado';
 import { Creado, ESTILOS_OFICINA, PantallaOficina, Paginador } from './admin/comun';
+import { DestinoArchivos, errorCarpeta } from './admin/destino-archivos';
 
 /** Descarga con la sesión puesta: un enlace normal no llevaría el token. */
 async function descargar(http: HttpClient, url: string, nombre: string): Promise<void> {
@@ -42,6 +43,8 @@ interface DocumentoVista {
   eliminado: boolean;
   carpeta: string;
   extension: string;
+  /** Hasta dónde llega él con este documento; en los compartidos, lo que le dejaron. */
+  nivel: 'leer' | 'editar' | 'total';
 }
 interface DocumentosDe {
   documentos: DocumentoVista[];
@@ -51,8 +54,24 @@ interface DocumentosDe {
   carpeta: string;
   carpetas: string[];
 }
+interface VersionVista {
+  version: number;
+  subidoPor: string;
+  fecha: string;
+  comentario: string | null;
+  extension: string;
+}
+interface Compartido {
+  permisos: { id: number; con: string; nivel: string; fecha: string }[];
+  departamentos: { id: number; nombre: string }[];
+}
+interface DestinoClase {
+  clase: string;
+  departamento: number | null;
+  carpeta: string;
+}
 interface Historial {
-  versiones: { version: number; subidoPor: string; fecha: string; comentario: string | null }[];
+  versiones: VersionVista[];
   accesos: { fecha: string; usuario: string | null; accion: string; resultado: string }[];
 }
 
@@ -60,7 +79,6 @@ const TIPOS_DOCUMENTO = ['otro', 'factura', 'albaran', 'reclamacion'];
 /** Las mismas que acepta la API; aquí solo para avisar antes de subir. */
 const EXTENSIONES = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'odt', 'ods', 'odp', 'txt', 'csv', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'zip'];
 const TAMANO_MAXIMO = 10 * 1024 * 1024;
-const NOMBRE_CARPETA = /^[\p{L}\p{N} _\-().,]{1,60}$/u;
 
 /** Qué falla en el fichero elegido, o null. La API lo vuelve a comprobar. */
 export function errorFichero(f: File | undefined): string | null {
@@ -86,13 +104,6 @@ function clave(f: File): string {
   return `${f.name}|${f.size}|${f.lastModified}`;
 }
 
-/** Qué falla en el nombre de una carpeta, o null. */
-export function errorCarpeta(nombre: string): string | null {
-  const n = nombre.trim();
-  if (!n) return t('oficina.documentos.carpeta.falta');
-  return !NOMBRE_CARPETA.test(n) || /^\.+$/.test(n) ? t('oficina.documentos.carpeta.no_valida') : null;
-}
-
 /**
  * Archivos del departamento organizados en carpetas, como un drive. Arriba se elige el departamento (si puede ver
  * otros), se busca en todas las carpetas o se filtra por tipo; la ruta de la carpeta abierta se puede pulsar para subir.
@@ -100,7 +111,7 @@ export function errorCarpeta(nombre: string): string | null {
 @Component({
   selector: 'app-documentos',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, DatePipe, Aviso, EstadoVista, EtiquetaEstado, T],
+  imports: [FormsModule, DatePipe, Aviso, DestinoArchivos, EstadoVista, EtiquetaEstado, T],
   // Se pueden soltar archivos en cualquier parte de la pantalla: abre el panel de subir con ellos
   host: { '(dragover)': 'encima($event)', '(dragleave)': 'fuera($event)', '(drop)': 'soltar($event)' },
   template: `
@@ -138,12 +149,15 @@ export function errorCarpeta(nombre: string): string | null {
         </select>
       </div>
       <label class="casilla"><input type="checkbox" name="eliminados" [(ngModel)]="filtro.eliminados" (ngModelChange)="cargar()" /> {{ 'oficina.documentos.ver_eliminados' | t }}</label>
+      @if (datos()?.veTodos === false) {
+        <label class="casilla"><input type="checkbox" name="compartidos" [(ngModel)]="filtro.compartidos" (ngModelChange)="cargar()" /> {{ 'oficina.documentos.compartidos' | t }}</label>
+      }
       <button type="submit" class="boton">{{ 'oficina.buscar' | t }}</button>
     </form>
 
     @if (buscando()) {
       <p class="ruta">
-        {{ 'oficina.documentos.resultados' | t: { texto: ultimaBusqueda() } }}
+        {{ (ultimaBusqueda() ? 'oficina.documentos.resultados' : 'oficina.documentos.compartidos_texto') | t: { texto: ultimaBusqueda() } }}
         <button type="button" class="boton boton--texto" (click)="abrir(filtro.carpeta)">{{ 'oficina.documentos.quitar_busqueda' | t }}</button>
       </p>
     } @else {
@@ -161,6 +175,9 @@ export function errorCarpeta(nombre: string): string | null {
       <div class="acciones crear">
         <button type="button" class="boton boton--oscuro" [attr.aria-expanded]="panel() === 'subir'" (click)="alternar('subir')">{{ 'oficina.documentos.subir' | t }}</button>
         <button type="button" class="boton" [attr.aria-expanded]="panel() === 'carpeta'" (click)="alternar('carpeta')">{{ 'oficina.documentos.carpeta.nueva' | t }}</button>
+        @if (puede('total')) {
+          <button type="button" class="boton" [attr.aria-expanded]="panel() === 'destinos'" (click)="verDestinos()">{{ 'archivos.auto.titulo' | t }}</button>
+        }
         @if (panel()) {
           <button type="button" class="cerrar-panel" [disabled]="ocupado()" (click)="cerrarPanel()"
                   [attr.aria-label]="'oficina.documentos.cerrar_panel' | t" [attr.title]="'oficina.documentos.cerrar_panel' | t"><span aria-hidden="true">&times;</span></button>
@@ -218,6 +235,38 @@ export function errorCarpeta(nombre: string): string | null {
             }
           </div>
         </form>
+      }
+
+      @if (panel() === 'destinos') {
+        <section class="panel">
+          <h2>{{ 'archivos.auto.titulo' | t }}</h2>
+          <p class="intro">{{ 'archivos.auto.texto' | t }}</p>
+          <ul class="destinos">
+            @for (x of destinos(); track x.clase) {
+              <li>
+                <p><strong>{{ 'archivos.auto.' + x.clase | t }}</strong><br />{{ dondeVa(x) }}</p>
+                @if (cambiando() === x.clase) {
+                  @if (x.clase === 'reclamacion') {
+                    <div>
+                      <label for="destino-rec">{{ 'oficina.documentos.carpeta.nombre' | t }}</label>
+                      <input id="destino-rec" name="destino-rec" maxlength="60" [(ngModel)]="nombreCarpeta"
+                             [attr.aria-invalid]="errores.carpeta ? true : null" [attr.aria-describedby]="errores.carpeta ? 'err-destino-rec' : null" />
+                      @if (errores.carpeta) { <p id="err-destino-rec" class="error-campo">{{ errores.carpeta }}</p> }
+                    </div>
+                  } @else {
+                    <app-destino-archivos #nuevoDestino id="destino-auto" [inicial]="x" />
+                  }
+                  <div class="acciones">
+                    <button type="button" class="boton boton--oscuro" [disabled]="ocupado()" (click)="guardarDestino(x)">{{ (ocupado() ? 'comun.guardando' : 'oficina.guardar') | t }}</button>
+                    <button type="button" class="boton" (click)="cambiando.set(null)">{{ 'oficina.documentos.cancelar' | t }}</button>
+                  </div>
+                } @else {
+                  <button type="button" class="boton" (click)="cambiarDestino(x)" [attr.aria-label]="'archivos.auto.cambiar_de' | t: { clase: ('archivos.auto.' + x.clase | t) }">{{ 'archivos.auto.cambiar' | t }}</button>
+                }
+              </li>
+            } @empty { <li role="status">{{ 'comun.cargando' | t }}</li> }
+          </ul>
+        </section>
       }
 
       @if (panel() === 'carpeta') {
@@ -285,7 +334,10 @@ export function errorCarpeta(nombre: string): string | null {
                 </td>
                 <td [attr.data-etiqueta]="'oficina.documentos.tipo' | t">{{ 'oficina.documentos.tipo.' + d.tipo | t }}</td>
                 @if (buscando()) {
-                  <td><button type="button" class="boton boton--texto" (click)="irA(d)">{{ d.departamento }}{{ d.carpeta ? ' / ' + d.carpeta : '' }}</button></td>
+                  <td>
+                    @if (esMio(d)) { <button type="button" class="boton boton--texto" (click)="irA(d)">{{ d.departamento }}{{ d.carpeta ? ' / ' + d.carpeta : '' }}</button> }
+                    @else { {{ 'oficina.documentos.compartido_por' | t: { departamento: d.departamento } }} }
+                  </td>
                 } @else {
                   <td class="num" [attr.data-etiqueta]="'oficina.documentos.version' | t">{{ d.version }}</td>
                 }
@@ -294,14 +346,17 @@ export function errorCarpeta(nombre: string): string | null {
                   <div class="acciones">
                     <button type="button" class="boton" (click)="bajar(d)">{{ 'oficina.descargar' | t }}</button>
                     <button type="button" class="boton" [attr.aria-expanded]="abierto() === d.id" (click)="verHistorial(d)">{{ 'oficina.documentos.historial' | t }}</button>
-                    @if (puede('editar') && !d.eliminado) {
+                    @if (puede('editar') && d.nivel !== 'leer' && !d.eliminado) {
                       <label class="boton boton--fichero">
                         {{ 'oficina.documentos.nueva_version' | t }}
                         <input type="file" class="solo-lectores" [attr.accept]="aceptar" (change)="nuevaVersion(d, $event)" />
                       </label>
-                      <button type="button" class="boton" [attr.aria-expanded]="moviendo() === d.id" (click)="empezarMover(d)">{{ 'oficina.documentos.mover' | t }}</button>
                     }
-                    @if (puede('total')) {
+                    @if (puede('editar') && esMio(d) && !d.eliminado) {
+                      <button type="button" class="boton" [attr.aria-expanded]="moviendo() === d.id" (click)="empezarMover(d)">{{ 'oficina.documentos.mover' | t }}</button>
+                      <button type="button" class="boton" [attr.aria-expanded]="compartiendo() === d.id" (click)="verCompartido(d)">{{ 'oficina.documentos.compartir' | t }}</button>
+                    }
+                    @if (puede('total') && d.nivel === 'total') {
                       <button type="button" class="boton" [class.boton--peligro]="!d.eliminado" (click)="eliminar(d)">
                         {{ (d.eliminado ? 'oficina.documentos.recuperar' : 'oficina.documentos.eliminar') | t }}
                       </button>
@@ -320,6 +375,42 @@ export function errorCarpeta(nombre: string): string | null {
                   }
                 </td>
               </tr>
+              @if (compartiendo() === d.id) {
+                <tr>
+                  <td colspan="5">
+                    @if (compartido(); as c) {
+                      <h3 class="compartir-titulo">{{ 'oficina.documentos.compartir.titulo' | t: { nombre: d.nombre } }}</h3>
+                      <ul class="compartido">
+                        @for (p of c.permisos; track p.id) {
+                          <li>
+                            <span><strong>{{ p.con }}</strong>: {{ 'oficina.documentos.nivel.' + p.nivel | t }}</span>
+                            <button type="button" class="boton" [disabled]="ocupado()" (click)="dejarDeCompartir(d, p.id)"
+                                    [attr.aria-label]="'oficina.documentos.compartir.quitar_de' | t: { con: p.con }">{{ 'oficina.documentos.compartir.quitar' | t }}</button>
+                          </li>
+                        } @empty { <li>{{ 'oficina.documentos.compartir.nadie' | t }}</li> }
+                      </ul>
+                      <form class="barra" (ngSubmit)="compartir(d)">
+                        <div>
+                          <label [for]="'comp-dep-' + d.id">{{ 'oficina.documentos.departamento' | t }}</label>
+                          <select [id]="'comp-dep-' + d.id" name="con" [(ngModel)]="compartirCon.departamento">
+                            @for (o of c.departamentos; track o.id) { <option [ngValue]="o.id">{{ o.nombre }}</option> }
+                          </select>
+                        </div>
+                        <div>
+                          <label [for]="'comp-niv-' + d.id">{{ 'oficina.documentos.nivel' | t }}</label>
+                          <select [id]="'comp-niv-' + d.id" name="nivel" [(ngModel)]="compartirCon.nivel">
+                            <option value="leer">{{ 'oficina.documentos.nivel.leer' | t }}</option>
+                            <option value="editar">{{ 'oficina.documentos.nivel.editar' | t }}</option>
+                          </select>
+                        </div>
+                        <button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">{{ (ocupado() ? 'comun.guardando' : 'oficina.documentos.compartir') | t }}</button>
+                      </form>
+                    } @else {
+                      <p role="status">{{ 'comun.cargando' | t }}</p>
+                    }
+                  </td>
+                </tr>
+              }
               @if (abierto() === d.id) {
                 <tr>
                   <td colspan="5">
@@ -330,7 +421,7 @@ export function errorCarpeta(nombre: string): string | null {
                           <ul>
                             @for (v of h.versiones; track v.version) {
                               <li>
-                                <button type="button" class="boton boton--texto" (click)="bajar(d, v.version)">{{ 'oficina.documentos.version_n' | t: { n: v.version } }}</button>
+                                <button type="button" class="boton boton--texto" (click)="bajar(d, v)">{{ 'oficina.documentos.version_bajar' | t: { n: v.version, extension: v.extension.toUpperCase() } }}</button>
                                 {{ v.subidoPor }}, {{ v.fecha | date: 'dd/MM/yyyy HH:mm' }}@if (v.comentario) {<span>. {{ v.comentario }}</span>}
                               </li>
                             }
@@ -385,6 +476,13 @@ export function errorCarpeta(nombre: string): string | null {
     .historial { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem; }
     .historial h3 { font-size: var(--t-m); margin: 0 0 0.5rem; }
     .historial ul { margin: 0; padding-left: 1.25rem; display: grid; gap: 0.25rem; }
+    .destinos, .compartido { list-style: none; margin: 0; padding: 0; }
+    .destinos li { display: grid; gap: 0.5rem; justify-items: start; padding: 0.75rem 0; border-top: 1px solid var(--borde); }
+    .destinos p { margin: 0; }
+    .destinos app-destino-archivos { width: 100%; }
+    .compartir-titulo { font-size: var(--t-m); margin: 0; }
+    .compartido { margin: 0.5rem 0 0.75rem; display: grid; gap: 0.5rem; }
+    .compartido li { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; }
     .soltar { display: grid; justify-items: center; gap: 0.5rem; padding: 1.5rem 1rem; margin-bottom: 1rem; text-align: center;
               border: 2px dashed var(--borde); border-radius: var(--radio-panel); }
     .soltar p { margin: 0; }
@@ -403,11 +501,19 @@ export class Documentos extends PantallaOficina<DocumentosDe> {
   protected readonly aceptar = EXTENSIONES.map((e) => '.' + e).join(',');
   protected readonly abierto = signal<number | null>(null);
   protected readonly historial = signal<Historial | null>(null);
-  protected readonly panel = signal<'subir' | 'carpeta' | null>(null);
+  protected readonly panel = signal<'subir' | 'carpeta' | 'destinos' | null>(null);
+  protected readonly destinos = signal<DestinoClase[]>([]);
+  /** El tipo de archivo al que se le está cambiando la carpeta. */
+  protected readonly cambiando = signal<string | null>(null);
+  private readonly nuevoDestino = viewChild<DestinoArchivos>('nuevoDestino');
+  protected readonly compartiendo = signal<number | null>(null);
+  protected readonly compartido = signal<Compartido | null>(null);
+  protected compartirCon = { departamento: null as number | null, nivel: 'leer' };
   protected readonly renombrando = signal<string | null>(null);
   protected readonly moviendo = signal<number | null>(null);
   protected readonly ultimaBusqueda = signal('');
-  protected filtro = { departamento: null as number | null, carpeta: '', buscar: '', tipo: '', orden: 'fecha', eliminados: false };
+  protected filtro = { departamento: null as number | null, carpeta: '', buscar: '', tipo: '', orden: 'fecha', eliminados: false, compartidos: false };
+  private readonly viendoCompartidos = signal(false);
   /** Los archivos elegidos o soltados, cada uno con su nombre y su tipo, hasta que se suben. */
   protected readonly pendientes = signal<Pendiente[]>([]);
   protected readonly arrastrando = signal(false);
@@ -417,7 +523,7 @@ export class Documentos extends PantallaOficina<DocumentosDe> {
   protected errores: { fichero?: string | null; carpeta?: string | null } = {};
 
   protected readonly carpeta = computed(() => this.datos()?.carpeta ?? '');
-  protected readonly buscando = computed(() => this.datos() !== null && this.ultimaBusqueda() !== '');
+  protected readonly buscando = computed(() => this.datos() !== null && (this.ultimaBusqueda() !== '' || this.viendoCompartidos()));
   protected readonly pasos = computed(() => {
     const partes = this.carpeta() ? this.carpeta().split('/') : [];
     return partes.map((nombre, i) => ({ nombre, ruta: partes.slice(0, i + 1).join('/') }));
@@ -440,6 +546,7 @@ export class Documentos extends PantallaOficina<DocumentosDe> {
 
   override async cargar(): Promise<void> {
     this.ultimaBusqueda.set(this.filtro.buscar.trim());
+    this.viendoCompartidos.set(this.filtro.compartidos);
     await super.cargar();
     const d = this.datos();
     if (d) {
@@ -453,11 +560,86 @@ export class Documentos extends PantallaOficina<DocumentosDe> {
   }
   protected override parametros() {
     const f = this.filtro;
-    return { departamento: f.departamento ?? '', carpeta: f.carpeta, buscar: f.buscar.trim(), tipo: f.tipo, orden: f.orden, eliminados: f.eliminados };
+    return { departamento: f.departamento ?? '', carpeta: f.carpeta, buscar: f.buscar.trim(), tipo: f.tipo, orden: f.orden, eliminados: f.eliminados, compartidos: f.compartidos };
   }
 
   protected puede(nivel: 'editar' | 'total'): boolean {
     return this.sesion.tienePermiso('documentos', nivel);
+  }
+
+  /** De un departamento suyo: lo mueve y lo comparte él. Lo que le han compartido, no. */
+  protected esMio(d: DocumentoVista): boolean {
+    return this.datos()?.departamentos.some((x) => x.id === d.idDepartamento) ?? false;
+  }
+
+  protected dondeVa(x: DestinoClase): string {
+    const carpeta = x.carpeta || t('archivos.destino.principal');
+    return x.departamento === null
+      ? t('archivos.auto.su_departamento', { carpeta })
+      : `${this.datos()?.departamentos.find((d) => d.id === x.departamento)?.nombre ?? ''} / ${carpeta}`;
+  }
+
+  protected async verDestinos(): Promise<void> {
+    this.cambiando.set(null);
+    this.alternar('destinos');
+    if (this.panel() === 'destinos') await this.leerDestinos();
+  }
+
+  private async leerDestinos(): Promise<void> {
+    try {
+      this.destinos.set(await firstValueFrom(this.http.get<DestinoClase[]>('/api/documentos/destinos')));
+    } catch (e) {
+      this.errorAccion.set(mensajeDeError(e));
+      this.panel.set(null);
+    }
+  }
+
+  protected cambiarDestino(x: DestinoClase): void {
+    this.errores = {};
+    this.nombreCarpeta = x.carpeta;
+    this.cambiando.set(x.clase);
+  }
+
+  protected async guardarDestino(x: DestinoClase): Promise<void> {
+    if (x.clase === 'reclamacion') {
+      this.errores = { carpeta: errorCarpeta(this.nombreCarpeta) };
+      if (this.errores.carpeta) return;
+    }
+    const valor = x.clase === 'reclamacion' ? { departamento: null, carpeta: this.nombreCarpeta.trim() } : this.nuevoDestino()?.valor();
+    if (!valor) return;
+    if (await this.accion(() => firstValueFrom(this.http.put(`/api/documentos/destinos/${x.clase}`, valor)), t('archivos.auto.guardado'))) {
+      this.cambiando.set(null);
+      this.nombreCarpeta = '';
+      await this.leerDestinos();
+    }
+  }
+
+  protected async verCompartido(d: DocumentoVista): Promise<void> {
+    if (this.compartiendo() === d.id) return this.compartiendo.set(null);
+    this.compartiendo.set(d.id);
+    this.compartido.set(null);
+    await this.leerCompartido(d.id);
+  }
+
+  private async leerCompartido(id: number): Promise<void> {
+    try {
+      const c = await firstValueFrom(this.http.get<Compartido>(`/api/documentos/${id}/permisos`));
+      if (!c.departamentos.some((x) => x.id === this.compartirCon.departamento)) this.compartirCon.departamento = c.departamentos[0]?.id ?? null;
+      this.compartido.set(c);
+    } catch (e) {
+      this.errorAccion.set(mensajeDeError(e));
+      this.compartiendo.set(null);
+    }
+  }
+
+  protected async compartir(d: DocumentoVista): Promise<void> {
+    if (await this.accion(() => firstValueFrom(this.http.put(`/api/documentos/${d.id}/permisos`, this.compartirCon)),
+      t('oficina.documentos.compartir.hecho', { nombre: d.nombre }), false)) await this.leerCompartido(d.id);
+  }
+
+  protected async dejarDeCompartir(d: DocumentoVista, idPermiso: number): Promise<void> {
+    if (await this.accion(() => firstValueFrom(this.http.delete(`/api/documentos/${d.id}/permisos/${idPermiso}`)),
+      t('oficina.documentos.compartir.quitado', { nombre: d.nombre }), false)) await this.leerCompartido(d.id);
   }
 
   protected ultimo(ruta: string): string {
@@ -468,6 +650,8 @@ export class Documentos extends PantallaOficina<DocumentosDe> {
     this.filtro.carpeta = carpeta;
     this.hecho.set(null);
     this.filtro.buscar = '';
+    this.filtro.compartidos = false;
+    this.compartiendo.set(null);
     this.abierto.set(null);
     this.moviendo.set(null);
     this.renombrando.set(null);
@@ -480,7 +664,7 @@ export class Documentos extends PantallaOficina<DocumentosDe> {
     this.abrir(d.carpeta);
   }
 
-  protected alternar(p: 'subir' | 'carpeta'): void {
+  protected alternar(p: 'subir' | 'carpeta' | 'destinos'): void {
     this.errores = {};
     this.nombreCarpeta = '';
     this.panel.set(this.panel() === p ? null : p);
@@ -683,10 +867,12 @@ export class Documentos extends PantallaOficina<DocumentosDe> {
     );
   }
 
-  protected async bajar(d: DocumentoVista, version?: number): Promise<void> {
+  /** Una versión anterior se baja con su número y con la extensión que tenía entonces. */
+  protected async bajar(d: DocumentoVista, v?: VersionVista): Promise<void> {
     this.errorAccion.set(null);
     try {
-      await descargar(this.http, `/api/documentos/${d.id}/fichero${version ? '?version=' + version : ''}`, `${d.nombre}.${d.extension}`);
+      await descargar(this.http, `/api/documentos/${d.id}/fichero${v ? '?version=' + v.version : ''}`,
+        v ? `${d.nombre} v${v.version}.${v.extension}` : `${d.nombre}.${d.extension}`);
       if (this.abierto() === d.id) await this.leerHistorial(d.id);
     } catch (e) {
       this.errorAccion.set(mensajeDeError(e));

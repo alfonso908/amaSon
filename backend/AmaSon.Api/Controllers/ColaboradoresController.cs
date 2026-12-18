@@ -39,6 +39,22 @@ public sealed class EmpresaController(ServicioEmpresa empresa) : ControllerBase
     [HttpGet("facturas")]
     public Task<FacturasEmpresa> Facturas(CancellationToken ct) => empresa.FacturasAsync(User.IdUsuario()!.Value, ct);
 
+    [HttpPut("domiciliacion")]
+    [Accion("autorizar_cobro_banco", "cliente")]
+    public async Task<IActionResult> Domiciliar(PeticionDomiciliacion p, CancellationToken ct)
+    {
+        await empresa.DomiciliarAsync(User.IdUsuario()!.Value, p, ct);
+        return NoContent();
+    }
+
+    [HttpDelete("domiciliacion")]
+    [Accion("quitar_cobro_banco", "cliente")]
+    public async Task<IActionResult> QuitarDomiciliacion(CancellationToken ct)
+    {
+        await empresa.DomiciliarAsync(User.IdUsuario()!.Value, null, ct);
+        return NoContent();
+    }
+
     /// <summary>Pasos del seguimiento de sus paquetes desde una fecha, para el programa de la empresa (docs/api-empresas.md).</summary>
     [HttpGet("novedades")]
     public Task<Novedades> Novedades([FromQuery] DateTime? desde, CancellationToken ct) =>

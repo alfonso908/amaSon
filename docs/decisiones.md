@@ -236,7 +236,7 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **Carpetas.** Son carpetas de verdad del FTP: `documentos/d{departamento}/{carpeta}/{fichero}`. No hay tabla de carpetas: la lista sale del FTP y de las rutas de los documentos. Los documentos subidos antes están en la carpeta principal de su departamento.
 - **Mover y renombrar.** Al cambiar `ruta_fichero`, el trigger sube la versión del documento. Se aprovecha: la versión nueva lleva en `comentario` el cambio ("Movido a «Facturas»", "Carpeta … renombrada …"), así queda en el historial. Las versiones anteriores se mueven con el documento.
 - **Borrar carpeta.** Solo si no queda ningún documento dentro, tampoco eliminados ni versiones antiguas.
-- **Quién ve qué.** Hace falta el permiso `documentos`. Cada uno ve su departamento; Dirección y el nivel total ven todos. Lo compartido con `documento_permiso` sale al buscar. Crear, mover y renombrar piden editar; eliminar un documento, total.
+- **Quién ve qué.** Hace falta el permiso `documentos`. Cada uno ve su departamento; Dirección y el nivel total ven todos. Lo compartido con `documento_permiso` sale al buscar y en «Solo los compartidos conmigo» (ver «Archivos: guardado automático y permisos»). Crear, mover y renombrar piden editar; eliminar un documento, total.
 - **Buscar.** Con texto busca en todas las carpetas de lo que puede ver y dice dónde está cada resultado; sin texto, enseña la carpeta abierta.
 - **Ficheros.** Hasta 10 MB y solo PDF, Office/OpenOffice, texto, CSV, imágenes y ZIP. Lo comprueba la API; la web avisa antes.
 - **Panel.** Quien tiene el permiso de documentos ve el botón "Abrir los archivos" junto al buscador.
@@ -283,7 +283,7 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 
 - Desde la ficha de una factura, o al crear una factura manual, se guarda su PDF en Archivos, en el departamento y la carpeta que se elijan. Hace falta ver facturas y editar documentos; lo comprueba la API.
 - Si ya hay un documento con ese nombre en esa carpeta, se guarda como versión nueva en vez de duplicarlo.
-- Si la factura manual se crea pero no se puede guardar en Archivos, la factura no se deshace: se avisa en su ficha y se puede guardar desde allí.
+- Desde el 18/12 se guardan solas: ver «Archivos: guardado automático y permisos».
 
 ## Fluidez de archivos y correo (17/12)
 
@@ -319,13 +319,81 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **Envíos que contrata una empresa.** Si quien contrata un envío en «Enviar un paquete» es una empresa colaboradora dada de alta, el paquete es de esa empresa y no de amaSón. Así lo ve en sus paquetes, le llega en sus novedades (`/api/empresa/novedades`) y logística sabe para quién trabaja. Los de los particulares siguen siendo de amaSón.
 - **Aviso a logística (PB-72).** El aviso de la campana sale al pagarse el pedido o al crearse si no se paga con tarjeta, también en los pedidos por teléfono. Los de teléfono con tarjeta avisan cuando el cliente paga por el enlace. Ahora dice de qué empresa es el paquete y va con clave de texto (`alerta.logistica.preparar` o `alerta.logistica.recoger`) para leerse en el idioma de cada uno. El esquema no cambia.
 
-## Modelo 3D de cada producto (17/12)
+## Vista 3D de los productos, retirada (18/12)
 
-- El backend genera solo el modelo 3D de cada producto a partir de sus fotos y sus medidas (alto, ancho y largo). Saca la silueta de cada foto y talla el volumen que encaja en todas (envolvente visual). Así un altavoz redondo sale redondo porque desde arriba se ve redondo.
-- Las fotos van en `imagen_producto` por orden: 1 delante, 2 detrás, 3 arriba y 4 abajo. Las demás fotos van del 5 en adelante. No cambia el esquema.
-- Cómo hacer las fotos: el producto entero sobre un fondo liso. La de arriba, con la parte de delante hacia abajo de la foto, y la de abajo, con la parte de delante hacia arriba. Los lados, que no tienen foto, toman el borde de las fotos de delante y de detrás.
-- El vendedor tiene que poner las medidas (la API las exige) y las cuatro fotos (las pide el formulario). Las fotos se suben en peticiones aparte después de crear el producto, así que la API no puede exigirlas al crearlo. Sin la foto de delante o sin medidas, la ficha enseña solo las fotos.
-- El modelo se genera la primera vez que se pide (`GET /api/tienda/productos/{id}/modelo`) y se guarda en memoria. Si cambian las fotos o las medidas, sale otro.
+- Del 17 al 18/12 la ficha tuvo un modelo 3D generado a partir de las fotos. Se quitó porque con fotos planas no se parecía al producto real. Para tenerlo haría falta un modelo hecho a propósito o un escaneo de cada producto.
+- Se quedan las fotos por lados, en `imagen_producto` por orden: 1 delante, 2 detrás, 3 arriba y 4 abajo, y las demás del 5 en adelante. Solo es obligatoria la de delante, que es la que sale en la tienda.
 - Para leer las fotos se usa SkiaSharp (licencia MIT). ImageSharp 4 pide una clave de licencia para compilar en Release, y la 3.1 tiene vulnerabilidades conocidas al decodificar imágenes, que aquí suben los vendedores.
-- En la web se usa Three.js, que solo se descarga en la ficha de un producto con modelo (unos 155 KB). El objeto se gira entero en cualquier dirección con el ratón, el dedo o las flechas. Al aparecer da una vuelta, salvo con «reducir movimiento».
-- Los productos que ya había tienen una sola foto, de catálogo y con fondo, así que no tienen modelo hasta que alguien suba sus cuatro fotos.
+
+## Rutas por calles en el mapa de la web (17/12)
+
+- Las líneas de las rutas siguen las calles con OpenRouteService (servidor `api.heigit.org`, el mismo que la app del repartidor). La clave va en el `.env` como `ORS_CLAVE`, nunca en Git.
+- Solo cambia el dibujo: `ruta.recorrido_previsto` sigue guardando almacén, paradas y vuelta, y con eso se calculan las horas, los km y los desvíos.
+- El trazado se guarda en memoria 12 horas. Si no hay clave o el servicio falla, se dibujan líneas rectas entre paradas y no se vuelve a intentar en 5 minutos, para no gastar el cupo.
+
+## Portada: paralaje y acordeón de categorías (17/12)
+
+- En la franja de arriba, tres cajas de amaSón se mueven a distinta velocidad al bajar. Están de fondo, con poca opacidad, para no competir con el buscador del envío. No salen en móvil ni con «reducir movimiento».
+- Las categorías llevan la foto de uno de sus productos (`imagenUrl` en `/api/tienda/categorias`, el primero que tenga foto). En pantallas anchas forman un acordeón: se abre la que se señala con el ratón o el teclado. Los paneles se solapan y solo se mueven con `transform`, así no se recalcula la página en cada fotograma.
+- Con más de seis categorías no caben las tiras cerradas, así que se muestran en cuadrícula. En móvil también van en cuadrícula, con el nombre debajo de la foto.
+- No se usa ninguna librería: son unas líneas de CSS y un `requestAnimationFrame`.
+
+## Fotos sin fondo (17/12)
+
+- Al subir una foto (JPG, PNG o WebP), el backend quita el fondo y la guarda en PNG con el fondo transparente (como mucho 1600 px de lado). JPG no admite transparencia, por eso se guardan en PNG.
+- El fondo se quita sin librerías nuevas: es el color que más se repite en el borde de la foto, y se borra lo que se alcanza desde el borde con ese color. Si menos del 80 % del borde es de ese color (una foto con escena), la API rechaza la foto con un 400 que pide hacerla sobre un fondo liso. Se descartó un modelo de recorte (U²-Net en ONNX) por el tamaño y la dependencia.
+
+## Fotos de estudio (17/12)
+
+- El fondo se sigue desde el borde de vecino en vecino, así que un fondo en degradado o una sombra suave también se quitan. Un hueco grande del color del fondo (dentro de un asa o una diadema) también es fondo; los brillos pequeños siguen siendo producto.
+- Se cambiaron por fotos de estudio de Unsplash (licencia libre, mismo nombre de archivo, así que `imagen_url` no cambia) las de agenda, altavoz, auriculares, bolígrafos, ratón y toallas. El resto sigue igual.
+
+## Proveedor en los productos (18/12)
+
+- El «Proveedor» que ve el cliente es la empresa que vende el producto (`producto.id_empresa`): amaSón o una empresa del marketplace. La tabla `proveedor` es otra cosa, a quién compra amaSón, y no sale en la tienda.
+- Al pulsarlo se abre `/productos?proveedor=<id>` sin los demás filtros. Las categorías de la izquierda pasan a ser solo las de ese proveedor.
+
+## Registro como empresa o como proveedor (18/12)
+
+- Proveedor es una cuenta de empresa con su solicitud para vender ya enviada; no hay un tipo de cuenta nuevo en la base de datos. La dirección que escribe queda también como la de su almacén. La oficina la aprueba igual que las demás, y una empresa puede pedirlo más tarde en «Vender en amaSón».
+
+## Direcciones con OpenRouteService (18/12)
+
+- La web busca las direcciones en OpenRouteService con la misma clave (`ORS_CLAVE`) y las mismas condiciones que la app del repartidor: mismo código postal, confianza de 0,8 o más y portal exacto o interpolado, o la calle. Solo se envían la calle, el portal y el código postal.
+- Si no hay clave, falla o no encuentra la dirección, se pregunta a Nominatim como antes: OpenRouteService no devuelve el código postal de algunos portales y esos paquetes se quedarían sin ruta.
+- El dibujo del fondo es de OpenStreetMap en las dos, web y app. OpenRouteService calcula rutas y direcciones, pero no da imágenes del mapa.
+
+## Avisos de empresas por aprobar (18/12)
+
+- Al registrarse una empresa o un proveedor, y al pedir vender después, reciben una alerta todos los trabajadores que pueden aprobarla (permiso `empresas` para editar), no un departamento: ventas y administración tienen ese permiso y una alerta solo va a uno. Igual con las solicitudes de puntos de recogida y el permiso `puntos`. Es de tipo `cambio_datos` porque el ENUM de alerta no tiene otro mejor y no se toca el esquema.
+- El panel del día cuenta las empresas por aprobar, así que no se pierden aunque alguien marque la alerta como leída.
+- Una empresa que no pide vender también se aprueba en «Empresas vendedoras»: se une a su empresa colaboradora, que antes solo se hacía con `vincular-empresa`. No se puede rechazar, porque no hay dónde guardarlo; si no es de fiar, se da de baja en Empresas.
+
+## Envíos a cuenta de la empresa (18/12)
+
+- Las empresas con cobro acumulado (lo activa la oficina en su ficha, con su día de cobro) pueden contratar envíos sin pagar en el momento. Las demás pagan con tarjeta: si no, cualquiera podría registrarse y enviar sin pagar.
+- El pago se guarda como `transferencia` pendiente con la fecha del próximo día de cobro. La empresa puede adelantarlo con tarjeta cuando quiera; si el banco no acepta la tarjeta, sigue pendiente para su día. Vale también para los pedidos con pago en una fecha.
+- Llegado el día, lo que no se haya pagado con tarjeta se cobra con un recibo en la cuenta de la empresa (apartado siguiente). Sin cuenta, la oficina lo marca como cobrado en Pagos.
+
+## Recibos a las empresas en su cuenta bancaria (18/12)
+
+- El esquema gana `cliente.iban` y `cliente.fecha_mandato` (aprobado por Ricardo). En las bases que ya existen se añaden con `database/domiciliacion.sql`, antes de arrancar la API nueva.
+- La empresa da su IBAN y autoriza el cobro en «Facturas y solicitudes», y lo quita cuando quiera. El IBAN nunca sale entero de la API: solo el país y las cuatro últimas cifras. Va completo únicamente en el fichero para el banco.
+- amaSón no habla con el banco. En Pagos, la oficina prepara el fichero de adeudos SEPA (`pain.008.001.02`, esquema CORE) con un recibo por empresa, y lo sube a la banca electrónica. Para quitar ese paso haría falta un contrato con el banco.
+- Al preparar el fichero los envíos quedan cobrados: así la empresa no los paga además con tarjeta ni salen en otro fichero. Si el banco devuelve un recibo, o el fichero se pierde, «Recibo devuelto» deja pendientes todos sus envíos y entran en el siguiente.
+- No entra un envío cuyo pago con tarjeta se empezó hace menos de una hora.
+- Solo van los envíos a cuenta. Las facturas que hace la oficina se siguen cobrando como antes.
+- El fichero no se ha validado con un banco: pasa primero uno por su validador.
+
+## Archivos: guardado automático y permisos (18/12)
+
+- **Lo que se genera se guarda solo.** Facturas (PDF), informes (CSV), el fichero de recibos para el banco (XML) y las reclamaciones van a su carpeta sin que nadie haga nada. Los albaranes no, porque no generan fichero.
+- **A qué carpeta.** Se elige en Archivos, «Carpetas automáticas», con el permiso total de documentos. Se guarda en `configuracion` (`archivos_factura` = `6|Facturas/2026`); la fila se crea al cambiarla, así que no hay script ni cambios de esquema. Sin elegir, van al departamento que recibe las alertas de facturas (Contabilidad): «Facturas», «Informes» y «Recibos del banco». Las reclamaciones van siempre al departamento que las resuelve, en «Reclamaciones». Si se renombra la carpeta, el destino cambia con ella.
+- **Lo guarda la aplicación, no la persona.** Quien hace una factura no necesita entrar en Contabilidad para que su PDF llegue allí. Elegir otra carpeta a mano sí pide poder editar en ella.
+- **Si el FTP falla,** la factura, el informe o los recibos no se deshacen. La ficha de la factura dice dónde está su PDF, o que no está y deja guardarlo.
+- **Versiones.** Una factura anulada guarda su PDF con «ANULADA» como versión nueva, allí donde esté el documento aunque lo hayan movido. Cada versión se descarga con su número y con la extensión que tenía entonces. Si al mover un documento falla algo a medias, los ficheros vuelven a su sitio.
+- **Facturas anteriores.** No se guardan solas las que ya existían; se puede hacer desde su ficha.
+- **Adjuntos del correo.** En un correo abierto, cada adjunto se puede guardar en Archivos, en una carpeta que ya existe o en una nueva. Los de remitentes sin aprobar no. Si ya hay otro archivo distinto con ese nombre se guarda como «nombre (2)», y si es el mismo no se repite.
+- **Compartir.** El departamento que lleva un documento lo comparte con otro para verlo o también para subir versiones. Quien lo recibe no puede moverlo, eliminarlo ni compartirlo. Antes el nivel no se miraba y con «leer» se podía cambiar o eliminar.
+- **Corregido.** Quien no tenía departamento veía los documentos compartidos con cualquier persona concreta.
+- No se pueden compartir carpetas enteras: no hay tabla para eso.

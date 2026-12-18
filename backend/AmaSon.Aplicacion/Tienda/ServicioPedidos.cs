@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text.Json;
 using AmaSon.Aplicacion.Administracion;
 using AmaSon.Aplicacion.Comun;
 using AmaSon.Dominio.Entidades;
@@ -95,8 +96,9 @@ public sealed class ServicioPedidos(
             formulario = await IniciarPagoAsync(pagoAhora, pedido.IdPedido, ct);
         else
         {
-            // Sin pago con tarjeta en el momento, logística ya puede prepararlo
+            // Sin pago con tarjeta en el momento, logística ya puede prepararlo y la empresa que vende ya sabe que tiene una venta
             await AvisarLogisticaAsync(pedido.IdPedido, ct);
+            await AvisosEmpresa.VentaAsync(bd, pedido.IdPedido, ct);
             await bd.SaveChangesAsync(ct);
         }
         if (transaccion is not null) await transaccion.CommitAsync(ct);
@@ -264,17 +266,23 @@ public sealed class ServicioPedidos(
         var idPedido = t.IdPagoNavigation.IdPedido ?? 0;
         if (t.Estado == "iniciada")
         {
+            // La venta se avisa con el primer pago del pedido, no con cada plazo
+            var primerPago = !await bd.Pago.AnyAsync(x => x.IdPedido == idPedido && x.Estado == "pagado" && x.IdPago != t.IdPago, ct);
             t.Estado = r.Autorizada ? "autorizada" : "denegada";
             t.CodigoRespuesta = r.CodigoRespuesta;
             t.CodigoAutorizacion = r.CodigoAutorizacion;
             t.DatosRespuesta = r.Json;
-            t.IdPagoNavigation.Estado = r.Autorizada ? "pagado" : "fallido";
+            // Un pago a cuenta que la empresa adelanta con tarjeta: si el banco no lo acepta, sigue pendiente para su día de cobro
+            var aCuenta = t.IdPagoNavigation.Metodo == "transferencia";
+            t.IdPagoNavigation.Estado = r.Autorizada ? "pagado" : aCuenta ? "pendiente" : "fallido";
+            if (r.Autorizada) t.IdPagoNavigation.Metodo = "tarjeta";
             t.IdPagoNavigation.ReferenciaRedsys = r.Orden;
             t.IdPagoNavigation.Fecha = DateTime.Now;
             // Un envío pagado queda confirmado: no hay stock que revisar y ya puede entrar en una ruta
             if (r.Autorizada && await bd.Pedido.FirstOrDefaultAsync(x => x.IdPedido == idPedido && x.Tipo == "envio" && x.Estado == "pendiente", ct) is { } envio)
                 envio.Estado = "en_curso";
-            if (r.Autorizada) await AvisarLogisticaAsync(idPedido, ct);
+            if (r.Autorizada && !aCuenta) await AvisarLogisticaAsync(idPedido, ct);   // a cuenta ya se avisó al crearlo
+            if (r.Autorizada && !aCuenta && primerPago) await AvisosEmpresa.VentaAsync(bd, idPedido, ct);
             await bd.SaveChangesAsync(ct);
             if (r.Autorizada) await Cobros.CerrarFacturaSiPagadaAsync(bd, idPedido, ct);
         }
@@ -286,21 +294,31 @@ public sealed class ServicioPedidos(
     }
 
     /// <summary>Aviso a logística de que el pedido ya se puede preparar (PB-72). No guarda: lo hace quien llama.</summary>
-    private Task AvisarLogisticaAsync(int idPedido, CancellationToken ct) => Logistica.AvisoLogistica.PedidoListoAsync(bd, idPedido, ct);
+    internal Task AvisarLogisticaAsync(int idPedido, CancellationToken ct) => Logistica.AvisoLogistica.PedidoListoAsync(bd, idPedido, ct);
 
     public async Task<List<PedidoResumen>> MisPedidosAsync(int idUsuario, CancellationToken ct = default)
     {
         var c = await ClienteAsync(idUsuario, ct);
         var pedidos = await Pedidos().Where(x => x.IdCliente == c.IdCliente).OrderByDescending(x => x.Fecha).ToListAsync(ct);
-        return pedidos.Select(Resumen).ToList();
+        var cancelables = await EnviosCancelablesAsync(pedidos.Select(x => x.IdPedido).ToList(), ct);
+        return pedidos.Select(x => Resumen(x, cancelables.Contains(x.IdPedido))).ToList();
     }
+
+    /// <summary>De esos pedidos, los envíos ya en marcha que aún se pueden cancelar: ningún paquete ha salido y nada se ha cobrado en un recibo.</summary>
+    private async Task<HashSet<int>> EnviosCancelablesAsync(List<int> ids, CancellationToken ct) =>
+        (await bd.Pedido.AsNoTracking()
+            .Where(p => ids.Contains(p.IdPedido) && p.Tipo == "envio" && p.Estado == "en_curso"
+                        && p.Paquete.Any() && p.Paquete.All(q => q.Estado == "en_preparacion")
+                        && !p.Pago.Any(pg => pg.Estado == "pagado" && pg.Metodo != "tarjeta"))
+            .Select(p => p.IdPedido).ToListAsync(ct)).ToHashSet();
 
     public async Task<PedidoDetalle> DetalleAsync(int idUsuario, int idPedido, CancellationToken ct = default)
     {
         var pedido = await MiPedidoAsync(idUsuario, idPedido, ct);
         var paquetes = await bd.Paquete.AsNoTracking().Where(x => x.IdPedido == idPedido).Include(x => x.IdPuntoNavigation)
             .Include(x => x.Devolucion).ThenInclude(d => d.IdPuntoNavigation).ToListAsync(ct);
-        return new PedidoDetalle(Resumen(pedido), pedido.Subtotal, pedido.CosteEnvio, pedido.Impuestos,
+        var cancelable = (await EnviosCancelablesAsync([idPedido], ct)).Count > 0;
+        return new PedidoDetalle(Resumen(pedido, cancelable), pedido.Subtotal, pedido.CosteEnvio, pedido.Impuestos,
             pedido.LineaPedido.Select(l =>
             {
                 var precio = ServicioCatalogo.ConIva(l.PrecioUnitario, l.IdProductoNavigation.IvaPorcentaje);
@@ -356,13 +374,39 @@ public sealed class ServicioPedidos(
     /// El cliente cancela un pedido que todavía no se ha preparado. Lo pagado con tarjeta se devuelve por REDSYS;
     /// si REDSYS no lo devuelve, el pedido no se cancela.
     /// </summary>
+    /// <summary>
+    /// Cancela un pedido propio mientras está pendiente. Un envío ya pagado o cargado a la cuenta de la empresa también,
+    /// mientras ningún paquete haya salido (siguen en preparación: el repartidor aún no lo ha recogido ni cargado).
+    /// Lo pagado con tarjeta se devuelve y lo que iba a la cuenta deja de cobrarse.
+    /// </summary>
     public async Task CancelarAsync(int idUsuario, int idPedido, CancellationToken ct = default)
     {
         var pedido = await MiPedidoAsync(idUsuario, idPedido, ct);
-        if (pedido.Estado != "pendiente")
-            throw new ExcepcionNegocio(409, pedido.Estado == "cancelado"
-                ? "Este pedido ya está cancelado."
-                : "Este pedido ya se está preparando y no se puede cancelar desde aquí. Si ya lo tienes, puedes pedir una devolución.");
+        if (pedido.Estado == "cancelado") throw new ExcepcionNegocio(409, "Este pedido ya está cancelado.");
+        if (pedido.Estado == "pendiente")
+        {
+            await CancelarPedidoAsync(pedido, idUsuario, ct);
+            return;
+        }
+        if (pedido.Tipo != "envio" || pedido.Estado != "en_curso")
+            throw new ExcepcionNegocio(409, "Este pedido ya se está preparando y no se puede cancelar desde aquí. Si ya lo tienes, puedes pedir una devolución.");
+
+        var paquetes = await bd.Paquete.AsNoTracking().Where(x => x.IdPedido == idPedido)
+            .Select(x => new { x.IdPaquete, x.NumeroSeguimiento, x.Estado, Repartidor = x.IdRutaNavigation != null && x.IdRutaNavigation.Estado == "en_curso" ? (int?)x.IdRutaNavigation.IdRepartidor : null })
+            .ToListAsync(ct);
+        if (paquetes.Any(x => x.Estado != "en_preparacion"))
+            throw new ExcepcionNegocio(409, "El envío ya ha salido: el repartidor lo ha recogido o cargado y no se puede cancelar.");
+        // Solo se devuelve sola la tarjeta; lo cobrado en un recibo del banco lo devuelve la oficina
+        if (pedido.Pago.Any(x => x.Estado == "pagado" && x.Metodo != "tarjeta"))
+            throw new ExcepcionNegocio(409, "Este envío ya se ha cobrado en tu recibo del banco. Para cancelarlo, escríbenos desde Facturas y solicitudes.");
+        // Si su ruta ya ha salido, el repartidor tiene que saber que no pase a recogerlo
+        foreach (var x in paquetes.Where(x => x.Repartidor is not null))
+            bd.Alerta.Add(new Alerta
+            {
+                IdUsuario = x.Repartidor, Tipo = "pedido_cancelado", IdPaquete = x.IdPaquete, Fecha = DateTime.Now,
+                ClaveTexto = "alerta.paquete_cancelado_recogida", Parametros = JsonSerializer.Serialize(new { numero = x.NumeroSeguimiento }),
+                Mensaje = $"Envío {x.NumeroSeguimiento} cancelado: si no lo has recogido, ya no pases a por él.",
+            });
         await CancelarPedidoAsync(pedido, idUsuario, ct);
     }
 
@@ -471,19 +515,24 @@ public sealed class ServicioPedidos(
         return redsys.FormularioPago(t.DsOrder, pago.Importe, concepto);
     }
 
-    /// <summary>El pago con tarjeta que se puede hacer ahora: el primero sin cobrar cuya fecha ya ha llegado.</summary>
+    /// <summary>
+    /// El pago que se puede hacer ahora con tarjeta: el primero sin cobrar cuya fecha ya ha llegado. Los que se cobran
+    /// por el banco en una fecha se pueden adelantar cuando se quiera.
+    /// </summary>
     internal static Pago? PagoQueToca(IEnumerable<Pago> pagos)
     {
         var hoy = DateOnly.FromDateTime(DateTime.Today);
-        return pagos.Where(x => x.Metodo == "tarjeta" && x.Estado is "pendiente" or "fallido" && (x.FechaPrevista is null || x.FechaPrevista <= hoy))
+        return pagos.Where(x => x.Estado is "pendiente" or "fallido"
+                && (x.Metodo == "transferencia" || (x.Metodo == "tarjeta" && (x.FechaPrevista is null || x.FechaPrevista <= hoy))))
             .OrderBy(x => x.NumeroPlazo ?? 0).ThenBy(x => x.IdPago).FirstOrDefault();
     }
 
-    private static PedidoResumen Resumen(Pedido x)
+    /// <param name="envioCancelable">Un envío en marcha que aún no ha salido (ver <see cref="EnviosCancelablesAsync"/>).</param>
+    private static PedidoResumen Resumen(Pedido x, bool envioCancelable)
     {
         var pagos = x.Pago.ToList();
         return new PedidoResumen(x.IdPedido, x.Fecha, x.Tipo, x.Estado, x.FormaPago, x.Total, x.LineaPedido.Sum(l => l.Cantidad), EstadoPago(x),
-            x.Estado == "pendiente", x.Estado != "cancelado" && PagoQueToca(pagos) is not null);
+            x.Estado == "pendiente" || envioCancelable, x.Estado != "cancelado" && PagoQueToca(pagos) is not null);
     }
 
     internal static string EstadoPago(Pedido x)

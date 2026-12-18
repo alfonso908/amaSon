@@ -37,4 +37,4 @@ public interface IRepartoRepository
     Task<IReadOnlyDictionary<int, PosicionRuta>> PosicionesAsync(CancellationToken cancellationToken);
 }
 
-public sealed record PosicionRuta(double Latitud, double Longitud, double? Rumbo, DateTimeOffset Hora);
+public sealed record PosicionRuta(double Latitud, double Longitud, double? Rumbo, DateTimeOffset Hora, bool Simulada = false);

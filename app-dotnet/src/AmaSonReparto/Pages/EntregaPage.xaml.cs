@@ -95,6 +95,16 @@ public partial class EntregaPage : ContentPage
         });
     }
 
+    private void OnCodigoCambiado(object? sender, TextChangedEventArgs e)
+    {
+        if (_codigoPedido == null || _segundo != null || !EsCliente) return;
+        var texto = e.NewTextValue ?? "";
+        var (limpio, cursor) = ValidadorDni.Editar(e.OldTextValue ?? "", texto);
+        if (limpio == texto) return;
+        CodigoEntry.Text = limpio;
+        CodigoEntry.CursorPosition = cursor;
+    }
+
     private void OnUsarClicked(object? sender, EventArgs e)
     {
         if (!string.IsNullOrWhiteSpace(CodigoEntry.Text)) Usar(CodigoEntry.Text);
@@ -131,7 +141,7 @@ public partial class EntregaPage : ContentPage
             if (CodigoPaquete.Es(texto, _ruta.CodigoPedido, _ruta.Numero)) return;
             if (EsCliente)
             {
-                // El DNI/NIE tiene que ser correcto (letra de control incluida) antes de seguir
+                // El DNI tiene que ser correcto (letra de control incluida) antes de seguir
                 if (ValidadorDni.Error(texto) is { } error)
                 {
                     MostrarError(error);
@@ -176,7 +186,7 @@ public partial class EntregaPage : ContentPage
         }
         else if (_segundo == null && EsCliente)
         {
-            PasoLabel.Text = "2. Escribe el DNI o NIE de quien lo recoge";
+            PasoLabel.Text = "2. Escribe el DNI de quien lo recoge (8 números y una letra)";
             CodigoEntry.Placeholder = "12345678Z";
             CodigoEntry.Keyboard = Keyboard.Text;
             CodigoEntry.Focus();
@@ -195,7 +205,7 @@ public partial class EntregaPage : ContentPage
 
     private void ActualizarConfirmar() =>
         ConfirmarButton.IsEnabled = !_enviando && _codigoPedido != null && _segundo != null
-            && (!EsCliente || Firma.Leer() != null);
+            && (!EsCliente || Firma.TieneFirma);
 
     private void OnFirmaCambiada(object? sender, EventArgs e) => ActualizarConfirmar();
 

@@ -29,6 +29,10 @@ public partial class Cliente
 
     public sbyte? DiaCobro { get; set; }
 
+    public string? Iban { get; set; }
+
+    public DateOnly? FechaMandato { get; set; }
+
     public bool Especial { get; set; }
 
     public bool? Activo { get; set; }

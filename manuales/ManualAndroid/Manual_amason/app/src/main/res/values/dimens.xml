@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tipografía: base 16, interlineado 1,5; h1 36, h2 28, h3 23 -->
+    <dimen name="text_base">16sp</dimen>
+    <dimen name="text_line">24sp</dimen>
+    <dimen name="text_small">14sp</dimen>
+    <dimen name="text_small_line">21sp</dimen>
+    <dimen name="text_h1">36sp</dimen>
+    <dimen name="text_h1_line">44sp</dimen>
+    <dimen name="text_h2">28sp</dimen>
+    <dimen name="text_h2_line">36sp</dimen>
+    <dimen name="text_h3">23sp</dimen>
+    <dimen name="text_h3_line">30sp</dimen>
+
+    <!-- Unos 68 caracteres de Red Hat Display a 16 sp -->
+    <dimen name="paragraph_max_width">600dp</dimen>
+    <!-- Ancho máximo del contenido -->
+    <dimen name="content_max_width">1120dp</dimen>
+
+    <dimen name="control_min_height">48dp</dimen>
+    <dimen name="corner_control">8dp</dimen>
+    <dimen name="corner_card">12dp</dimen>
+    <dimen name="border">1dp</dimen>
+    <dimen name="focus_ring">2dp</dimen>
+    <dimen name="note_stripe">5dp</dimen>
+
+    <dimen name="page_padding">16dp</dimen>
+    <dimen name="card_padding">20dp</dimen>
+    <dimen name="side_menu_width">288dp</dimen>
+    <dimen name="header_height">64dp</dimen>
+</resources>

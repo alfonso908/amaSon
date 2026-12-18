@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Enlaces: foco visible en verde oscuro, fondo suave al pulsar o pasar el ratón -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true">
+        <shape android:shape="rectangle">
+            <corners android:radius="@dimen/corner_control" />
+            <stroke android:width="@dimen/focus_ring" android:color="@color/green_dark" />
+        </shape>
+    </item>
+    <item android:state_pressed="true">
+        <shape android:shape="rectangle">
+            <corners android:radius="@dimen/corner_control" />
+            <solid android:color="@color/white_hover" />
+        </shape>
+    </item>
+    <item android:state_hovered="true">
+        <shape android:shape="rectangle">
+            <corners android:radius="@dimen/corner_control" />
+            <solid android:color="@color/white_hover" />
+        </shape>
+    </item>
+    <item android:drawable="@android:color/transparent" />
+</selector>

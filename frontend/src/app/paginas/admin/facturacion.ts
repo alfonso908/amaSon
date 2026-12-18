@@ -20,6 +20,7 @@ import { DestinoArchivos } from './destino-archivos';
 /** Guarda el PDF de la factura en Archivos y devuelve el aviso para el usuario. */
 async function archivarFactura(http: HttpClient, id: number, destino: DestinoArchivos): Promise<string> {
   const v = destino.valor();
+  if (!v) throw new Error(t('archivos.destino.error'));
   await firstValueFrom(http.post(`/api/admin/facturas/${id}/archivar`, v));
   return v.carpeta ? t('archivos.destino.guardada', { carpeta: v.carpeta }) : t('archivos.destino.guardada_principal');
 }
@@ -77,6 +78,14 @@ export interface PagoAdmin {
   numeroPlazo: number | null;
   fechaPrevista: string | null;
   puedeMarcarCobrado: boolean;
+  puedeDevolver: boolean;
+}
+
+interface RecibosPrevios {
+  empresas: number;
+  envios: number;
+  total: number;
+  sinCuenta: string[];
 }
 
 interface FacturaDetalle {
@@ -90,6 +99,8 @@ interface FacturaDetalle {
   pendiente: number;
   puedeAnular: boolean;
   puedeRegistrarPago: boolean;
+  /** Dónde está su PDF en Archivos; null si no se ha podido guardar. */
+  archivo: { id: number; departamento: string; carpeta: string; version: number } | null;
 }
 
 /** Albaranes: uno por pedido confirmado. Los de pedidos ya entregados se pueden facturar. */
@@ -322,9 +333,12 @@ export class Facturas extends PantallaOficina<PaginaDe<FacturaAdmin>> {
           </div>
         </div>
         @if (puedeArchivar) {
-          <details class="panel archivar">
-            <summary>{{ 'archivos.destino.titulo' | t }}</summary>
-            <p class="secundario">{{ 'archivos.destino.texto' | t }}</p>
+          <details class="panel archivar" [open]="!f.archivo">
+            <summary>
+              @if (f.archivo; as a) { {{ 'archivos.factura.guardada' | t: { donde: a.departamento + ' / ' + (a.carpeta || ('archivos.destino.principal' | t)), version: a.version } }} }
+              @else { {{ 'archivos.factura.sin_guardar' | t }} }
+            </summary>
+            <p class="secundario">{{ 'archivos.factura.texto' | t }}</p>
             <app-destino-archivos #destino id="ficha-destino" />
             <div class="acciones">
               <button type="button" class="boton boton--oscuro" [disabled]="ocupado()" (click)="archivar(f)">{{ 'archivos.destino.guardar' | t }}</button>
@@ -396,6 +410,7 @@ export class Facturas extends PantallaOficina<PaginaDe<FacturaAdmin>> {
     .archivar { display: grid; gap: 0.75rem; }
     .archivar summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 700; color: var(--verde-oscuro); }
     .archivar p { margin: 0; }
+    .archivar .acciones { margin-top: 0.75rem; }
   `,
 })
 export class FacturaFicha extends PantallaOficina<FacturaDetalle> {
@@ -442,7 +457,7 @@ export class FacturaFicha extends PantallaOficina<FacturaDetalle> {
     const destino = this.destino();
     if (!destino) return;
     let aviso = '';
-    if (await this.accion(async () => (aviso = await archivarFactura(this.http, f.resumen.id, destino)), '', false)) this.hecho.set(aviso);
+    if (await this.accion(async () => (aviso = await archivarFactura(this.http, f.resumen.id, destino)), '')) this.hecho.set(aviso);
   }
 
   protected async anular(f: FacturaDetalle): Promise<void> {
@@ -473,6 +488,17 @@ export class FacturaFicha extends PantallaOficina<FacturaDetalle> {
   template: `
     <h1>{{ 'admin.pagos.titulo' | t }}</h1>
     <p class="intro secundario">{{ 'admin.pagos.entrada' | t }}</p>
+    @if (puedeEditar) {
+      <section class="recibos" aria-labelledby="titulo-recibos">
+        <h2 id="titulo-recibos">{{ 'admin.recibos' | t }}</h2>
+        <p class="intro">{{ 'admin.recibos.texto' | t }}</p>
+        <form class="barra" (ngSubmit)="prepararRecibos()" novalidate>
+          <div><label for="r-fecha">{{ 'admin.recibos.fecha' | t }}</label>
+            <input id="r-fecha" name="fecha" type="date" [(ngModel)]="fechaRecibos" /></div>
+          <button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">{{ 'admin.recibos.preparar' | t }}</button>
+        </form>
+      </section>
+    }
     @if (hecho(); as h) {<app-aviso tipo="exito" [titulo]="h" />}
     @if (errorAccion(); as e) {<app-aviso tipo="error" [titulo]="'comun.no_se_ha_podido' | t">{{ e }}</app-aviso>}
     <div class="barra">
@@ -512,7 +538,9 @@ export class FacturaFicha extends PantallaOficina<FacturaDetalle> {
                 <td><app-etiqueta-estado [estado]="p.estado" /></td>
                 <td class="num">{{ p.importe | currency }}</td>
                 <td>@if (p.puedeMarcarCobrado && puedeEditar) {
-                  <button type="button" class="boton" [disabled]="ocupado()" (click)="cobrado(p)">{{ 'admin.pago.marcar_cobrado' | t }}</button>}</td>
+                  <button type="button" class="boton" [disabled]="ocupado()" (click)="cobrado(p)">{{ 'admin.pago.marcar_cobrado' | t }}</button>}
+                  @if (p.puedeDevolver && puedeEditar) {
+                  <button type="button" class="boton" [disabled]="ocupado()" (click)="devuelto(p)">{{ 'admin.recibos.devuelto' | t }}</button>}</td>
               </tr>
             }
           </tbody>
@@ -521,7 +549,7 @@ export class FacturaFicha extends PantallaOficina<FacturaDetalle> {
       <app-paginador [pagina]="datos()?.pagina ?? 1" [paginas]="datos()?.paginas ?? 1" (cambiar)="pagina.set($event); cargar()" />
     </app-estado-vista>
   `,
-  styles: ESTILOS_OFICINA,
+  styles: [ESTILOS_OFICINA, `.recibos { margin-bottom: 1rem; border-bottom: 1px solid var(--borde); } .recibos h2 { margin: 0 0 0.25rem; font-size: var(--t-l); }`],
 })
 export class Pagos extends PantallaOficina<PaginaDe<PagoAdmin>> {
   private readonly confirmacion = inject(Confirmacion);
@@ -533,10 +561,53 @@ export class Pagos extends PantallaOficina<PaginaDe<PagoAdmin>> {
   protected fEstado = '';
   protected fMetodo = '';
   protected fOrigen = '';
+  /** Mañana, en la hora de aquí: el banco necesita al menos un día. */
+  protected fechaRecibos = new Date(Date.now() + 86_400_000).toLocaleDateString('sv');
 
   constructor() {
     super();
     void this.cargar();
+  }
+
+  /** Primero enseña cuánto se va a cobrar; al confirmar, descarga el fichero y los envíos quedan cobrados. */
+  protected async prepararRecibos(): Promise<void> {
+    const fecha = this.fechaRecibos;
+    if (!fecha) {
+      this.errorAccion.set(t('admin.recibos.sin_fecha'));
+      return;
+    }
+    let previo: RecibosPrevios | undefined;
+    const leido = await this.accion(async () => {
+      previo = await firstValueFrom(this.http.get<RecibosPrevios>('/api/admin/recibos', { params: { fecha } }));
+    }, '', false);
+    if (!leido || !previo) return;
+    const sinCuenta = previo.sinCuenta.length ? ' ' + t('admin.recibos.sin_cuenta', { empresas: previo.sinCuenta.join(', ') }) : '';
+    if (!previo.envios) {
+      this.errorAccion.set(t('admin.recibos.ninguno') + sinCuenta);
+      return;
+    }
+    const si = await this.confirmacion.preguntar({
+      titulo: t('admin.recibos.preparar'),
+      mensaje: t('admin.recibos.mensaje', { total: previo.total.toFixed(2), empresas: previo.empresas, envios: previo.envios }) + sinCuenta,
+      confirmar: t('admin.recibos.preparar'),
+    });
+    if (!si) return;
+    await this.accion(async () => {
+      const f = await firstValueFrom(this.http.post<{ nombre: string; xml: string }>('/api/admin/recibos', { fecha }));
+      const url = URL.createObjectURL(new Blob([f.xml], { type: 'application/xml' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = f.nombre;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }, t('admin.recibos.hecho'));
+  }
+
+  protected async devuelto(p: PagoAdmin): Promise<void> {
+    const si = await this.confirmacion.preguntar({
+      titulo: t('admin.recibos.devuelto'), mensaje: t('admin.recibos.devuelto.mensaje', { cliente: p.cliente ?? '' }), confirmar: t('admin.recibos.devuelto'), peligro: true,
+    });
+    if (si) await this.accion(() => firstValueFrom(this.http.post(`/api/admin/pagos/${p.id}/devuelto`, {})), t('admin.recibos.devuelto.hecho'));
   }
 
   protected url(): string {
@@ -829,8 +900,9 @@ interface LineaManual {
       @if (puedeArchivar) {
         <fieldset class="guardar">
           <legend class="solo-lectores">{{ 'archivos.destino.titulo' | t }}</legend>
-          <label class="casilla"><input type="checkbox" name="archivar" [(ngModel)]="archivar" /> {{ 'archivos.destino.al_crear' | t }}</label>
-          @if (archivar) {<app-destino-archivos #destino id="fm-destino" />}
+          <p class="secundario">{{ 'archivos.factura.sola' | t }}</p>
+          <label class="casilla"><input type="checkbox" name="otraCarpeta" [(ngModel)]="otraCarpeta" /> {{ 'archivos.factura.otra' | t }}</label>
+          @if (otraCarpeta) {<app-destino-archivos #destino id="fm-destino" />}
         </fieldset>
       }
       <p class="total">{{ 'factura_manual.total' | t: { base: (base() | currency) ?? '', total: (total() | currency) ?? '' } }}</p>
@@ -872,7 +944,7 @@ export class FacturaManual {
   private espera?: ReturnType<typeof setTimeout>;
   protected readonly puedeArchivar = inject(SesionServicio).tienePermiso('documentos', 'editar');
   private readonly destino = viewChild<DestinoArchivos>('destino');
-  protected archivar = this.puedeArchivar;
+  protected otraCarpeta = false;
   protected texto = '';
   protected readonly errores = new Errores();
   protected formaPago = 'efectivo';
@@ -983,18 +1055,10 @@ export class FacturaManual {
     try {
       const r = await firstValueFrom(this.http.post<Creado>('/api/admin/facturas/manual', {
         idCliente: c.id, formaPago: this.formaPago, observaciones: this.observaciones, lineas,
+        archivo: this.otraCarpeta ? this.destino()?.valor() : null,
       }));
-      // La factura ya está hecha: si no se puede guardar en Archivos, se avisa en su ficha y se puede repetir allí
-      const destino = this.archivar ? this.destino() : undefined;
-      let state: { hecho?: string; error?: string } = {};
-      if (destino) {
-        try {
-          state = { hecho: await archivarFactura(this.http, r.id, destino) };
-        } catch (e) {
-          state = { error: t('archivos.destino.fallo', { motivo: mensajeDeError(e) }) };
-        }
-      }
-      await this.router.navigate(['/admin/facturas', r.id], { state });
+      // La ficha dice en qué carpeta ha quedado el PDF, o deja guardarlo si no se ha podido
+      await this.router.navigate(['/admin/facturas', r.id]);
     } catch (e) {
       this.errorAccion.set(mensajeDeError(e));
     } finally {

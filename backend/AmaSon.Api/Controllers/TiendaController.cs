@@ -22,7 +22,7 @@ public sealed class TiendaController(ServicioCatalogo catalogo, ServicioCarrito 
 
     [HttpGet("categorias")]
     [AllowAnonymous]
-    public Task<List<CategoriaTienda>> Categorias(CancellationToken ct) => catalogo.CategoriasAsync(ct);
+    public Task<List<CategoriaTienda>> Categorias([FromQuery] int? proveedor, CancellationToken ct) => catalogo.CategoriasAsync(proveedor, ct);
 
     [HttpGet("productos")]
     [AllowAnonymous]
@@ -31,12 +31,6 @@ public sealed class TiendaController(ServicioCatalogo catalogo, ServicioCarrito 
     [HttpGet("productos/{id:int}")]
     [AllowAnonymous]
     public Task<FichaProducto> Producto(int id, CancellationToken ct) => catalogo.FichaAsync(id, User.IdUsuario(), ct);
-
-    /// <summary>El producto en 3D, generado de sus fotos (delante, detrás, arriba y abajo) y sus medidas.</summary>
-    [HttpGet("productos/{id:int}/modelo")]
-    [AllowAnonymous]
-    [SinCajaNegra]
-    public Task<ModeloProducto> Modelo(int id, [FromServices] ServicioModelos3d modelos, CancellationToken ct) => modelos.ModeloAsync(id, ct);
 
     [HttpPut("productos/{id:int}/resena")]
     [Authorize]
@@ -153,5 +147,36 @@ public sealed class TiendaController(ServicioCatalogo catalogo, ServicioCarrito 
     {
         await pedidos.RegistrarRespuestaAsync(p.Ds_SignatureVersion, p.Ds_MerchantParameters, p.Ds_Signature, ct);
         return Ok();
+    }
+}
+
+/// <summary>Los avisos de la propia cuenta (clientes y empresas): sus envíos, sus productos y su solicitud para vender.</summary>
+[ApiController]
+[Route("api/avisos")]
+[Authorize]
+public sealed class AvisosController(ServicioAvisos avisos) : ControllerBase
+{
+    private int Yo => User.IdUsuario()!.Value;
+
+    [HttpGet]
+    public Task<Aplicacion.Administracion.PaginaDe<Aplicacion.Administracion.AlertaVista>> Listar([FromQuery] bool sinLeer, [FromQuery] int pagina, CancellationToken ct) =>
+        avisos.ListarAsync(Yo, sinLeer, pagina, ct);
+
+    /// <summary>Cuántos quedan por leer, para el número del menú.</summary>
+    [HttpGet("sin-leer")]
+    public async Task<object> SinLeer(CancellationToken ct) => new { total = await avisos.SinLeerAsync(Yo, ct) };
+
+    [HttpPut("{id:int}/leida")]
+    public async Task<IActionResult> Leida(int id, PeticionLeida p, CancellationToken ct)
+    {
+        await avisos.MarcarLeidaAsync(Yo, id, p.Leida, ct);
+        return NoContent();
+    }
+
+    [HttpPut("leidas")]
+    public async Task<IActionResult> TodasLeidas(CancellationToken ct)
+    {
+        await avisos.MarcarTodasLeidasAsync(Yo, ct);
+        return NoContent();
     }
 }

@@ -91,6 +91,30 @@ Verificar(!nav.Actualizar(40, -3.1).HayQueRecalcular && !nav.Actualizar(40, -3.1
 Verificar(nav.Actualizar(40.01, -3).HaLlegado, "Llegada");
 Verificar(Navegacion.NivelZoom(1200, 0) == 15 && Navegacion.NivelZoom(80, 15) == 18
     && Navegacion.NivelZoom(115, 18) == 18 && Navegacion.NivelZoom(150, 18) == 17, "Zoom y margen de giro");
+Verificar(ValidadorDni.FiltrarEntrada("a12.345 6789-zEXTRA") == "12345678Z"
+    && ValidadorDni.FiltrarEntrada("1234567890") == "12345678", "Filtrado y pegado DNI");
+Verificar(!ValidadorDni.EsValido("X1234567L") && !ValidadorDni.EsValido("12345678-Z")
+    && ValidadorDni.EsValido("00000000t"), "Formato DNI estricto y ceros iniciales");
+Verificar(ValidadorDni.Editar("12345678Z", "129345678Z") == ("12345678Z", 2)
+    && ValidadorDni.Editar("12345678Z", "12345678a") == ("12345678A", 9)
+    && ValidadorDni.Editar("12345678Z", "12345678Z0") == ("12345678Z", 9)
+    && ValidadorDni.Editar("1234", "12a34") == ("1234", 2), "Edición intermedia, letra y límite de DNI");
+var demo = new Simulacion();
+var inicioDemo = demo.Paso(nav, .1);
+demo.Desviar = true;
+for (var i = 0; i < 40; i++) demo.Paso(nav, .1);
+var fuera = demo.Paso(nav, .1);
+Verificar(fuera.FueraDeRuta && !fuera.HaLlegado && nav.DistanciaAlTrazado(fuera.Lat, fuera.Lon) > 200
+    && demo.Avance == 6, "Desvío físico sin avanzar por la ruta");
+demo.Desviar = false;
+for (var i = 0; i < 40; i++) demo.Paso(nav, .1);
+var vuelta = demo.Paso(nav, .1);
+Verificar(!vuelta.FueraDeRuta && vuelta.Lat == inicioDemo.Lat && vuelta.Lon == inicioDemo.Lon, "Regreso al punto de salida");
+var aDemo = new PosicionFurgonetaDto(1, "QA", "SIM", 40, -3, 350, DateTimeOffset.UtcNow) { Simulada = true };
+var bDemo = aDemo with { Latitud = 40.002, Rumbo = 10 };
+var medio = Simulacion.Interpolar(aDemo, bDemo, .5);
+Verificar(Math.Abs(medio.Latitud - 40.001) < .000001 && medio.Rumbo == 0
+    && Simulacion.Interpolar(aDemo with { Simulada = false }, bDemo, .5) == bDemo, "Giro corto y separación de GPS");
 var cruce = new Navegacion(new RutaDto { Puntos = [[40,-3], [40.001,-3], [40.002,-3]] });
 Verificar(cruce.Actualizar(40.0015, -3).Tramo == 1, "Corte del trazado en el segundo tramo");
 Verificar(Navegacion.Aproximacion(nav.Actualizar(40.009, -3))

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Enlaces del pie (fondo verde oscuro): el foco se marca en lima para que se vea -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true">
+        <shape android:shape="rectangle">
+            <corners android:radius="@dimen/corner_control" />
+            <stroke android:width="@dimen/focus_ring" android:color="@color/lime" />
+        </shape>
+    </item>
+    <item android:state_pressed="true">
+        <shape android:shape="rectangle">
+            <corners android:radius="@dimen/corner_control" />
+            <solid android:color="@color/green_dark_hover" />
+        </shape>
+    </item>
+    <item android:state_hovered="true">
+        <shape android:shape="rectangle">
+            <corners android:radius="@dimen/corner_control" />
+            <solid android:color="@color/green_dark_hover" />
+        </shape>
+    </item>
+    <item android:drawable="@android:color/transparent" />
+</selector>

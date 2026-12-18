@@ -12,12 +12,12 @@ import { T } from '../../core/textos';
 import { cif, codigoPostal, correo, dni, maximo, obligatorio, telefono, validador } from '../../core/validar';
 import { irAlPrimerError } from '../../ui/error-campo';
 
-type TipoRegistro = 'particular' | 'empresa' | 'punto';
+type TipoRegistro = 'particular' | 'empresa' | 'proveedor' | 'punto';
 
 /** Los textos de cada opción son registro.tipo.<valor> y registro.tipo.<valor>.texto. */
-const OPCIONES: TipoRegistro[] = ['particular', 'empresa', 'punto'];
+const OPCIONES: TipoRegistro[] = ['particular', 'empresa', 'proveedor', 'punto'];
 
-/** Alta de particulares, empresas y solicitudes de punto de recogida. La API valida DNI, CIF y duplicados. */
+/** Alta de particulares, empresas, proveedores (empresas que piden vender en la tienda) y solicitudes de punto de recogida. La API valida DNI, CIF y duplicados. */
 @Component({
   selector: 'app-registro',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -101,15 +101,15 @@ const OPCIONES: TipoRegistro[] = ['particular', 'empresa', 'punto'];
             </div>
           </form>
         } @else {
-          @if (tipo() === 'empresa') {
+          @if (esEmpresa()) {
             <app-aviso tipo="info">
-              <p>{{ 'registro.empresa.aviso' | t }}</p>
+              <p>{{ 'registro.' + tipo() + '.aviso' | t }}</p>
             </app-aviso>
           }
           <form class="formulario" [formGroup]="cliente" (ngSubmit)="enviarCliente()" novalidate>
             <div class="formulario__fila">
-              <app-campo [etiqueta]="(tipo() === 'empresa' ? 'registro.razon_social' : 'perfil.nombre') | t" [control]="cliente.controls.nombre" [enviado]="enviado()">
-                <input formControlName="nombre" [attr.autocomplete]="tipo() === 'empresa' ? 'organization' : 'given-name'" />
+              <app-campo [etiqueta]="(esEmpresa() ? 'registro.razon_social' : 'perfil.nombre') | t" [control]="cliente.controls.nombre" [enviado]="enviado()">
+                <input formControlName="nombre" [attr.autocomplete]="esEmpresa() ? 'organization' : 'given-name'" />
               </app-campo>
               @if (tipo() === 'particular') {
                 <app-campo [etiqueta]="'registro.apellidos' | t" [control]="cliente.controls.apellidos" [enviado]="enviado()">
@@ -117,8 +117,13 @@ const OPCIONES: TipoRegistro[] = ['particular', 'empresa', 'punto'];
                 </app-campo>
               }
             </div>
+            @if (tipo() === 'proveedor') {
+              <app-campo [etiqueta]="'vender.que' | t" [ayuda]="'vender.que.ayuda' | t" [control]="cliente.controls.descripcion" [enviado]="enviado()">
+                <textarea formControlName="descripcion" rows="4"></textarea>
+              </app-campo>
+            }
             <div class="formulario__fila">
-              <app-campo [etiqueta]="(tipo() === 'empresa' ? 'campo.cif' : 'registro.dni') | t" [control]="cliente.controls.nifCif" [enviado]="enviado()">
+              <app-campo [etiqueta]="(esEmpresa() ? 'campo.cif' : 'registro.dni') | t" [control]="cliente.controls.nifCif" [enviado]="enviado()">
                 <input formControlName="nifCif" autocapitalize="characters" />
               </app-campo>
               <app-campo [etiqueta]="'contacto.telefono' | t" [obligatorio]="false" [control]="cliente.controls.telefono" [enviado]="enviado()">
@@ -128,7 +133,7 @@ const OPCIONES: TipoRegistro[] = ['particular', 'empresa', 'punto'];
             <app-campo [etiqueta]="'perfil.correo' | t" [control]="cliente.controls.email" [enviado]="enviado()">
               <input type="email" formControlName="email" autocomplete="email" />
             </app-campo>
-            <app-campo [etiqueta]="'seguimiento.direccion' | t" [ayuda]="'registro.direccion.ayuda' | t" [control]="cliente.controls.direccion" [enviado]="enviado()">
+            <app-campo [etiqueta]="(tipo() === 'proveedor' ? 'vender.almacen' : 'seguimiento.direccion') | t" [ayuda]="(tipo() === 'proveedor' ? 'vender.almacen.ayuda' : 'registro.direccion.ayuda') | t" [control]="cliente.controls.direccion" [enviado]="enviado()">
               <input formControlName="direccion" autocomplete="street-address" />
             </app-campo>
             <div class="formulario__fila">
@@ -171,7 +176,7 @@ const OPCIONES: TipoRegistro[] = ['particular', 'empresa', 'punto'];
     .error { margin: 0; font-size: var(--t-s); color: var(--error); font-weight: 500; }
     .tipos { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); }
     .tipo {
-      position: relative; display: grid; gap: 0.25rem; padding: 1rem 1rem 1rem 3rem; cursor: pointer;
+      position: relative; display: grid; align-content: start; gap: 0.25rem; padding: 1rem 1rem 1rem 3rem; cursor: pointer;
       border: 1px solid #b8c4b5; border-radius: var(--radio-control);
     }
     .tipo input { position: absolute; left: 1rem; top: 1.125rem; }
@@ -194,7 +199,7 @@ export class Registro {
   protected readonly error = signal<string | null>(null);
   protected readonly hecho = signal<string | null>(null);
 
-  private readonly esEmpresa = computed(() => this.tipo() === 'empresa');
+  protected readonly esEmpresa = computed(() => this.tipo() === 'empresa' || this.tipo() === 'proveedor');
 
   protected readonly cliente = this.fb.group({
     nombre: ['', validador(obligatorio, maximo(100))],
@@ -206,6 +211,7 @@ export class Registro {
     ciudad: ['', validador(obligatorio, maximo(100))],
     codigoPostal: ['', validador(obligatorio, codigoPostal)],
     provincia: ['', validador(maximo(100))],
+    descripcion: ['', validador(obligatorio, maximo(1000))],
     password: ['', passwordSegura],
     aceptaPrivacidad: [false, Validators.requiredTrue],
   });
@@ -226,11 +232,14 @@ export class Registro {
   constructor() {
     effect(() => {
       const t = this.tipoInicial();
-      if (t === 'particular' || t === 'empresa' || t === 'punto') this.tipo.set(t);
+      const tipo = OPCIONES.find((o) => o === t);
+      if (tipo) this.tipo.set(tipo);
     });
-    // Las empresas no tienen apellidos
+    // Las empresas no tienen apellidos y solo los proveedores dicen qué quieren vender
     effect(() => {
-      const apellidos = this.cliente.controls.apellidos;
+      const { apellidos, descripcion } = this.cliente.controls;
+      if (this.tipo() === 'proveedor') descripcion.enable();
+      else descripcion.disable();
       if (this.esEmpresa()) apellidos.disable();
       else apellidos.enable();
       this.cliente.controls.nifCif.updateValueAndValidity();   // de particular a empresa cambia de DNI a CIF
@@ -252,6 +261,7 @@ export class Registro {
         apellidos: this.esEmpresa() ? null : v.apellidos,
         telefono: v.telefono || null,
         provincia: v.provincia || null,
+        descripcion: this.tipo() === 'proveedor' ? v.descripcion : null,
       };
     });
   }

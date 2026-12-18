@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cabecera blanca y fija: logotipo a la izquierda, menú y botones ES/EN -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_header"
+    android:gravity="center_vertical"
+    android:minHeight="@dimen/header_height"
+    android:orientation="horizontal"
+    android:paddingStart="@dimen/page_padding"
+    android:paddingEnd="@dimen/page_padding">
+
+    <LinearLayout
+        android:id="@+id/logo"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:background="@drawable/bg_focus_link"
+        android:clickable="true"
+        android:contentDescription="@string/logo_desc"
+        android:focusable="true"
+        android:gravity="center_vertical"
+        android:minHeight="@dimen/control_min_height"
+        android:orientation="horizontal"
+        android:padding="4dp">
+
+        <ImageView
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_logo" />
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:importantForAccessibility="noHideDescendants"
+            android:orientation="vertical">
+
+            <TextView
+                style="@style/Text.Amason"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/cover_brand"
+                android:textColor="@color/green_dark"
+                android:textSize="22sp"
+                android:textStyle="bold"
+                app:lineHeight="26sp" />
+
+            <TextView
+                style="@style/Text.Amason.Secondary"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/header_manual" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <com.google.android.material.button.MaterialButtonToggleGroup
+        android:id="@+id/languageGroup"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:contentDescription="@string/lang_group_desc"
+        app:selectionRequired="true"
+        app:singleSelection="true">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/buttonEs"
+            style="@style/Widget.Amason.Button.Language"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:contentDescription="@string/lang_es_desc"
+            android:text="@string/lang_es" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/buttonEn"
+            style="@style/Widget.Amason.Button.Language"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:contentDescription="@string/lang_en_desc"
+            android:text="@string/lang_en" />
+    </com.google.android.material.button.MaterialButtonToggleGroup>
+</LinearLayout>
