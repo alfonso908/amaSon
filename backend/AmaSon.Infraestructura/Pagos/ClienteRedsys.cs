@@ -51,8 +51,10 @@ public class ClienteRedsys(IOptions<OpcionesRedsys> opciones, HttpClient http)
     private string Clave => Simulado ? ClaveSimulada : O.Clave;
     private string Comercio => Simulado ? "000000000" : O.CodigoComercio;
 
-    public FormularioRedsys FormularioPago(string orden, decimal importe, string descripcion)
+    /// <param name="urlVuelta">Adónde vuelve el navegador al terminar; si es null, la de la configuración (Redsys:UrlVuelta).</param>
+    public FormularioRedsys FormularioPago(string orden, decimal importe, string descripcion, string? urlVuelta = null)
     {
+        var vuelta = urlVuelta ?? O.UrlVuelta;
         var parametros = new Dictionary<string, string>
         {
             ["DS_MERCHANT_AMOUNT"] = Centimos(importe),
@@ -63,8 +65,8 @@ public class ClienteRedsys(IOptions<OpcionesRedsys> opciones, HttpClient http)
             ["DS_MERCHANT_TERMINAL"] = O.Terminal,
             ["DS_MERCHANT_PRODUCTDESCRIPTION"] = descripcion,
             ["DS_MERCHANT_MERCHANTNAME"] = "amaSón",
-            ["DS_MERCHANT_URLOK"] = O.UrlVuelta,
-            ["DS_MERCHANT_URLKO"] = O.UrlVuelta,
+            ["DS_MERCHANT_URLOK"] = vuelta,
+            ["DS_MERCHANT_URLKO"] = vuelta,
             ["DS_MERCHANT_CONSUMERLANGUAGE"] = "001",   // español
         };
         if (!string.IsNullOrWhiteSpace(O.UrlNotificacion))

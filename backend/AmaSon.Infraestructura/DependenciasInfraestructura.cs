@@ -35,6 +35,8 @@ public static class DependenciasInfraestructura
             dp.ProtectKeysWithDpapi();
 
         servicios.Configure<OpcionesCorreo>(config.GetSection("Correo"));
+        servicios.AddHttpContextAccessor();
+        servicios.AddScoped<DireccionWeb>();
         servicios.AddSingleton<EnviadorSmtp>();
         servicios.AddSingleton<LectorImap>();
         servicios.AddSingleton<AlmacenAdjuntos>();

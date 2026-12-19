@@ -263,7 +263,7 @@ Todos tienen la contraseña **`Amason2026!`** (solo para desarrollo). Se entra c
 | POST | `/api/tienda/carrito/fusionar` | Clientes: suma el carrito del navegador al iniciar sesión |
 | GET | `/api/tienda/compra` | Clientes: formas de pago (las especiales solo si están autorizadas) y direcciones |
 | GET, POST | `/api/tienda/pedidos`, `/api/tienda/pedidos/{id}` | Clientes, solo sus pedidos |
-| POST | `/api/tienda/pedidos/{id}/pagar`, `.../cancelar` | Clientes, solo sus pedidos (cancelar: solo pendientes; lo pagado con tarjeta se devuelve) |
+| POST | `/api/tienda/pedidos/{id}/pagar`, `.../cancelar` | Clientes, solo sus pedidos (cancelar: pendientes, y los envíos hasta que el repartidor los recoge; lo pagado con tarjeta se devuelve) |
 | POST | `/api/tienda/redsys/respuesta`, `/api/tienda/redsys/notificacion` | REDSYS (solo vale con la firma buena) |
 | GET | `/api/admin/panel`, `/api/admin/buscar?q=`, `/api/admin/alertas?sinLeer=&todas=&pagina=` | Oficina: cada cifra según los permisos (todas las alertas, con el permiso de alertas) |
 | PUT | `/api/admin/alertas/{id}/leida` | Oficina: sus alertas y las de su departamento |
