@@ -389,3 +389,11 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **Compartir.** El departamento que lleva un documento lo comparte con otro para verlo o también para subir versiones. Quien lo recibe no puede moverlo, eliminarlo ni compartirlo. Antes el nivel no se miraba y con «leer» se podía cambiar o eliminar.
 - **Corregido.** Quien no tenía departamento veía los documentos compartidos con cualquier persona concreta.
 - No se pueden compartir carpetas enteras: no hay tabla para eso.
+
+## Archivos: descargar también guarda (19/12)
+
+- Al descargar una factura o un informe queda además en su carpeta de Archivos. Si ya estaba y su fichero sigue ahí, no se crea otra versión. Si el FTP falla, la descarga sale igual y la web lo avisa. «Guardar solo en Archivos» no descarga nada en el dispositivo.
+- Las carpetas automáticas de facturas, informes y recibos se crean en el FTP al abrir Archivos en su departamento, aunque estén vacías.
+- El orden por defecto es la última modificación: la fecha de la última versión.
+- «Ver» abre PDF, imágenes y texto en otra pestaña. HTML y SVG no, porque pueden llevar código.
+- **Adjuntos que faltaban.** La base es compartida, pero cada uno tiene su FTP: el adjunto se queda en el FTP de quien recibió el correo. Si no está en el propio, se vuelve a leer de Gmail (hace falta `Correo:PasswordApp`) y se guarda. Sin esa contraseña, se explica.

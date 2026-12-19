@@ -8,6 +8,8 @@ public static class ClavesContexto
     public const string IdUsuario = "amason.idUsuario";
     public const string IdAfectado = "amason.idAfectado";
     public const string MensajeError = "amason.mensajeError";
+    /// <summary>En una descarga: "si" o "no" ha quedado guardada también en Archivos.</summary>
+    public const string CabeceraGuardado = "X-Guardado";
 }
 
 public static class Respuestas

@@ -42,7 +42,7 @@ public sealed record BorradorGuardado(int Id, List<DestinatarioComprobado> Desca
 /// </summary>
 public sealed class ServicioCorreo(
     AmasonContext bd, ServicioDestinatarios destinatarios, ServicioPermisos permisos, BuzonEmpresa buzon,
-    EnviadorSmtp smtp, AlmacenAdjuntos almacen, ILogger<ServicioCorreo> log)
+    EnviadorSmtp smtp, AlmacenAdjuntos almacen, LectorImap imap, ILogger<ServicioCorreo> log)
 {
     public static readonly string[] CarpetasRecibidos = ["entrada", "archivados", "papelera"];
     public const long MaxBytesAdjunto = 10 * 1024 * 1024;
@@ -245,14 +245,43 @@ public sealed class ServicioCorreo(
     /// <param name="entregado">Sin los retenidos: lo de un remitente sin aprobar no se guarda en los archivos de todos.</param>
     public async Task<(string Nombre, byte[] Contenido)> AdjuntoAsync(int yo, int id, CancellationToken ct = default, bool entregado = false)
     {
-        var a = await bd.Adjunto.AsNoTracking().FirstOrDefaultAsync(a => a.IdAdjunto == id && (
+        var a = await bd.Adjunto.AsNoTracking().Include(x => x.IdMensajeNavigation).Include(x => x.IdMensajeRetenidoNavigation).FirstOrDefaultAsync(a => a.IdAdjunto == id && (
                     (a.IdMensajeNavigation != null && (a.IdMensajeNavigation.IdRemitente == yo
                         || (!a.IdMensajeNavigation.Borrador && a.IdMensajeNavigation.MensajeDestinatario.Any(d => d.IdUsuario == yo))))
                     || (!entregado && a.IdMensajeRetenidoNavigation != null && a.IdMensajeRetenidoNavigation.IdDestinatario == yo)), ct)
                 ?? throw new ExcepcionNegocio(404, "No se ha encontrado ese adjunto.");
-        var contenido = await almacen.LeerAsync(a.RutaFichero, ct)
-                        ?? throw new ExcepcionNegocio(404, "El fichero de este adjunto ya no está en el servidor.");
-        return (a.NombreFichero, contenido);
+        return (a.NombreFichero, await almacen.LeerAsync(a.RutaFichero, ct) ?? await RecuperarDeGmailAsync(a, ct));
+    }
+
+    /// <summary>
+    /// El fichero no está en este servidor de ficheros: lo recibió otra copia de la API, que comparte la base pero no el FTP.
+    /// Se vuelve a leer del buzón de empresa y se deja guardado para la próxima vez.
+    /// </summary>
+    private async Task<byte[]> RecuperarDeGmailAsync(Adjunto a, CancellationToken ct)
+    {
+        const string falta = "El fichero de este adjunto no está en este servidor de archivos";
+        var messageId = a.IdMensajeNavigation?.MessageId ?? a.IdMensajeRetenidoNavigation?.MessageId
+                        ?? throw new ExcepcionNegocio(404, falta + ".");
+        IReadOnlyList<AdjuntoEntrante> adjuntos;
+        try
+        {
+            var (cuenta, password) = await buzon.ParaGmailAsync(ct);
+            adjuntos = await imap.AdjuntosAsync(cuenta.Email, password, messageId, ct);
+        }
+        catch (ExcepcionNegocio e)
+        {
+            throw new ExcepcionNegocio(404, $"{falta}, y no se ha podido volver a traer de Gmail. {e.Message}");
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            log.LogWarning(e, "No se ha podido recuperar el adjunto {Id} de Gmail", a.IdAdjunto);
+            throw new ExcepcionNegocio(502, $"{falta}, y Gmail no ha respondido. Inténtalo de nuevo en unos minutos.");
+        }
+        var contenido = adjuntos.FirstOrDefault(x => x.Contenido.LongLength == a.TamanoBytes && Path.GetFileName(x.Nombre).StartsWith(a.NombreFichero, StringComparison.Ordinal))?.Contenido
+                        ?? throw new ExcepcionNegocio(404, $"{falta} ni en Gmail.");
+        try { await almacen.ReponerAsync(a.RutaFichero, contenido, ct); }
+        catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning(e, "No se ha podido guardar el adjunto {Id} recuperado", a.IdAdjunto); }
+        return contenido;
     }
 
     /// <summary>

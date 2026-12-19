@@ -2,9 +2,10 @@ import { HttpClient } from '@angular/common/http';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { mensajeDeError } from '../core/errores';
+import { descargar, seVe, verFichero } from '../core/ficheros';
 import { SesionServicio } from '../core/sesion';
 import { T, t } from '../core/textos';
 import { Regla, correo, cuentaAmason, dia, dni, numero, obligatorio, password, periodo, revisar, telefono } from '../core/validar';
@@ -15,17 +16,6 @@ import { EstadoVista } from '../ui/estado-vista';
 import { EtiquetaEstado } from '../ui/etiqueta-estado';
 import { Creado, ESTILOS_OFICINA, PantallaOficina, Paginador } from './admin/comun';
 import { DestinoArchivos, errorCarpeta } from './admin/destino-archivos';
-
-/** Descarga con la sesión puesta: un enlace normal no llevaría el token. */
-async function descargar(http: HttpClient, url: string, nombre: string): Promise<void> {
-  const blob = await firstValueFrom(http.get(url, { responseType: 'blob' }));
-  const enlace = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = enlace;
-  a.download = nombre;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(enlace), 1000);
-}
 
 // ---------------------------------------------------------------------------------------------------------------
 // Documentos
@@ -143,7 +133,7 @@ function clave(f: File): string {
       <div>
         <label for="filtro-orden">{{ 'oficina.documentos.orden' | t }}</label>
         <select id="filtro-orden" name="orden" [(ngModel)]="filtro.orden" (ngModelChange)="cargar()">
-          <option value="fecha">{{ 'oficina.documentos.orden.fecha' | t }}</option>
+          <option value="fecha">{{ 'oficina.documentos.orden.modificado' | t }}</option>
           <option value="nombre">{{ 'oficina.documentos.orden.nombre' | t }}</option>
           <option value="tipo">{{ 'oficina.documentos.orden.tipo' | t }}</option>
         </select>
@@ -294,7 +284,7 @@ function clave(f: File): string {
             <tr>
               <th scope="col">{{ 'oficina.documentos.nombre' | t }}</th><th scope="col">{{ 'oficina.documentos.tipo' | t }}</th>
               <th scope="col">{{ (buscando() ? 'oficina.documentos.donde' : 'oficina.documentos.version') | t }}</th>
-              <th scope="col">{{ 'oficina.documentos.subido' | t }}</th><th scope="col">{{ 'oficina.acciones' | t }}</th>
+              <th scope="col">{{ 'oficina.documentos.modificado' | t }}</th><th scope="col">{{ 'oficina.acciones' | t }}</th>
             </tr>
           </thead>
           <tbody>
@@ -341,9 +331,12 @@ function clave(f: File): string {
                 } @else {
                   <td class="num" [attr.data-etiqueta]="'oficina.documentos.version' | t">{{ d.version }}</td>
                 }
-                <td [attr.data-etiqueta]="'oficina.documentos.subido' | t">{{ d.subidoPor }}, {{ d.fecha | date: 'dd/MM/yyyy HH:mm' }}</td>
+                <td [attr.data-etiqueta]="'oficina.documentos.modificado' | t">{{ d.fecha | date: 'dd/MM/yyyy HH:mm' }}<br /><span class="pequeno secundario">{{ d.subidoPor }}</span></td>
                 <td>
                   <div class="acciones">
+                    @if (seVe('.' + d.extension)) {
+                      <button type="button" class="boton" (click)="ver(d)" [attr.aria-label]="'archivos.ver_de' | t: { nombre: d.nombre }">{{ 'oficina.ver' | t }}</button>
+                    }
                     <button type="button" class="boton" (click)="bajar(d)">{{ 'oficina.descargar' | t }}</button>
                     <button type="button" class="boton" [attr.aria-expanded]="abierto() === d.id" (click)="verHistorial(d)">{{ 'oficina.documentos.historial' | t }}</button>
                     @if (puede('editar') && d.nivel !== 'leer' && !d.eliminado) {
@@ -497,6 +490,7 @@ function clave(f: File): string {
 export class Documentos extends PantallaOficina<DocumentosDe> {
   private readonly sesion = inject(SesionServicio);
   private readonly confirmacion = inject(Confirmacion);
+  protected readonly seVe = seVe;
   protected readonly tipos = TIPOS_DOCUMENTO;
   protected readonly aceptar = EXTENSIONES.map((e) => '.' + e).join(',');
   protected readonly abierto = signal<number | null>(null);
@@ -541,6 +535,9 @@ export class Documentos extends PantallaOficina<DocumentosDe> {
 
   constructor() {
     super();
+    // Desde una factura se llega ya a su carpeta
+    const { departamento, carpeta } = inject(ActivatedRoute).snapshot.queryParams;
+    if (departamento) Object.assign(this.filtro, { departamento: Number(departamento), carpeta: carpeta ?? '' });
     void this.cargar();
   }
 
@@ -868,6 +865,15 @@ export class Documentos extends PantallaOficina<DocumentosDe> {
   }
 
   /** Una versión anterior se baja con su número y con la extensión que tenía entonces. */
+  protected async ver(d: DocumentoVista): Promise<void> {
+    this.errorAccion.set(null);
+    try {
+      await verFichero(this.http, `/api/documentos/${d.id}/fichero`, `${d.nombre}.${d.extension}`);
+    } catch (e) {
+      this.errorAccion.set(mensajeDeError(e));
+    }
+  }
+
   protected async bajar(d: DocumentoVista, v?: VersionVista): Promise<void> {
     this.errorAccion.set(null);
     try {
@@ -1064,8 +1070,11 @@ export class Informes extends PantallaOficina<InformeVista[]> {
 
   protected async csv(i: InformeVista): Promise<void> {
     this.errorAccion.set(null);
+    this.hecho.set(null);
     try {
-      await descargar(this.http, `/api/informes/${i.id}/csv`, `${i.tipo}_${i.desde}_${i.hasta}.csv`);
+      const guardado = await descargar(this.http, `/api/informes/${i.id}/csv`, `${i.tipo}_${i.desde}_${i.hasta}.csv`);
+      if (guardado) this.hecho.set(t('archivos.descargado_y_guardado'));
+      else this.errorAccion.set(t('archivos.descargado_sin_guardar'));
     } catch (e) {
       this.errorAccion.set(mensajeDeError(e));
     }

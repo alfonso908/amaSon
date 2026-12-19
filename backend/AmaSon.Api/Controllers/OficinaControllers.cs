@@ -177,6 +177,7 @@ public sealed class InformesController(ServicioInformes informes, ServicioArchiv
     public async Task<IActionResult> Csv(int id, CancellationToken ct)
     {
         var (datos, nombre) = await informes.CsvAsync(id, ct);
+        Response.Headers[ClavesContexto.CabeceraGuardado] = await archivado.AlDescargarAsync(User.IdUsuario()!.Value, "informe", datos, nombre, CancellationToken.None) ? "si" : "no";
         return File(datos, "text/csv; charset=utf-8", nombre);
     }
 }

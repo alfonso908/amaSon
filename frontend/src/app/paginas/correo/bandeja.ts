@@ -4,6 +4,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { mensajeDeError } from '../../core/errores';
+import { seVe, verFichero } from '../../core/ficheros';
 import { MensajeCorreo, ResumenMensaje } from '../../core/modelos';
 import { Aviso } from '../../ui/aviso';
 import { EstadoVista } from '../../ui/estado-vista';
@@ -147,6 +148,9 @@ const RECIBIDOS = ['entrada', 'archivados', 'papelera'];
                   <ul class="adjuntos">
                     @for (a of m.adjuntos; track a.id) {
                       <li>
+                        @if (seVe(a.nombre)) {
+                          <button type="button" class="boton boton--oscuro" (click)="ver(a.id, a.nombre)" [attr.aria-label]="'archivos.ver_de' | t: { nombre: a.nombre }">{{ 'oficina.ver' | t }}</button>
+                        }
                         <button type="button" class="boton" (click)="descargar(a.id, a.nombre)">
                           {{ 'correo.descargar' | t: { nombre: a.nombre } }} <span class="secundario">({{ tamano(a.tamanoBytes) }})</span>
                         </button>
@@ -390,6 +394,17 @@ export class Bandeja {
       await this.cargar();
     } catch (e) {
       this.errorAccion.set(mensajeDeError(e));
+    }
+  }
+
+  protected readonly seVe = seVe;
+
+  protected async ver(id: number, nombre: string): Promise<void> {
+    this.errorAccion.set(null);
+    try {
+      await verFichero(this.http, `/api/correo/adjuntos/${id}`, nombre);
+    } catch (e) {
+      this.errorAccion.set(mensajeDeError(e, t('correo.error.adjunto')));
     }
   }
 

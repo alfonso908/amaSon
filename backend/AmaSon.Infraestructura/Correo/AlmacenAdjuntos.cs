@@ -42,6 +42,9 @@ public sealed class AlmacenAdjuntos(IConfiguration config) : IAsyncDisposable
         return ruta;
     }
 
+    /// <summary>Vuelve a poner en su sitio un fichero que falta, con la misma ruta.</summary>
+    public Task ReponerAsync(string ruta, byte[] contenido, CancellationToken ct = default) => SubirAsync(new MemoryStream(contenido), Segura(ruta), ct);
+
     /// <summary>El contenido del fichero, o null si ya no está.</summary>
     public async Task<byte[]?> LeerAsync(string ruta, CancellationToken ct = default)
     {

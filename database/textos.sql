@@ -2396,6 +2396,17 @@ INSERT INTO t_texto (clave, pantalla, tipo, es, en) VALUES
     ('correo.adjunto.guardar_aqui', 'correo', 'boton', 'Guardar aquí', 'Save here'),
     ('correo.adjunto.guardado', 'correo', 'mensaje', '«{nombre}» guardado en Archivos, en «{carpeta}».', '"{nombre}" saved to Files, in "{carpeta}".');
 
+-- Ver y guardar lo que se descarga
+INSERT INTO t_texto (clave, pantalla, tipo, es, en) VALUES
+    ('archivos.ver_de', 'oficina_documentos', 'boton', 'Ver {nombre}', 'View {nombre}'),
+    ('archivos.abrir_carpeta', 'admin_facturacion', 'boton', 'Abrir su carpeta', 'Open its folder'),
+    ('archivos.solo', 'admin_facturacion', 'boton', 'Guardar solo en Archivos', 'Save to Files only'),
+    ('archivos.solo_hecho', 'admin_facturacion', 'mensaje', 'Guardado en Archivos. No se ha descargado nada en este dispositivo.', 'Saved to Files. Nothing was downloaded to this device.'),
+    ('archivos.descargado_y_guardado', 'admin_facturacion', 'mensaje', 'Descargado y guardado también en Archivos.', 'Downloaded and also saved to Files.'),
+    ('archivos.descargado_sin_guardar', 'admin_facturacion', 'error', 'Se ha descargado, pero no se ha podido guardar en Archivos: el servidor de ficheros no responde.', 'It was downloaded, but it could not be saved to Files: the file server is not responding.'),
+    ('oficina.documentos.orden.modificado', 'oficina_documentos', 'etiqueta', 'Última modificación', 'Last modified'),
+    ('oficina.documentos.modificado', 'oficina_documentos', 'etiqueta', 'Modificado', 'Modified');
+
 -- Se pasa todo a las tablas de textos
 INSERT IGNORE INTO texto (clave, id_pantalla, tipo)
 SELECT t.clave, p.id_pantalla, t.tipo FROM t_texto t LEFT JOIN pantalla p ON p.codigo = t.pantalla;

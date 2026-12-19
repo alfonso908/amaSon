@@ -1,6 +1,7 @@
 using AmaSon.Api.Middleware;
 using AmaSon.Api.Seguridad;
 using AmaSon.Aplicacion.Administracion;
+using AmaSon.Aplicacion.Comun;
 using AmaSon.Aplicacion.Oficina;
 using AmaSon.Aplicacion.Permisos;
 using Microsoft.AspNetCore.Mvc;
@@ -168,10 +169,11 @@ public sealed class AdminVentasController(ServicioPedidosAdmin pedidos, Servicio
     public async Task<IActionResult> FacturaPdf(int id, CancellationToken ct)
     {
         var (pdf, nombre) = await facturas.PdfAsync(id, ct);
+        Response.Headers[ClavesContexto.CabeceraGuardado] = await archivado.AlDescargarAsync(Yo, "factura", pdf, nombre, CancellationToken.None) ? "si" : "no";
         return File(pdf, "application/pdf", nombre);
     }
 
-    /// <summary>Guarda el PDF de la factura en Archivos, en el departamento y la carpeta elegidos.</summary>
+    /// <summary>Guarda el PDF de la factura solo en Archivos: en el departamento y la carpeta elegidos o, sin elegir, en la de las facturas.</summary>
     [HttpPost("facturas/{id:int}/archivar")]
     [Permiso("facturas")]
     [Permiso("documentos", NivelPermiso.Editar)]
@@ -179,6 +181,12 @@ public sealed class AdminVentasController(ServicioPedidosAdmin pedidos, Servicio
     public async Task<IActionResult> Archivar(int id, PeticionArchivar p, [FromServices] ServicioDocumentos documentos, CancellationToken ct)
     {
         var (pdf, nombre) = await facturas.PdfAsync(id, ct);
+        if (p is { Departamento: null, Carpeta: null })
+        {
+            if (!await archivado.AlDescargarAsync(Yo, "factura", pdf, nombre, CancellationToken.None))
+                throw new ExcepcionNegocio(502, "No se ha podido guardar en Archivos: el servidor de ficheros no responde. Inténtalo de nuevo en unos minutos.");
+            return NoContent();
+        }
         var idDocumento = await documentos.GuardarGeneradoAsync(User.IdUsuario()!.Value, Path.GetFileNameWithoutExtension(nombre), "factura",
             p.Departamento, p.Carpeta, pdf, nombre, ct);
         HttpContext.Items[ClavesContexto.IdAfectado] = (long)idDocumento;

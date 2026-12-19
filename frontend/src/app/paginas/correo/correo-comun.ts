@@ -1,6 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, Injectable, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
+import { descargar } from '../../core/ficheros';
 import { EstadoCorreo } from '../../core/modelos';
 import { T } from '../../core/textos';
 
@@ -39,22 +40,8 @@ export class CorreoServicio {
     this.http.get<EstadoCorreo>('/api/correo/estado').subscribe({ next: (e) => this.estado.set(e), error: () => undefined });
   }
 
-  /** Descarga con la sesión puesta: un enlace normal no llevaría el token. */
-  descargar(id: number, nombre: string): Promise<void> {
-    return new Promise((resolve, reject) =>
-      this.http.get(`/api/correo/adjuntos/${id}`, { responseType: 'blob' }).subscribe({
-        next: (blob) => {
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = nombre;
-          a.click();
-          setTimeout(() => URL.revokeObjectURL(url), 1000);
-          resolve();
-        },
-        error: reject,
-      }),
-    );
+  async descargar(id: number, nombre: string): Promise<void> {
+    await descargar(this.http, `/api/correo/adjuntos/${id}`, nombre);
   }
 }
 

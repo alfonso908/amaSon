@@ -10,6 +10,7 @@ namespace AmaSon.Aplicacion.Oficina;
 
 /// <param name="Carpeta">Dónde está dentro de su departamento ("" es la carpeta principal), como "Facturas/2026".</param>
 /// <param name="Nivel">Hasta dónde llega quien lo pide: "total" en lo de su departamento; en lo compartido, el nivel que le dieron.</param>
+/// <param name="Fecha">La última modificación: cuándo se subió la versión que tiene ahora.</param>
 public sealed record DocumentoVista(
     int Id, string Nombre, string Tipo, int IdDepartamento, string Departamento, string SubidoPor, DateTime Fecha, int Version, bool Eliminado,
     string Carpeta, string Extension, string Nivel);
@@ -98,12 +99,14 @@ public sealed class ServicioDocumentos(AmasonContext bd, AlmacenAdjuntos almacen
         else if (texto is null) docs = docs.Where(d => d.IdDepartamento == dep);
         if (texto is not null) docs = docs.Where(d => d.Nombre.Contains(texto));
         // shortcut: la carpeta se filtra en memoria; vale mientras un departamento tenga unos pocos miles de documentos
-        var lista = (await docs.OrderByDescending(d => d.FechaSubida).Take(2000)
+        // Se ordena por la última modificación: cuándo se subió su última versión
+        var lista = (await docs.OrderByDescending(d => d.DocumentoVersion.Max(v => (DateTime?)v.FechaSubida) ?? d.FechaSubida).ThenByDescending(d => d.IdDocumento).Take(2000)
                 .Select(d => new { d.IdDocumento, d.Nombre, d.Tipo, d.IdDepartamento, Dep = d.IdDepartamentoNavigation.Nombre,
-                    Quien = d.SubidoPorNavigation.Nombre + " " + d.SubidoPorNavigation.Apellidos, d.FechaSubida, d.Version, d.Eliminado, d.RutaFichero,
+                    Quien = d.SubidoPorNavigation.Nombre + " " + d.SubidoPorNavigation.Apellidos,
+                    Fecha = d.DocumentoVersion.Max(v => (DateTime?)v.FechaSubida) ?? d.FechaSubida, d.Version, d.Eliminado, d.RutaFichero,
                     Niveles = d.DocumentoPermiso.Where(p => p.IdUsuario == q.Id || (p.IdDepartamento != null && p.IdDepartamento == q.Departamento)).Select(p => p.Nivel).ToList() })
                 .ToListAsync(ct))
-            .Select(d => new DocumentoVista(d.IdDocumento, d.Nombre, d.Tipo, d.IdDepartamento, d.Dep, d.Quien, d.FechaSubida, d.Version, d.Eliminado,
+            .Select(d => new DocumentoVista(d.IdDocumento, d.Nombre, d.Tipo, d.IdDepartamento, d.Dep, d.Quien, d.Fecha, d.Version, d.Eliminado,
                 CarpetaDe(d.RutaFichero, d.IdDepartamento), Extension(d.RutaFichero),
                 NivelesPermiso.Texto(NivelEn(q, d.IdDepartamento, d.Niveles))))
             .Where(d => texto is not null || f.Compartidos || d.Carpeta == carpeta);
@@ -117,7 +120,21 @@ public sealed class ServicioDocumentos(AmasonContext bd, AlmacenAdjuntos almacen
         var departamentos = await bd.Departamento.AsNoTracking()
             .Where(d => q.VeTodos || d.IdDepartamento == q.Departamento)
             .OrderBy(d => d.Nombre).Select(d => new DepartamentoOpcionOficina(d.IdDepartamento, d.Nombre)).ToListAsync(ct);
-        return new DocumentosDe(lista.Take(500).ToList(), departamentos, q.VeTodos, dep, carpeta, await CarpetasAsync(dep, ct));
+        return new DocumentosDe(lista.Take(500).ToList(), departamentos, q.VeTodos, dep, carpeta, await ConLasAutomaticasAsync(dep, ct));
+    }
+
+    /// <summary>Las carpetas del departamento. Si falta una de las automáticas (Facturas, Informes…) se crea aquí: así se ve antes de que llegue nada.</summary>
+    private async Task<List<string>> ConLasAutomaticasAsync(int dep, CancellationToken ct)
+    {
+        var carpetas = await CarpetasAsync(dep, ct);
+        var creada = false;
+        foreach (var d in await ServicioArchivado.DestinosAsync(bd, ct))
+        {
+            if (d.Departamento != dep || d.Carpeta.Length == 0 || carpetas.Contains(d.Carpeta)) continue;
+            await almacen.CrearCarpetaAsync(Ruta(dep, d.Carpeta), ct);
+            creada = true;
+        }
+        return creada ? await CarpetasAsync(dep, ct) : carpetas;
     }
 
     public async Task<int> SubirAsync(int yo, string? nombre, string? tipo, int? departamento, Stream contenido, string fichero, long tamano,

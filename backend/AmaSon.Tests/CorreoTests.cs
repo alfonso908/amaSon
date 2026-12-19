@@ -197,6 +197,37 @@ public class CorreoTests(ApiAmason api) : IClassFixture<ApiAmason>
         await Assert.ThrowsAsync<ExcepcionNegocio>(() => correo.AdjuntoAsync(4, adjunto.Id));
     }
 
+    private sealed class GmailFalso(string pedido, AdjuntoEntrante adjunto)
+        : LectorImap(Microsoft.Extensions.Options.Options.Create(new OpcionesCorreo()))
+    {
+        public override Task<IReadOnlyList<AdjuntoEntrante>> AdjuntosAsync(string cuenta, string passwordApp, string messageId, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<AdjuntoEntrante>>(messageId == pedido ? [new("otro.txt", "nada"u8.ToArray()), adjunto] : []);
+    }
+
+    /// <summary>Lo recibió la API de un compañero: la base es la misma, pero el fichero está en su FTP.</summary>
+    [FactBd]
+    public async Task Un_adjunto_que_no_esta_en_el_servidor_se_vuelve_a_traer_de_gmail()
+    {
+        using var ambito = api.Services.CreateScope();
+        var (bd, correo) = await PrepararAsync(ambito);
+        var almacen = ambito.ServiceProvider.GetRequiredService<AlmacenAdjuntos>();
+        await using var t = await bd.Database.BeginTransactionAsync();
+        var borrador = await correo.GuardarBorradorAsync(2, null, new PeticionCorreo(["carlos@amason.com"], "Con adjunto", "Va el fichero"));
+        var id = (await correo.AdjuntarAsync(2, borrador.Id, "notas.txt", 4, new MemoryStream("hola"u8.ToArray()))).Id;
+        var ruta = (await bd.Adjunto.SingleAsync(a => a.IdAdjunto == id)).RutaFichero;
+        var mensaje = await bd.Mensaje.SingleAsync(m => m.IdMensaje == borrador.Id);
+        (mensaje.Sentido, mensaje.MessageId) = ("saliente", "<prueba@gmail.com>");
+        await bd.SaveChangesAsync();
+        await almacen.BorrarAsync(ruta);
+        bd.ChangeTracker.Clear();
+
+        ServicioCorreo Con(string pedido) => ActivatorUtilities.CreateInstance<ServicioCorreo>(ambito.ServiceProvider, new GmailFalso(pedido, new("notas.txt", "hola"u8.ToArray())));
+        Assert.Equal(404, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => Con("<otro@gmail.com>").AdjuntoAsync(2, id))).Estado);
+        Assert.Equal("hola"u8.ToArray(), (await Con("<prueba@gmail.com>").AdjuntoAsync(2, id)).Contenido);
+        Assert.Equal("hola"u8.ToArray(), await almacen.LeerAsync(ruta));   // y queda en su sitio para la próxima
+        await almacen.BorrarAsync(ruta);
+    }
+
     [FactBd]
     public async Task Lo_que_llega_de_fuera_se_reparte_segun_la_lista_de_confianza()
     {
