@@ -6,13 +6,15 @@ import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { CarritoServicio } from '../../core/carrito';
 import { mensajeDeError } from '../../core/errores';
+import { descargar } from '../../core/ficheros';
 import {
-  FormularioRedsys, OpcionesCompra, PaquetePedido, PedidoCreado, PedidoDetalle, PedidoResumen, PuntoRecogida, ResultadoPago as Resultado, TipoEntrega,
+  DevolucionPedido, FormularioRedsys, OpcionesCompra, PaquetePedido, PedidoCreado, PedidoDetalle, PedidoResumen, PuntoRecogida, ResultadoPago as Resultado, TipoEntrega,
 } from '../../core/modelos';
 import { T, t } from '../../core/textos';
-import { codigoPostal, fecha, obligatorio, revisar, telefono } from '../../core/validar';
+import { codigoPostal, dia, fecha, obligatorio, revisar, telefono } from '../../core/validar';
 import { CampoError, Errores } from '../../ui/error-campo';
 import { Aviso } from '../../ui/aviso';
+import { BarraFases, FaseHecha } from '../../ui/barra-fases';
 import { Confirmacion } from '../../ui/confirmacion';
 import { EstadoVista } from '../../ui/estado-vista';
 import { EtiquetaEstado } from '../../ui/etiqueta-estado';
@@ -436,7 +438,7 @@ export class ResultadoPago {
 @Component({
   selector: 'app-mis-pedidos',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, FormsModule, CurrencyPipe, DatePipe, T, Aviso, CampoError, EstadoVista, EtiquetaEstado, EtiquetaQr],
+  imports: [RouterLink, FormsModule, CurrencyPipe, DatePipe, T, Aviso, BarraFases, CampoError, EstadoVista, EtiquetaEstado, EtiquetaQr],
   template: `
     <div class="contenedor pagina">
       <h1>{{ 'mis_pedidos.titulo' | t }}</h1>
@@ -530,20 +532,46 @@ export class ResultadoPago {
 
                         @if (p.devolucion; as dv) {
                           <p>{{ 'mis_pedidos.devolucion' | t }} <app-etiqueta-estado [estado]="dv.estado" /></p>
-                          <p class="pequeno secundario">{{ 'mis_pedidos.devolucion.pedida' | t: { fecha: (dv.fecha | date: ('formato.fecha' | t)) } }}@if (dv.motivo) { {{ 'mis_pedidos.devolucion.motivo' | t }}: {{ dv.motivo }}}</p>
+                          <app-barra-fases [eventos]="hitos(dv)" [paradas]="paradas(dv)" />
+                          @if (dv.motivo) {<p class="pequeno secundario">{{ 'mis_pedidos.devolucion.motivo' | t }}: {{ dv.motivo }}</p>}
+                          @if (dv.efectivo; as ef) {
+                            <p><strong>{{ 'mis_pedidos.devolucion.efectivo' | t: { importe: (ef.importe | currency) } }}</strong>
+                              @if (ef.punto) { {{ 'mis_pedidos.devolucion.efectivo.punto' | t: { punto: ef.punto } }} }
+                              <a routerLink="/puntos">{{ 'mis_pedidos.devolver.ver_puntos' | t }}</a></p>
+                            <p class="pequeno">{{ 'mis_pedidos.devolucion.efectivo.codigo' | t: { numero: p.numeroSeguimiento } }} <strong class="codigo">{{ ef.codigo }}</strong></p>
+                          } @else {
+                            <p class="pequeno">{{ queToca(dv) }}
+                              @if (dv.estado === 'pendiente' && !dv.punto && !dv.fechaRecogida) {<a routerLink="/puntos">{{ 'mis_pedidos.devolver.ver_puntos' | t }}</a>}</p>
+                          }
                           @if (dv.estado === 'pendiente') {
-                            <p class="pequeno">{{ (dv.punto ? 'mis_pedidos.devolucion.en_punto' : 'mis_pedidos.devolucion.pendiente') | t: { punto: dv.punto } }}</p>
+                            <div><button type="button" class="boton boton--oscuro" [disabled]="ocupado()" (click)="etiqueta(r, p)">{{ 'mis_pedidos.devolucion.etiqueta' | t }}</button></div>
                           }
                         }
-                        @if (p.devolver === 'punto_recogida') {
-                          <p class="pequeno">{{ 'mis_pedidos.devolver.punto' | t }} <a routerLink="/puntos">{{ 'mis_pedidos.devolver.ver_puntos' | t }}</a></p>
-                        }
-                        @if (p.devolver === 'domicilio' && devolviendo() !== p.numeroSeguimiento) {
+                        @if (p.devolver && devolviendo() !== p.numeroSeguimiento) {
                           <div><button type="button" class="boton" (click)="abrirDevolucion(p)">{{ 'mis_pedidos.devolver' | t }}</button></div>
                         }
                         @if (p.devolver === 'domicilio' && devolviendo() === p.numeroSeguimiento) {
                           <form class="devolver" (ngSubmit)="devolver(r, p)">
-                            <p class="pequeno">{{ 'mis_pedidos.devolver.texto' | t: { direccion: p.destino } }}</p>
+                            @if (p.devolver === 'domicilio') {
+                              <fieldset>
+                                <legend>{{ 'mis_pedidos.devolver.como' | t }}</legend>
+                                <label class="opcion"><input type="radio" name="como" value="domicilio" [(ngModel)]="como" /> {{ 'mis_pedidos.devolver.casa' | t: { direccion: p.destino } }}</label>
+                                <label class="opcion"><input type="radio" name="como" value="punto_recogida" [(ngModel)]="como" /> {{ 'mis_pedidos.devolver.llevar' | t }}</label>
+                              </fieldset>
+                              @if (como === 'domicilio') {
+                                <div class="cuando">
+                                  <div><label for="dia-devolucion">{{ 'enviar.dia' | t }}</label>
+                                    <input id="dia-devolucion" name="dia" type="date" required [min]="desde" [max]="hasta" [(ngModel)]="dia" campoError="dia" [errores]="errores" /></div>
+                                  <div><label for="franja-devolucion">{{ 'enviar.franja' | t }}</label>
+                                    <select id="franja-devolucion" name="franja" [(ngModel)]="franja">
+                                      <option value="manana">{{ 'enviar.franja.manana' | t }}</option><option value="tarde">{{ 'enviar.franja.tarde' | t }}</option>
+                                    </select></div>
+                                </div>
+                              }
+                            } @else {
+                              <p class="pequeno">{{ 'mis_pedidos.devolver.solo_punto' | t }} <a routerLink="/puntos">{{ 'mis_pedidos.devolver.ver_puntos' | t }}</a></p>
+                            }
+                            <p class="pequeno">{{ 'mis_pedidos.devolver.despues' | t }}</p>
                             <label for="motivo-devolucion">{{ 'mis_pedidos.devolver.motivo' | t }}</label>
                             <input id="motivo-devolucion" name="motivo" maxlength="255" required autocomplete="off" [(ngModel)]="motivo" campoError="motivo" [errores]="errores" />
                             <div class="acciones">
@@ -617,6 +645,11 @@ export class ResultadoPago {
     .paquete { display: grid; gap: 0.375rem; }
     .devolver { display: grid; gap: 0.5rem; padding: 1rem; border-radius: var(--radio-control); background: var(--verde-claro); }
     .devolver label { font-weight: 500; }
+    .devolver fieldset { border: 0; margin: 0; padding: 0; }
+    .devolver legend { font-weight: 700; padding: 0; }
+    .opcion { display: flex; align-items: center; gap: 0.5rem; min-height: 44px; }
+    .cuando { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 0.75rem; }
+    .cuando > div { display: grid; gap: 0.375rem; align-content: start; }
     .codigo { font-size: var(--t-l); letter-spacing: 0.15em; }
     .volver { display: none; }
     .nada { padding: 2rem 1rem; border: 1px dashed var(--borde); border-radius: var(--radio-panel); text-align: center; }
@@ -647,6 +680,12 @@ export class MisPedidos {
   protected readonly conQr = signal<string | null>(null);
   protected readonly errores = new Errores();
   protected motivo = '';
+  protected como: TipoEntrega = 'domicilio';
+  protected dia = '';
+  protected franja = 'manana';
+  /** Los mismos días que admite la API: desde mañana y dos semanas. */
+  protected readonly desde = dia(1);
+  protected readonly hasta = dia(14);
 
   constructor() {
     void this.cargar();
@@ -694,17 +733,53 @@ export class MisPedidos {
 
   protected abrirDevolucion(p: PaquetePedido): void {
     this.motivo = '';
+    this.como = p.devolver ?? 'punto_recogida';
+    this.dia = this.desde;
+    this.franja = 'manana';
     this.devolviendo.set(p.numeroSeguimiento);
     setTimeout(() => document.getElementById('motivo-devolucion')?.focus());
   }
 
   protected async devolver(r: PedidoResumen, p: PaquetePedido): Promise<void> {
-    if (!this.errores.comprobar({ motivo: this.motivo.trim() ? null : t('mis_pedidos.devolver.falta') })) return;
+    const casa = this.como === 'domicilio';
+    if (!this.errores.comprobar({
+      motivo: this.motivo.trim() ? null : t('mis_pedidos.devolver.falta'),
+      dia: casa ? revisar(this.dia, obligatorio, fecha({ desde: this.desde, hasta: this.hasta })) : null,
+    })) return;
     await this.accion(async () => {
-      await firstValueFrom(this.http.post(`/api/tienda/pedidos/${r.id}/devolucion`, { numeroSeguimiento: p.numeroSeguimiento, motivo: this.motivo }));
-      this.hecho.set(t('mis_pedidos.devolver.hecha', { numero: p.numeroSeguimiento }));
+      await firstValueFrom(this.http.post(`/api/tienda/pedidos/${r.id}/devolucion`, {
+        numeroSeguimiento: p.numeroSeguimiento, motivo: this.motivo, fechaRecogida: casa ? this.dia : null, franjaRecogida: casa ? this.franja : null,
+      }));
+      this.hecho.set(t('mis_pedidos.devolver.pedida', { numero: p.numeroSeguimiento }));
       await this.abrir();
     });
+  }
+
+  protected async etiqueta(r: PedidoResumen, p: PaquetePedido): Promise<void> {
+    await this.accion(async () => {
+      await descargar(this.http, `/api/tienda/pedidos/${r.id}/devolucion/${p.numeroSeguimiento}/etiqueta`, `devolucion_${p.numeroSeguimiento}.pdf`);
+    });
+  }
+
+  /** Las paradas de la vuelta: si la recogen en casa no pasa por un punto. */
+  protected paradas(d: DevolucionPedido): string[] {
+    return ['solicitada', ...(d.punto || !d.fechaRecogida ? ['en_punto'] : []), 'recogida', 'recibida', 'reembolsada'];
+  }
+
+  /** Hasta dónde ha llegado. Solo se guarda la fecha de la solicitud y la del reembolso. */
+  protected hitos(d: DevolucionPedido): FaseHecha[] {
+    const ahora = d.estado === 'pendiente' ? (d.punto ? 'en_punto' : 'solicitada') : d.estado;
+    const hasta = this.paradas(d).slice(0, this.paradas(d).indexOf(ahora) + 1);
+    return hasta.map((estado) => ({ estado, fecha: estado === 'solicitada' ? d.fecha : estado === 'reembolsada' ? (d.fechaReembolso ?? '') : '' }));
+  }
+
+  protected queToca(d: DevolucionPedido): string {
+    if (d.estado === 'recogida') return t('mis_pedidos.devolucion.de_camino');
+    if (d.estado === 'recibida') return t('mis_pedidos.devolucion.comprobando');
+    if (d.estado === 'reembolsada') return t('mis_pedidos.devolucion.reembolsada', { importe: (d.reembolso ?? 0).toLocaleString('es-ES', { style: 'currency', currency: 'EUR' }) });
+    if (d.punto) return t('mis_pedidos.devolucion.en_punto', { punto: d.punto });
+    if (!d.fechaRecogida) return t('mis_pedidos.devolucion.llevar');
+    return t('mis_pedidos.devolucion.recogida', { fecha: new Date(d.fechaRecogida + 'T00:00').toLocaleDateString('es-ES'), franja: t('enviar.franja.' + d.franjaRecogida).toLowerCase() });
   }
 
   protected async cancelar(r: PedidoResumen): Promise<void> {

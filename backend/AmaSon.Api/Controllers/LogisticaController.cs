@@ -10,7 +10,7 @@ public sealed record PeticionSimulador(bool Activo);
 
 [ApiController]
 [Route("api/logistica")]
-public sealed class LogisticaController(ServicioMapa mapa, ServicioSimulador simulador, ServicioRutas rutas) : ControllerBase
+public sealed class LogisticaController(ServicioMapa mapa, ServicioSimulador simulador, ServicioRutas rutas, ServicioDevoluciones devoluciones) : ControllerBase
 {
     private int Yo => User.IdUsuario()!.Value;
 
@@ -19,6 +19,21 @@ public sealed class LogisticaController(ServicioMapa mapa, ServicioSimulador sim
     [Permiso("rutas", NivelPermiso.Leer)]
     public Task<Planificacion> Planificacion([FromQuery] DateOnly? fecha, CancellationToken ct) =>
         rutas.PlanificacionAsync(fecha ?? DateOnly.FromDateTime(DateTime.Now), ct);
+
+    [HttpGet("devoluciones")]
+    [Permiso("rutas", NivelPermiso.Leer)]
+    public Task<List<DevolucionAdmin>> Devoluciones([FromQuery] string? estado, CancellationToken ct) => devoluciones.ListarAsync(estado, ct);
+
+    /// <summary>Cuánto se devolvería y cómo, antes de confirmar.</summary>
+    [HttpGet("devoluciones/{id:int}/reembolso")]
+    [Permiso("rutas", NivelPermiso.Total)]
+    public Task<Reembolso> Reembolso(int id, CancellationToken ct) => devoluciones.CalcularAsync(id, ct);
+
+    /// <summary>El paquete ha vuelto y está bien: se reembolsa. No se deshace: solo quien tiene el control total.</summary>
+    [HttpPost("devoluciones/{id:int}/verificar")]
+    [Accion("verificar_devolucion", "devolucion")]
+    [Permiso("rutas", NivelPermiso.Total)]
+    public Task<Reembolso> Verificar(int id, CancellationToken ct) => devoluciones.VerificarAsync(Yo, id, ct);
 
     [HttpPost("rutas/proponer")]
     [Accion("proponer_rutas", "ruta")]

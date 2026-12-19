@@ -207,7 +207,7 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **El mismo QR.** Se usa siempre `paquete.codigo_qr`: lo enseña el cliente, lo escanea el punto y lo escanea el repartidor, que así la marca como recogida.
 - **Cambio de idea.** Si pidió la recogida en casa y lo lleva a un punto, la devolución pasa al punto, salvo que ya esté en una ruta.
 - **Qué se devuelve.** El paquete entero de una compra ya entregada, una vez. No hay plazo límite, igual que en los puntos.
-- **Pendiente.** El reembolso (`reembolsada`, `importe_reembolso`) no está hecho: la devolución acaba en `recibida`.
+- **Reembolso.** Ver «Devoluciones: recogida, comprobación y reembolso (19/12)», que también cambia cómo se elige la vuelta.
 
 ## Escaparate (PB-67)
 
@@ -397,3 +397,14 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - El orden por defecto es la última modificación: la fecha de la última versión.
 - «Ver» abre PDF, imágenes y texto en otra pestaña. HTML y SVG no, porque pueden llevar código.
 - **Adjuntos que faltaban.** La base es compartida, pero cada uno tiene su FTP: el adjunto se queda en el FTP de quien recibió el correo. Si no está en el propio, se vuelve a leer de Gmail (hace falta `Correo:PasswordApp`) y se guarda. Sin esa contraseña, se explica.
+
+## Devoluciones: recogida, comprobación y reembolso (19/12)
+
+- **Sin cambios de esquema.** La recogida en casa usa `paquete.fecha_recogida` y `franja_recogida`, como un envío contratado. Sin fecha, el cliente lo lleva a un punto. Lo que recibió en un punto solo se devuelve en un punto. Se devuelve el paquete entero.
+- **Rutas.** Entra en las rutas desde el día elegido, con su franja, o cuando un punto ya lo ha recibido.
+- **Etiqueta.** PDF A5 con el mismo QR del paquete. El QR se dibuja con ZXing.Net, dependencia nueva.
+- **Comprobación.** La hace quien tiene el control total de `rutas`. No hay estado «rechazada» en el esquema: si algo está mal no se confirma y se escribe al cliente.
+- **Cuánto.** Con todo el pedido devuelto, todo lo cobrado, envío incluido; con una parte, los productos de ese paquete con IVA. Primero se quita lo que aún se debía, y nunca se devuelve más de lo pagado.
+- **Cómo.** Lo pagado con tarjeta, a la tarjeta por REDSYS. El resto (efectivo y también transferencia), en efectivo en un punto: se propone el más cercano y vale cualquiera. El punto pide el código de 4 cifras, porque el número va en la etiqueta.
+- **Stock.** Vuelve solo lo que sale del almacén de amaSón. Lo que un vendedor envía desde el suyo lo corrige él.
+- **Pendiente.** No hay tabla para devolver al punto el efectivo que adelanta: quién lo pagó queda en la caja negra. No se hace factura rectificativa. El bloqueo contra el doble reembolso vale para una sola API en marcha.

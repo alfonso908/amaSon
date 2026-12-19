@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using AmaSon.Aplicacion.Administracion;
 using AmaSon.Aplicacion.Comun;
+using AmaSon.Aplicacion.Logistica;
 using AmaSon.Dominio.Entidades;
 using AmaSon.Infraestructura.Correo;
 using AmaSon.Infraestructura.Datos;
@@ -36,14 +37,19 @@ public sealed record PedidoResumen(
 
 public sealed record LineaPedidoVista(int IdProducto, string Nombre, int Cantidad, decimal PrecioConIva, decimal ImporteConIva);
 
-public sealed record DevolucionVista(string Estado, DateTime Fecha, string? Motivo, string? Punto);
+/// <param name="FechaRecogida">Cuándo pasa el repartidor por su casa. Sin ella, lo lleva el cliente a un punto.</param>
+/// <param name="Reembolso">Lo que se le devuelve, cuando logística ha comprobado el paquete.</param>
+/// <param name="Efectivo">Lo que tiene todavía por recoger en un punto.</param>
+public sealed record DevolucionVista(string Estado, DateTime Fecha, string? Motivo, string? Punto, DateOnly? FechaRecogida = null,
+    string? FranjaRecogida = null, decimal? Reembolso = null, DateTime? FechaReembolso = null, EfectivoPorRecoger? Efectivo = null);
 
-public sealed record PeticionDevolucion(string? NumeroSeguimiento, string? Motivo);
+/// <param name="FechaRecogida">Con la franja (manana o tarde), si quiere que pasemos a recogerlo. Sin ellas, lo lleva a un punto de recogida.</param>
+public sealed record PeticionDevolucion(string? NumeroSeguimiento, string? Motivo, DateOnly? FechaRecogida = null, string? FranjaRecogida = null);
 
 /// <summary>De un envío contratado: qué es, desde dónde sale y cuándo se recoge. Sin fecha, lo lleva el cliente al almacén.</summary>
 public sealed record OrigenVista(string Contenido, string? Nombre, string Direccion, DateOnly? FechaRecogida, string? FranjaRecogida);
 
-/// <param name="Devolver">Cómo se puede devolver, si se puede: "domicilio" (lo recoge un repartidor) o "punto_recogida" (lo lleva el cliente).</param>
+/// <param name="Devolver">Por dónde lo recibió, si se puede devolver ("domicilio" o "punto_recogida"): es lo que se le propone, pero puede elegir.</param>
 /// <param name="CodigoQr">El QR que nace con el pedido y lo acompaña hasta la entrega (y la devolución). Null si está cancelado o ya devuelto.</param>
 public sealed record PaqueteVista(
     string NumeroSeguimiento, string Estado, string TipoEntrega, string Destino, string? CodigoRecogida, DateTime? FechaEstimada,
@@ -294,10 +300,7 @@ public sealed class ServicioPedidos(
     /// </summary>
     internal async Task AvisarLogisticaAsync(int idPedido, CancellationToken ct)
     {
-        var departamento = await bd.Departamento
-            .Where(d => bd.Configuracion.Any(c => c.Clave == "departamento_alertas_reparto" && c.Valor == d.Nombre))
-            .Select(d => (int?)d.IdDepartamento).FirstOrDefaultAsync(ct);
-        if (departamento is null) return;
+        if (await DepartamentoRepartoAsync(ct) is not { } departamento) return;
         var paquetes = await bd.Paquete.AsNoTracking().Where(x => x.IdPedido == idPedido)
             .Select(x => new { x.IdPaquete, x.NumeroSeguimiento, x.DireccionOrigen, x.CpOrigen }).ToListAsync(ct);
         foreach (var x in paquetes)
@@ -309,6 +312,10 @@ public sealed class ServicioPedidos(
                     : $"Pedido {idPedido}: hay que recoger el paquete {x.NumeroSeguimiento} en {x.DireccionOrigen} ({x.CpOrigen}).",
             });
     }
+
+    private Task<int?> DepartamentoRepartoAsync(CancellationToken ct) => bd.Departamento
+        .Where(d => bd.Configuracion.Any(c => c.Clave == "departamento_alertas_reparto" && c.Valor == d.Nombre))
+        .Select(d => (int?)d.IdDepartamento).FirstOrDefaultAsync(ct);
 
     public async Task<List<PedidoResumen>> MisPedidosAsync(int idUsuario, CancellationToken ct = default)
     {
@@ -332,6 +339,10 @@ public sealed class ServicioPedidos(
         var paquetes = await bd.Paquete.AsNoTracking().Where(x => x.IdPedido == idPedido).Include(x => x.IdPuntoNavigation)
             .Include(x => x.Devolucion).ThenInclude(d => d.IdPuntoNavigation).ToListAsync(ct);
         var cancelable = (await EnviosCancelablesAsync([idPedido], ct)).Count > 0;
+        var efectivo = new Dictionary<int, EfectivoPorRecoger?>();
+        foreach (var x in paquetes)
+            if (x.Devolucion.MaxBy(d => d.IdDevolucion) is { ReembolsadoPor: not null, Estado: "recibida" } d)
+                efectivo[x.IdPaquete] = await ServicioDevoluciones.PorRecogerAsync(bd, x, d, ct);
         return new PedidoDetalle(Resumen(pedido, cancelable), pedido.Subtotal, pedido.CosteEnvio, pedido.Impuestos,
             pedido.LineaPedido.Select(l =>
             {
@@ -345,7 +356,8 @@ public sealed class ServicioPedidos(
                 return new PaqueteVista(x.NumeroSeguimiento, x.Estado, x.TipoEntrega,
                     x.IdPuntoNavigation is { } pt ? $"{pt.NombreComercial}, {pt.Direccion}, {pt.Ciudad}" : $"{x.DireccionDestino} ({x.CpDestino})",
                     x.Estado is "entregado" or "cancelado" or "devuelto" ? null : x.CodigoRecogida, x.FechaEstimada,
-                    devolucion is null ? null : new DevolucionVista(devolucion.Estado, devolucion.FechaSolicitud, devolucion.Motivo, devolucion.IdPuntoNavigation?.NombreComercial),
+                    devolucion is null ? null : new DevolucionVista(devolucion.Estado, devolucion.FechaSolicitud, devolucion.Motivo, devolucion.IdPuntoNavigation?.NombreComercial,
+                        x.FechaRecogida, x.FranjaRecogida, devolucion.ImporteReembolso, devolucion.FechaReembolso, efectivo.GetValueOrDefault(x.IdPaquete)),
                     devolver, x.Estado is "cancelado" or "devuelto" ? null : x.CodigoQr, OrigenDe(x));
             }).ToList(),
             pedido.Pago.OrderBy(x => x.NumeroPlazo ?? 0).ThenBy(x => x.IdPago)
@@ -354,25 +366,36 @@ public sealed class ServicioPedidos(
     }
 
     /// <summary>
-    /// El cliente pide devolver un paquete que recibió en casa: queda pendiente y logística la mete en una ruta, que pasa a
-    /// recogerla por la misma dirección. El paquete conserva su QR. Si lo recogió en un punto, se devuelve llevándolo a un punto.
+    /// El cliente pide devolver un paquete que ha recibido. Como al enviar algo: con día y franja un repartidor pasa por la
+    /// dirección de entrega; sin ellos lo lleva él a cualquier punto de recogida. El paquete conserva su QR.
     /// </summary>
     public async Task<int> SolicitarDevolucionAsync(int idUsuario, int idPedido, PeticionDevolucion p, CancellationToken ct = default)
     {
         var pedido = await MiPedidoAsync(idUsuario, idPedido, ct);
-        var paquete = await bd.Paquete.AsNoTracking().Include(x => x.Devolucion)
+        var paquete = await bd.Paquete.Include(x => x.Devolucion)
                           .FirstOrDefaultAsync(x => x.IdPedido == idPedido && x.NumeroSeguimiento == p.NumeroSeguimiento, ct)
                       ?? throw new ExcepcionNegocio(404, "Ese paquete no es de este pedido.");
         if (paquete.Devolucion.Count > 0) throw new ExcepcionNegocio(409, "Este paquete ya tiene una devolución.");
-        var como = ComoDevolver(pedido, paquete, null)
-                   ?? throw new ExcepcionNegocio(409, "Solo se pueden devolver compras que ya has recibido.");
-        if (como == "punto_recogida")
-            throw new ExcepcionNegocio(409, "Este paquete lo recogiste en un punto. Para devolverlo, llévalo a un punto de recogida con su código QR.");
+        if (ComoDevolver(pedido, paquete, null) is null) throw new ExcepcionNegocio(409, "Solo se pueden devolver compras que ya has recibido.");
         var motivo = Validaciones.Limpio(p.Motivo) ?? throw new ExcepcionNegocio(400, "Escribe el motivo de la devolución.");
         if (motivo.Length > 255) throw new ExcepcionNegocio(400, "El motivo puede tener como mucho 255 caracteres.");
+        var recoger = ServicioEnvios.HayRecogida(p.FechaRecogida, p.FranjaRecogida);
+        // Lo que recibió en un punto no lleva su calle: el repartidor no sabría a dónde ir
+        if (recoger && (string.IsNullOrWhiteSpace(paquete.DireccionDestino) || paquete.TipoEntrega == "punto_recogida"))
+            throw new ExcepcionNegocio(409, "Este paquete lo recogiste en un punto. Para devolverlo, llévalo a un punto de recogida.");
 
         var devolucion = new Devolucion { IdPaquete = paquete.IdPaquete, Motivo = motivo, Estado = "pendiente", FechaSolicitud = DateTime.Now };
         bd.Devolucion.Add(devolucion);
+        paquete.FechaRecogida = p.FechaRecogida;
+        paquete.FranjaRecogida = p.FranjaRecogida;
+        if (await DepartamentoRepartoAsync(ct) is { } logistica)
+            bd.Alerta.Add(new Alerta
+            {
+                IdDepartamento = logistica, Tipo = "cambio_estado_paquete", IdPaquete = paquete.IdPaquete, Fecha = DateTime.Now,
+                Mensaje = recoger
+                    ? $"Devolución del pedido {idPedido}: hay que recoger el paquete {paquete.NumeroSeguimiento} el {p.FechaRecogida:dd/MM/yyyy}."
+                    : $"Devolución del pedido {idPedido}: el cliente llevará el paquete {paquete.NumeroSeguimiento} a un punto de recogida.",
+            });
         await bd.SaveChangesAsync(ct);
         return devolucion.IdDevolucion;
     }
@@ -380,7 +403,7 @@ public sealed class ServicioPedidos(
     internal static OrigenVista? OrigenDe(Paquete p) => p.Contenido is null ? null
         : new(p.Contenido, p.NombreOrigen, $"{p.DireccionOrigen} ({p.CpOrigen})", p.FechaRecogida, p.FranjaRecogida);
 
-    /// <summary>Se devuelve por donde se recibió. Null si no se puede: no está entregado, no es una compra o ya tiene devolución.</summary>
+    /// <summary>Por dónde lo recibió. Null si no se puede: no está entregado, no es una compra o ya tiene devolución.</summary>
     private static string? ComoDevolver(Pedido pedido, Paquete paquete, Devolucion? devolucion) =>
         pedido.Tipo != "compra" || paquete.Estado != "entregado" || devolucion is not null ? null : paquete.EntregadoEn ?? paquete.TipoEntrega;
 

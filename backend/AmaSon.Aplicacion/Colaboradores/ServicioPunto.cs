@@ -24,7 +24,14 @@ public sealed record ResumenPunto(
 /// <param name="Firma">PNG de la firma en pantalla, como data URL.</param>
 public sealed record PeticionEntregaPunto(string? Codigo, string? CodigoRecogida, string? Dni, string? Firma);
 
+/// <param name="Motivo">Solo si el cliente no la había pedido por la web.</param>
 public sealed record PeticionDevolucionPunto(string? Codigo, string? Motivo);
+
+/// <param name="CodigoRecogida">Las 4 cifras que el cliente ve en Mis pedidos.</param>
+/// <param name="Pagar">Sin esto solo dice cuánto es, para preparar el dinero.</param>
+public sealed record PeticionReembolsoPunto(string? Codigo, string? CodigoRecogida, bool Pagar = false);
+
+public sealed record ReembolsoPunto(string Numero, string Cliente, decimal Importe);
 
 /// <summary>
 /// El punto de recogida: entrega los paquetes que esperan en su tienda y recibe devoluciones.
@@ -120,7 +127,7 @@ public sealed class ServicioPunto(AmasonContext bd, AlmacenAdjuntos almacen)
             throw new ExcepcionNegocio(409, "Un repartidor ya tiene previsto recoger este paquete en casa del cliente.");
         if (devolucion is not (null or { IdPunto: null, Estado: "pendiente" }))
             throw new ExcepcionNegocio(409, "Este paquete ya tiene una devolución.");
-        var motivo = Validaciones.Limpio(p.Motivo) ?? throw new ExcepcionNegocio(400, "Escribe el motivo de la devolución.");
+        var motivo = devolucion?.Motivo ?? Validaciones.Limpio(p.Motivo) ?? throw new ExcepcionNegocio(400, "Escribe el motivo de la devolución.");
         if (motivo.Length > 255) throw new ExcepcionNegocio(400, "El motivo puede tener como mucho 255 caracteres.");
 
         await using var transaccion = bd.Database.CurrentTransaction is null ? await bd.Database.BeginTransactionAsync(ct) : null;
@@ -131,6 +138,37 @@ public sealed class ServicioPunto(AmasonContext bd, AlmacenAdjuntos almacen)
         await ComisionAsync(punto, paquete, ct);
         if (transaccion is not null) await transaccion.CommitAsync(ct);
         return devolucion.IdDevolucion;
+    }
+
+    /// <summary>
+    /// El cliente viene a por el dinero de una devolución ya comprobada que no se pagó con tarjeta. Vale cualquier punto.
+    /// El número sale en la etiqueta: lo que demuestra que es él es el código de 4 cifras de sus pedidos.
+    /// </summary>
+    public async Task<ReembolsoPunto> ReembolsarAsync(int yo, PeticionReembolsoPunto p, CancellationToken ct = default)
+    {
+        await PuntoAsync(yo, ct);
+        var paquete = await PaqueteAsync(p.Codigo, ct);
+        if (p.CodigoRecogida?.Trim() != paquete.CodigoRecogida)
+            throw new ExcepcionNegocio(400, "El código no coincide. Pídeselo al cliente: lo tiene en Mis pedidos, en su devolución.");
+        await ServicioDevoluciones.Turno.WaitAsync(ct);
+        try
+        {
+            var pago = await bd.Pago.Include(x => x.IdDevolucionNavigation)
+                           .FirstOrDefaultAsync(x => x.IdDevolucionNavigation!.IdPaquete == paquete.IdPaquete && x.Metodo == "efectivo" && x.Estado == "pendiente", ct)
+                       ?? throw new ExcepcionNegocio(409, "Este paquete no tiene dinero pendiente de recoger.");
+            var vista = new ReembolsoPunto(paquete.NumeroSeguimiento, paquete.NombreDestinatario, pago.Importe);
+            if (!p.Pagar) return vista;
+            pago.Estado = "reembolsado";
+            pago.Fecha = DateTime.Now;
+            pago.IdDevolucionNavigation!.Estado = "reembolsada";
+            pago.IdDevolucionNavigation.FechaReembolso = DateTime.Now;
+            await bd.SaveChangesAsync(CancellationToken.None);
+            return vista;
+        }
+        finally
+        {
+            ServicioDevoluciones.Turno.Release();
+        }
     }
 
     // ---------------------------------------------------------------------

@@ -30,6 +30,7 @@ public static class DependenciasAplicacion
         servicios.AddScoped<Logistica.ServicioMapa>();
         servicios.AddScoped<Logistica.ServicioRutas>();
         servicios.AddScoped<Logistica.ServicioReparto>();
+        servicios.AddScoped<Logistica.ServicioDevoluciones>();
         servicios.AddScoped<Logistica.AvisoPuntoRecogida>();
         servicios.AddScoped<Solicitudes.ServicioSolicitudes>();
         servicios.AddScoped<Colaboradores.ServicioPunto>();

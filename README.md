@@ -229,7 +229,11 @@ Todos tienen la contraseña **`Amason2026!`** (solo para desarrollo). Se entra c
 | GET | `/api/reparto/hoy` | Permiso `reparto` (leer): su ruta de hoy y avisos de cancelados |
 | POST | `/api/reparto/rutas/{id}/empezar`, `.../terminar`, `/api/reparto/escanear`, `/api/reparto/paquetes/{id}/entregar`, `.../incidencia`, `/api/reparto/devoluciones/{id}/recoger`, `/api/reparto/avisos/{id}/leido` | Permiso `reparto` (editar), solo su ruta de hoy |
 | GET, POST | `/api/solicitudes/mias`, `/api/solicitudes` | Con sesión, solo las suyas |
-| POST | `/api/tienda/pedidos/{id}/devolucion` | Cliente con sesión: pide que recojan en su casa un paquete que ya recibió |
+| POST | `/api/tienda/pedidos/{id}/devolucion` | Cliente con sesión: devolver un paquete que ya recibió, con recogida en casa (día y franja) o llevándolo a un punto |
+| GET | `/api/tienda/pedidos/{id}/devolucion/{numero}/etiqueta` | Cliente con sesión: la etiqueta de su devolución en PDF |
+| GET | `/api/logistica/devoluciones`, `.../{id}/reembolso` | Permiso `rutas` (lista: leer; importe: total) |
+| POST | `/api/logistica/devoluciones/{id}/verificar` | Permiso `rutas` (total): da por bueno lo devuelto y lo reembolsa |
+| POST | `/api/punto/reembolsos` | Puntos aprobados: entregar en efectivo el dinero de una devolución, con el código del cliente |
 | GET | `/api/punto` | Puntos de recogida aprobados: paquetes en espera, devoluciones y comisiones de su punto |
 | POST | `/api/punto/entregar`, `/api/punto/devoluciones` | Puntos aprobados, solo paquetes de su punto (entrega con código, DNI y firma) |
 | GET | `/api/empresa/facturas` | Empresas colaboradoras: sus facturas y el próximo cobro acumulado |
@@ -307,6 +311,7 @@ Los datos de prueba tienen las rutas del 11/12/2026: para verlas moverse otro d�
 2. Revisa cada ruta (**Dar por revisada**). Se puede cambiar el repartidor o el vehículo, quitar o añadir paradas, llevar vehículos al taller y cambiar la disponibilidad de los repartidores.
 3. Entra con `pedro.reparto` (mejor en el móvil) en **Reparto**: escanea el QR de cada paquete al cargarlo (o escribe su número), empieza la ruta, entrega con el código de 4 cifras, el DNI y la firma, y termina la ruta.
 4. Con `elena`, **Pruebas de entrega** muestra el DNI, la hora, la firma y el historial de un paquete.
+5. Con `elena`, **Devoluciones** enseña lo que ha vuelto al almacén: al verificarlo se reembolsa a la tarjeta o queda en efectivo para recogerlo en un punto.
 
 La cámara para leer el QR usa `BarcodeDetector` (Chrome en Android) y necesita HTTPS o `localhost`; si no está, se escribe el número.
 

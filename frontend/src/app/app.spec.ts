@@ -379,14 +379,16 @@ describe('Devolución desde Mis pedidos', () => {
     motivo.dispatchEvent(new Event('input'));
     pulsar('mis_pedidos.devolver.enviar');
     const envio = control.expectOne('/api/tienda/pedidos/9/devolucion');
-    expect(envio.request.body).toEqual({ numeroSeguimiento: 'AMS000000050', motivo: 'No es mi talla' });
+    const manana = new Date(Date.now() + 86_400_000).toLocaleDateString('sv');
+    expect(envio.request.body).toEqual({ numeroSeguimiento: 'AMS000000050', motivo: 'No es mi talla', fechaRecogida: manana, franjaRecogida: 'manana' });
     envio.flush({ id: 1 });
     await new Promise((r) => setTimeout(r));
     control.expectOne('/api/tienda/pedidos/9')
-      .flush(pedido({ devolver: null, devolucion: { estado: 'pendiente', fecha: '2026-12-16T10:00:00', motivo: 'No es mi talla', punto: null } }));
+      .flush(pedido({ devolver: null, devolucion: { estado: 'pendiente', fecha: '2026-12-16T10:00:00', motivo: 'No es mi talla', punto: null, fechaRecogida: manana, franjaRecogida: 'manana', reembolso: null, fechaReembolso: null, efectivo: null } }));
     await pintar();
 
-    expect(pagina.textContent).toContain('mis_pedidos.devolucion.pendiente');
+    expect(pagina.textContent).toContain('mis_pedidos.devolucion.recogida');
+    expect(pagina.textContent).toContain('mis_pedidos.devolucion.etiqueta');
     pulsar('mis_pedidos.devolucion.qr');
     f.detectChanges();
     expect(pagina.querySelector('app-etiqueta-qr')).not.toBeNull();

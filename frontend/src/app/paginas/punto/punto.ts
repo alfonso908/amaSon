@@ -9,6 +9,7 @@ import { T, t } from '../../core/textos';
 import { codigoEntrega, dni, obligatorio, revisar } from '../../core/validar';
 import { CampoError, Errores } from '../../ui/error-campo';
 import { Aviso } from '../../ui/aviso';
+import { Confirmacion } from '../../ui/confirmacion';
 import { Escaner } from '../../ui/escaner';
 import { EstadoVista } from '../../ui/estado-vista';
 import { DatosEtiqueta, EtiquetaQr } from '../../ui/etiqueta-qr';
@@ -23,6 +24,7 @@ import { Solicitudes } from '../../ui/solicitudes';
 @Component({
   selector: 'app-punto',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'contenedor pagina' },
   imports: [FormsModule, CurrencyPipe, DatePipe, Aviso, CampoError, Escaner, EstadoVista, EtiquetaQr, EtiquetaEstado, Firma, Solicitudes, T],
   template: `
     <h1>{{ datos()?.nombre ?? ('punto.titulo' | t) }}</h1>
@@ -70,9 +72,26 @@ import { Solicitudes } from '../../ui/solicitudes';
               </div>
               <div class="campo">
                 <label for="dev-motivo">{{ 'punto.devolucion.motivo' | t }}</label>
-                <input id="dev-motivo" name="motivo" [(ngModel)]="devolucion.motivo" maxlength="255" required campoError="motivo" [errores]="errores" />
+                <input id="dev-motivo" name="motivo" [(ngModel)]="devolucion.motivo" maxlength="255" aria-describedby="dev-motivo-ayuda" />
+                <p id="dev-motivo-ayuda" class="pequeno secundario">{{ 'punto.devolucion.motivo.ayuda' | t }}</p>
               </div>
               <div><button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">{{ 'punto.devolucion.recibir' | t }}</button></div>
+            </form>
+          </section>
+
+          <section class="bloque" aria-labelledby="titulo-reembolso">
+            <h2 id="titulo-reembolso">{{ 'punto.reembolso' | t }}</h2>
+            <p class="pequeno secundario">{{ 'punto.reembolso.texto' | t }}</p>
+            <form class="formulario" (ngSubmit)="reembolsar()">
+              <div class="campo">
+                <label for="ree-numero">{{ 'pruebas.numero' | t }}</label>
+                <input id="ree-numero" name="numeroReembolso" [(ngModel)]="reembolso.numero" autocapitalize="characters" autocomplete="off" placeholder="AMS000000001" maxlength="64" required campoError="numeroReembolso" [errores]="errores" />
+              </div>
+              <div class="campo">
+                <label for="ree-codigo">{{ 'punto.reembolso.codigo' | t }}</label>
+                <input id="ree-codigo" name="codigoReembolso" [(ngModel)]="reembolso.codigo" inputmode="numeric" autocomplete="off" maxlength="4" required campoError="codigoReembolso" [errores]="errores" />
+              </div>
+              <div><button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">{{ 'punto.reembolso.ver' | t }}</button></div>
             </form>
           </section>
         </div>
@@ -194,6 +213,8 @@ export class Punto {
   protected readonly errores = new Errores();
   protected entrega = { codigo: '', dni: '' };
   protected devolucion = { numero: '', motivo: '' };
+  protected reembolso = { numero: '', codigo: '' };
+  private readonly confirmacion = inject(Confirmacion);
 
   constructor() {
     this.cargar();
@@ -245,7 +266,7 @@ export class Punto {
   }
 
   protected async recibirDevolucion(): Promise<void> {
-    if (!this.errores.comprobar({ numero: revisar(this.devolucion.numero, obligatorio), motivo: revisar(this.devolucion.motivo, obligatorio) })) return;
+    if (!this.errores.comprobar({ numero: revisar(this.devolucion.numero, obligatorio) })) return;
     const numero = this.devolucion.numero.trim().toUpperCase();
     await this.accion(async () => {
       await firstValueFrom(this.http.post('/api/punto/devoluciones', { codigo: numero, motivo: this.devolucion.motivo }));
@@ -254,13 +275,40 @@ export class Punto {
     });
   }
 
-  private async accion(hacer: () => Promise<string>): Promise<void> {
+  /** Primero se enseña cuánto es; solo al confirmar queda como entregado. */
+  protected async reembolsar(): Promise<void> {
+    const { numero, codigo } = this.reembolso;
+    if (!this.errores.comprobar({ numeroReembolso: revisar(numero, obligatorio), codigoReembolso: revisar(codigo, obligatorio, codigoEntrega) })) return;
+    const pedir = (pagar: boolean) => firstValueFrom(this.http.post<{ numero: string; cliente: string; importe: number }>('/api/punto/reembolsos',
+      { codigo: numero.trim(), codigoRecogida: codigo.trim(), pagar }));
+    const euros = (n: number) => n.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
+    let r: { numero: string; cliente: string; importe: number } | null = null;
+    await this.accion(async () => {
+      r = await pedir(false);
+      return '';
+    }, false);
+    if (!r) return;
+    const { importe, cliente } = r as { importe: number; cliente: string };
+    const ok = await this.confirmacion.preguntar({
+      titulo: t('punto.reembolso.titulo', { importe: euros(importe) }),
+      mensaje: t('punto.reembolso.mensaje', { importe: euros(importe), cliente }),
+      confirmar: t('punto.reembolso.entregado'),
+    });
+    if (!ok) return;
+    await this.accion(async () => {
+      await pedir(true);
+      this.reembolso = { numero: '', codigo: '' };
+      return t('punto.reembolso.hecho', { importe: euros(importe), cliente });
+    });
+  }
+
+  private async accion(hacer: () => Promise<string>, recargar = true): Promise<void> {
     this.ocupado.set(true);
     this.errorAccion.set(null);
     this.hecho.set(null);
     try {
       this.hecho.set(await hacer());
-      this.cargar();
+      if (recargar) this.cargar();
     } catch (e) {
       this.errorAccion.set(mensajeDeError(e));
     } finally {

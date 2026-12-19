@@ -29,7 +29,7 @@ const FASES_PUNTO = ['en_preparacion', 'enviado', 'en_reparto', 'en_punto_recogi
           <span class="nombre">{{ f.nombre }}</span>
           @if (f.fecha) {
             <span class="detalle">{{ f.fecha | date: ('formato.dia_hora' | t) }}@if (f.ciudad) {<br />{{ f.ciudad }}}</span>
-          } @else {
+          } @else if (!f.hecha) {
             <span class="detalle">{{ 'comun.fase.sin_fecha' | t }}</span>
           }
         </li>
@@ -70,10 +70,12 @@ const FASES_PUNTO = ['en_preparacion', 'enviado', 'en_reparto', 'en_punto_recogi
 export class BarraFases {
   readonly eventos = input.required<FaseHecha[]>();
   readonly tipoEntrega = input<string>('domicilio');
+  /** Otras paradas que no son las de un envío (las de una devolución). */
+  readonly paradas = input<string[]>();
 
   protected readonly fases = computed(() => {
     const eventos = this.eventos();
-    const fases = this.tipoEntrega() === 'punto_recogida' ? FASES_PUNTO : FASES;
+    const fases = this.paradas() ?? (this.tipoEntrega() === 'punto_recogida' ? FASES_PUNTO : FASES);
     const ultimaFase = Math.max(...eventos.map((e) => fases.indexOf(e.estado)));
     return fases.map((estado, i) => {
       const evento = [...eventos].reverse().find((e) => e.estado === estado);
