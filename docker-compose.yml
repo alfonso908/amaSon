@@ -39,7 +39,10 @@ services:
       FTP_USER_NAME: ${FTP_USUARIO:?Copia .env.example a .env}
       FTP_USER_PASS: ${FTP_PASSWORD:?Copia .env.example a .env}
       FTP_USER_HOME: /home/ftpusers/amason
-      FTP_PASSIVE_PORTS: "30000:30009"
+      # El servidor admite a la vez la mitad de conexiones que puertos, aunque FTP_MAX_CLIENTS diga más: 60 puertos, 30 conexiones
+      FTP_PASSIVE_PORTS: "30000:30059"
+      FTP_MAX_CLIENTS: "30"
+      FTP_MAX_CONNECTIONS: "30"
       ADDED_FLAGS: "--tls=2"
       TLS_CN: localhost
       TLS_ORG: amason
@@ -47,7 +50,7 @@ services:
       TLS_USE_DSAPRM: "true"
     ports:
       - "2121:21"   # el 21 suele estar ocupado en Windows (FileZilla Server, IIS)
-      - "30000-30009:30000-30009"
+      - "30000-30059:30000-30059"
     volumes:
       - ftp-datos:/home/ftpusers
 

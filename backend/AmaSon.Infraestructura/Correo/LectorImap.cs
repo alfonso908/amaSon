@@ -95,6 +95,7 @@ public class LectorImap(IOptions<OpcionesCorreo> opciones)
         var adjuntos = new List<AdjuntoEntrante>();
         foreach (var parte in m.Attachments.OfType<MimePart>())
         {
+            if (parte.Content is null) continue;   // un adjunto sin contenido no se puede abrir
             using var ms = new MemoryStream();
             await parte.Content.DecodeToAsync(ms, ct);
             adjuntos.Add(new AdjuntoEntrante(parte.FileName ?? "adjunto", ms.ToArray()));

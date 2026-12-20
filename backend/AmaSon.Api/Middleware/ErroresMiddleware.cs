@@ -1,5 +1,6 @@
 using AmaSon.Api.Seguridad;
 using AmaSon.Aplicacion.Comun;
+using AmaSon.Infraestructura.Correo;
 using AmaSon.Infraestructura.Datos;
 using Microsoft.EntityFrameworkCore;
 
@@ -25,6 +26,11 @@ public sealed class ErroresMiddleware(RequestDelegate next, ILogger<ErroresMiddl
         {
             await Respuestas.ErrorAsync(contexto, ex.StatusCode,
                 ex.StatusCode == 413 ? "Lo que envías ocupa demasiado. Un fichero puede tener como mucho 10 MB." : "La petición no es válida.");
+        }
+        catch (AlmacenNoDisponibleException ex)
+        {
+            log.LogError(ex, "El servidor de archivos no responde en {Metodo} {Ruta}", contexto.Request.Method, contexto.Request.Path);
+            await Respuestas.ErrorAsync(contexto, 503, ex.Message);
         }
         catch (Exception ex) when (TraductorErroresBd.Traducir(ex) is { } error)
         {

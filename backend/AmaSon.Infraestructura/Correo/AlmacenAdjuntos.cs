@@ -1,8 +1,15 @@
 using System.Collections.Concurrent;
+using System.Net.Sockets;
+using System.Security.Authentication;
 using FluentFTP;
+using FluentFTP.Exceptions;
 using Microsoft.Extensions.Configuration;
 
 namespace AmaSon.Infraestructura.Correo;
+
+/// <summary>El servidor de archivos no responde o no ha aceptado la operación. El detalle va dentro, para el registro.</summary>
+public sealed class AlmacenNoDisponibleException(Exception? causa = null)
+    : IOException("No se ha podido completar en el servidor de archivos. Inténtalo de nuevo en unos minutos; si sigue igual, avisa a administración.", causa);
 
 /// <summary>
 /// Guarda los adjuntos, los documentos y las firmas en el servidor FTP (Ftp:Servidor), siempre cifrado (FTPS).
@@ -14,6 +21,13 @@ public sealed class AlmacenAdjuntos(IConfiguration config) : IAsyncDisposable
     /// <summary>Conexiones abiertas que se reutilizan: abrir una FTPS nueva (TLS y login) tarda segundos con el servidor remoto.</summary>
     private readonly ConcurrentBag<AsyncFtpClient> libres = new();
     private const int MaximoLibres = 4;
+    private const int IntentosConexion = 4;
+
+    /// <summary>
+    /// Cuántas operaciones van a la vez; las demás esperan su turno. Sin esto, veinte personas subiendo a la vez pasan el límite de
+    /// conexiones del servidor y a casi todas les falla. Debe ser menor que ese límite: cada copia de la API y cada FileZilla gasta las suyas.
+    /// </summary>
+    private readonly SemaphoreSlim turnos = new(Math.Max(1, int.TryParse(config["Ftp:MaximoConexiones"], out var maximo) ? maximo : 4));
 
     /// <summary>Carpetas de cada ruta ya listadas, para no recorrer el FTP en cada carga. Se actualiza al crear o borrar desde aquí.</summary>
     private readonly ConcurrentDictionary<string, (DateTime Hasta, List<string> Carpetas)> carpetas = new();
@@ -116,7 +130,7 @@ public sealed class AlmacenAdjuntos(IConfiguration config) : IAsyncDisposable
         await ConFtpAsync(async ftp =>
         {
             // CreateDirectory devuelve false también cuando ya existe
-            if (!await ftp.CreateDirectory(ruta, true, ct) && !await ftp.DirectoryExists(ruta, ct)) throw new IOException("No se ha podido crear la carpeta en el servidor FTP.");
+            if (!await ftp.CreateDirectory(ruta, true, ct) && !await ftp.DirectoryExists(ruta, ct)) throw new AlmacenNoDisponibleException();
             return true;
         }, ct);
         AnotarCarpeta(ruta, true);
@@ -141,7 +155,7 @@ public sealed class AlmacenAdjuntos(IConfiguration config) : IAsyncDisposable
             return esCarpeta ? await ftp.MoveDirectory(de, a, FtpRemoteExists.NoCheck, ct) : await ftp.MoveFile(de, a, FtpRemoteExists.NoCheck, ct);
         }, ct);
         if (esCarpeta) carpetas.Clear();   // renombrar es raro: se vuelven a listar
-        if (!hecho) throw new IOException("No se ha podido mover en el servidor FTP.");
+        if (!hecho) throw new AlmacenNoDisponibleException();
     }
 
     /// <summary>Borra una carpeta con sus subcarpetas. Quien llama comprueba antes que no queda ningún fichero que se use.</summary>
@@ -189,7 +203,7 @@ public sealed class AlmacenAdjuntos(IConfiguration config) : IAsyncDisposable
             return;
         }
         var estado = await ConFtpAsync(ftp => ftp.UploadStream(contenido, ruta, FtpRemoteExists.Overwrite, createRemoteDir: true, token: ct), ct);
-        if (estado != FtpStatus.Success) throw new IOException("No se ha podido guardar el fichero en el servidor FTP.");
+        if (estado != FtpStatus.Success) throw new AlmacenNoDisponibleException();
     }
 
     /// <summary>
@@ -197,6 +211,24 @@ public sealed class AlmacenAdjuntos(IConfiguration config) : IAsyncDisposable
     /// siguiente; si algo falla se cierra, para no reutilizar una conexión a medias.
     /// </summary>
     private async Task<T> ConFtpAsync<T>(Func<AsyncFtpClient, Task<T>> hacer, CancellationToken ct)
+    {
+        await turnos.WaitAsync(ct);
+        try
+        {
+            return await ConConexionAsync(hacer, ct);
+        }
+        catch (Exception ex) when (ex is FtpException or SocketException or TimeoutException or AuthenticationException
+            || ex is IOException and not AlmacenNoDisponibleException)
+        {
+            throw new AlmacenNoDisponibleException(ex);
+        }
+        finally
+        {
+            turnos.Release();
+        }
+    }
+
+    private async Task<T> ConConexionAsync<T>(Func<AsyncFtpClient, Task<T>> hacer, CancellationToken ct)
     {
         AsyncFtpClient? ftp = null;
         while (ftp is null && libres.TryTake(out var libre))
@@ -241,6 +273,14 @@ public sealed class AlmacenAdjuntos(IConfiguration config) : IAsyncDisposable
         }
     }
 
+    /// <summary>Si ahora mismo se pueden leer y guardar archivos.</summary>
+    public async Task<bool> DisponibleAsync(CancellationToken ct = default)
+    {
+        if (!ConFtp) return true;
+        try { return await ConFtpAsync(_ => Task.FromResult(true), ct); }
+        catch (Exception ex) when (ex is AlmacenNoDisponibleException or OperationCanceledException) { return false; }
+    }
+
     /// <summary>Abre una conexión y la deja libre. Si el FTP no responde, no pasa nada: se intentará al usarlo.</summary>
     public async Task CalentarAsync()
     {
@@ -265,7 +305,20 @@ public sealed class AlmacenAdjuntos(IConfiguration config) : IAsyncDisposable
 
     private string Local(string ruta) => Path.Combine(Base, ruta.Replace('/', Path.DirectorySeparatorChar));
 
+    /// <summary>Conecta. Si el servidor está lleno (421: hay otro programa usándolo), espera un poco y lo vuelve a intentar.</summary>
     private async Task<AsyncFtpClient> ConectarAsync(CancellationToken ct)
+    {
+        for (var intento = 1; ; intento++)
+        {
+            try { return await AbrirAsync(ct); }
+            catch (FtpCommandException ex) when (ex.CompletionCode == "421" && intento < IntentosConexion)
+            {
+                await Task.Delay(250 * intento, ct);
+            }
+        }
+    }
+
+    private async Task<AsyncFtpClient> AbrirAsync(CancellationToken ct)
     {
         var ftp = new AsyncFtpClient(config["Ftp:Servidor"], config["Ftp:Usuario"], config["Ftp:Password"],
             int.TryParse(config["Ftp:Puerto"], out var puerto) ? puerto : 21);
@@ -273,7 +326,15 @@ public sealed class AlmacenAdjuntos(IConfiguration config) : IAsyncDisposable
         ftp.Config.ConnectTimeout = 10_000;
         // shortcut: el servidor de docker usa un certificado hecho por él mismo; con uno real se deja en false
         ftp.Config.ValidateAnyCertificate = config["Ftp:CertificadoPropio"] == "true";
-        await ftp.Connect(ct);
-        return ftp;
+        try
+        {
+            await ftp.Connect(ct);
+            return ftp;
+        }
+        catch
+        {
+            await ftp.DisposeAsync();
+            throw;
+        }
     }
 }

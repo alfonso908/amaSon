@@ -78,6 +78,18 @@ app.UseAuthorization();
 app.MapControllers();
 // Para ver en el navegador que la API está encendida; todo lo demás va en /api
 app.MapGet("/", () => Results.Text("API de amaSón funcionando. La web está en http://localhost:4200 y las rutas de la API empiezan por /api.", "text/plain; charset=utf-8"));
+// Para vigilar si el servicio está disponible: 200 si responden la base de datos y los archivos, 503 si falla alguno
+app.MapGet("/salud", async (AmasonContext bd, AmaSon.Infraestructura.Correo.AlmacenAdjuntos almacen, CancellationToken ct) =>
+{
+    using var limite = CancellationTokenSource.CreateLinkedTokenSource(ct);
+    limite.CancelAfter(TimeSpan.FromSeconds(10));
+    var archivos = almacen.DisponibleAsync(limite.Token);
+    bool baseDatos;
+    try { baseDatos = await bd.Database.CanConnectAsync(limite.Token); }
+    catch (OperationCanceledException) { baseDatos = false; }
+    var correcto = baseDatos & await archivos;
+    return Results.Json(new { estado = correcto ? "ok" : "fallo", baseDatos, archivos = await archivos }, statusCode: correcto ? 200 : 503);
+});
 
 await app.RunAsync();
 return 0;
