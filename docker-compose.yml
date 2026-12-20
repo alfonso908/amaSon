@@ -80,6 +80,38 @@ services:
     volumes:
       - ftp-datos:/srv:ro
 
+  # Los históricos, opcionales: docker compose --profile historicos up -d
+  # Cómo quedó cada ruta al terminar, en una base objeto-relacional
+  postgres:
+    image: postgres:18
+    container_name: amason-postgres
+    profiles: ["historicos"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: amason
+      POSTGRES_PASSWORD: ${PG_PASSWORD:-}   # sin contraseña no arranca
+      TZ: Europe/Madrid
+    ports:
+      - "127.0.0.1:5433:5432"   # el 5432 suele estar ocupado por otro PostgreSQL
+    volumes:
+      - ./database/rutas_postgres.sql:/docker-entrypoint-initdb.d/01_rutas.sql:ro
+      - postgres-datos:/var/lib/postgresql
+
+  # Los ficheros de recibos para el banco, en una base nativa XML. Para verla: http://localhost:8984/dba (usuario admin)
+  basex:
+    image: ghcr.io/basexdb/basex:13.2
+    container_name: amason-basex
+    profiles: ["historicos"]
+    restart: unless-stopped
+    environment:
+      BASEX_ADMIN_PASSWORD: ${BASEX_PASSWORD:-}   # vacía, se inventa una y la escribe en su registro
+    ports:
+      - "127.0.0.1:8984:8080"
+    volumes:
+      - basex-datos:/opt/basex/data
+
 volumes:
   mysql-datos:
   ftp-datos:
+  postgres-datos:
+  basex-datos:

@@ -11,8 +11,8 @@ Dónde está cada cosa en el proyecto, qué se ha probado y qué falta.
 | c) Información en ficheros | `AlmacenAdjuntos` (FTP o carpeta), `ServicioInformes` (CSV), `ServicioRecibos` (XML para el banco), `FacturaPdf` | Hecho |
 | d) Conectores | `app-dotnet/src/AmaSonApi/Repositories`: una interfaz por repositorio y su versión con `MySqlConnector` y consultas con parámetros | Hecho |
 | e) Mapeo objeto-relacional | `AmasonContext` (Entity Framework Core con Pomelo) y los servicios de `AmaSon.Aplicacion` | Hecho |
-| f) Bases objeto-relacionales y orientadas a objetos | | **Falta**: MySQL no lo es |
-| g) Base nativa XML | | **Falta**: el XML de los recibos es un fichero, no una base de datos |
+| f) Bases objeto-relacionales y orientadas a objetos | `HistoricoRutas`, con PostgreSQL | Hecho con una objeto-relacional. No hay ninguna orientada a objetos pura |
+| g) Base nativa XML | `HistoricoRemesas`, con BaseX y XQuery | Hecho |
 | h) Probados y documentados | `backend/AmaSon.Tests` y este documento | Hecho |
 | i) Integrados en aplicaciones | La web, la app de reparto y la API para empresas | Hecho |
 
@@ -33,7 +33,7 @@ Cada componente hace una cosa y los demás lo usan sin saber cómo está hecho. 
 - **`dotnet ef`**: generar las entidades desde el esquema, que es el que manda.
 - **xUnit** y `WebApplicationFactory`: probar los componentes y la API entera.
 - **Angular CLI**: los componentes de la web y sus pruebas.
-- **Docker Compose**: MySQL y el FTP iguales para todos.
+- **Docker Compose**: MySQL y el FTP iguales para todos; PostgreSQL y BaseX, para quien los quiera.
 
 ### Los componentes
 
@@ -44,7 +44,46 @@ Cada componente hace una cosa y los demás lo usan sin saber cómo está hecho. 
 | `ServicioArchivado` | Guardar solo facturas, informes y recibos | `GuardarAsync`, `DestinosAsync` | Lo que se estaba generando no se pierde: se avisa |
 | `ServicioInformes` | Informes y su CSV para Excel | `GenerarAsync`, `CsvAsync` | `ExcepcionNegocio` |
 | `AmasonContext` | Las tablas como objetos | Consultas LINQ y `SaveChangesAsync` | Los errores 45000 de los triggers se devuelven como 400 o 409 |
+| `HistoricoRutas` | Cómo quedó cada ruta al terminar | `GuardarAsync`, `BuscarAsync` | Al guardar, se apunta en el registro y la ruta termina igual. Al buscar, `HistoricoNoDisponibleException`: la API contesta 503 |
+| `HistoricoRemesas` | Los ficheros de recibos para el banco | `GuardarAsync`, `BuscarAsync`, `LeerAsync` | Lo mismo |
 | `IRepartoRepository` y los demás de la app | Datos de la app de reparto con SQL directo | Los métodos de cada interfaz | La excepción de MySQL |
+
+### PostgreSQL: rutas terminadas como objetos
+
+Cuando una ruta termina, lo que no se ha entregado pasa a otra, y en MySQL ya no se sabe que estuvo en la primera. `HistoricoRutas` guarda la ruta entera antes de que cambie. El esquema está en `database/rutas_postgres.sql`:
+
+- `punto_ruta` y `parada_ruta` son **tipos propios**. Una parada lleva un punto dentro.
+- `ruta_terminada` guarda sus paradas en una **lista de objetos**, sin tabla aparte ni `JOIN`.
+- `sin_hacer` es una **función del objeto**: se lee como una columna más.
+
+Npgsql convierte cada tipo en su clase de C# (`MapComposite`). Esto busca las rutas en las que estuvo un paquete:
+
+```sql
+SELECT r.id_ruta, r.fecha, r.sin_hacer FROM ruta_terminada r
+WHERE EXISTS (SELECT 1 FROM unnest(r.paradas) p WHERE p.numero = 'AMS000000001');
+```
+
+No guarda nombres ni direcciones de clientes, solo el número de seguimiento y el código postal. Se ve en Logística, Rutas del día.
+
+### BaseX: los recibos del banco en XML
+
+El fichero para el banco ya es XML (SEPA pain.008). `HistoricoRemesas` lo guarda tal cual, sin pasarlo a tablas, y busca dentro con XQuery por empresa, pedido o cuenta. Lo que se escribe va en variables, nunca dentro de la consulta. Esto suma lo cobrado a cada empresa:
+
+```xquery
+for $r in db:get('remesas')//*:DrctDbtTxInf
+group by $empresa := string($r/*:Dbtr/*:Nm)
+return $empresa || ': ' || sum($r/*:InstdAmt)
+```
+
+Se ve en Contabilidad, Pagos. La pantalla enseña empresa, importe y concepto, pero no la cuenta.
+
+### Ventajas e inconvenientes de cada base
+
+| Base | A favor | En contra |
+|---|---|---|
+| Relacional (MySQL) | Datos sin repetir, con claves ajenas y triggers. Es la principal | Un objeto con listas se reparte en varias tablas |
+| Objeto-relacional (PostgreSQL) | El objeto se guarda y se lee entero | Los tipos son propios de PostgreSQL, y dentro de la lista no hay claves ajenas |
+| Nativa XML (BaseX) | Guarda el documento original y busca por su estructura | Un lenguaje más (XQuery) y otro servidor que mantener |
 
 ## Servicios en red (Programación de Servicios y Procesos, RA4)
 

@@ -2,11 +2,15 @@ using AmaSon.Api.Middleware;
 using AmaSon.Api.Seguridad;
 using AmaSon.Aplicacion.Logistica;
 using AmaSon.Aplicacion.Permisos;
+using AmaSon.Infraestructura.Historicos;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AmaSon.Api.Controllers;
 
 public sealed record PeticionSimulador(bool Activo);
+
+/// <param name="Disponible">Si este servidor tiene configurado el histórico.</param>
+public sealed record RutasTerminadas(bool Disponible, List<RutaTerminada> Rutas);
 
 [ApiController]
 [Route("api/logistica")]
@@ -19,6 +23,12 @@ public sealed class LogisticaController(ServicioMapa mapa, ServicioSimulador sim
     [Permiso("rutas", NivelPermiso.Leer)]
     public Task<Planificacion> Planificacion([FromQuery] DateOnly? fecha, CancellationToken ct) =>
         rutas.PlanificacionAsync(fecha ?? DateOnly.FromDateTime(DateTime.Now), ct);
+
+    /// <summary>Cómo quedaron las rutas terminadas. Con un número de seguimiento, aquellas en las que estuvo ese paquete.</summary>
+    [HttpGet("rutas/terminadas")]
+    [Permiso("rutas", NivelPermiso.Leer)]
+    public async Task<RutasTerminadas> Terminadas([FromQuery] string? numero, [FromServices] HistoricoRutas historico, CancellationToken ct) =>
+        new(historico.Configurado, await historico.BuscarAsync(numero?.Trim().ToUpperInvariant(), ct));
 
     [HttpGet("devoluciones")]
     [Permiso("rutas", NivelPermiso.Leer)]

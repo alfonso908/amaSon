@@ -154,6 +154,16 @@ Los navegadores no abren MySQL ni FTP, así que `docker compose up -d` arranca t
 
 Si el FTP ya estaba creado con los puertos 30000-30009, `docker compose up -d ftp` lo vuelve a crear con 30 conexiones en vez de 5. Los ficheros no se pierden: están en el volumen `ftp-datos`.
 
+### Históricos de rutas y de recibos (opcional)
+
+Dos bases de datos más, aparte de MySQL: PostgreSQL guarda cómo quedó cada ruta al terminar y BaseX guarda los ficheros de recibos para el banco. Sin ellas todo funciona igual y esas dos listas no aparecen. Para usarlas, rellena en el `.env` `PG_SERVIDOR=localhost`, `PG_PUERTO=5433`, `BASEX_URL=http://localhost:8984` y dos contraseñas inventadas, `PG_PASSWORD` y `BASEX_PASSWORD`. Después:
+
+```powershell
+docker compose --profile historicos up -d
+```
+
+Y reinicia la API. Las contraseñas se ponen la primera vez que arrancan: cambiarlas luego en el `.env` no las cambia dentro. Solo se guardan las rutas y los recibos hechos desde entonces. Las dos bases solo son accesibles desde este ordenador.
+
 ### Copias de seguridad
 
 Hay que guardar las dos cosas a la vez, la base de datos y los ficheros: una sin la otra deja documentos que no se abren. Con las de docker:
@@ -172,6 +182,20 @@ docker exec amason-ftp tar czf /tmp/ficheros.tgz -C /home/ftpusers/amason .
 
 ```powershell
 docker cp amason-ftp:/tmp/ficheros.tgz copia-ficheros.tgz
+```
+
+Si usas los históricos:
+
+```powershell
+docker exec amason-postgres pg_dump -U amason -f /tmp/rutas.sql amason
+```
+
+```powershell
+docker cp amason-postgres:/tmp/rutas.sql copia-rutas.sql
+```
+
+```powershell
+docker cp amason-basex:/opt/basex/data copia-recibos
 ```
 
 Guárdalas en otro ordenador y fuera de Git: llevan datos personales.
@@ -206,7 +230,7 @@ cd backend
 $env:AMASON_TEST_BD = "Server=localhost;Port=3306;Database=amason;User=amason_app;Password=TU_PASSWORD"; dotnet test
 ```
 
-Sin `AMASON_TEST_BD` solo se ejecutan las pruebas que no necesitan la base de datos; las demás aparecen como omitidas. Las pruebas de la base de datos escriben en la caja negra, así que conviene usar la base de datos de Docker con los datos de prueba.
+Sin `AMASON_TEST_BD` solo se ejecutan las pruebas que no necesitan la base de datos; las demás aparecen como omitidas. Las pruebas de la base de datos escriben en la caja negra, así que conviene usar la base de datos de Docker con los datos de prueba. Las de los históricos necesitan además `AMASON_TEST_PG` y `AMASON_TEST_BASEX`, con las contraseñas de esos dos servidores; usan una base y una colección propias, que borran al acabar.
 
 ## Usuarios de prueba
 
@@ -375,6 +399,6 @@ La cámara para leer el QR usa `BarcodeDetector` (Chrome en Android) y necesita 
 | La caja negra registra las acciones y no se puede modificar | Sí (triggers de la base de datos y pantalla de solo lectura) |
 | Los informes se guardan y se exportan a CSV | Sí |
 | Todas las pantallas cumplen el apartado 4 en ordenador y en móvil | Sí, salvo los textos de la pantalla de reclamaciones, que aún están en el código y no en `textos.sql` |
-| Componentes de acceso a datos y servicios en red | Ver [componentes y servicios](docs/componentes-y-servicios.md), con lo que falta |
+| Componentes de acceso a datos y servicios en red | Ver [componentes y servicios](docs/componentes-y-servicios.md) |
 | Pruebas de permisos, envío de correo, facturación y entrega | Sí (`dotnet test`) |
 | Sin secretos, CLAUDE.md ni rastro de autoría de una IA | En los ficheros, sí. Algunos commits antiguos de otras ramas llevan una línea de coautoría que habría que quitar reescribiendo el historial |

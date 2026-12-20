@@ -5,7 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { mensajeDeError } from '../../core/errores';
-import { descargar } from '../../core/ficheros';
+import { bajarTexto, descargar } from '../../core/ficheros';
 import { ClienteEncontrado } from '../../core/modelos';
 import { SesionServicio } from '../../core/sesion';
 import { T, t } from '../../core/textos';
@@ -17,6 +17,7 @@ import { EstadoVista } from '../../ui/estado-vista';
 import { EtiquetaEstado } from '../../ui/etiqueta-estado';
 import { Creado, ESTILOS_OFICINA, PaginaDe, Paginador, PantallaOficina } from './comun';
 import { DestinoArchivos } from './destino-archivos';
+import { Remesas } from '../historicos';
 
 /** Guarda el PDF de la factura en Archivos y devuelve el aviso para el usuario. */
 async function archivarFactura(http: HttpClient, id: number, destino: DestinoArchivos): Promise<string> {
@@ -493,7 +494,7 @@ export class FacturaFicha extends PantallaOficina<FacturaDetalle> {
 @Component({
   selector: 'app-pagos',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CurrencyPipe, DatePipe, FormsModule, RouterLink, T, Aviso, EstadoVista, EtiquetaEstado, Paginador],
+  imports: [CurrencyPipe, DatePipe, FormsModule, RouterLink, T, Aviso, EstadoVista, EtiquetaEstado, Paginador, Remesas],
   template: `
     <h1>{{ 'admin.pagos.titulo' | t }}</h1>
     <p class="intro secundario">{{ 'admin.pagos.entrada' | t }}</p>
@@ -507,6 +508,7 @@ export class FacturaFicha extends PantallaOficina<FacturaDetalle> {
           <button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">{{ 'admin.recibos.preparar' | t }}</button>
         </form>
       </section>
+      <app-remesas class="recibos" />
     }
     @if (hecho(); as h) {<app-aviso tipo="exito" [titulo]="h" />}
     @if (errorAccion(); as e) {<app-aviso tipo="error" [titulo]="'comun.no_se_ha_podido' | t">{{ e }}</app-aviso>}
@@ -561,6 +563,7 @@ export class FacturaFicha extends PantallaOficina<FacturaDetalle> {
   styles: [ESTILOS_OFICINA, `.recibos { margin-bottom: 1rem; border-bottom: 1px solid var(--borde); } .recibos h2 { margin: 0 0 0.25rem; font-size: var(--t-l); }`],
 })
 export class Pagos extends PantallaOficina<PaginaDe<PagoAdmin>> {
+  private readonly remesas = viewChild(Remesas);
   private readonly confirmacion = inject(Confirmacion);
   protected readonly puedeEditar = inject(SesionServicio).tienePermiso('pagos', 'editar');
   protected readonly estados = ['pendiente', 'pagado', 'fallido', 'reembolsado'];
@@ -603,13 +606,9 @@ export class Pagos extends PantallaOficina<PaginaDe<PagoAdmin>> {
     if (!si) return;
     await this.accion(async () => {
       const f = await firstValueFrom(this.http.post<{ nombre: string; xml: string }>('/api/admin/recibos', { fecha }));
-      const url = URL.createObjectURL(new Blob([f.xml], { type: 'application/xml' }));
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = f.nombre;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      bajarTexto(f.xml, f.nombre, 'application/xml');
     }, t('admin.recibos.hecho'));
+    void this.remesas()?.cargar();
   }
 
   protected async devuelto(p: PagoAdmin): Promise<void> {

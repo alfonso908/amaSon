@@ -3,6 +3,7 @@ using AmaSon.Dominio.Entidades;
 using AmaSon.Infraestructura.Correo;
 using AmaSon.Infraestructura.Datos;
 using AmaSon.Infraestructura.Geo;
+using AmaSon.Infraestructura.Historicos;
 using Microsoft.EntityFrameworkCore;
 
 namespace AmaSon.Aplicacion.Logistica;
@@ -41,7 +42,7 @@ public sealed record ResultadoFin(List<string> SinEntregar, int DevolucionesReci
 /// El repartidor trabaja con su ruta de hoy, y antes con las atrasadas: las de otro día en las que queda algo por hacer. Cada escaneo del QR registra un evento de seguimiento
 /// (los triggers cambian el estado del paquete y comprueban que el cambio es posible).
 /// </summary>
-public sealed class ServicioReparto(AmasonContext bd, ServicioMapa mapa, AlmacenAdjuntos almacen, AvisoPuntoRecogida aviso, TrazadoCalles calles)
+public sealed class ServicioReparto(AmasonContext bd, ServicioMapa mapa, AlmacenAdjuntos almacen, AvisoPuntoRecogida aviso, TrazadoCalles calles, HistoricoRutas historico)
 {
     public const int MaxBytesFirma = 300 * 1024;
     private static readonly string[] TiposIncidencia = ["ausente", "direccion_incorrecta", "rechazado", "danado", "perdido", "otro"];
@@ -227,6 +228,8 @@ public sealed class ServicioReparto(AmasonContext bd, ServicioMapa mapa, Almacen
     {
         var ruta = await MiRutaAsync(idRuta, yo, ct);
         if (ruta.Estado != "en_curso") throw new ExcepcionNegocio(409, "Esta ruta no está en marcha.");
+        // Antes de tocar nada: lo que no se ha hecho sale ahora de la ruta
+        var foto = historico.Configurado ? await FotoAsync(ruta, ct) : null;
 
         await using var transaccion = bd.Database.CurrentTransaction is null ? await bd.Database.BeginTransactionAsync(ct) : null;
         ruta.Estado = "finalizada";
@@ -247,7 +250,29 @@ public sealed class ServicioReparto(AmasonContext bd, ServicioMapa mapa, Almacen
             .SetProperty(x => x.IdRuta, (int?)null).SetProperty(x => x.OrdenRuta, (short?)null).SetProperty(x => x.OrdenRecogida, (short?)null)
             .SetProperty(x => x.HoraEstimada, (TimeOnly?)null), ct);
         if (transaccion is not null) await transaccion.CommitAsync(ct);
+        if (foto is not null) await historico.GuardarAsync(foto with { HoraFin = ruta.HoraFin }, CancellationToken.None);
         return new ResultadoFin(sinEntregar, recogidas.Count);
+    }
+
+    /// <summary>La ruta con sus paradas, para el histórico. Sin nombres ni direcciones: basta con el número y el código postal.</summary>
+    private async Task<RutaTerminada> FotoAsync(Ruta ruta, CancellationToken ct)
+    {
+        var rec = Recorrido.DesdeJson(ruta.RecorridoPrevisto);
+        PuntoRuta? Sitio(short? orden) => rec is not null && orden is > 0 && orden < rec.Paradas ? new(rec.Puntos[orden.Value].Lat, rec.Puntos[orden.Value].Lng) : null;
+        var paquetes = await bd.Paquete.AsNoTracking().Include(p => p.IdPuntoNavigation).Where(p => p.IdRuta == ruta.IdRuta).ToListAsync(ct);
+        var devoluciones = await bd.Devolucion.AsNoTracking().Include(d => d.IdPaqueteNavigation).Include(d => d.IdPuntoNavigation)
+            .Where(d => d.IdRuta == ruta.IdRuta).ToListAsync(ct);
+        var paradas = paquetes.Select(p => new ParadaRuta(p.OrdenRuta ?? 0, TipoParada.Paquete, p.NumeroSeguimiento, p.Estado,
+                p.TipoEntrega == "punto_recogida" && p.IdPuntoNavigation is { } punto ? punto.CodigoPostal : p.CpDestino, Sitio(p.OrdenRuta)))
+            .Concat(paquetes.Where(p => p.OrdenRecogida is not null).Select(p => new ParadaRuta(p.OrdenRecogida!.Value, TipoParada.Recogida,
+                p.NumeroSeguimiento, ServicioRutas.EstadoRecogida(p), p.CpOrigen, Sitio(p.OrdenRecogida))))
+            .Concat(devoluciones.Select(d => new ParadaRuta(d.OrdenRuta ?? 0, TipoParada.Devolucion, d.IdPaqueteNavigation.NumeroSeguimiento, d.Estado,
+                d.IdPuntoNavigation?.CodigoPostal ?? d.IdPaqueteNavigation.CpDestino, Sitio(d.OrdenRuta))))
+            .OrderBy(p => p.Orden).ToArray();
+        var repartidor = await bd.Usuario.Where(u => u.IdUsuario == ruta.IdRepartidor).Select(u => u.Nombre + " " + u.Apellidos).FirstAsync(ct);
+        var matricula = await bd.Vehiculo.Where(v => v.IdVehiculo == ruta.IdVehiculo).Select(v => v.Matricula).FirstAsync(ct);
+        return new RutaTerminada(ruta.IdRuta, ruta.Fecha, repartidor.Trim(), matricula, ruta.HoraInicio, ruta.HoraFin, (double?)ruta.DistanciaKm, paradas,
+            rec?.Puntos.Select(p => new PuntoRuta(p.Lat, p.Lng)).ToArray() ?? []);
     }
 
     public async Task LeerAvisoAsync(int idAlerta, int yo, CancellationToken ct = default)

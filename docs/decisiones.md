@@ -418,3 +418,11 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **Corregido.** La carpeta se filtraba después de coger los 2000 documentos más recientes del departamento, así que los antiguos desaparecían sin aviso. Ahora se filtra antes, y si hay más de 500 se dice.
 - **FTP lleno.** Las operaciones esperan su turno en vez de fallar. Ver [componentes y servicios](componentes-y-servicios.md).
 - **No se edita en línea.** Los Excel se descargan, se cambian y se vuelven a subir. Dos personas a la vez no se pisan: cada subida es una versión, pero nadie les avisa.
+
+## Históricos en PostgreSQL y BaseX
+
+- **Aparte de MySQL.** Su esquema no cambia. Son opcionales y van en un perfil de docker, para no obligar a nadie a descargarlos.
+- **Nunca estorban.** Primero termina la ruta o se preparan los recibos y luego se guarda la copia. Si falla, queda en el registro de la API y no se reintenta: esa ruta o ese fichero falta en el histórico. Los recibos están también en Archivos.
+- **PostgreSQL en el puerto 5433**, porque el 5432 suele estar ocupado.
+- **Quién lo ve.** Las rutas, quien tiene permiso de rutas; los recibos, quien puede editar pagos. Descargar un fichero queda en la caja negra.
+- **Solo la web.** Las rutas que se terminan desde la app móvil (`app-dotnet`) no pasan por esta API y no se guardan.

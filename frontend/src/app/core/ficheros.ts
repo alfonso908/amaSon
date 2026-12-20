@@ -24,6 +24,11 @@ function bajar(blob: Blob, nombre: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** Descarga un texto que ya se tiene, sin pedirlo a la API. */
+export function bajarTexto(texto: string, nombre: string, tipo: string): void {
+  bajar(new Blob([texto], { type: tipo }), nombre);
+}
+
 /**
  * Descarga con la sesión puesta: un enlace normal no llevaría el token. Si la API dice que además lo ha guardado en
  * Archivos (o que no ha podido), lo devuelve; si no dice nada, null.

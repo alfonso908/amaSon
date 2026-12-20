@@ -40,6 +40,8 @@ public static class DependenciasInfraestructura
         servicios.AddSingleton<EnviadorSmtp>();
         servicios.AddSingleton<LectorImap>();
         servicios.AddSingleton<AlmacenAdjuntos>();
+        servicios.AddSingleton<Historicos.HistoricoRutas>();
+        servicios.AddHttpClient<Historicos.HistoricoRemesas>(c => c.Timeout = TimeSpan.FromSeconds(10));
         servicios.Configure<OpcionesRedsys>(config.GetSection("Redsys"));
         servicios.AddHttpClient<ClienteRedsys>(c => c.Timeout = TimeSpan.FromSeconds(20));
         servicios.AddHttpClient<GeocodificadorNominatim>(c =>

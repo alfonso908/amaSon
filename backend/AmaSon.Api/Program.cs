@@ -26,6 +26,12 @@ if (!builder.Environment.IsEnvironment("Testing"))
         if (ArchivoEnv.Valor(builder.Environment.ContentRootPath, env) is { } valor)
             builder.Configuration[$"Ftp:{clave}"] = valor;
 
+// Los históricos de rutas (PostgreSQL) y de recibos (BaseX), opcionales
+if (!builder.Environment.IsEnvironment("Testing"))
+    foreach (var (env, clave) in new[] { ("PG_SERVIDOR", "Postgres:Servidor"), ("PG_PUERTO", "Postgres:Puerto"), ("PG_PASSWORD", "Postgres:Password"), ("BASEX_URL", "BaseX:Url"), ("BASEX_PASSWORD", "BaseX:Password") })
+        if (ArchivoEnv.Valor(builder.Environment.ContentRootPath, env) is { } valor)
+            builder.Configuration[clave] = valor;
+
 // La clave de las rutas por calles (OpenRouteService), la misma que usa la app móvil
 if (!builder.Environment.IsEnvironment("Testing") && ArchivoEnv.Valor(builder.Environment.ContentRootPath, "ORS_CLAVE") is { } ors)
     builder.Configuration["OpenRouteService:ApiKey"] = ors;

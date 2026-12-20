@@ -15,6 +15,7 @@ import { EstadoVista } from '../../ui/estado-vista';
 import { EtiquetaEstado } from '../../ui/etiqueta-estado';
 import { Linea, Mapa, Marcador } from '../../ui/mapa';
 import { coloresDeRutas } from '../../ui/mapa-iconos';
+import { RutasTerminadasLista } from '../historicos';
 
 const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hora local
 
@@ -25,7 +26,7 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
 @Component({
   selector: 'app-rutas-dia',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, DatePipe, DecimalPipe, Aviso, EstadoVista, EtiquetaEstado, Mapa, T],
+  imports: [FormsModule, DatePipe, DecimalPipe, Aviso, EstadoVista, EtiquetaEstado, Mapa, RutasTerminadasLista, T],
   template: `
     <div class="cabecera">
       <div>
@@ -291,6 +292,7 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
         }
       }
     </app-estado-vista>
+    <app-rutas-terminadas />
   `,
   styles: `
     :host { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
