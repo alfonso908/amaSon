@@ -5,6 +5,7 @@ import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { mensajeDeError } from '../../core/errores';
 import { seVe, verFichero } from '../../core/ficheros';
+import { cadaSegundos } from '../../core/refresco';
 import { MensajeCorreo, ResumenMensaje } from '../../core/modelos';
 import { Aviso } from '../../ui/aviso';
 import { EstadoVista } from '../../ui/estado-vista';
@@ -321,6 +322,24 @@ export class Bandeja {
       this.id();
       untracked(() => this.abrir());
     });
+    // La API mira el buzón cada minuto; aquí se enseña lo que haya llegado sin tener que pedirlo
+    cadaSegundos(15, () => void this.actualizar());
+  }
+
+  /** Pone al día la lista y los contadores sin tocar el correo abierto. Si falla, se queda lo que había hasta la próxima vez. */
+  private async actualizar(): Promise<void> {
+    if (this.cargando() || this.cargandoMensaje() || this.revisando()) return;
+    const carpeta = this.carpeta(), antes = this.mensajes();
+    this.correo.refrescar();
+    try {
+      const nuevos = await firstValueFrom(this.http.get<ResumenMensaje[]>(`/api/correo/carpetas/${carpeta}`));
+      // Si mientras tanto se ha cambiado de carpeta, o se ha leído o movido un correo, esta respuesta ya es vieja
+      if (carpeta !== this.carpeta() || antes !== this.mensajes()) return;
+      this.mensajes.set(nuevos);
+      this.error.set(null);
+    } catch {
+      // Se vuelve a intentar sola
+    }
   }
 
   protected async cargar(): Promise<void> {

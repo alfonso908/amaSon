@@ -25,6 +25,7 @@ import { MisPedidos } from './paginas/tienda/compra';
 import { FichaProducto } from './paginas/tienda/tienda';
 import { ilustracionDe } from './ui/ilustracion-producto';
 import { tamano } from './paginas/correo/correo-comun';
+import { Bandeja } from './paginas/correo/bandeja';
 import { rellenar, t, TextosServicio } from './core/textos';
 import { cif, codigoPostal, correo, dia, dni, fecha, maximo, numero, obligatorio, periodo, revisar, telefono } from './core/validar';
 import { Informes, mismoDocumento, reglasAjuste } from './paginas/oficina';
@@ -823,6 +824,46 @@ describe('Escáner', () => {
       clearInterval(reloj);
       video.pause();
       video.srcObject = null;
+    }
+  });
+});
+
+describe('Bandeja de correo', () => {
+  it('enseña los correos nuevos sola, sin pulsar Revisar, y deja de pedirlos al salir', async () => {
+    jasmine.clock().install();
+    try {
+      TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
+      const control = TestBed.inject(HttpTestingController);
+      const correo = (id: number) => ({ id, asunto: 'Asunto ' + id, extracto: '', leido: false, externo: false, adjuntos: 0, fecha: '2026-12-20T09:00:00', de: { nombre: 'Ana', email: 'a@b.es' }, para: [] });
+      const carpeta = () => control.match('/api/correo/carpetas/entrada');
+      const vista = TestBed.createComponent(Bandeja);
+      const asentar = async () => {
+        for (let i = 0; i < 5; i++) await Promise.resolve();
+        vista.detectChanges();
+      };
+      vista.detectChanges();
+      carpeta().forEach((r) => r.flush([correo(1)]));
+      await asentar();
+      const filas = () => vista.nativeElement.querySelectorAll('.fila').length;
+      expect(filas()).toBe(1);
+
+      jasmine.clock().tick(15_000);
+      const [peticion] = carpeta();
+      peticion.flush([correo(2), correo(1)]);
+      await asentar();
+      expect(filas()).toBe(2);
+
+      // Un corte no borra lo que se estaba viendo
+      jasmine.clock().tick(15_000);
+      carpeta()[0].flush(null, { status: 503, statusText: 'x' });
+      await asentar();
+      expect(filas()).toBe(2);
+
+      vista.destroy();
+      jasmine.clock().tick(60_000);
+      expect(carpeta().length).toBe(0);
+    } finally {
+      jasmine.clock().uninstall();
     }
   });
 });

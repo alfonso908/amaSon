@@ -131,7 +131,7 @@ dotnet user-secrets set "Correo:PasswordApp" "LA_CONTRASEÑA_DE_APLICACION" --pr
 
 Sin ella, el correo interno funciona, pero no sale ni entra nada de fuera. El mismo buzón envía los correos de recuperar contraseña y los enlaces de pago.
 
-La API revisa el correo nuevo del buzón cada `minutos_revision_imap` minutos (`configuracion`); en la bandeja también se puede pedir con "Revisar correo nuevo". Para no hacerlo en local, pon `Correo:RevisarImap` a `false`. Los adjuntos se guardan fuera del repositorio, en `Adjuntos:Carpeta` (por defecto, `%LOCALAPPDATA%\amason\adjuntos`).
+La API revisa el correo nuevo del buzón cada `minutos_revision_imap` minutos (`configuracion`); la bandeja se actualiza sola cada 15 segundos con lo que haya llegado, y también se puede pedir al momento con "Revisar correo nuevo". Para no hacerlo en local, pon `Correo:RevisarImap` a `false`. Los adjuntos se guardan fuera del repositorio, en `Adjuntos:Carpeta` (por defecto, `%LOCALAPPDATA%\amason\adjuntos`).
 
 ## 4a. Ficheros por FTP
 
