@@ -408,3 +408,13 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **Cómo.** Lo pagado con tarjeta, a la tarjeta por REDSYS. El resto (efectivo y también transferencia), en efectivo en un punto: se propone el más cercano y vale cualquiera. El punto pide el código de 4 cifras, porque el número va en la etiqueta.
 - **Stock.** Vuelve solo lo que sale del almacén de amaSón. Lo que un vendedor envía desde el suyo lo corrige él.
 - **Pendiente.** No hay tabla para devolver al punto el efectivo que adelanta: quién lo pagó queda en la caja negra. No se hace factura rectificativa. El bloqueo contra el doble reembolso vale para una sola API en marcha.
+
+## Archivos para quien viene de Excel (20/12)
+
+- **Mismo nombre, versión nueva.** Si en la carpeta ya hay uno con ese nombre y tipo, se propone guardarlo como versión, también con el «(1)» que pone el navegador. Se puede elegir guardar los dos.
+- **Recuperar una versión** la guarda como la más reciente. La que había sigue en el historial.
+- **Cambiar el nombre.** Lo hace quien puede editar en el departamento del documento. El PDF de una factura no, porque la ficha lo encuentra por su número.
+- **Menos botones.** En cada fila quedan los habituales; el resto está en «Más».
+- **Corregido.** La carpeta se filtraba después de coger los 2000 documentos más recientes del departamento, así que los antiguos desaparecían sin aviso. Ahora se filtra antes, y si hay más de 500 se dice.
+- **FTP lleno.** Las operaciones esperan su turno en vez de fallar. Ver [componentes y servicios](componentes-y-servicios.md).
+- **No se edita en línea.** Los Excel se descargan, se cambian y se vuelven a subir. Dos personas a la vez no se pisan: cada subida es una versión, pero nadie les avisa.

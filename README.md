@@ -135,7 +135,7 @@ La API revisa el correo nuevo del buzón cada `minutos_revision_imap` minutos (`
 
 ## 4a. Ficheros por FTP
 
-Los adjuntos del correo, los documentos, las reclamaciones y las firmas de entrega se guardan en un servidor FTP, siempre cifrado (FTPS). `docker compose up -d` arranca uno (`amason-ftp`, puerto 2121 y 30000-30009 para las transferencias). Sus datos van en el `.env`: `FTP_SERVIDOR`, `FTP_PUERTO`, `FTP_USUARIO`, `FTP_PASSWORD` y `FTP_CERTIFICADO_PROPIO=true`, este último solo para el de docker, que usa un certificado hecho por él mismo. Si `FTP_SERVIDOR` está vacío, los ficheros se guardan en una carpeta de este ordenador, como antes.
+Los adjuntos del correo, los documentos, las reclamaciones y las firmas de entrega se guardan en un servidor FTP, siempre cifrado (FTPS). `docker compose up -d` arranca uno (`amason-ftp`, puerto 2121 y 30000-30059 para las transferencias). Sus datos van en el `.env`: `FTP_SERVIDOR`, `FTP_PUERTO`, `FTP_USUARIO`, `FTP_PASSWORD` y `FTP_CERTIFICADO_PROPIO=true`, este último solo para el de docker, que usa un certificado hecho por él mismo. Si `FTP_SERVIDOR` está vacío, los ficheros se guardan en una carpeta de este ordenador, como antes.
 
 Para subir al FTP los ficheros que ya estaban en esa carpeta (con la misma ruta, así se siguen abriendo):
 
@@ -151,6 +151,36 @@ Los navegadores no abren MySQL ni FTP, así que `docker compose up -d` arranca t
 |---|---|---|
 | Base de datos (phpMyAdmin) | http://localhost:8080 | Servidor `mysql`, usuario y contraseña `MYSQL_USER` / `MYSQL_PASSWORD` del `.env`. Para la del centro, su IP y sus datos `BD_` |
 | Ficheros del FTP | http://localhost:8081 | Sin contraseña; solo lectura |
+
+Si el FTP ya estaba creado con los puertos 30000-30009, `docker compose up -d ftp` lo vuelve a crear con 30 conexiones en vez de 5. Los ficheros no se pierden: están en el volumen `ftp-datos`.
+
+### Copias de seguridad
+
+Hay que guardar las dos cosas a la vez, la base de datos y los ficheros: una sin la otra deja documentos que no se abren. Con las de docker:
+
+```powershell
+docker exec amason-mysql sh -c 'MYSQL_PWD=$MYSQL_ROOT_PASSWORD mysqldump -uroot --single-transaction --routines --triggers $MYSQL_DATABASE > /tmp/amason.sql'
+```
+
+```powershell
+docker cp amason-mysql:/tmp/amason.sql copia-amason.sql
+```
+
+```powershell
+docker exec amason-ftp tar czf /tmp/ficheros.tgz -C /home/ftpusers/amason .
+```
+
+```powershell
+docker cp amason-ftp:/tmp/ficheros.tgz copia-ficheros.tgz
+```
+
+Guárdalas en otro ordenador y fuera de Git: llevan datos personales.
+
+### Comprobar que todo responde
+
+`http://localhost:5065/salud` contesta 200 si funcionan la base de datos y los archivos, y 503 si falla alguno. Sirve para un programa de vigilancia.
+
+Los intentos de entrar se limitan a 10 por minuto y dirección IP. En una oficina todos salen con la misma, así que si a primera hora aparece "Demasiados intentos", súbelo con `Limites:SesionPorMinuto`.
 
 Para el FTP con un programa (FileZilla Client): `localhost`, puerto 2121, "Requiere FTP explícito sobre TLS", usuario `FTP_USUARIO` y contraseña `FTP_PASSWORD`.
 
@@ -323,7 +353,7 @@ La cámara para leer el QR usa `BarcodeDetector` (Chrome en Android) y necesita 
 
 ## Oficina: documentos, informes, solicitudes, trabajadores y ajustes
 
-- **Documentos** (`laura` ve todos; `elena`, solo los de Logística): subir, descargar, versiones anteriores, registro de accesos y eliminar o recuperar.
+- **Documentos** (`laura` ve todos; `elena`, solo los de Logística): subir, descargar, cambiar el nombre, recuperar versiones anteriores, registro de accesos y eliminar o recuperar. Si subes un fichero con el nombre de uno que ya está en la carpeta, se propone guardarlo como versión nueva.
 - **Informes** (`javier`): historial de pedidos o de ventas entre dos fechas. Se guardan en `informe` y se descargan en CSV (separado por `;`, para Excel en español).
 - **Solicitudes** (`laura`, `elena`): las de repartidores, puntos y empresas, por tipo y estado. Al responder, al que la escribió le llega un aviso.
 - **Caja negra** (`laura`): todas las acciones con su resultado, filtradas por fecha, resultado o tabla (`documento` para ver quién ha abierto qué).
@@ -345,5 +375,6 @@ La cámara para leer el QR usa `BarcodeDetector` (Chrome en Android) y necesita 
 | La caja negra registra las acciones y no se puede modificar | Sí (triggers de la base de datos y pantalla de solo lectura) |
 | Los informes se guardan y se exportan a CSV | Sí |
 | Todas las pantallas cumplen el apartado 4 en ordenador y en móvil | Sí, salvo los textos de la pantalla de reclamaciones, que aún están en el código y no en `textos.sql` |
+| Componentes de acceso a datos y servicios en red | Ver [componentes y servicios](docs/componentes-y-servicios.md), con lo que falta |
 | Pruebas de permisos, envío de correo, facturación y entrega | Sí (`dotnet test`) |
 | Sin secretos, CLAUDE.md ni rastro de autoría de una IA | En los ficheros, sí. Algunos commits antiguos de otras ramas llevan una línea de coautoría que habría que quitar reescribiendo el historial |
