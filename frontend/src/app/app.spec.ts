@@ -27,7 +27,7 @@ import { ilustracionDe } from './ui/ilustracion-producto';
 import { tamano } from './paginas/correo/correo-comun';
 import { rellenar, t, TextosServicio } from './core/textos';
 import { cif, codigoPostal, correo, dia, dni, fecha, maximo, numero, obligatorio, periodo, revisar, telefono } from './core/validar';
-import { Informes, reglasAjuste } from './paginas/oficina';
+import { Informes, mismoDocumento, reglasAjuste } from './paginas/oficina';
 import { DestinoArchivos } from './paginas/admin/destino-archivos';
 import { errorAdjuntos } from './paginas/correo/escribir';
 import { errorFotos, Vender } from './paginas/vendedor';
@@ -109,6 +109,22 @@ describe('Textos', () => {
       .toBe('Ese correo ya está registrado.');
     expect(mensajeDeError(new HttpErrorResponse({ status: 0 }))).toContain('No hay conexión');
     expect(mensajeDeError(new HttpErrorResponse({ status: 500, error: 'stack trace' }))).toContain('error inesperado');
+  });
+});
+
+describe('Archivos', () => {
+  const doc = (nombre: string, extra = {}) => ({ nombre, extension: 'xlsx', eliminado: false, nivel: 'total' as const, ...extra });
+
+  it('un fichero con el mismo nombre y tipo es una versión nueva, también con el «(1)» que pone el navegador', () => {
+    const docs = [doc('Tarifas'), doc('Ruta (2)')];
+    expect(mismoDocumento(docs, 'tarifas', 'tarifas.XLSX')).toBe(docs[0]);
+    expect(mismoDocumento(docs, 'tarifas (1)', 'tarifas (1).xlsx')).toBe(docs[0]);
+    expect(mismoDocumento(docs, 'Ruta (2)', 'Ruta (2).xlsx')).toBe(docs[1]);
+  });
+
+  it('no pisa uno de otro tipo, eliminado o que solo se puede leer', () => {
+    expect(mismoDocumento([doc('Tarifas')], 'Tarifas', 'Tarifas.pdf')).toBeUndefined();
+    expect(mismoDocumento([doc('Tarifas', { eliminado: true }), doc('Tarifas', { nivel: 'leer' })], 'Tarifas', 'Tarifas.xlsx')).toBeUndefined();
   });
 });
 

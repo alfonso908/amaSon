@@ -62,6 +62,34 @@ public class OficinaTests(ApiAmason api) : IClassFixture<ApiAmason>
     }
 
     [FactBd]
+    public async Task Un_documento_cambia_de_nombre_y_recupera_una_version_anterior_sin_perder_la_actual()
+    {
+        using var ambito = api.Services.CreateScope();
+        var s = ambito.ServiceProvider;
+        var bd = s.GetRequiredService<AmasonContext>();
+        await using var transaccion = await bd.Database.BeginTransactionAsync();
+        var documentos = s.GetRequiredService<ServicioDocumentos>();
+        var id = await documentos.SubirAsync(Elena, "Tarifas", "otro", null, new MemoryStream("uno"u8.ToArray()), "tarifas.txt", 3);
+        await documentos.NuevaVersionAsync(Elena, id, new MemoryStream("dos"u8.ToArray()), "tarifas.txt", 3);
+
+        Assert.Equal(3, await documentos.RecuperarVersionAsync(Elena, id, 1));
+        Assert.Equal("uno", Encoding.UTF8.GetString((await documentos.FicheroAsync(Elena, id, null)).Contenido));
+        Assert.Equal("dos", Encoding.UTF8.GetString((await documentos.FicheroAsync(Elena, id, 2)).Contenido));
+        Assert.Equal("Recuperada la versión 1", (await documentos.VersionesAsync(Elena, id))[0].Comentario);
+        Assert.Equal(409, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => documentos.RecuperarVersionAsync(Elena, id, 3))).Estado);
+        Assert.Equal(404, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => documentos.RecuperarVersionAsync(Elena, id, 9))).Estado);
+
+        await documentos.RenombrarAsync(Elena, id, "  Tarifas 2027 ");
+        Assert.Contains((await documentos.ListarAsync(Elena, new FiltroDocumentos())).Documentos, d => d.Id == id && d.Nombre == "Tarifas 2027" && d.Version == 3);
+        Assert.Equal(400, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => documentos.RenombrarAsync(Elena, id, " "))).Estado);
+        Assert.Equal(404, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => documentos.RenombrarAsync(Elena, 1, "Ajeno"))).Estado);
+
+        var almacen = s.GetRequiredService<AlmacenAdjuntos>();
+        foreach (var ruta in await bd.DocumentoVersion.Where(v => v.IdDocumento == id).Select(v => v.RutaFichero).ToListAsync())
+            await almacen.BorrarAsync(ruta);
+    }
+
+    [FactBd]
     public async Task Los_archivos_se_ordenan_en_carpetas_y_una_carpeta_con_documentos_no_se_borra()
     {
         using var ambito = api.Services.CreateScope();

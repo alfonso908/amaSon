@@ -9,6 +9,8 @@ using Microsoft.AspNetCore.Mvc;
 namespace AmaSon.Api.Controllers;
 
 public sealed record PeticionEliminar(bool Eliminado = true);
+
+public sealed record PeticionNombreDocumento(string? Nombre);
 public sealed record PeticionActivo(bool Activo);
 
 /// <summary>Archivo de documentos por departamento. Cada apertura queda en la caja negra con tabla_afectada = 'documento'.</summary>
@@ -117,6 +119,21 @@ public sealed class DocumentosController(ServicioDocumentos documentos) : Contro
         if (fichero is null) throw new ExcepcionNegocio(400, "Elige un fichero de hasta 10 MB.");
         await using var contenido = fichero.OpenReadStream();
         return Ok(new { version = await documentos.NuevaVersionAsync(Yo, id, contenido, fichero.FileName, fichero.Length, ct) });
+    }
+
+    [HttpPost("{id:int}/versiones/{version:int}/recuperar")]
+    [Permiso("documentos", NivelPermiso.Editar)]
+    [Accion("recuperar_version_documento", "documento")]
+    public async Task<IActionResult> RecuperarVersion(int id, int version, CancellationToken ct) =>
+        Ok(new { version = await documentos.RecuperarVersionAsync(Yo, id, version, ct) });
+
+    [HttpPut("{id:int}/nombre")]
+    [Permiso("documentos", NivelPermiso.Editar)]
+    [Accion("renombrar_documento", "documento")]
+    public async Task<IActionResult> Renombrar(int id, PeticionNombreDocumento p, CancellationToken ct)
+    {
+        await documentos.RenombrarAsync(Yo, id, p.Nombre, ct);
+        return NoContent();
     }
 
     [HttpPut("{id:int}/eliminado")]
