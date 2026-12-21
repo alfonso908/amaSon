@@ -9,7 +9,8 @@ namespace AmaSonReparto.Pages;
 public partial class PaqueteAdminPage : ContentPage
 {
     private static readonly CultureInfo Espanol = CultureInfo.GetCultureInfo("es-ES");
-    private readonly int _idPaquete;
+    private readonly int? _idPaquete;
+    private readonly string? _codigoBusqueda;
     private PaqueteAdminDto? _paquete;
 
     // Con el paquete ya cargado (al buscarlo) se enseña sin volver a pedirlo
@@ -19,6 +20,13 @@ public partial class PaqueteAdminPage : ContentPage
         _idPaquete = idPaquete;
         _paquete = paquete;
         SubtituloLabel.Text = $"Paquete {idPaquete}";
+    }
+
+    public PaqueteAdminPage(string codigo, string numero)
+    {
+        InitializeComponent();
+        _codigoBusqueda = codigo;
+        SubtituloLabel.Text = numero;
     }
 
     protected override async void OnAppearing()
@@ -44,7 +52,9 @@ public partial class PaqueteAdminPage : ContentPage
         ErrorAviso.IsVisible = ReintentarButton.IsVisible = false;
         try
         {
-            _paquete = await AdminClient.ObtenerPaqueteAsync(_idPaquete, CancellationToken.None);
+            _paquete = _idPaquete is int id
+                ? await AdminClient.ObtenerPaqueteAsync(id, CancellationToken.None)
+                : await AdminClient.BuscarPaqueteAsync(_codigoBusqueda!, CancellationToken.None);
             MostrarCargado(_paquete);
         }
         catch (HttpRequestException error) when (error.StatusCode == HttpStatusCode.Unauthorized)
@@ -76,12 +86,18 @@ public partial class PaqueteAdminPage : ContentPage
         ContenedorQr.Content = Qr(paquete.CodigoQr);
 
         // El del punto de recogida al que va (el mismo que tiene el punto en «Mi QR»)
-        TarjetaPunto.IsVisible = paquete.CodigoPunto is not null;
-        if (paquete.CodigoPunto is { } codigoPunto)
+        var tieneQrPunto = !string.IsNullOrWhiteSpace(paquete.CodigoPunto);
+        TarjetaPunto.IsVisible = tieneQrPunto || paquete.Punto is not null || paquete.EntregadoEn == "punto_recogida";
+        PuntoLabel.Text = paquete.Punto;
+        PuntoLabel.IsVisible = !string.IsNullOrWhiteSpace(paquete.Punto);
+        ContenedorQrPunto.IsVisible = tieneQrPunto;
+        CodigoPuntoLabel.Text = paquete.CodigoPunto;
+        CodigoPuntoLabel.IsVisible = tieneQrPunto;
+        AyudaQrPunto.IsVisible = tieneQrPunto;
+        SinQrPunto.IsVisible = !tieneQrPunto;
+        if (tieneQrPunto)
         {
-            PuntoLabel.Text = paquete.Punto ?? "";
-            ContenedorQrPunto.Content = Qr(codigoPunto);
-            CodigoPuntoLabel.Text = codigoPunto;
+            ContenedorQrPunto.Content = Qr(paquete.CodigoPunto!);
         }
         Poner(Codigos,
             ("Id del paquete", paquete.IdPaquete.ToString(Espanol)),

@@ -52,8 +52,10 @@
                         <Label x:Name="PuntoLabel" FontFamily="RedHatMedium" />
                         <ContentView x:Name="ContenedorQrPunto" HorizontalOptions="Center" Padding="12" BackgroundColor="White" />
                         <Label x:Name="CodigoPuntoLabel" Style="{StaticResource Subtitulo}" HorizontalTextAlignment="Center" />
-                        <Label Text="Al dejarlo, el repartidor escanea primero el QR del paquete y después este: así se comprueba que el paquete y el lugar son los correctos."
+                        <Label x:Name="AyudaQrPunto" Text="Al dejarlo, el repartidor escanea primero el QR del paquete y después este: así se comprueba que el paquete y el lugar son los correctos."
                                Style="{StaticResource Subtitulo}" FontSize="14" />
+                        <Label x:Name="SinQrPunto" Text="La API no ha devuelto el QR para este punto de recogida."
+                               Style="{StaticResource Subtitulo}" IsVisible="False" />
                     </VerticalStackLayout>
                 </Border>
 

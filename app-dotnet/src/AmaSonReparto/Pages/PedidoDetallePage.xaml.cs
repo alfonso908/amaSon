@@ -26,6 +26,12 @@ public partial class PedidoDetallePage : ContentPage
 
     private async void OnReintentarClicked(object? sender, EventArgs e) => await CargarAsync();
 
+    private async void OnVerPaqueteClicked(object? sender, EventArgs e)
+    {
+        if (sender is Button { BindingContext: FilaPaquetePedido paquete })
+            await Navigation.PushAsync(new PaqueteAdminPage(paquete.CodigoQr, paquete.Codigo));
+    }
+
     private async Task CargarAsync()
     {
         Estado.IsVisible = Cargando.IsRunning = true;
@@ -117,12 +123,14 @@ public sealed class FilaLineaPedido
 public sealed class FilaPaquetePedido
 {
     public string Codigo { get; init; } = "";
+    public string CodigoQr { get; init; } = "";
     public string Estado { get; init; } = "";
     public string Tono { get; init; } = "";   // El estado que da color a la etiqueta
 
     public static FilaPaquetePedido Crear(PaquetePedidoDto paquete) => new()
     {
         Codigo = paquete.Numero ?? paquete.Codigo,
+        CodigoQr = paquete.Codigo,
         Tono = paquete.Atrasado ? "atrasado" : paquete.Estado,
         Estado = paquete.Atrasado ? "Atrasado" : TextoEstado(paquete.Estado)
     };

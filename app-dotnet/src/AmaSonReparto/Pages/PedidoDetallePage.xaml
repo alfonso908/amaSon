@@ -71,8 +71,8 @@
                             <BindableLayout.ItemTemplate>
                                 <DataTemplate x:DataType="pages:FilaPaquetePedido">
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                                        <Label Text="{Binding Codigo}" FontFamily="RedHatMedium"
-                                               VerticalOptions="Center" />
+                                        <Button Text="{Binding Codigo}" Style="{StaticResource BotonSecundario}"
+                                                HorizontalOptions="Start" Clicked="OnVerPaqueteClicked" />
                                         <controles:EtiquetaEstado Grid.Column="1" Estado="{Binding Tono}" Texto="{Binding Estado}" />
                                     </Grid>
                                 </DataTemplate>
