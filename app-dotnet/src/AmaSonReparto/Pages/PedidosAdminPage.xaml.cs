@@ -6,7 +6,6 @@ namespace AmaSonReparto.Pages;
 
 public partial class PedidosAdminPage : ContentPage
 {
-    private static readonly CultureInfo Espanol = CultureInfo.GetCultureInfo("es-ES");
     private List<PedidoResumenDto> _pedidos = [];
     private string _filtro = "";   // "" = todos; si no, el estado ("pendiente", "en_curso"...)
     private CancellationTokenSource? _carga;
@@ -52,17 +51,17 @@ public partial class PedidosAdminPage : ContentPage
     }
 
     private async void OnEscanearClicked(object? sender, EventArgs e) =>
-        await Navigation.PushModalAsync(new EscanerPage("Escanea una etiqueta para abrir su pedido.", AbrirPedidoAsync));
+        await Navigation.PushModalAsync(new EscanerPage(
+            "Escanea la etiqueta o escribe el número que te dicte el repartidor (AMS000000011, o solo 11).", AbrirPaqueteAsync));
 
-    private async Task<ResultadoEscaner> AbrirPedidoAsync(string codigo)
+    // Abre el paquete con su QR y todos sus datos; desde ahí se llega a su pedido
+    private async Task<ResultadoEscaner> AbrirPaqueteAsync(string codigo)
     {
         try
         {
             var paquete = await AdminClient.BuscarPaqueteAsync(codigo, CancellationToken.None);
-            if (paquete.IdPedido is not int idPedido)
-                return new($"{paquete.Numero} es un envío sin pedido. Estado: {FilaPaquetePedido.TextoEstado(paquete.Estado).ToLower(Espanol)}.");
-            return new($"Abriendo el pedido de {paquete.Numero}…",
-                AlCerrar: () => Navigation.PushAsync(new PedidoDetallePage(idPedido)));
+            return new($"Abriendo {paquete.Numero}…",
+                AlCerrar: () => Navigation.PushAsync(new PaqueteAdminPage(paquete.IdPaquete, paquete)));
         }
         catch (Exception error) when (error is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
         {

@@ -247,7 +247,7 @@ public class EnviosTests(ApiAmason api) : IClassFixture<ApiAmason>
         Assert.Equal("en_curso", await bd.Pedido.Where(p => p.IdPedido == creado.IdPedido).Select(p => p.Estado).SingleAsync());   // ya entra en el reparto
         Assert.Equal(antes + 5.45m, (await empresa.FacturasAsync(ModaSur)).Pendiente);
 
-        async Task<int> Avisos() => await bd.Alerta.CountAsync(a => a.Mensaje.StartsWith($"Pedido {creado.IdPedido}:"));
+        async Task<int> Avisos() => await bd.Alerta.CountAsync(a => a.Mensaje.StartsWith($"Pedido {creado.IdPedido} ("));
         Assert.Equal(1, await Avisos());
         await pedidos.PagarAsync(ModaSur, creado.IdPedido);
         await PagarAsync(pedidos, bd, creado.IdPedido, "0190");

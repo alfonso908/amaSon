@@ -110,7 +110,7 @@ public sealed class ServicioEnvios(AmasonContext bd, ServicioPedidos pedidos)
         {
             NumeroSeguimiento = await pedidos.NuevoNumeroSeguimientoAsync(ct), CodigoQr = Guid.NewGuid().ToString(),
             CodigoRecogida = RandomNumberGenerator.GetInt32(0, 10000).ToString("D4"),
-            IdEmpresa = await bd.Empresa.Where(e => e.Tipo == "propia").Select(e => e.IdEmpresa).FirstAsync(ct),
+            IdEmpresa = await EmpresaClienteAsync(cliente.IdCliente, ct),
             IdCliente = cliente.IdCliente, IdPedido = pedido.IdPedido, IdTarifa = tarifa.IdTarifa, TipoEntrega = "domicilio",
             Contenido = p.Contenido, PesoKg = p.PesoKg.Value, Estado = "en_preparacion",
             NombreOrigen = origen.Nombre, TelefonoOrigen = origen.Telefono, DireccionOrigen = origen.Calle, CpOrigen = origen.Cp,
@@ -145,6 +145,15 @@ public sealed class ServicioEnvios(AmasonContext bd, ServicioPedidos pedidos)
         if (!Validaciones.EsCodigoPostal(e?.CodigoPostal)) throw new ExcepcionNegocio(400, $"El código postal {quien} no es válido: son 5 cifras, por ejemplo 28013.");
         return (nombre, telefono, $"{direccion}, {ciudad}", e!.CodigoPostal!.Trim());
     }
+
+    /// <summary>
+    /// De qué empresa cliente de logística es el envío: la colaboradora de quien lo contrata, si es una empresa dada de alta,
+    /// para que lo vea en sus paquetes y en sus novedades; si no (un particular), de amaSón.
+    /// </summary>
+    private async Task<int> EmpresaClienteAsync(int idCliente, CancellationToken ct) =>
+        await bd.Empresa.Where(e => e.IdCliente == idCliente && e.Tipo == "colaboradora" && e.Activa != false)
+            .Select(e => (int?)e.IdEmpresa).FirstOrDefaultAsync(ct)
+        ?? await bd.Empresa.Where(e => e.Tipo == "propia").Select(e => e.IdEmpresa).FirstAsync(ct);
 
     private async Task<decimal> AjusteAsync(string clave, decimal porDefecto, CancellationToken ct) =>
         decimal.TryParse(await bd.Configuracion.Where(c => c.Clave == clave).Select(c => c.Valor).FirstOrDefaultAsync(ct),

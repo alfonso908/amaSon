@@ -37,7 +37,8 @@
                 <!-- Escribir el código a mano (si el QR está dañado, o en el PC sin cámara) / el DNI -->
                 <Grid x:Name="Escribir" ColumnDefinitions="*,Auto" ColumnSpacing="10">
                     <controles:Campo>
-                        <Entry x:Name="CodigoEntry" Completed="OnUsarClicked" TextTransform="Uppercase" />
+                        <Entry x:Name="CodigoEntry" Completed="OnUsarClicked" TextChanged="OnCodigoCambiado"
+                               IsSpellCheckEnabled="False" IsTextPredictionEnabled="False" />
                     </controles:Campo>
                     <Button Grid.Column="1" Text="Aceptar" Style="{StaticResource BotonSecundario}" Clicked="OnUsarClicked" />
                 </Grid>
@@ -69,7 +70,19 @@
                     Style="{StaticResource BotonSecundario}" />
             <Button Grid.Row="1" Text="Cancelar" Clicked="OnCancelarClicked" Style="{StaticResource BotonSecundario}" />
             <Button x:Name="ConfirmarButton" Grid.Row="1" Grid.Column="1" Text="Confirmar entrega" Clicked="OnConfirmarClicked"
-                    IsEnabled="False" Style="{StaticResource BotonPrincipal}" />
+                    IsEnabled="False" Style="{StaticResource BotonPrincipal}">
+                <Button.Triggers>
+                    <Trigger TargetType="Button" Property="IsEnabled" Value="True">
+                        <Setter Property="Opacity" Value="1" />
+                        <Setter Property="BackgroundColor" Value="{StaticResource Boton}" />
+                        <Setter Property="TextColor" Value="{StaticResource Marca}" />
+                    </Trigger>
+                    <Trigger TargetType="Button" Property="IsEnabled" Value="False">
+                        <Setter Property="BackgroundColor" Value="{StaticResource BordeCampo}" />
+                        <Setter Property="BorderColor" Value="{StaticResource BordeCampo}" />
+                    </Trigger>
+                </Button.Triggers>
+            </Button>
         </Grid>
     </Grid>
 </ContentPage>

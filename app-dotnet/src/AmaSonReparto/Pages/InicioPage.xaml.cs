@@ -99,6 +99,8 @@ public partial class InicioPage : ContentPage
         var visitas = r.Visitas;
         var planificada = r.Estado == "planificada";
         var fin = r.Estado == "finalizada" || (!planificada && visitas.Count == 0);
+        // En la calle y sin nada pendiente: queda volver al almacén
+        var vuelta = r.Estado == "en_curso" && visitas.Count == 0;
         var hechos = r.EntregadosPrevios + r.EntregasHechas.Count;
         var quedan = visitas.Count;
         var recogidas = r.Devoluciones.Count(d => d.Recogida);
@@ -129,10 +131,10 @@ public partial class InicioPage : ContentPage
             r.AvisoPlan
         }.Where(aviso => !string.IsNullOrEmpty(aviso)));
         AvisoPlan.IsVisible = AvisoPlan.Texto != "";
-        Accion.Text = fin ? "Ver resumen" : planificada ? "Empezar la ruta" : "Seguir la ruta";
+        Accion.Text = vuelta ? "Volver al almacén" : fin ? "Ver resumen" : planificada ? "Empezar la ruta" : "Seguir la ruta";
         EscanearButton.IsVisible = quedan > 0;
         Accion.IsEnabled = !planificada || quedan > 0;
-        Accion.ImageSource = quedan > 0 ? "inicio_navegar.png" : null;
+        Accion.ImageSource = quedan > 0 || vuelta ? "inicio_navegar.png" : null;
         DatosParada.IsVisible = quedan > 0;
         if (visitas.FirstOrDefault() is { } primera)
         {
@@ -159,7 +161,7 @@ public partial class InicioPage : ContentPage
             Siguiente.Text = planificada ? "Preparación" : "Fin del reparto";
             Direccion.Text = planificada ? "Sin paquetes asignados" : "Reparto completado";
             Detalle.Text = planificada ? "Actualiza cuando te asignen paquetes." :
-                $"{hechos} entregados · {recogidas} recogidas";
+                $"{hechos} entregados · {recogidas} recogidas" + (vuelta ? " · vuelve al almacén" : "");
         }
     }
 
@@ -187,6 +189,12 @@ public partial class InicioPage : ContentPage
     private async void Actuar(object? sender, EventArgs e) => await Ejecutar(async token =>
     {
         if (_ruta is not { } r) return;
+        if (r.Visitas.Count == 0 && r.Estado == "en_curso")
+        {
+            // El mapa guía hasta el almacén
+            await Shell.Current.GoToAsync("//mapa");
+            return;
+        }
         if (r.Visitas.Count == 0)
         {
             await DisplayAlertAsync($"Ruta {r.Id}", $"{r.Matricula} · {r.Fecha:dd/MM/yyyy}\n{Progreso.Text}\n{Hechos.Text} entregados · {Cancelados.Text} cancelados · {Recogidas.Text} recogidas", "Cerrar");

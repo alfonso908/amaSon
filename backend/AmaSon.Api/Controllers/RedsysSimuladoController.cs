@@ -71,11 +71,15 @@ public sealed class RedsysSimuladoController(ClienteRedsys redsys, ServicioPedid
     public static string? ErrorTarjeta(string tarjeta, string? caducidad, string? cvv, DateTime hoy)
     {
         if (tarjeta.Length is < 13 or > 19 || !Luhn(tarjeta)) return "El número de tarjeta no es válido. Revisa las cifras.";
-        var partes = (caducidad ?? "").Split('/');
-        if (partes.Length != 2 || !int.TryParse(partes[0], out var mes) || !int.TryParse(partes[1], out var anio) || mes is < 1 or > 12 || partes[1].Length != 2)
+        if (caducidad is not { Length: 5 } || caducidad[2] != '/'
+            || caducidad.AsSpan(0, 2).IndexOfAnyExceptInRange('0', '9') >= 0
+            || caducidad.AsSpan(3, 2).IndexOfAnyExceptInRange('0', '9') >= 0
+            || !int.TryParse(caducidad.AsSpan(0, 2), NumberStyles.None, CultureInfo.InvariantCulture, out var mes)
+            || !int.TryParse(caducidad.AsSpan(3, 2), NumberStyles.None, CultureInfo.InvariantCulture, out var anio)
+            || mes is < 1 or > 12)
             return "Escribe la caducidad como MM/AA, por ejemplo 08/29.";
         if (new DateTime(2000 + anio, mes, 1).AddMonths(1) <= hoy) return "La tarjeta está caducada.";
-        if (cvv is null || cvv.Length is < 3 or > 4 || !cvv.All(char.IsDigit)) return "El código de seguridad (CVV) son las 3 cifras de la parte de atrás.";
+        if (cvv is not { Length: 3 } || !cvv.All(char.IsAsciiDigit)) return "El código de seguridad (CVV) son las 3 cifras de la parte de atrás.";
         return null;
     }
 
@@ -114,9 +118,9 @@ public sealed class RedsysSimuladoController(ClienteRedsys redsys, ServicioPedid
                  <input id="tarjeta" name="Tarjeta" inputmode="numeric" autocomplete="off" maxlength="23" value="{h.Encode(p.Tarjeta ?? "")}" required>
                  <div class="fila">
                    <div><label for="caducidad">Caducidad (MM/AA)</label>
-                   <input id="caducidad" name="Caducidad" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="MM/AA" value="{h.Encode(p.Caducidad ?? "")}" required></div>
+                   <input id="caducidad" name="Caducidad" inputmode="numeric" autocomplete="off" maxlength="5" pattern="[0-9][0-9]/[0-9][0-9]" placeholder="MM/AA" value="{h.Encode(p.Caducidad ?? "")}" required></div>
                    <div><label for="cvv">CVV</label>
-                   <input id="cvv" name="Cvv" inputmode="numeric" autocomplete="off" maxlength="4" required></div>
+                   <input id="cvv" name="Cvv" inputmode="numeric" autocomplete="off" maxlength="3" pattern="[0-9][0-9][0-9]" required></div>
                  </div>
                  <button type="submit" name="Accion" value="pagar" class="principal">Pagar {h.Encode(importe)}</button>
                  <button type="submit" name="Accion" value="cancelar" formnovalidate>Cancelar y volver a la tienda</button>
@@ -145,7 +149,55 @@ public sealed class RedsysSimuladoController(ClienteRedsys redsys, ServicioPedid
               .nota { color: #5A6B62; font-size: 0.875rem; margin-top: 1.25rem; }
             </style></head>
             <body><header>Pasarela de pago de pruebas</header>
-            <main><h1>Pago con tarjeta</h1>{{cuerpo}}</main></body></html>
+            <main><h1>Pago con tarjeta</h1>{{cuerpo}}</main>
+            <script>
+              const soloDigitos = texto => texto.replace(/[^0-9]/g, '');
+
+              function limitarCampo(campo, maximo, conBarra = false) {
+                if (!campo) return;
+                let valorAnterior = campo.value;
+
+                function formatear(borrarHaciaAtras = false) {
+                  const valor = campo.value;
+                  let digitos = soloDigitos(valor).slice(0, maximo);
+                  let cursor = soloDigitos(valor.slice(0, campo.selectionStart)).length;
+                  // Si se borra la barra al final del mes, se borra también la última cifra.
+                  if (conBarra && borrarHaciaAtras && valor.length === 2 && valorAnterior === valor + '/') {
+                    digitos = digitos.slice(0, 1);
+                    cursor = 1;
+                  }
+                  const nuevoValor = conBarra && digitos.length >= 2
+                    ? digitos.slice(0, 2) + '/' + digitos.slice(2)
+                    : digitos;
+                  if (nuevoValor !== valor) {
+                    campo.value = nuevoValor;
+                    const pasarBarra = conBarra && (cursor > 2 || cursor === 2 && !borrarHaciaAtras);
+                    const posicion = cursor + (pasarBarra ? 1 : 0);
+                    campo.setSelectionRange(posicion, posicion);
+                  }
+                  valorAnterior = nuevoValor;
+                }
+
+                campo.addEventListener('input', evento => {
+                  formatear(evento.inputType === 'deleteContentBackward');
+                });
+                campo.addEventListener('paste', evento => {
+                  evento.preventDefault();
+                  const inicio = campo.selectionStart;
+                  const fin = campo.selectionEnd;
+                  const restantes = soloDigitos(campo.value.slice(0, inicio) + campo.value.slice(fin));
+                  const pegados = soloDigitos(evento.clipboardData.getData('text')).slice(0, maximo - restantes.length);
+                  if (pegados.length === 0) return;
+                  campo.setRangeText(pegados, inicio, fin, 'end');
+                  formatear();
+                });
+
+                formatear();
+              }
+
+              limitarCampo(document.getElementById('caducidad'), 4, true);
+              limitarCampo(document.getElementById('cvv'), 3);
+            </script></body></html>
             """, "text/html; charset=utf-8");
     }
 }

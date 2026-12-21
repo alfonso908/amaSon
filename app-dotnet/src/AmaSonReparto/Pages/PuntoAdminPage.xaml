@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Ficha de un punto de recogida para el administrador (se abre desde la pestaña Puntos):
+     sus datos, sus paquetes y su QR, el mismo que tiene en «Mi QR» y que escanea el repartidor al dejar un paquete. -->
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:controles="clr-namespace:AmaSonReparto.Controles"
+             xmlns:pages="clr-namespace:AmaSonReparto.Pages"
+             x:Class="AmaSonReparto.Pages.PuntoAdminPage"
+             ControlTemplate="{StaticResource MarcoEmpleado}"
+             Title="Punto de recogida">
+
+    <ScrollView>
+        <VerticalStackLayout Padding="16,24,16,24" Spacing="16" MaximumWidthRequest="704">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                <controles:BotonVolver VerticalOptions="Start" />
+                <VerticalStackLayout Grid.Column="1" Spacing="2">
+                    <Label x:Name="NombreLabel" Style="{StaticResource Titulo}" />
+                    <Label x:Name="DireccionLabel" Style="{StaticResource Subtitulo}" />
+                </VerticalStackLayout>
+            </Grid>
+
+            <!-- El QR del punto -->
+            <Border Style="{StaticResource Tarjeta}">
+                <VerticalStackLayout Spacing="12">
+                    <controles:EtiquetaEstado x:Name="EstadoPunto" HorizontalOptions="Start" />
+                    <!-- Marco lima con el QR dentro, igual que en «Mi QR» del punto -->
+                    <Border HorizontalOptions="Center" BackgroundColor="{StaticResource Boton}" StrokeThickness="0"
+                            StrokeShape="RoundRectangle 12" Padding="10">
+                        <Border BackgroundColor="{StaticResource Base}" StrokeThickness="0"
+                                StrokeShape="RoundRectangle 8" Padding="8">
+                            <ContentView x:Name="ContenedorQr" WidthRequest="220" HeightRequest="220" />
+                        </Border>
+                    </Border>
+                    <Label x:Name="CodigoLabel" FontFamily="RedHatBold" FontSize="19" CharacterSpacing="1"
+                           HorizontalOptions="Center" />
+                    <Label Text="El repartidor escanea primero el QR del paquete y después este, para comprobar que deja el paquete en el punto correcto."
+                           Style="{StaticResource Subtitulo}" FontSize="14" HorizontalTextAlignment="Center" />
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- Sus datos -->
+            <Border Style="{StaticResource Tarjeta}">
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="Datos" Style="{StaticResource Seccion}" />
+                    <VerticalStackLayout x:Name="Datos" Spacing="8">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate x:DataType="pages:DatoPaquete">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                                    <Label Text="{Binding Nombre}" Style="{StaticResource Subtitulo}" FontSize="14" MinimumWidthRequest="110" />
+                                    <Label Grid.Column="1" Text="{Binding Valor}" FontSize="14" FontFamily="RedHatMedium"
+                                           HorizontalTextAlignment="End" />
+                                </Grid>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </VerticalStackLayout>
+                </VerticalStackLayout>
+            </Border>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

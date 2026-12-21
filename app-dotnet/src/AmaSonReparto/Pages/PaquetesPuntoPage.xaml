@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <!-- Pestaña "Paquetes" del punto de recogida: los que ya tiene guardados (esperando al cliente)
      los que vienen de camino y los terminados hace poco.
-     Al tocar uno se abren todos sus cambios de estado. -->
+     Al tocar uno se abren el QR de su etiqueta y todos sus cambios de estado. -->
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:controles="clr-namespace:AmaSonReparto.Controles"
              xmlns:pages="clr-namespace:AmaSonReparto.Pages"
+             xmlns:zxing="clr-namespace:ZXing.Net.Maui.Controls;assembly=ZXing.Net.MAUI.Controls"
              x:Class="AmaSonReparto.Pages.PaquetesPuntoPage"
              ControlTemplate="{StaticResource MarcoEmpleado}"
              Title="Paquetes">
@@ -62,8 +63,20 @@
                                 <Label Text="{Binding Numero}" FontFamily="RedHatBold" CharacterSpacing="0.4" />
                                 <controles:EtiquetaEstado Estado="{Binding Tono}" Texto="{Binding Estado}" />
                                 <Label Text="{Binding Detalle}" />
-                                <Label Text="{Binding TextoAbrir}" IsVisible="{Binding HayCambios}" FontSize="14"
+                                <Label Text="{Binding TextoAbrir}" FontSize="14"
                                        TextColor="{StaticResource Enlace}" TextDecorations="Underline" />
+
+                                <!-- El QR de la etiqueta (paquete.codigo_qr), el mismo que escanea el repartidor -->
+                                <VerticalStackLayout IsVisible="{Binding Abierto}" Spacing="6" Margin="0,8,0,0"
+                                                     HorizontalOptions="Center">
+                                    <ContentView Padding="12" BackgroundColor="White" HorizontalOptions="Center">
+                                        <zxing:BarcodeGeneratorView Format="QrCode" Value="{Binding Codigo}"
+                                                                    ForegroundColor="Black" BackgroundColor="White"
+                                                                    BarcodeMargin="0" WidthRequest="200" HeightRequest="200" />
+                                    </ContentView>
+                                    <Label Text="{Binding Codigo}" Style="{StaticResource Subtitulo}" FontSize="12"
+                                           HorizontalTextAlignment="Center" />
+                                </VerticalStackLayout>
 
                                 <!-- Cambios de estado, del más reciente al más antiguo -->
                                 <VerticalStackLayout IsVisible="{Binding Abierto}" Spacing="8" Margin="0,8,0,0"

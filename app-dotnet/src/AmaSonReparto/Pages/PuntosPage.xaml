@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <!-- Pestaña "Puntos" del administrador: los puntos de recogida (tiendas y kioscos colaboradores),
-     con sus paquetes, y el alta de puntos nuevos. -->
+     con sus paquetes, y el alta de puntos nuevos. Al tocar uno se abre su ficha con su QR. -->
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:controles="clr-namespace:AmaSonReparto.Controles"
@@ -10,7 +10,7 @@
              Title="Puntos">
 
     <RefreshView x:Name="Refresco" Refreshing="OnRefrescando" RefreshColor="{StaticResource Marca}">
-        <CollectionView x:Name="Lista" SelectionMode="None">
+        <CollectionView x:Name="Lista" SelectionMode="Single" SelectionChanged="OnPuntoSeleccionado">
             <CollectionView.Header>
                 <VerticalStackLayout Padding="16,24,16,8" Spacing="16">
                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
@@ -48,6 +48,8 @@
                                     <Label Text="{Binding Paquetes}" FontFamily="RedHatMedium" FontSize="14" />
                                     <Label Grid.Column="1" Text="{Binding CodigoQr}" Style="{StaticResource Subtitulo}" />
                                 </Grid>
+                                <Label Text="Ver la ficha y su QR" FontSize="14"
+                                       TextColor="{StaticResource Enlace}" TextDecorations="Underline" />
                             </VerticalStackLayout>
                         </Border>
                     </Grid>

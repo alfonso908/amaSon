@@ -1,5 +1,6 @@
 using AmaSon.Api.Middleware;
 using AmaSon.Api.Seguridad;
+using AmaSon.Aplicacion.Comun;
 using AmaSon.Aplicacion.Logistica;
 using AmaSon.Aplicacion.Permisos;
 using AmaSon.Infraestructura.Historicos;
@@ -14,9 +15,20 @@ public sealed record RutasTerminadas(bool Disponible, List<RutaTerminada> Rutas)
 
 [ApiController]
 [Route("api/logistica")]
-public sealed class LogisticaController(ServicioMapa mapa, ServicioSimulador simulador, ServicioRutas rutas, ServicioDevoluciones devoluciones) : ControllerBase
+public sealed class LogisticaController(ServicioMapa mapa, ServicioSimulador simulador, ServicioRutas rutas, ServicioEmpresasCliente empresas, ServicioDevoluciones devoluciones)
+    : ControllerBase
 {
     private int Yo => User.IdUsuario()!.Value;
+
+    /// <summary>Las empresas cliente de logística (amaSón y las colaboradoras) con cuántos paquetes tiene de cada una.</summary>
+    [HttpGet("empresas")]
+    [Permiso("rutas", NivelPermiso.Leer)]
+    public Task<List<EmpresaCliente>> Empresas(CancellationToken ct) => empresas.ListarAsync(ct);
+
+    /// <summary>Los paquetes en curso de una empresa cliente.</summary>
+    [HttpGet("empresas/{id:int}/paquetes")]
+    [Permiso("rutas", NivelPermiso.Leer)]
+    public Task<List<PaqueteEmpresaCliente>> PaquetesEmpresa(int id, CancellationToken ct) => empresas.PaquetesAsync(id, ct);
 
     /// <summary>Rutas de un día, lo que queda sin ruta, repartidores y vehículos.</summary>
     [HttpGet("planificacion")]
@@ -48,8 +60,29 @@ public sealed class LogisticaController(ServicioMapa mapa, ServicioSimulador sim
     [HttpPost("rutas/proponer")]
     [Accion("proponer_rutas", "ruta")]
     [Permiso("rutas", NivelPermiso.Editar)]
-    public Task<ResultadoPropuesta> Proponer([FromQuery] DateOnly? fecha, CancellationToken ct) =>
-        rutas.ProponerAsync(fecha ?? DateOnly.FromDateTime(DateTime.Now), ct);
+    public Task<ResultadoPropuesta> Proponer([FromQuery] DateOnly? fecha, [FromQuery] string? criterio, CancellationToken ct) =>
+        rutas.ProponerAsync(fecha ?? DateOnly.FromDateTime(DateTime.Now), criterio switch
+        {
+            null or "" or "optimizar" => CriterioReparto.Optimizar,
+            "equilibrar" => CriterioReparto.Equilibrar,
+            _ => throw new ExcepcionNegocio(400, "El criterio tiene que ser optimizar o equilibrar."),
+        }, ct);
+
+    /// <summary>Reordena la ruta por el camino más corto.</summary>
+    [HttpPost("rutas/{id:int}/optimizar")]
+    [Accion("optimizar_ruta", "ruta")]
+    [Permiso("rutas", NivelPermiso.Editar)]
+    public Task<ResultadoOrden> Optimizar(int id, CancellationToken ct) => rutas.OptimizarAsync(id, ct);
+
+    /// <summary>Pasa una parada a otra ruta planificada del mismo día.</summary>
+    [HttpPost("rutas/{id:int}/paradas/mover")]
+    [Accion("mover_parada", "ruta")]
+    [Permiso("rutas", NivelPermiso.Editar)]
+    public async Task<IActionResult> MoverParada(int id, PeticionMoverParada p, CancellationToken ct)
+    {
+        await rutas.MoverParadaAsync(id, p, ct);
+        return NoContent();
+    }
 
     [HttpPut("rutas/{id:int}")]
     [Accion("cambiar_ruta", "ruta")]
@@ -135,6 +168,10 @@ public sealed class LogisticaController(ServicioMapa mapa, ServicioSimulador sim
     public async Task<IActionResult> Firma(int id, CancellationToken ct) => File(await rutas.FirmaAsync(id, ct), "image/png");
 
     /// <summary>Rutas del día (hoy si no se indica) con posiciones, paradas y desvíos.</summary>
+    [HttpGet("mapa/posiciones")]
+    [Permiso("rutas", NivelPermiso.Leer)]
+    public Task<ActualizacionMapa[]> Posiciones(CancellationToken ct) => mapa.PosicionesAsync(ct);
+
     [HttpGet("mapa")]
     [Permiso("rutas", NivelPermiso.Leer)]
     public Task<Mapa> Mapa([FromQuery] DateOnly? fecha, CancellationToken ct) =>

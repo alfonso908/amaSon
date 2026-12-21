@@ -9,6 +9,8 @@
     <ProjectReference Include="../../src/AmaSonApi/AmaSonApi.csproj" />
     <Compile Include="../../src/AmaSonReparto/Servicios/CalidadGps.cs" Link="CalidadGps.cs" />
     <Compile Include="../../src/AmaSonReparto/Servicios/LecturaQr.cs" Link="LecturaQr.cs" />
+    <Compile Include="../../src/AmaSonReparto/Servicios/EnvioPosiciones.cs" Link="EnvioPosiciones.cs" />
+    <Compile Include="../../src/AmaSonReparto/Servicios/Simulacion.cs" Link="Simulacion.cs" />
     <Compile Include="../../src/AmaSonReparto/Servicios/Navegacion.cs" Link="Navegacion.cs" />
   </ItemGroup>
 </Project>

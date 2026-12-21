@@ -17,14 +17,11 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     // Colores del diseño amaSón (los mismos que Resources/Styles/Colors.xaml)
     private static readonly Color Marca = Color.FromString("#0F3D2E");
 
-    // Simulador: cada cuánto se mueve la furgoneta y cuántos metros avanza cada vez.
-    // (Va más rápido que un coche de verdad para poder ver la ruta entera en un minuto)
-    private static readonly TimeSpan PasoSimulacion = TimeSpan.FromMilliseconds(250);
-    private const double MetrosPorPasoSimulacion = 15;
-
-    // Botón "Desviar" del simulador: cuánto se aparta de la ruta y a qué ritmo, para probar el aviso del administrador
-    private const double MetrosDesvioSimulado = 800;
-    private const double MetrosPorPasoDesvio = 30;
+    private static readonly TimeSpan PasoSimulacion = TimeSpan.FromMilliseconds(50);
+    private readonly System.Diagnostics.Stopwatch _paso = new();
+    private readonly System.Diagnostics.Stopwatch _envioDemo = new();
+    private Simulacion _demo = new();
+    private readonly EnvioPosiciones _envios = new(RutaRepartoClient.EnviarPosicionAsync);
 
     // GPS: lecturas con un error mayor que este (en metros) no se usan para guiar
     private DateTimeOffset _ultimaLectura;
@@ -34,15 +31,18 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     private readonly Mapsui.Tiling.Layers.TileLayer _callejero;
     private bool? _noche;
     private bool _abriendoEntrega;
+
+    // PRUEBAS: se puede entregar sin GPS. Si no hay una posición precisa, la entrega se marca en el destino
+    // del paquete. Ponlo a false para volver a exigir la ubicación del repartidor.
+    private const bool EntregaSinUbicacion = true;
     private bool GpsReciente => _posicionGps.HasValue && CalidadGps.Reciente(_ultimaLectura, DateTimeOffset.UtcNow);
 
     // Tiempo mínimo entre dos recálculos de ruta (para no gastar el cupo de OpenRouteService)
     private static readonly TimeSpan EsperaEntreRecalculos = Navegacion.EsperaEntreRecalculos;
 
     // Cada cuánto se manda la posición de la furgoneta a la API (para el mapa del administrador)
-    private static readonly TimeSpan EsperaEntreEnvios = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan EnReposo = TimeSpan.FromSeconds(5);
 
-    private static readonly Random _azar = new();
     private readonly SemaphoreSlim _inicioGps = new(1);
     private readonly IDispatcherTimer _temporizador;
 
@@ -68,9 +68,6 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     private bool Simulando => _simulacion == EstadoSimulacion.EnMarcha;
     private EstadoNavegacion? _posicionSimulada;
     private string? _correoSimulacion;
-    private double _metrosSimulados;
-    private bool _desviando;
-    private double _metrosDesvio;
     private bool _gpsActivo;
     private bool _manteniendoPantalla;
 
@@ -91,7 +88,8 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     private bool _avisado;                 // Ya se han enseñado los paneles por el desvío o la llegada actual
     private bool _siguiendo;               // La cámara sigue a la furgoneta y gira con ella
     private DateTime _ultimoCalculo = DateTime.MinValue;
-    private DateTime _ultimoEnvio = DateTime.MinValue;
+    private (double Lat, double Lon)? _ultimoGpsEnviado;
+    private readonly System.Diagnostics.Stopwatch _envioGps = new();
 
     public MapaPage()
     {
@@ -245,8 +243,18 @@ public partial class MapaPage : ContentPage, IQueryAttributable
             if (GpsReciente && _ultimaVista is { } vista && _ruta != null) MostrarIndicacion(vista);
         });
 
-    private async void OnReintentarClicked(object? sender, EventArgs e) =>
+    private async void OnReintentarClicked(object? sender, EventArgs e)
+    {
+        // La vuelta al almacén sale de donde está ahora: sin GPS en marcha, se pide la ubicación una vez
+        if (!GpsReciente && _ruta is { Vuelta: true } && DeviceInfo.Platform == DevicePlatform.Android
+            && await UbicacionGpsAsync() is ({ } aqui, _))
+        {
+            await CargarRutaAsync(aqui.Latitud, aqui.Longitud);
+            return;
+        }
+
         await CargarRutaAsync(GpsReciente ? _posicionGps?.Latitud : null, GpsReciente ? _posicionGps?.Longitud : null);
+    }
 
     // Los recálculos cambian el origen GPS y conservan el paquete en navegación.
     private async Task CargarRutaAsync(double? lat = null, double? lon = null)
@@ -291,7 +299,10 @@ public partial class MapaPage : ContentPage, IQueryAttributable
                 return;
             }
 
-            if (ruta.IdPaquete != _paqueteActual && _paqueteActual.HasValue)
+            // Ya no queda nada en la ruta: el trayecto es la vuelta al almacén
+            if (ruta.Vuelta)
+                _paqueteActual = null;
+            else if (ruta.IdPaquete != _paqueteActual && _paqueteActual.HasValue)
             {
                 LimpiarRuta();
                 _paqueteActual = null;
@@ -309,7 +320,8 @@ public partial class MapaPage : ContentPage, IQueryAttributable
             if (!conservarSimulacion) _ultimaVista = null;
             _ruta = ruta;
             _paqueteActual = ruta.IdPaquete ?? _paqueteActual;
-            FurgonetaLabel.Text = ruta.IdPaquete is null ? ruta.Matricula :
+            FurgonetaLabel.Text = ruta.Vuelta ? $"Ruta terminada · vuelta al almacén · {ruta.Matricula}"
+                : ruta.IdPaquete is null ? ruta.Matricula :
                 $"{(ruta.IdPaquete < 0 ? "Recogida" : "Entrega")} {ruta.NumeroParada}/{ruta.TotalParadas} · {ruta.Numero ?? ruta.CodigoPedido}";
             // Con servidores antiguos se conserva la tarea individual, sin inventar totales.
             if (ruta.IdPaquete != null && ruta.PaquetesParada is int paquetes && ruta.RecogidasParada is int recogidas)
@@ -320,7 +332,8 @@ public partial class MapaPage : ContentPage, IQueryAttributable
                 FurgonetaLabel.Text = $"Parada {ruta.NumeroParada}/{ruta.TotalParadas} · {string.Join(" · ", tareas)}";
             }
             NavegarButton.IsVisible = !string.IsNullOrWhiteSpace(ruta.DireccionDestino);
-            DestinoLabel.Text = ruta.IdPaquete is null ? "" : $"Parada {ruta.NumeroParada}/{ruta.TotalParadas} · {ruta.DireccionDestino}";
+            DestinoLabel.Text = ruta.Vuelta ? ruta.DireccionDestino
+                : ruta.IdPaquete is null ? "" : $"Parada {ruta.NumeroParada}/{ruta.TotalParadas} · {ruta.DireccionDestino}";
             RestanteLabel.Text = "";
             DibujarRuta();
             EntregarButton.IsVisible = ruta.PermiteConfirmar && ruta.IdPaquete > 0;
@@ -331,11 +344,16 @@ public partial class MapaPage : ContentPage, IQueryAttributable
                 PararGps();
                 _navegacion = null;
                 RestablecerSimulacion();
-                if (ruta.TotalParadas == 0 && ruta.IdPaquete == null && (ruta.EntregasHechas.Count > 0 || ruta.Aviso == "Sin paradas pendientes."))
+                if (ruta.Vuelta)
+                {
+                    MostrarRutaTerminada(ruta.EntregasHechas.Count);
+                    MostrarAviso("Vuelta al almacén", ruta.Aviso ?? "No se ha podido calcular la vuelta.");
+                }
+                else if (ruta.TotalParadas == 0 && ruta.IdPaquete == null && (ruta.EntregasHechas.Count > 0 || ruta.Aviso == "Sin paradas pendientes."))
                     MostrarRutaTerminada(ruta.EntregasHechas.Count);
                 else
                     MostrarAviso("Sin trayecto", ruta.Aviso ?? "No se ha podido calcular la ruta.");
-                MostrarReintento(ruta.TotalParadas > 0);
+                MostrarReintento(ruta.TotalParadas > 0 || ruta.Vuelta);
                 EncuadrarRuta();
                 return;
             }
@@ -587,20 +605,33 @@ public partial class MapaPage : ContentPage, IQueryAttributable
             : GpsReciente && _posicionGps is { } gps ? new(gps.Latitud, gps.Longitud) : null;
         var pagina = new EntregaPage(ruta, async entrega =>
         {
-            var (posicion, problema) = await UbicarEntregaAsync();
+            var (posicion, problema) = await UbicarEntregaAsync(ruta);
             if (posicion is null) return problema;
             entrega.Lat = posicion.Latitud;
             entrega.Lon = posicion.Longitud;
             var error = await RutaRepartoClient.ConfirmarEntregaAsync(entrega);
             if (error is null) _paqueteSeleccionado = null;
             return error;
-        }, UbicarEntregaAsync, simulada != null); // Si el cliente no está, se sigue con el mismo paquete hacia el punto de recogida
+        }, () => UbicarEntregaAsync(ruta), simulada != null); // Si el cliente no está, se sigue con el mismo paquete hacia el punto de recogida
         _entregaSimulada = simulada != null ? pagina : null;
         await Navigation.PushModalAsync(pagina);
     }
 
-    // Dónde está el repartidor al entregar: la última posición si es reciente o, si no, una nueva
-    private async Task<(CoordenadaDto? Posicion, string? Error)> UbicarEntregaAsync()
+    // Dónde está el repartidor al entregar: la última posición si es reciente o, si no, una nueva.
+    // Sin GPS y con EntregaSinUbicacion, el destino del paquete.
+    private async Task<(CoordenadaDto? Posicion, string? Error)> UbicarEntregaAsync(RutaDto ruta)
+    {
+        var (posicion, error) = await UbicacionGpsAsync();
+        if (posicion is null && EntregaSinUbicacion && DestinoDe(ruta) is { } destino)
+            return (destino, null);
+        return (posicion, error);
+    }
+
+    // Dónde está el paquete: el portal si se conoce o, si no, el final de la ruta
+    private static CoordenadaDto? DestinoDe(RutaDto ruta) =>
+        ruta.PuntoDestino ?? (ruta.Puntos is [.., var ultimo] && ultimo.Length >= 2 ? new(ultimo[0], ultimo[1]) : null);
+
+    private async Task<(CoordenadaDto? Posicion, string? Error)> UbicacionGpsAsync()
     {
         if (_origenTrasEntrega is { } reciente
             && (_entregaSimulada != null || CalidadGps.Reciente(_ultimaLectura, DateTimeOffset.UtcNow)))
@@ -629,10 +660,8 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         if (_navegacion == null || _capaFurgoneta == null) return;
 
         var estado = _navegacion.Actualizar(lat, lon, rumbo, velocidad);
-        if (Simulando)
-            _posicionSimulada = estado;
         DibujarPosicion(estado);
-        if (!_sinRed && (Simulando || GpsReciente)) EnviarPosicion(estado);
+        if (!_sinRed && GpsReciente) EnviarPosicion(estado);
 
         // Se ha salido de la ruta (o va en sentido contrario): pedir una ruta nueva desde donde está
         if (Navegacion.PuedeRecalcular(estado, _sinRed, _simulacion != EstadoSimulacion.Inactiva,
@@ -695,12 +724,19 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     // (el inicio de la ruta, antes de tener GPS) para no enseñar una furgoneta donde no está.
     private void EnviarPosicion(EstadoNavegacion estado)
     {
-        if ((!Simulando && (!_gpsActivo || _simulacion != EstadoSimulacion.Inactiva))
-            || DateTime.UtcNow - _ultimoEnvio < EsperaEntreEnvios)
-            return;
+        if (!_gpsActivo || _simulacion != EstadoSimulacion.Inactiva || _pantalla == null) return;
+        var punto = (Math.Round(estado.Lat, 6), Math.Round(estado.Lon, 6));
+        // El sensor ya limita la frecuencia. No perder lecturas por pequeñas variaciones del reloj.
+        if (_ultimoGpsEnviado == punto && _envioGps.Elapsed < EnReposo) return;
+        _ultimoGpsEnviado = punto;
+        _envioGps.Restart();
+        _ = _envios.PublicarAsync(estado.Lat, estado.Lon, false, _pantalla.Token);
+    }
 
-        _ultimoEnvio = DateTime.UtcNow;
-        _ = RutaRepartoClient.EnviarPosicionAsync(estado.Lat, estado.Lon, Simulando);
+    private void EnviarDemo(EstadoNavegacion estado)
+    {
+        if (_pantalla != null && !_sinRed)
+            _ = _envios.PublicarAsync(estado.Lat, estado.Lon, true, _pantalla.Token);
     }
 
     private void MostrarIndicacion(EstadoNavegacion estado)
@@ -732,7 +768,8 @@ public partial class MapaPage : ContentPage, IQueryAttributable
             DistanciaManiobraLabel.Text = "Has llegado";
             InstruccionLabel.Text = _ruta.DireccionDestino;
             LuegoLabel.IsVisible = false;
-            RestanteLabel.Text = _ruta.PermiteConfirmar
+            RestanteLabel.Text = _ruta.Vuelta ? "Jornada terminada"
+                : _ruta.PermiteConfirmar
                 ? _ruta.TipoEntrega == TipoEntrega.Cliente ? "QR del paquete, DNI y firma" : "QR del paquete y del punto"
                 : _ruta.IdPaquete < 0 ? "Recoger devolución" : "Solo consulta";
             return;
@@ -818,7 +855,6 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     }
 
     // ---- Simulador: mueve la furgoneta por la ruta (para probar en el PC, sin GPS) ----
-    // Imita al GPS: la posición "baila" unos metros, como en la realidad, para ver que se ajusta a la carretera.
 
     private void AlternarDemo(object? sender, EventArgs e)
     {
@@ -863,8 +899,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         _navegacion = new Navegacion(_ruta);
         _correoSimulacion = Preferences.Get("email", "");
         IniciarSimulacion();
-        var (lat, lon, rumbo) = _navegacion.PuntoA(0);
-        ProcesarPosicion(lat, lon, rumbo);
+        PintarDemo(_demo.Paso(_navegacion, 0), true);
     }
 
     private void IniciarSimulacion()
@@ -878,64 +913,60 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         Seguir(true);
         if (_posicionSimulada is { } guardada)
             DibujarPosicion(guardada);
+        _paso.Restart();
         _temporizador.Start();
     }
 
-    // Aparta la furgoneta de la ruta y la deja allí; al tocarlo otra vez, vuelve y sigue
+    private void OnVelocidadClicked(object? sender, EventArgs e)
+    {
+        _demo.Factor = _demo.Factor == 4 ? 1 : _demo.Factor * 2;
+        VelocidadButton.Text = $"Velocidad ×{_demo.Factor}";
+    }
+
     private void OnDesviarClicked(object? sender, EventArgs e)
     {
-        _desviando = !_desviando;
-        DesviarButton.Text = _desviando ? "Volver a la ruta" : "Desviar";
+        _demo.Desviar = !_demo.Desviar;
+        DesviarButton.Text = _demo.Desviar ? "Volver a la ruta" : "Desviar";
     }
 
     private void OnPasoSimulacion(object? sender, EventArgs e)
     {
-        if (_navegacion is null || !Simulando)
-            return;
+        if (_navegacion is null || !Simulando) return;
+        var segundos = _paso.Elapsed.TotalSeconds;
+        _paso.Restart();
+        var anterior = _demo.Lateral;
+        var estado = _demo.Paso(_navegacion, segundos);
+        var fin = _demo.Avance >= _navegacion.LongitudTotal && _demo.Lateral == 0;
+        PintarDemo(estado, fin || anterior > 0 && _demo.Lateral == 0 || anterior < Simulacion.MaximoLateral && _demo.EnElLimite);
+        if (fin) DetenerTemporizador(EstadoSimulacion.Finalizada);
+    }
 
-        _metrosDesvio = Math.Clamp(
-            _metrosDesvio + (_desviando ? MetrosPorPasoDesvio : -MetrosPorPasoDesvio), 0, MetrosDesvioSimulado);
-        var desviada = _metrosDesvio > 0;
-        if (!desviada)   // Fuera de la ruta no avanza por ella
-            _metrosSimulados = Math.Min(_metrosSimulados + MetrosPorPasoSimulacion, _navegacion.LongitudTotal);
-        var (lat, lon, rumbo) = _navegacion.PuntoA(_metrosSimulados);
-
-        if (desviada)
+    private void PintarDemo(EstadoNavegacion estado, bool forzar)
+    {
+        if (_posicionSimulada != estado)
         {
-            // Hacia la derecha del sentido de la marcha
-            var angulo = (rumbo + 90) * Math.PI / 180;
-            lat += _metrosDesvio * Math.Cos(angulo) / 110540;
-            lon += _metrosDesvio * Math.Sin(angulo) / (111320 * Math.Cos(lat * Math.PI / 180));
+            _posicionSimulada = estado;
+            DibujarPosicion(estado);
         }
-
-        // Error de GPS de hasta ±6 m (1 metro ≈ 0,000009 grados)
-        lat += (_azar.NextDouble() - 0.5) * 12 * 0.000009;
-        lon += (_azar.NextDouble() - 0.5) * 12 * 0.000012;
-        var velocidad = MetrosPorPasoSimulacion / PasoSimulacion.TotalSeconds;
-        if (desviada)
-        {
-            ProcesarPosicion(lat, lon);
-            return;
-        }
-        ProcesarPosicion(lat, lon, rumbo + (_azar.NextDouble() - 0.5) * 10, velocidad);
-
-        if (_metrosSimulados >= _navegacion.LongitudTotal)
-            DetenerTemporizador(EstadoSimulacion.Finalizada);
+        if (_sinRed || !forzar && _envioDemo.Elapsed < (_demo.EnElLimite ? EnReposo : EnvioPosiciones.Intervalo)) return;
+        _envioDemo.Restart();
+        EnviarDemo(estado);
     }
 
     private void PausarSimulacion()
     {
-        if (Simulando)
-            DetenerTemporizador(EstadoSimulacion.Pausada);
+        if (!Simulando) return;
+        if (_pantalla != null && !_sinRed && _posicionSimulada is { } estado)
+            EnviarDemo(estado);
+        DetenerTemporizador(EstadoSimulacion.Pausada);
     }
 
     private void RestablecerSimulacion()
     {
-        _metrosSimulados = 0;
+        _demo = new() { Factor = _demo.Factor };
+        _envios.DescartarPendiente();
         _posicionSimulada = null;
         _correoSimulacion = null;
-        _desviando = false;
-        _metrosDesvio = 0;
         DesviarButton.Text = "Desviar";
         DetenerTemporizador(EstadoSimulacion.Inactiva);
     }
@@ -1000,7 +1031,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
 
                 Geolocation.LocationChanged += OnUbicacionCambiada;
                 _gpsActivo = await Geolocation.StartListeningForegroundAsync(
-                    new GeolocationListeningRequest(GeolocationAccuracy.Best, TimeSpan.FromSeconds(1)));
+                    new GeolocationListeningRequest(GeolocationAccuracy.Best, EnvioPosiciones.Intervalo));
                 if (token.IsCancellationRequested || _simulacion != EstadoSimulacion.Inactiva)
                     PararGps();
                 else if (_gpsActivo && _simulacion == EstadoSimulacion.Inactiva)
@@ -1075,6 +1106,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         Geolocation.LocationChanged -= OnUbicacionCambiada;
         Geolocation.StopListeningForeground();
         _gpsActivo = false;
+        _ultimoGpsEnviado = null;
         ActualizarPantalla();
     }
 

@@ -42,7 +42,7 @@ public partial class PaquetesPuntoPage : ContentPage
 
     private void OnPaqueteTocado(object? sender, TappedEventArgs e)
     {
-        if ((sender as BindableObject)?.BindingContext is not FilaPaquetePunto { HayCambios: true } fila)
+        if ((sender as BindableObject)?.BindingContext is not FilaPaquetePunto fila)
             return;
 
         fila.Abierto = !fila.Abierto;
@@ -77,7 +77,7 @@ public partial class PaquetesPuntoPage : ContentPage
         _abiertos.Add(codigo);
         await CargarAsync();
         if ((Lista.ItemsSource as List<FilaPaquetePunto>)?.Find(f => f.Codigo == codigo) is not { } fila) return;
-        fila.Abierto = fila.HayCambios;
+        fila.Abierto = true;
         Lista.ScrollTo(fila, position: ScrollToPosition.Start, animate: false);
     }
 
@@ -154,7 +154,8 @@ public sealed class FilaPaquetePunto : INotifyPropertyChanged
 
     public IReadOnlyList<FilaCambio> Cambios { get; init; } = [];
     public bool HayCambios => Cambios.Count > 0;
-    public string TextoAbrir => Abierto ? "Ocultar los cambios" : $"Ver los cambios de estado ({Cambios.Count})";
+    public string TextoAbrir => Abierto ? "Ocultar"
+        : HayCambios ? $"Ver el QR y los cambios de estado ({Cambios.Count})" : "Ver el QR";
     public string Huella => $"{Codigo}|{Estado}|{Detalle}|{Cambios.Count}";
 
     public bool Abierto

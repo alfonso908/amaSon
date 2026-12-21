@@ -28,6 +28,15 @@ public partial class PuntosPage : ContentPage
 
     private async void OnReintentarClicked(object? sender, EventArgs e) => await CargarAsync();
 
+    private async void OnPuntoSeleccionado(object? sender, SelectionChangedEventArgs e)
+    {
+        if (e.CurrentSelection.FirstOrDefault() is not FilaPunto fila)
+            return;
+
+        Lista.SelectedItem = null;
+        await Navigation.PushAsync(new PuntoAdminPage(fila.Punto));
+    }
+
     private async void OnNuevoClicked(object? sender, EventArgs e)
     {
         // Al cerrar el formulario (si se ha creado alguno), la lista se recarga
@@ -87,9 +96,11 @@ public sealed class FilaPunto
     public bool TieneContacto => Contacto != "";
     public string Paquetes { get; init; } = "";
     public string CodigoQr { get; init; } = "";
+    public required PuntoAdminDto Punto { get; init; }
 
     public static FilaPunto Crear(PuntoAdminDto punto) => new()
     {
+        Punto = punto,
         Nombre = punto.Nombre,
         Email = punto.Email,
         Direccion = $"{punto.Direccion}, {punto.CodigoPostal} {punto.Ciudad}",

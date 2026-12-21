@@ -40,6 +40,13 @@ Verificar(!CodigoPaquete.EsValido(" ") && !CodigoPaquete.EsValido(new string('A'
 var lectura = new LecturaQr();
 Verificar(lectura.EsNueva("A", ahora) && !lectura.EsNueva("A", ahora.AddSeconds(1.5)) && !lectura.EsNueva("A", ahora.AddSeconds(3))
     && lectura.EsNueva("B", ahora.AddSeconds(3.1)) && lectura.EsNueva("B", ahora.AddSeconds(6)), "Un QR delante de la cámara cuenta una vez");
+Verificar(CodigoPaquete.NumeroCompleto("ams 11") == "AMS000000011" && CodigoPaquete.NumeroCompleto("11") == "AMS000000011"
+    && CodigoPaquete.NumeroCompleto(qr) is null && CodigoPaquete.Id("11") == 11 && CodigoPaquete.Id("AMS11") is null
+    && CodigoPaquete.Id("0") is null, "Buscar el paquete por lo que dicta el repartidor");
+Verificar(CodigoPuntoRecogida.De(21) == "AMS-PR-0021" && CodigoPuntoRecogida.Parece(" ams-pr-0021 ")
+    && !CodigoPuntoRecogida.Parece(qr) && CodigoPuntoRecogida.Es("ams-pr-0021", "AMS-PR-0021")
+    && !CodigoPuntoRecogida.Es("AMS-PR-0070", "AMS-PR-0021") && !CodigoPuntoRecogida.Es("AMS-PR-0021", null),
+    "QR del punto de recogida: es el del punto al que va");
 
 var ruta = new RutaRepartoDto(1, new DateOnly(2026, 12, 16), "en_curso", "QA",
     [new(1, 1, "A", "Prado 1", "28014"), new(2, 2, "B", "Prado 1", "28014"),
@@ -56,7 +63,7 @@ using var http = new HttpClient();
 var config = new ConfigurationBuilder().Build();
 var ors = new OpenRouteServiceCliente(http, config, cache);
 var repo = new RutasPrueba(ruta);
-var api = new RutasController(repo, new PlanificadorRutas(ors, config, cache, NullLogger<PlanificadorRutas>.Instance), ors)
+var api = new RutasController(repo, new RepartoPrueba(), new PlanificadorRutas(ors, config, cache, NullLogger<PlanificadorRutas>.Instance), ors)
 {
     ControllerContext = new() { HttpContext = new DefaultHttpContext() }
 };
@@ -75,6 +82,11 @@ Verificar(entrega is { PaquetesParada: 2, RecogidasParada: 1 }
     "Resumen de parada mixta por dirección y CP");
 repo.Ruta = ruta with { Entregas = [new(8, 8, "D", "Plaza", "28014")] };
 Verificar(await Estado(2) == 404 && (await api.Mia(null, null, 8, default)).Value?.CodigoPedido == "D", "Reasignación");
+repo.Ruta = ruta with { Entregas = [], Devoluciones = [] };
+Verificar((await api.Mia(null, null, null, default)).Value is { Vuelta: true, IdPaquete: null, Aviso: not null }
+    && (await api.Mia(null, null, 2, default)).Value is { Vuelta: true }, "Sin paradas: vuelta al almacén");
+repo.Ruta = ruta with { Estado = "planificada", Entregas = [], Devoluciones = [] };
+Verificar((await api.Mia(null, null, null, default)).Value is { Vuelta: false }, "Sin salir no hay vuelta");
 repo.Ruta = null;
 Verificar(await Estado(8) == 404, "Sin ruta");
 var nav = new Navegacion(new RutaDto { Puntos = [[40, -3], [40.01, -3]], DuracionSegundos = 180 });
@@ -84,6 +96,48 @@ Verificar(!nav.Actualizar(40, -3.1).HayQueRecalcular && !nav.Actualizar(40, -3.1
 Verificar(nav.Actualizar(40.01, -3).HaLlegado, "Llegada");
 Verificar(Navegacion.NivelZoom(1200, 0) == 15 && Navegacion.NivelZoom(80, 15) == 18
     && Navegacion.NivelZoom(115, 18) == 18 && Navegacion.NivelZoom(150, 18) == 17, "Zoom y margen de giro");
+Verificar(ValidadorDni.FiltrarEntrada("a12.345 6789-zEXTRA") == "12345678Z"
+    && ValidadorDni.FiltrarEntrada("1234567890") == "12345678", "Filtrado y pegado DNI");
+Verificar(!ValidadorDni.EsValido("X1234567L") && !ValidadorDni.EsValido("12345678-Z")
+    && ValidadorDni.EsValido("00000000t"), "Formato DNI estricto y ceros iniciales");
+Verificar(ValidadorDni.Editar("12345678Z", "129345678Z") == ("12345678Z", 2)
+    && ValidadorDni.Editar("12345678Z", "12345678a") == ("12345678A", 9)
+    && ValidadorDni.Editar("12345678Z", "12345678Z0") == ("12345678Z", 9)
+    && ValidadorDni.Editar("1234", "12a34") == ("1234", 2), "Edición intermedia, letra y límite de DNI");
+var demo = new Simulacion();
+var inicioDemo = demo.Paso(nav, .1);
+demo.Desviar = true;
+for (var i = 0; i < 40; i++) demo.Paso(nav, .1);
+var fuera = demo.Paso(nav, .1);
+Verificar(fuera.FueraDeRuta && !fuera.HaLlegado && nav.DistanciaAlTrazado(fuera.Lat, fuera.Lon) > 200
+    && demo.Avance == 6, "Desvío físico sin avanzar por la ruta");
+demo.Desviar = false;
+for (var i = 0; i < 40; i++) demo.Paso(nav, .1);
+var vuelta = demo.Paso(nav, .1);
+Verificar(!vuelta.FueraDeRuta && vuelta.Lat == inicioDemo.Lat && vuelta.Lon == inicioDemo.Lon, "Regreso al punto de salida");
+var aDemo = new PosicionFurgonetaDto(1, "QA", "SIM", 40, -3, 350, DateTimeOffset.UtcNow) { Simulada = true };
+var bDemo = aDemo with { Latitud = 40.002, Rumbo = 10 };
+var medio = Simulacion.Interpolar(aDemo, bDemo, .5);
+Verificar(Math.Abs(medio.Latitud - 40.001) < .000001 && medio.Rumbo == 0
+    && Simulacion.Interpolar(aDemo with { Simulada = false }, bDemo, .5) == bDemo, "Giro corto y separación de GPS");
+var gpsMedio = Simulacion.Interpolar(aDemo with { Simulada = false }, bDemo with { Simulada = false }, .5);
+Verificar(gpsMedio.Latitud == medio.Latitud && !gpsMedio.Simulada, "Interpolación entre dos posiciones reales");
+var lenta = new TaskCompletionSource();
+var recibidas = new List<(double Lat, bool Simulada)>();
+var envios = new EnvioPosiciones(async (lat, lon, sim, ct) =>
+{
+    recibidas.Add((lat, sim));
+    await lenta.Task;
+});
+var primero = envios.PublicarAsync(40, -3, false, default);
+await envios.PublicarAsync(41, -3, false, default);
+await envios.PublicarAsync(42, -3, true, default);
+Verificar(recibidas.Count == 1, "Sin envíos simultáneos");
+lenta.SetResult();
+await primero;
+Verificar(recibidas.SequenceEqual([(40d, false), (42d, true)]), "Red lenta conserva solo la última posición y su origen");
+await envios.PublicarAsync(43, -3, false, new CancellationToken(true));
+Verificar(recibidas.Count == 2, "No se envía tras salir del mapa");
 var cruce = new Navegacion(new RutaDto { Puntos = [[40,-3], [40.001,-3], [40.002,-3]] });
 Verificar(cruce.Actualizar(40.0015, -3).Tramo == 1, "Corte del trazado en el segundo tramo");
 Verificar(Navegacion.Aproximacion(nav.Actualizar(40.009, -3))
@@ -115,4 +169,20 @@ sealed class RutasPrueba(RutaRepartoDto inicial) : IRutaRepartoRepository
     public Task<IReadOnlyList<RutaAsignada>> ListarActualesAsync(CancellationToken token) => throw new NotSupportedException();
     public Task<IReadOnlyList<RutaAsignada>> ListarOtrasAsync(CancellationToken token) => throw new NotSupportedException();
     public Task<IReadOnlyList<RutaAsignada>> ListarDelDiaAsync(DateOnly fecha, CancellationToken token) => throw new NotSupportedException();
+    public Task<AlmacenRuta?> BuscarAlmacenAsync(int idRuta, CancellationToken token) => Task.FromResult<AlmacenRuta?>(null);
+}
+
+// Solo lo que usa el mapa del repartidor: no hay devoluciones que asignar
+sealed class RepartoPrueba : IRepartoRepository
+{
+    public Task<int> AsignarDevolucionesAsync(int idRepartidor, CancellationToken token) => Task.FromResult(0);
+    public Task<string?> ComenzarRutaAsync(int idRepartidor, int idRuta, CancellationToken token) => throw new NotSupportedException();
+    public Task<(EscaneoDto? Escaneo, string? Error)> EscanearAsync(int idRepartidor, string codigo, CancellationToken token) => throw new NotSupportedException();
+    public Task<(EntregaHechaDto? Entrega, string? Error, bool Nueva)> ConfirmarEntregaAsync(int idRepartidor, int idRuta,
+        ConfirmarEntregaRequest peticion, CoordenadaDto posicion, CancellationToken token) => throw new NotSupportedException();
+    public Task<(string? Error, bool Nueva)> DesviarAPuntoAsync(int idRepartidor, int idRuta, ClienteAusenteRequest peticion,
+        CancellationToken token) => throw new NotSupportedException();
+    public Task GuardarPosicionAsync(int idRepartidor, double latitud, double longitud, bool simulada, CancellationToken token) =>
+        throw new NotSupportedException();
+    public Task<IReadOnlyDictionary<int, PosicionRuta>> PosicionesAsync(CancellationToken token) => throw new NotSupportedException();
 }

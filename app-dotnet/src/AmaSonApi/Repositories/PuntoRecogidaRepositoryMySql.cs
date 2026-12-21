@@ -260,5 +260,5 @@ internal sealed class PuntoRecogidaRepositoryMySql(MySqlDataSource mysql) : IPun
     }
 
     // El QR del punto lleva un código fijo a partir de su id: AMS-PR-0016
-    public static string CodigoQr(int idUsuario) => $"AMS-PR-{idUsuario:D4}";
+    public static string CodigoQr(int idUsuario) => CodigoPuntoRecogida.De(idUsuario);
 }

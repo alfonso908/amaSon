@@ -6,6 +6,7 @@ using AmaSonApi.Repositories;
 using AmaSonApi.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace AmaSonApi.Controllers;
 
@@ -17,7 +18,7 @@ namespace AmaSonApi.Controllers;
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class AdminController(
     IRutaRepartoRepository rutas, IRepartidorRepository repartidores, PlanificadorRutas planificador,
-    IRepartoRepository reparto, VigilanciaRutas vigilancia) : ControllerBase
+    IRepartoRepository reparto, VigilanciaRutas vigilancia, IMemoryCache cache) : ControllerBase
 {
     private const int LongitudMinimaPassword = 8;
 
@@ -105,7 +106,15 @@ public sealed class AdminController(
     {
         var resultado = new List<PosicionFurgonetaDto>();
         var posiciones = await reparto.PosicionesAsync(cancellationToken);
-        foreach (var asignada in await rutas.ListarActualesAsync(cancellationToken))
+        if (posiciones.Count == 0) return resultado;
+
+        // Leer siempre la telemetría actual. Las asignaciones y sus paquetes se comparten entre paneles.
+        var actuales = await cache.GetOrCreateAsync("admin:asignaciones-mapa", entrada =>
+        {
+            entrada.AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(2);
+            return rutas.ListarActualesAsync(cancellationToken);
+        });
+        foreach (var asignada in actuales!)
         {
             if (!posiciones.TryGetValue(asignada.Ruta.Id, out var posicion))
                 continue;
@@ -127,6 +136,7 @@ public sealed class AdminController(
                 posicion.Latitud, posicion.Longitud, posicion.Rumbo, posicion.Hora)
             {
                 IdRuta = asignada.Ruta.Id,
+                Simulada = posicion.Simulada,
                 DistanciaRuta = distancia is double metros ? Math.Round(metros) : null,
                 DesviadoDesde = desviadoDesde
             });

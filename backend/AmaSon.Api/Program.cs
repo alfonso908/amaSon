@@ -8,20 +8,48 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
+using MySqlConnector;
 
 var builder = WebApplication.CreateBuilder(args);
+var arranqueRemoto = builder.Configuration.GetValue<bool>("ArranqueRemoto");
 
 // Los datos de la base de datos del .env, si están rellenos, mandan sobre user-secrets. Las pruebas no lo leen nunca:
 // escriben datos y tienen su propia conexión (AMASON_TEST_BD).
-if (!builder.Environment.IsEnvironment("Testing") && ArchivoEnv.CadenaConexion(builder.Environment.ContentRootPath) is { } conexion)
+if (arranqueRemoto)
+{
+    var cadenaRemota = builder.Configuration.GetConnectionString("AmasonRemota");
+    if (string.IsNullOrWhiteSpace(cadenaRemota))
+        throw new InvalidOperationException("Configura ConnectionStrings:AmasonRemota en los secretos de la API web.");
+
+    var remota = new MySqlConnectionStringBuilder(cadenaRemota);
+    if (string.IsNullOrWhiteSpace(remota.Server) || remota.Server is "localhost" or "127.0.0.1" or "::1")
+        throw new InvalidOperationException("AmasonRemota debe apuntar al servidor de la base remota.");
+    if (remota.SslMode is not (MySqlSslMode.VerifyCA or MySqlSslMode.VerifyFull))
+        remota.SslMode = MySqlSslMode.Required;
+
+    builder.Configuration["ConnectionStrings:Amason"] = remota.ConnectionString;
+    builder.Configuration["BaseDatos:Version"] = builder.Configuration["BaseDatosRemota:Version"] ?? "11.8.0-mariadb";
+    builder.Configuration["Correo:RevisarImap"] = "false";
+    builder.Configuration["Simulador:EnSegundoPlano"] = "false";
+    builder.Configuration["Ftp:Servidor"] = "";
+}
+else if (!builder.Environment.IsEnvironment("Testing") && ArchivoEnv.CadenaConexion(builder.Environment.ContentRootPath) is { } conexion)
 {
     builder.Configuration["ConnectionStrings:Amason"] = conexion;
     if (ArchivoEnv.Version(builder.Environment.ContentRootPath) is { } version)
         builder.Configuration["BaseDatos:Version"] = version;
 }
 
+var arranqueLocal = builder.Configuration.GetValue<bool>("ArranqueLocal");
+if (arranqueLocal)
+{
+    var destino = new MySqlConnectionStringBuilder(builder.Configuration.GetConnectionString("Amason") ?? "");
+    if (destino.Server != "127.0.0.1" || destino.Port != 3306 || destino.Database != "amason")
+        throw new InvalidOperationException("El lanzador local requiere MySQL en 127.0.0.1:3306/amason.");
+}
+
 // El servidor FTP de los ficheros, también del .env
-if (!builder.Environment.IsEnvironment("Testing"))
+if (!arranqueRemoto && !builder.Environment.IsEnvironment("Testing"))
     foreach (var (env, clave) in new[] { ("FTP_SERVIDOR", "Servidor"), ("FTP_PUERTO", "Puerto"), ("FTP_USUARIO", "Usuario"), ("FTP_PASSWORD", "Password"), ("FTP_CERTIFICADO_PROPIO", "CertificadoPropio") })
         if (ArchivoEnv.Valor(builder.Environment.ContentRootPath, env) is { } valor)
             builder.Configuration[$"Ftp:{clave}"] = valor;
@@ -37,7 +65,7 @@ if (!builder.Environment.IsEnvironment("Testing") && ArchivoEnv.Valor(builder.En
     builder.Configuration["Correo:UrlWeb"] = urlWeb;
 
 // La clave de las rutas por calles (OpenRouteService), la misma que usa la app móvil
-if (!builder.Environment.IsEnvironment("Testing") && ArchivoEnv.Valor(builder.Environment.ContentRootPath, "ORS_CLAVE") is { } ors)
+if (!arranqueRemoto && !builder.Environment.IsEnvironment("Testing") && ArchivoEnv.Valor(builder.Environment.ContentRootPath, "ORS_CLAVE") is { } ors)
     builder.Configuration["OpenRouteService:ApiKey"] = ors;
 
 builder.Services.AddAplicacion(builder.Configuration);
@@ -65,9 +93,9 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(origenes).Al
 
 var app = builder.Build();
 
-if (args is ["vincular-empresa", var cif])
+if (!arranqueRemoto && args is ["vincular-empresa", var cif])
     return await VincularEmpresa.EjecutarAsync(app.Services, cif);
-if (args is ["subir-ficheros-ftp"])
+if (!arranqueRemoto && args is ["subir-ficheros-ftp"])
 {
     Console.WriteLine($"Ficheros subidos al FTP: {await app.Services.GetRequiredService<AmaSon.Infraestructura.Correo.AlmacenAdjuntos>().SubirLocalesAsync()}");
     return 0;
@@ -87,7 +115,14 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
 // Para ver en el navegador que la API está encendida; todo lo demás va en /api
-app.MapGet("/", () => Results.Text("API de amaSón funcionando. La web está en http://localhost:4200 y las rutas de la API empiezan por /api.", "text/plain; charset=utf-8"));
+app.MapGet("/", (HttpContext contexto) =>
+{
+    if (arranqueLocal)
+        contexto.Response.Headers["X-AmaSon-Local"] = "mysql";
+    if (arranqueRemoto)
+        contexto.Response.Headers["X-AmaSon-Remoto"] = "mysql";
+    return Results.Text("API de amaSón funcionando. La web está en http://localhost:4200 y las rutas de la API empiezan por /api.", "text/plain; charset=utf-8");
+});
 // Para vigilar si el servicio está disponible: 200 si responden la base de datos y los archivos, 503 si falla alguno
 app.MapGet("/salud", async (AmasonContext bd, AmaSon.Infraestructura.Correo.AlmacenAdjuntos almacen, CancellationToken ct) =>
 {

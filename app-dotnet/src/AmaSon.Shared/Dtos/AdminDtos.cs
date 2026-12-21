@@ -44,6 +44,8 @@ public sealed record PosicionFurgonetaDto(
 {
     public int IdRuta { get; init; }
 
+    public bool Simulada { get; init; }
+
     // Metros hasta el recorrido planificado (null si no se conoce, por ejemplo sin clave de OpenRouteService)
     public double? DistanciaRuta { get; init; }
 

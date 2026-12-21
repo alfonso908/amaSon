@@ -31,6 +31,8 @@ Las empresas que venden en amaSón, y las que usan su logística, pueden conecta
 | Sus facturas | `GET /api/empresa/facturas` |
 | Lo nuevo desde la última vez | `GET /api/empresa/novedades?desde=2026-12-17T10:00:00` |
 
+Los envíos que la empresa contrata en la web («Enviar un paquete») son suyos: salen en sus paquetes y en sus novedades.
+
 ### Contratar un envío
 
 ```json
