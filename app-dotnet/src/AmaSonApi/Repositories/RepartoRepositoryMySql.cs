@@ -356,11 +356,17 @@ internal sealed class RepartoRepositoryMySql(MySqlDataSource mysql) : IRepartoRe
 
         int idPaquete;
         int? idPunto;
+        bool cargaPendiente;
         string estado, estadoRuta;
         EntregaHechaDto entrega;
         await using (var comando = new MySqlCommand("""
             SELECT p.id_paquete, p.codigo_qr, p.estado, p.tipo_entrega, p.id_punto, r.estado,
-                   COALESCE(pc.direccion, p.direccion_destino)
+                   COALESCE(pc.direccion, p.direccion_destino),
+                   EXISTS (SELECT 1 FROM paquete carga
+                           WHERE carga.id_ruta = r.id_ruta AND carga.estado = 'en_preparacion'
+                             AND (r.id_almacen IS NOT NULL OR EXISTS (SELECT 1 FROM almacen a WHERE a.activo)
+                                  OR carga.orden_recogida IS NOT NULL
+                                  OR (carga.direccion_origen IS NOT NULL AND (carga.contenido IS NULL OR carga.fecha_recogida IS NOT NULL))))
             FROM paquete p
             JOIN ruta r ON r.id_ruta = p.id_ruta
             LEFT JOIN punto_colaborador pc ON pc.id_usuario = p.id_punto AND p.tipo_entrega = 'punto_recogida'
@@ -374,6 +380,7 @@ internal sealed class RepartoRepositoryMySql(MySqlDataSource mysql) : IRepartoRe
             await using var lector = await comando.ExecuteReaderAsync(cancellationToken);
             if (!await lector.ReadAsync(cancellationToken))
                 return (null, "El paquete no está en tu ruta.", false);
+            cargaPendiente = lector.GetBoolean(7);
 
             idPaquete = lector.GetInt32(0);
             estado = lector.GetString(2);
@@ -398,6 +405,8 @@ internal sealed class RepartoRepositoryMySql(MySqlDataSource mysql) : IRepartoRe
             return (null, "El paquete no está pendiente en tu ruta.", false);
         if (estadoRuta != "en_curso")
             return (null, "Comienza la ruta en Inicio antes de entregar.", false);
+        if (cargaPendiente)
+            return (null, "Escanea primero los paquetes pendientes de cargar en los almacenes de la ruta.", false);
 
         var esCliente = entrega.Tipo == TipoEntrega.Cliente;
         if (esCliente)

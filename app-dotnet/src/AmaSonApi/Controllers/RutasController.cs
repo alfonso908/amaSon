@@ -51,7 +51,7 @@ public sealed class RutasController(
 
         var origen = lat is double latGps && lon is double lonGps
             ? new CoordenadaDto(latGps, lonGps)
-            : planificador.LeerSalida();
+            : asignada.Salida ?? (asignada.NombreBase is null ? planificador.LeerSalida() : null);
         var planificada = ors.TieneClave && origen != null
             ? await planificador.PlanificarAsync(asignada, cancellationToken) : asignada;
         var entregas = planificada.Visitas.ToList();
@@ -73,7 +73,11 @@ public sealed class RutasController(
             NombrePunto = tarea.NombrePunto,
             CodigoPunto = tarea.CodigoPunto,
             TipoEntrega = tarea.Tipo,
-            PermiteConfirmar = tarea.IdPaquete > 0 && asignada.PermiteConfirmar,
+            PermiteConfirmar = tarea.IdPaquete > 0 && !tarea.EsCarga && asignada.PermiteConfirmar,
+            EsCarga = tarea.EsCarga,
+            PermiteCargar = tarea.EsCarga && asignada.PermiteConfirmar,
+            PuntoDestino = tarea.Ubicacion,
+            DestinoExacto = tarea.Ubicacion is not null,
             DireccionDestino = (tarea.IdPaquete < 0 ? "Recogida · " : "") + $"{tarea.Direccion}, {tarea.CodigoPostal}"
         };
         estado = Para(entrega);
@@ -87,7 +91,8 @@ public sealed class RutasController(
         try
         {
             var destino = parada is null
-                ? await ors.BuscarEntregaAsync(entrega, plazo.Token)
+                ? entrega.Ubicacion is { } puntoCarga ? new DestinoGeocodificado(puntoCarga, true)
+                    : await ors.BuscarEntregaAsync(entrega, plazo.Token)
                 : new DestinoGeocodificado(parada.Ubicacion, parada.DestinoExacto);
             // Si el plan completo falla, el mapa inicial puede guiar a la primera entrega localizable.
             if (destino is null && idPaquete is null)
@@ -133,12 +138,14 @@ public sealed class RutasController(
     private async Task<RutaDto> VueltaAsync(RutaRepartoDto ruta, CoordenadaDto? gps, CancellationToken cancellationToken)
     {
         var (almacen, destino) = await planificador.UbicacionSalidaAsync(rutas, ruta.Id, cancellationToken);
+        var esBase = almacen is { EsBase: true };
         var nombre = almacen?.Nombre ?? "Almacén";
         var vuelta = new RutaDto
         {
             Matricula = ruta.Matricula,
             EntregasHechas = ruta.EntregasHechas,
             Vuelta = true,
+            VueltaABase = esBase,
             IdRuta = ruta.Id,
             Destino = nombre,
             DireccionDestino = almacen is null ? nombre : $"{nombre} · {almacen.Direccion}",
@@ -146,9 +153,9 @@ public sealed class RutasController(
             DestinoExacto = destino is not null
         };
         if (destino is null)
-            return vuelta with { Aviso = "Falta la ubicación del almacén. Vuelve por tu cuenta." };
+            return vuelta with { Aviso = esBase ? "Falta la ubicación de la base." : "Falta la ubicación del almacén." };
         if (!ors.TieneClave)
-            return vuelta with { Aviso = "Navegación interna no disponible. Usa Navegar para ir al almacén." };
+            return vuelta with { Aviso = "Navegación interna no disponible. Usa Navegar para abrir el destino." };
 
         var origen = gps ?? (ruta.EntregasHechas.MaxBy(entrega => entrega.Hora) is { } ultima
             ? new CoordenadaDto(ultima.Lat, ultima.Lon) : null);
@@ -175,7 +182,7 @@ public sealed class RutasController(
         catch (Exception error) when (error is HttpRequestException or JsonException or InvalidDataException
             || error is OperationCanceledException && !cancellationToken.IsCancellationRequested)
         {
-            return vuelta with { Aviso = "No se pudo calcular la vuelta al almacén. Vuelve a intentarlo." };
+            return vuelta with { Aviso = "No se pudo calcular la vuelta. Vuelve a intentarlo." };
         }
     }
 }

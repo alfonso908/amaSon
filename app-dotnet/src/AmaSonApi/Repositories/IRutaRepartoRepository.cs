@@ -23,7 +23,7 @@ public interface IRutaRepartoRepository
     Task<IReadOnlyList<RutaAsignada>> ListarDelDiaAsync(DateOnly fecha, CancellationToken cancellationToken);
 }
 
-public sealed record AlmacenRuta(string Nombre, string Direccion, double? Latitud, double? Longitud);
+public sealed record AlmacenRuta(string Nombre, string Direccion, double? Latitud, double? Longitud, bool EsBase = false);
 
 // Ruta de un repartidor. Entregadas: paquetes de la ruta que ya se han entregado.
 public sealed record RutaAsignada(int IdRepartidor, string Repartidor, RutaRepartoDto Ruta, int Entregadas)

@@ -130,6 +130,8 @@
                         </Grid>
                         <Button x:Name="FinalizarButton" Text="Finalizar ruta" Style="{StaticResource BotonPrincipal}"
                                 Clicked="OnFinalizarRutaClicked" IsVisible="False" />
+                        <Button x:Name="CargarPaqueteButton" Text="Escanear paquete para cargar" Style="{StaticResource BotonPrincipal}"
+                                Clicked="OnCargarPaqueteClicked" IsVisible="False" />
                     </VerticalStackLayout>
                 </VerticalStackLayout>
             </ScrollView>

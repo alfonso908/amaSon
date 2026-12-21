@@ -34,8 +34,10 @@ internal sealed class RutaRepartoRepositoryMySql(MySqlDataSource mysql) : IRutaR
     public async Task<AlmacenRuta?> BuscarAlmacenAsync(int idRuta, CancellationToken cancellationToken)
     {
         const string sql = """
-            SELECT a.nombre, CONCAT_WS(', ', a.direccion, CONCAT_WS(' ', a.codigo_postal, a.ciudad)), a.latitud, a.longitud
-            FROM ruta r JOIN almacen a ON a.id_almacen = r.id_almacen
+            SELECT a.nombre, CONCAT_WS(', ', a.direccion, CONCAT_WS(' ', a.codigo_postal, a.ciudad)),
+                   a.latitud, a.longitud, v.id_almacen IS NOT NULL
+            FROM ruta r JOIN vehiculo v ON v.id_vehiculo = r.id_vehiculo
+            JOIN almacen a ON a.id_almacen = COALESCE(v.id_almacen, r.id_almacen)
             WHERE r.id_ruta = @ruta
             """;
         await using var conexion = await mysql.OpenConnectionAsync(cancellationToken);
@@ -47,7 +49,7 @@ internal sealed class RutaRepartoRepositoryMySql(MySqlDataSource mysql) : IRutaR
 
         return new(lector.GetString(0), lector.GetString(1),
             lector.IsDBNull(2) ? null : (double)lector.GetDecimal(2),
-            lector.IsDBNull(3) ? null : (double)lector.GetDecimal(3));
+            lector.IsDBNull(3) ? null : (double)lector.GetDecimal(3), lector.GetBoolean(4));
     }
 
     public async Task<RutaRepartoDto?> BuscarActualAsync(int idRepartidor, CancellationToken cancellationToken)
@@ -57,15 +59,20 @@ internal sealed class RutaRepartoRepositoryMySql(MySqlDataSource mysql) : IRutaR
                    p.id_paquete, p.id_pedido, p.codigo_qr,
                    COALESCE(pc.direccion, p.direccion_destino, ''),
                    COALESCE(pc.codigo_postal, p.cp_destino), p.tipo_entrega, p.orden_ruta,
-                   p.estado, p.numero_seguimiento, pc.id_usuario, pc.nombre_comercial
+                   p.estado, p.numero_seguimiento, pc.id_usuario, pc.nombre_comercial,
+                   p.orden_recogida, p.direccion_origen, p.cp_origen,
+                   a.direccion, a.codigo_postal, a.latitud, a.longitud, r.recorrido_previsto,
+                   p.direccion_origen IS NOT NULL AND (p.contenido IS NULL OR p.fecha_recogida IS NOT NULL)
             FROM (
-                SELECT r.id_ruta, r.fecha, r.estado, r.id_vehiculo
+                SELECT r.id_ruta, r.fecha, r.estado, r.id_vehiculo, r.id_almacen, r.recorrido_previsto
                 FROM ruta r
                 WHERE r.id_repartidor = @repartidor AND {RutaActual.Abierta}
                 ORDER BY {RutaActual.Orden}
                 LIMIT 1
             ) r
             JOIN vehiculo v ON v.id_vehiculo = r.id_vehiculo
+            LEFT JOIN almacen a ON a.id_almacen = COALESCE(r.id_almacen,
+                (SELECT ac.id_almacen FROM almacen ac WHERE ac.activo ORDER BY ac.id_almacen LIMIT 1))
             LEFT JOIN paquete p ON p.id_ruta = r.id_ruta
             LEFT JOIN punto_colaborador pc ON pc.id_usuario = p.id_punto AND p.tipo_entrega = 'punto_recogida'
             ORDER BY p.id_paquete
@@ -80,6 +87,8 @@ internal sealed class RutaRepartoRepositoryMySql(MySqlDataSource mysql) : IRutaR
 
         var entregas = new List<EntregaDto>();
         var noPendientes = new List<EntregaDto>();
+        var cargas = new List<EntregaDto>();
+        var puntos = LeerPuntos(lector.IsDBNull(22) ? null : lector.GetString(22));
         var ruta = new RutaRepartoDto(
             lector.GetInt32(0), DateOnly.FromDateTime(lector.GetDateTime(1)),
             lector.GetString(2), lector.GetString(3), entregas)
@@ -106,13 +115,20 @@ internal sealed class RutaRepartoRepositoryMySql(MySqlDataSource mysql) : IRutaR
                     entregas.Add(paquete);
                 else
                     noPendientes.Add(paquete);
+
+                if (estado == "en_preparacion" && CrearCarga(lector, paquete, puntos, 15, 23) is { } carga)
+                    cargas.Add(carga);
             }
         } while (await lector.ReadAsync(cancellationToken));
 
         await lector.CloseAsync();
+        var salida = await BuscarAlmacenAsync(ruta.Id, cancellationToken);
         ruta = ruta with
         {
             PaquetesNoPendientes = noPendientes,
+            CargasPendientes = cargas,
+            NombreBase = salida is { EsBase: true } ? salida.Nombre : null,
+            Salida = salida is { Latitud: double lat, Longitud: double lon } ? new(lat, lon) : null,
             EntregadosPrevios = noPendientes.Count(p => p.Estado is "entregado" or "en_punto_recogida"),
             Cancelados = noPendientes.Count(p => p.Estado == "cancelado")
         };
@@ -141,6 +157,35 @@ internal sealed class RutaRepartoRepositoryMySql(MySqlDataSource mysql) : IRutaR
                 datos.IsDBNull(4) ? TipoEntrega.Cliente : TipoEntrega.PuntoRecogida,
                 datos.IsDBNull(5) ? null : datos.GetInt32(5)));
         return RehacerSiAtrasada(ruta with { Devoluciones = devoluciones });
+    }
+
+    private static double[][] LeerPuntos(string? json)
+    {
+        if (json is null) return [];
+        try { return System.Text.Json.JsonSerializer.Deserialize<double[][]>(json) ?? []; }
+        catch (System.Text.Json.JsonException) { return []; }
+    }
+
+    private static EntregaDto? CrearCarga(MySqlDataReader lector, EntregaDto paquete, double[][] puntos,
+        int inicioCarga, int origenPrevisto)
+    {
+        int? orden = lector.IsDBNull(inicioCarga) ? null : lector.GetInt32(inicioCarga);
+        var desdeOrigen = !lector.IsDBNull(inicioCarga + 1) && (orden.HasValue || lector.GetBoolean(origenPrevisto));
+        var columnaDireccion = inicioCarga + (desdeOrigen ? 1 : 3);
+        var direccion = lector.IsDBNull(columnaDireccion) ? null : lector.GetString(columnaDireccion);
+        if (string.IsNullOrWhiteSpace(direccion)) return null;
+
+        var columnaCp = columnaDireccion + 1;
+        var sitio = desdeOrigen
+            ? orden is int n && n > 0 && n < puntos.Length - 1 && puntos[n] is [var lat, var lon]
+                ? new CoordenadaDto(lat, lon) : null
+            : !lector.IsDBNull(inicioCarga + 5) && !lector.IsDBNull(inicioCarga + 6)
+                ? new CoordenadaDto((double)lector.GetDecimal(inicioCarga + 5), (double)lector.GetDecimal(inicioCarga + 6)) : null;
+        return paquete with
+        {
+            EsCarga = true, Direccion = direccion, CodigoPostal = lector.IsDBNull(columnaCp) ? "" : lector.GetString(columnaCp),
+            Orden = orden ?? 0, Ubicacion = sitio, CodigoPunto = null, NombrePunto = null
+        };
     }
 
     // Una ruta atrasada vuelve a salir del almacén: el orden del primer día ya no vale. Sin orden, PlanificadorRutas
@@ -194,9 +239,17 @@ internal sealed class RutaRepartoRepositoryMySql(MySqlDataSource mysql) : IRutaR
                    (SELECT COUNT(*) FROM paquete e WHERE e.id_ruta = a.id_ruta AND e.estado IN ('entregado', 'en_punto_recogida')),
                    p.id_paquete, p.id_pedido, p.codigo_qr,
                    COALESCE(pc.direccion, p.direccion_destino),
-                   COALESCE(pc.codigo_postal, p.cp_destino), p.tipo_entrega, p.orden_ruta, a.n
+                   COALESCE(pc.codigo_postal, p.cp_destino), p.tipo_entrega, p.orden_ruta, a.n,
+                   p.estado, p.numero_seguimiento, b.nombre, b.latitud, b.longitud,
+                   p.orden_recogida, p.direccion_origen, p.cp_origen,
+                   carga.direccion, carga.codigo_postal, carga.latitud, carga.longitud, r.recorrido_previsto,
+                   p.direccion_origen IS NOT NULL AND (p.contenido IS NULL OR p.fecha_recogida IS NOT NULL)
             FROM elegidas a
+            JOIN ruta r ON r.id_ruta = a.id_ruta
             JOIN vehiculo v ON v.id_vehiculo = a.id_vehiculo
+            LEFT JOIN almacen b ON b.id_almacen = COALESCE(v.id_almacen, r.id_almacen)
+            LEFT JOIN almacen carga ON carga.id_almacen = COALESCE(r.id_almacen,
+                (SELECT ac.id_almacen FROM almacen ac WHERE ac.activo ORDER BY ac.id_almacen LIMIT 1))
             JOIN usuario u ON u.id_usuario = a.id_repartidor
             LEFT JOIN paquete p ON p.id_ruta = a.id_ruta AND p.estado IN ('en_preparacion', 'enviado', 'en_reparto')
             LEFT JOIN punto_colaborador pc ON pc.id_usuario = p.id_punto AND p.tipo_entrega = 'punto_recogida'
@@ -211,16 +264,24 @@ internal sealed class RutaRepartoRepositoryMySql(MySqlDataSource mysql) : IRutaR
 
         var rutas = new List<RutaAsignada>();
         List<EntregaDto>? entregas = null;
+        List<EntregaDto>? cargas = null;
+        double[][] puntos = [];
         while (await lector.ReadAsync(cancellationToken))
         {
             if (rutas.Count == 0 || rutas[^1].Ruta.Id != lector.GetInt32(0))
             {
                 entregas = [];
+                cargas = [];
+                puntos = LeerPuntos(lector.IsDBNull(27) ? null : lector.GetString(27));
                 var ruta = new RutaRepartoDto(
                     lector.GetInt32(0), DateOnly.FromDateTime(lector.GetDateTime(1)),
                     lector.GetString(2), lector.GetString(3), entregas)
                 {
-                    EntregadosPrevios = Convert.ToInt32(lector.GetValue(6))
+                    EntregadosPrevios = Convert.ToInt32(lector.GetValue(6)),
+                    CargasPendientes = cargas,
+                    NombreBase = lector.IsDBNull(17) ? null : lector.GetString(17),
+                    Salida = lector.IsDBNull(18) || lector.IsDBNull(19) ? null
+                        : new((double)lector.GetDecimal(18), (double)lector.GetDecimal(19))
                 };
                 rutas.Add(new(lector.GetInt32(4), lector.GetString(5), ruta, ruta.EntregadosPrevios)
                 {
@@ -230,10 +291,13 @@ internal sealed class RutaRepartoRepositoryMySql(MySqlDataSource mysql) : IRutaR
 
             if (!lector.IsDBNull(7))
             {
-                entregas!.Add(new EntregaDto(
+                var paquete = new EntregaDto(
                     lector.GetInt32(7), lector.IsDBNull(8) ? null : lector.GetInt32(8),
                     lector.GetString(9), lector.GetString(10), lector.GetString(11), Tipo(lector.GetString(12)),
-                    lector.IsDBNull(13) ? null : lector.GetInt32(13)));
+                    lector.IsDBNull(13) ? null : lector.GetInt32(13)) { Numero = lector.GetString(16) };
+                entregas!.Add(paquete);
+                if (lector.GetString(15) == "en_preparacion" && CrearCarga(lector, paquete, puntos, 20, 28) is { } carga)
+                    cargas!.Add(carga);
             }
         }
         await lector.CloseAsync();

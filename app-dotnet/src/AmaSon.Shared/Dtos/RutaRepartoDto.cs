@@ -13,6 +13,9 @@ public sealed record RutaRepartoDto(
     public int Total => EntregadosPrevios + EntregasHechas.Count + Cancelados + Entregas.Count;
     public IReadOnlyList<DevolucionDto> Devoluciones { get; init; } = [];
     public IReadOnlyList<EntregaDto> PaquetesNoPendientes { get; init; } = [];
+    public IReadOnlyList<EntregaDto> CargasPendientes { get; init; } = [];
+    public CoordenadaDto? Salida { get; init; }
+    public string? NombreBase { get; init; }
 
     // Para navegación, las claves negativas identifican recogidas y nunca se confirman como entregas.
     [System.Text.Json.Serialization.JsonIgnore]
@@ -20,9 +23,10 @@ public sealed record RutaRepartoDto(
     {
         get
         {
-            var pendientes = Entregas.Concat(Devoluciones.Where(d => !d.Recogida)
+            var tareas = CargasPendientes.Count > 0 ? CargasPendientes : Entregas.Concat(Devoluciones.Where(d => !d.Recogida)
                 .Select(d => new EntregaDto(-d.Id, null, $"Devolución #{d.Id}", d.Direccion,
-                    d.CodigoPostal, d.Tipo, d.Orden))).OrderBy(e => e.Orden ?? int.MaxValue).ToArray();
+                    d.CodigoPostal, d.Tipo, d.Orden)));
+            var pendientes = tareas.OrderBy(e => e.Orden ?? int.MaxValue).ToArray();
             if (Plan is null) return pendientes;
             var posiciones = new Dictionary<int, int>();
             foreach (var parada in Plan.Paradas)
@@ -61,6 +65,8 @@ public sealed record EntregaDto(
     int IdPaquete, int? IdPedido, string Codigo, string Direccion, string CodigoPostal,
     TipoEntrega Tipo = TipoEntrega.Cliente, int? Orden = null)
 {
+    public bool EsCarga { get; init; }
+    public CoordenadaDto? Ubicacion { get; init; }
     public string? Estado { get; init; }
     public string? Numero { get; init; }   // Número de seguimiento: el que se lee en la etiqueta, junto al QR
 

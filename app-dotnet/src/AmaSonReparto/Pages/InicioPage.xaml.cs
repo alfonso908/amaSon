@@ -127,11 +127,13 @@ public partial class InicioPage : ContentPage
         SemanticProperties.SetDescription(Campana, SinLeer.IsVisible ? "Avisos sin leer" : "Avisos");
         AvisoPlan.Texto = string.Join("\n", new[]
         {
-            r.Atrasada ? $"Es la ruta del {r.Fecha:dd/MM} y va antes que las demás. Sal del almacén: el recorrido se ha rehecho con lo que falta." : null,
+            r.Atrasada ? $"Es la ruta del {r.Fecha:dd/MM}. El recorrido se ha rehecho con lo que falta." : null,
+            r.NombreBase is { } baseRuta ? $"Base de la furgoneta · {baseRuta}" : null,
             r.AvisoPlan
         }.Where(aviso => !string.IsNullOrEmpty(aviso)));
         AvisoPlan.IsVisible = AvisoPlan.Texto != "";
-        Accion.Text = vuelta ? "Volver al almacén" : fin ? "Ver resumen" : planificada ? "Empezar la ruta" : "Seguir la ruta";
+        Accion.Text = vuelta ? (r.NombreBase is null ? "Volver al almacén" : "Volver a la base")
+            : fin ? "Ver resumen" : planificada ? "Empezar la ruta" : "Seguir la ruta";
         EscanearButton.IsVisible = quedan > 0;
         Accion.IsEnabled = !planificada || quedan > 0;
         Accion.ImageSource = quedan > 0 || vuelta ? "inicio_navegar.png" : null;
@@ -143,9 +145,11 @@ public partial class InicioPage : ContentPage
             var retiros = portal.Count(e => e.IdPaquete < 0);
             Siguiente.Text = planificada ? "Primera parada" : "Siguiente parada";
             Direccion.Text = primera.Direccion;
-            Detalle.Text = (primera.IdPaquete < 0 ? "Recoger devolución · " : "") + $"{primera.CodigoPostal} · " +
+            Detalle.Text = primera.EsCarga ? $"Cargar paquetes · {primera.CodigoPostal}" :
+                (primera.IdPaquete < 0 ? "Recoger devolución · " : "") + $"{primera.CodigoPostal} · " +
                 (primera.Tipo == TipoEntrega.Cliente ? "Domicilio" : "Punto de recogida");
-            Paquetes.Text = retiros == cantidad ? (cantidad == 1 ? "1 recogida" : $"{cantidad} recogidas")
+            Paquetes.Text = primera.EsCarga ? (cantidad == 1 ? "1 paquete para cargar" : $"{cantidad} paquetes para cargar")
+                : retiros == cantidad ? (cantidad == 1 ? "1 recogida" : $"{cantidad} recogidas")
                 : retiros > 0 ? $"{cantidad - retiros} ent. · {retiros} rec."
                 : cantidad == 1 ? "1 entrega" : $"{cantidad} entregas";
             GrupoTramo.IsVisible = r.Plan?.MetrosPrimera > 0;
@@ -161,7 +165,8 @@ public partial class InicioPage : ContentPage
             Siguiente.Text = planificada ? "Preparación" : "Fin del reparto";
             Direccion.Text = planificada ? "Sin paquetes asignados" : "Reparto completado";
             Detalle.Text = planificada ? "Actualiza cuando te asignen paquetes." :
-                $"{hechos} entregados · {recogidas} recogidas" + (vuelta ? " · vuelve al almacén" : "");
+                $"{hechos} entregados · {recogidas} recogidas"
+                + (vuelta ? (r.NombreBase is null ? " · vuelve al almacén" : " · vuelve a la base") : "");
         }
     }
 

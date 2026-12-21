@@ -19,9 +19,9 @@ public sealed class PlanificadorRutas(
         if (visitas.Count == 0)
             return ruta;
 
-        var salida = LeerSalida();
+        var salida = ruta.Salida ?? (ruta.NombreBase is null ? LeerSalida() : null);
         if (!ors.TieneClave || salida is null)
-            return ruta with { AvisoPlan = "Configura la clave de OpenRouteService y la ubicación del almacén." };
+            return ruta with { AvisoPlan = "Configura la clave de OpenRouteService y la ubicación del punto de salida." };
 
         // Se guarda solo el recorrido, que depende de las paradas. El resto (estado, entregas hechas...)
         // sale siempre de la ruta recién leída de la base de datos.
@@ -36,7 +36,8 @@ public sealed class PlanificadorRutas(
         {
             foreach (var entrega in visitas)
             {
-                var destino = await ors.BuscarEntregaAsync(entrega, plazo.Token);
+                var destino = entrega.Ubicacion is { } ubicacion
+                    ? new DestinoGeocodificado(ubicacion, true) : await ors.BuscarEntregaAsync(entrega, plazo.Token);
                 if (destino is null)
                     continue;
 
@@ -65,11 +66,15 @@ public sealed class PlanificadorRutas(
                 ? localizadas.Select(e => e.IdPaquete).ToArray()
                 : await ors.OptimizarAsync(salida, destinos.Values.ToArray(), plazo.Token);
             var paradas = orden.Select(id => destinos[id]).ToArray();
-            var trazado = await ors.TrazarAsync(paradas.Select(parada => parada.Ubicacion).Prepend(salida), plazo.Token);
+            var puntos = paradas.Select(parada => parada.Ubicacion).Prepend(salida);
+            var regreso = ruta.NombreBase is not null && ruta.CargasPendientes.Count == 0;
+            if (regreso)
+                puntos = puntos.Append(salida);
+            var trazado = await ors.TrazarAsync(puntos, plazo.Token);
             var resultado = new Recorrido(orden,
                 new(salida, paradas, trazado.Puntos, trazado.Metros, trazado.Segundos,
-                    paradas.Length == 1 ? trazado.Segundos : trazado.Primera,
-                    paradas.Length == 1 ? trazado.Metros : trazado.MetrosPrimera), aviso);
+                    paradas.Length == 1 && !regreso ? trazado.Segundos : trazado.Primera,
+                    paradas.Length == 1 && !regreso ? trazado.Metros : trazado.MetrosPrimera), aviso);
             // El incompleto caduca pronto, como las direcciones no encontradas, para volver a intentarlo
             cache.Set(claveCache, resultado, aviso is null ? TimeSpan.FromHours(12) : TimeSpan.FromMinutes(5));
             return ConRecorrido(ruta, resultado);
@@ -107,7 +112,8 @@ public sealed class PlanificadorRutas(
                 ruta = ruta with { EntregasHechas = ruta.EntregasHechas.Append(entrega).OrderBy(hecha => hecha.Hora).ToArray() };
             }
 
-            if (!terminada || ruta.EntregasHechas.Count is 0 or > 45 || LeerSalida() is not { } salida)
+            if (!terminada || ruta.EntregasHechas.Count is 0 or > 45
+                || (ruta.Salida ?? (ruta.NombreBase is null ? LeerSalida() : null)) is not { } salida)
                 return ruta;
 
             var puntos = ruta.EntregasHechas.Select(entrega => new CoordenadaDto(entrega.Lat, entrega.Lon)).Distinct().ToList();
@@ -164,7 +170,8 @@ public sealed class PlanificadorRutas(
     {
         var almacen = await rutas.BuscarAlmacenAsync(idRuta, ct);
         var posicion = almacen is { Latitud: double lat, Longitud: double lon }
-            && OpenRouteServiceCliente.CoordenadasValidas(lat, lon) ? new CoordenadaDto(lat, lon) : LeerSalida();
+            && OpenRouteServiceCliente.CoordenadasValidas(lat, lon) ? new CoordenadaDto(lat, lon)
+            : almacen is { EsBase: true } ? null : LeerSalida();
         return (almacen, posicion);
     }
 }

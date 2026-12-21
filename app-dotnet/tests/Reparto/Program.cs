@@ -90,6 +90,18 @@ Verificar(LlegadaRuta.EnDestino(new(40, -3), new(40.0005, -3))
     && !LlegadaRuta.EnDestino(null, new(40, -3)), "Cierre con GPS dentro del radio de llegada");
 repo.Ruta = ruta with { Estado = "planificada", Entregas = [], Devoluciones = [] };
 Verificar((await api.Mia(null, null, null, default)).Value is { Vuelta: false }, "Sin salir no hay vuelta");
+var cargaCentral = new EntregaDto(2, null, "QR2", "Almacén central", "28053", Orden: 1)
+    { EsCarga = true, Ubicacion = new(40.39, -3.69) };
+var cargaVendedor = new EntregaDto(8, null, "QR8", "Almacén del vendedor", "28014", Orden: 2)
+    { EsCarga = true, Ubicacion = new(40.42, -3.72) };
+repo.Ruta = ruta with { CargasPendientes = [cargaVendedor, cargaCentral] };
+Verificar(repo.Ruta.Visitas.Select(v => v.IdPaquete).SequenceEqual([2, 8])
+    && (await api.Mia(null, null, null, default)).Value is { EsCarga: true, PermiteCargar: true, PermiteConfirmar: false, PuntoDestino: { Latitud: 40.39 } },
+    "Carga los paquetes en sus almacenes antes de navegar a las entregas");
+repo.Ruta = ruta with { Entregas = [], Devoluciones = [] };
+repo.Salida = new("Base Norte", "Calle Base", 40.48, -3.7, EsBase: true);
+Verificar((await api.Mia(null, null, null, default)).Value is { Vuelta: true, VueltaABase: true, PuntoDestino: { Latitud: 40.48 } },
+    "El destino de vuelta es la base de la furgoneta");
 repo.Ruta = null;
 Verificar(await Estado(8) == 404, "Sin ruta");
 var nav = new Navegacion(new RutaDto { Puntos = [[40, -3], [40.01, -3]], DuracionSegundos = 180 });
@@ -172,7 +184,8 @@ sealed class RutasPrueba(RutaRepartoDto inicial) : IRutaRepartoRepository
     public Task<IReadOnlyList<RutaAsignada>> ListarActualesAsync(CancellationToken token) => throw new NotSupportedException();
     public Task<IReadOnlyList<RutaAsignada>> ListarOtrasAsync(CancellationToken token) => throw new NotSupportedException();
     public Task<IReadOnlyList<RutaAsignada>> ListarDelDiaAsync(DateOnly fecha, CancellationToken token) => throw new NotSupportedException();
-    public Task<AlmacenRuta?> BuscarAlmacenAsync(int idRuta, CancellationToken token) => Task.FromResult<AlmacenRuta?>(null);
+    public AlmacenRuta? Salida { get; set; }
+    public Task<AlmacenRuta?> BuscarAlmacenAsync(int idRuta, CancellationToken token) => Task.FromResult(Salida);
 }
 
 // Solo lo que usa el mapa del repartidor: no hay devoluciones que asignar

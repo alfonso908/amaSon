@@ -324,11 +324,12 @@ public partial class MapaPage : ContentPage, IQueryAttributable
             if (!conservarSimulacion) _ultimaVista = null;
             _ruta = ruta;
             _paqueteActual = ruta.IdPaquete ?? _paqueteActual;
-            FurgonetaLabel.Text = ruta.Vuelta ? $"Ruta terminada · vuelta al almacén · {ruta.Matricula}"
+            FurgonetaLabel.Text = ruta.Vuelta ? $"{(ruta.VueltaABase ? "Vuelta a la base" : "Vuelta al almacén")} · {ruta.Matricula}"
+                : ruta.EsCarga ? $"Cargar paquete · {ruta.Numero ?? ruta.CodigoPedido} · {ruta.Matricula}"
                 : ruta.IdPaquete is null ? ruta.Matricula :
                 $"{(ruta.IdPaquete < 0 ? "Recogida" : "Entrega")} {ruta.NumeroParada}/{ruta.TotalParadas} · {ruta.Numero ?? ruta.CodigoPedido}";
             // Con servidores antiguos se conserva la tarea individual, sin inventar totales.
-            if (ruta.IdPaquete != null && ruta.PaquetesParada is int paquetes && ruta.RecogidasParada is int recogidas)
+            if (!ruta.EsCarga && ruta.IdPaquete != null && ruta.PaquetesParada is int paquetes && ruta.RecogidasParada is int recogidas)
             {
                 var tareas = new List<string>();
                 if (paquetes > 0) tareas.Add(paquetes == 1 ? "1 paquete" : $"{paquetes} paquetes");
@@ -341,6 +342,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
             RestanteLabel.Text = "";
             DibujarRuta();
             EntregarButton.IsVisible = ruta.PermiteConfirmar && ruta.IdPaquete > 0;
+            CargarPaqueteButton.IsVisible = ruta.PermiteCargar;
             ActualizarFinalizarRuta();
 
             if (ruta.Puntos.Count < 2)
@@ -352,7 +354,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
                 if (ruta.Vuelta)
                 {
                     MostrarRutaTerminada(ruta.EntregasHechas.Count);
-                    MostrarAviso("Vuelta al almacén", ruta.Aviso ?? "No se ha podido calcular la vuelta.");
+                    MostrarAviso(ruta.VueltaABase ? "Vuelta a la base" : "Vuelta al almacén", ruta.Aviso ?? "No se ha podido calcular la vuelta.");
                 }
                 else if (ruta.TotalParadas == 0 && ruta.IdPaquete == null && (ruta.EntregasHechas.Count > 0 || ruta.Aviso == "Sin paradas pendientes."))
                     MostrarRutaTerminada(ruta.EntregasHechas.Count);
@@ -452,6 +454,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         ActualizarRed();
         RestablecerSimulacion();
         EntregarButton.IsVisible = false;
+        CargarPaqueteButton.IsVisible = false;
         EntregarButton.IsEnabled = true;
         FurgonetaLabel.Text = "";
         DestinoLabel.Text = "";
@@ -629,6 +632,23 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         FinalizarButton.IsVisible = _ruta is { Vuelta: true, IdRuta: not null } ruta
             && LlegadaRuta.EnDestino(GpsParaCierre, ruta.PuntoDestino);
         FinalizarButton.IsEnabled = !_finalizandoRuta && !_sinRed;
+    }
+
+    private async void OnCargarPaqueteClicked(object? sender, EventArgs e)
+    {
+        if (_cargando || _ruta is not { PermiteCargar: true } ruta) return;
+        var gps = GpsReciente ? _posicionGps : null;
+        await Navigation.PushModalAsync(new EscanerPage($"Escanea la etiqueta de {ruta.Numero ?? ruta.CodigoPedido} al cargar el paquete.", async codigo =>
+        {
+            if (!CodigoPaquete.Es(codigo, ruta.CodigoPedido, ruta.Numero))
+                return new("Ese código no pertenece al paquete indicado en esta parada.", Bien: false);
+            var (resultado, error) = await RutaRepartoClient.EscanearAsync(codigo);
+            if (resultado is null)
+                return new(error ?? "No se pudo registrar la carga.", Bien: false);
+            _paqueteActual = _paqueteSeleccionado = null;
+            _origenTrasEntrega = gps is { } origen ? new(origen.Latitud, origen.Longitud) : null;
+            return new("Paquete cargado.", AlCerrar: () => Task.CompletedTask);
+        }));
     }
 
     private async void OnFinalizarRutaClicked(object? sender, EventArgs e)
@@ -815,7 +835,8 @@ public partial class MapaPage : ContentPage, IQueryAttributable
             DistanciaManiobraLabel.Text = "Has llegado";
             InstruccionLabel.Text = _ruta.DireccionDestino;
             LuegoLabel.IsVisible = false;
-            RestanteLabel.Text = _ruta.Vuelta ? "Jornada terminada"
+            RestanteLabel.Text = _ruta.Vuelta ? "Finaliza la ruta al estacionar"
+                : _ruta.EsCarga ? "Escanea la etiqueta para cargar el paquete"
                 : _ruta.PermiteConfirmar
                 ? _ruta.TipoEntrega == TipoEntrega.Cliente ? "QR del paquete, DNI y firma" : "QR del paquete y del punto"
                 : _ruta.IdPaquete < 0 ? "Recoger devolución" : "Solo consulta";
