@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450" font-family="Arial, Helvetica, sans-serif" role="img" aria-labelledby="t-pedido">
+  <title id="t-pedido">Detalle de un pedido con los productos, los importes y los datos del envío</title>
+  <rect width="800" height="450" fill="#F3F6EF"/>
+  <rect x="20" y="20" width="760" height="410" rx="12" fill="#FFFFFF" stroke="#E2E8DE"/>
+  <line x1="20" y1="56" x2="780" y2="56" stroke="#E2E8DE"/>
+  <circle cx="40" cy="38" r="4" fill="#FF9A76"/>
+  <circle cx="54" cy="38" r="4" fill="#C8F04B"/>
+  <circle cx="68" cy="38" r="4" fill="#0F3D2E"/>
+  <rect x="90" y="30" width="300" height="16" rx="8" fill="#F3F6EF"/>
+
+  <rect x="40" y="68" width="22" height="22" rx="5" fill="#0F3D2E"/>
+  <text x="51" y="84" font-size="14" font-weight="bold" fill="#FFFFFF" text-anchor="middle">S</text>
+  <text x="70" y="85" font-size="16" font-weight="bold" fill="#0F3D2E">amaSón</text>
+  <g font-size="9" fill="#16241D">
+    <text x="230" y="83">Inicio</text>
+    <text x="266" y="83">Productos</text>
+    <text x="318" y="83">Seguimiento</text>
+    <text x="380" y="83">Puntos de recogida</text>
+    <text x="460" y="83">Contacto</text>
+    <text x="502" y="83">Sobre nosotros</text>
+  </g>
+  <rect x="600" y="72" width="46" height="16" rx="4" fill="#FFFFFF" stroke="#E2E8DE"/>
+  <text x="623" y="83" font-size="8" fill="#5A6B62" text-anchor="middle">Carrito</text>
+  <rect x="652" y="72" width="50" height="16" rx="4" fill="#F3F6EF" stroke="#E2E8DE"/>
+  <text x="677" y="83" font-size="8" font-weight="bold" fill="#0F3D2E" text-anchor="middle">Mi cuenta</text>
+  <rect x="708" y="72" width="20" height="16" rx="4" fill="#C8F04B"/>
+  <text x="718" y="83" font-size="8" fill="#0F3D2E" text-anchor="middle">ES</text>
+  <rect x="730" y="72" width="20" height="16" rx="4" fill="#FFFFFF" stroke="#E2E8DE"/>
+  <text x="740" y="83" font-size="8" fill="#5A6B62" text-anchor="middle">EN</text>
+
+  <text x="40" y="120" font-size="18" font-weight="bold" fill="#0F3D2E">Mis pedidos</text>
+
+  <rect x="40" y="134" width="220" height="66" rx="6" fill="#F3F6EF" stroke="#0F3D2E"/>
+  <text x="52" y="150" font-size="8" font-weight="bold" fill="#16241D">Pedido n.º 4</text>
+  <text x="52" y="162" font-size="6.5" fill="#5A6B62">10/12/2026 · Envío</text>
+  <rect x="52" y="170" width="58" height="14" rx="7" fill="#F4F9DF" stroke="#D5E39B"/>
+  <text x="81" y="180" font-size="6" fill="#0F3D2E" text-anchor="middle">En curso</text>
+  <rect x="116" y="170" width="44" height="14" rx="7" fill="#E8F3C8"/>
+  <text x="138" y="180" font-size="6" fill="#0F3D2E" text-anchor="middle">Pagado</text>
+  <text x="248" y="152" font-size="8" font-weight="bold" fill="#16241D" text-anchor="end">7,87 €</text>
+
+  <rect x="40" y="208" width="220" height="50" rx="6" fill="#FFFFFF" stroke="#E2E8DE"/>
+  <text x="52" y="224" font-size="8" font-weight="bold" fill="#16241D">Pedido n.º 1</text>
+  <text x="52" y="236" font-size="6.5" fill="#5A6B62">20/11/2026 · 3 artículos</text>
+  <rect x="52" y="242" width="52" height="12" rx="6" fill="#0F3D2E"/>
+  <text x="78" y="251" font-size="5.5" fill="#FFFFFF" text-anchor="middle">Entregado</text>
+  <text x="248" y="226" font-size="8" font-weight="bold" fill="#16241D" text-anchor="end">12,10 €</text>
+
+  <rect x="40" y="266" width="220" height="50" rx="6" fill="#FFFFFF" stroke="#E2E8DE"/>
+  <text x="52" y="282" font-size="8" font-weight="bold" fill="#16241D">Pedido n.º 10</text>
+  <text x="52" y="294" font-size="6.5" fill="#5A6B62">19/11/2026 · 1 artículo</text>
+  <rect x="52" y="300" width="52" height="12" rx="6" fill="#0F3D2E"/>
+  <text x="78" y="309" font-size="5.5" fill="#FFFFFF" text-anchor="middle">Entregado</text>
+  <text x="248" y="284" font-size="8" font-weight="bold" fill="#16241D" text-anchor="end">35,57 €</text>
+
+  <rect x="276" y="134" width="486" height="288" rx="8" fill="#FFFFFF" stroke="#E2E8DE"/>
+  <text x="292" y="156" font-size="12" font-weight="bold" fill="#0F3D2E">Pedido n.º 1</text>
+  <text x="700" y="156" font-size="7" fill="#5A6B62">20 de noviembre de 2026, 10:00</text>
+  <rect x="292" y="164" width="54" height="14" rx="7" fill="#0F3D2E"/>
+  <text x="319" y="174" font-size="6" fill="#FFFFFF" text-anchor="middle">Entregado</text>
+  <rect x="352" y="164" width="42" height="14" rx="7" fill="#E8F3C8"/>
+  <text x="373" y="174" font-size="6" fill="#0F3D2E" text-anchor="middle">Pagado</text>
+  <rect x="400" y="164" width="42" height="14" rx="7" fill="#FFFFFF" stroke="#E2E8DE"/>
+  <text x="421" y="174" font-size="6" fill="#5A6B62" text-anchor="middle">Tarjeta</text>
+
+  <text x="292" y="196" font-size="8" font-weight="bold" fill="#16241D">Productos</text>
+  <g font-size="6.5" fill="#5A6B62">
+    <text x="292" y="210">Producto</text>
+    <text x="540" y="210" text-anchor="end">Cantidad</text>
+    <text x="640" y="210" text-anchor="end">Importe</text>
+  </g>
+  <line x1="292" y1="216" x2="746" y2="216" stroke="#E2E8DE"/>
+  <text x="292" y="230" font-size="7" fill="#16241D">Caja de cartón pequeña</text>
+  <text x="540" y="230" font-size="7" fill="#16241D" text-anchor="end">2</text>
+  <text x="640" y="230" font-size="7" fill="#16241D" text-anchor="end">3,64 €</text>
+  <text x="292" y="246" font-size="7" fill="#16241D">Cinta de embalar 48 mm</text>
+  <text x="540" y="246" font-size="7" fill="#16241D" text-anchor="end">1</text>
+  <text x="640" y="246" font-size="7" fill="#16241D" text-anchor="end">3,03 €</text>
+  <line x1="292" y1="254" x2="746" y2="254" stroke="#E2E8DE"/>
+
+  <g font-size="7" fill="#16241D">
+    <text x="530" y="270">Productos (sin IVA)</text>
+    <text x="746" y="270" text-anchor="end">5,50 €</text>
+    <text x="530" y="284">Envío (sin IVA)</text>
+    <text x="746" y="284" text-anchor="end">4,50 €</text>
+    <text x="530" y="298">IVA</text>
+    <text x="746" y="298" text-anchor="end">2,10 €</text>
+  </g>
+  <line x1="530" y1="306" x2="746" y2="306" stroke="#E2E8DE"/>
+  <text x="530" y="322" font-size="8" font-weight="bold" fill="#16241D">Total</text>
+  <text x="746" y="322" font-size="9" font-weight="bold" fill="#16241D" text-anchor="end">12,10 €</text>
+
+  <text x="292" y="344" font-size="8" font-weight="bold" fill="#16241D">Envío</text>
+  <text x="292" y="358" font-size="7" fill="#2F7A57" text-decoration="underline">AMS000000001</text>
+  <rect x="382" y="348" width="52" height="14" rx="7" fill="#0F3D2E"/>
+  <text x="408" y="358" font-size="6" fill="#FFFFFF" text-anchor="middle">Entregado</text>
+  <text x="292" y="374" font-size="6.5" fill="#5A6B62">A domicilio: Calle de Alcalá 120, 3.º B (28009)</text>
+  <text x="292" y="386" font-size="6.5" fill="#5A6B62">Prevista el 22/11/2026</text>
+  <text x="292" y="402" font-size="6.5" fill="#5A6B62">Devolución: solicitada el 09/12/2026. Motivo: las cajas llegaron aplastadas.</text>
+  <rect x="640" y="392" width="106" height="20" rx="4" fill="#FFFFFF" stroke="#E2E8DE"/>
+  <text x="693" y="406" font-size="6.5" fill="#0F3D2E" text-anchor="middle">Ver el código QR</text>
+</svg>

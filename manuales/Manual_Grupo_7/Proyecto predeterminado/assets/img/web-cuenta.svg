@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450" font-family="Arial, Helvetica, sans-serif" role="img" aria-labelledby="t-cuenta">
+  <title id="t-cuenta">Mi cuenta de un cliente con sus envíos y sus datos de perfil</title>
+  <rect width="800" height="450" fill="#F3F6EF"/>
+  <rect x="20" y="20" width="760" height="410" rx="12" fill="#FFFFFF" stroke="#E2E8DE"/>
+  <line x1="20" y1="56" x2="780" y2="56" stroke="#E2E8DE"/>
+  <circle cx="40" cy="38" r="4" fill="#FF9A76"/>
+  <circle cx="54" cy="38" r="4" fill="#C8F04B"/>
+  <circle cx="68" cy="38" r="4" fill="#0F3D2E"/>
+  <rect x="90" y="30" width="300" height="16" rx="8" fill="#F3F6EF"/>
+
+  <rect x="40" y="68" width="22" height="22" rx="5" fill="#0F3D2E"/>
+  <text x="51" y="84" font-size="14" font-weight="bold" fill="#FFFFFF" text-anchor="middle">S</text>
+  <text x="70" y="85" font-size="16" font-weight="bold" fill="#0F3D2E">amaSón</text>
+  <g font-size="9" fill="#16241D">
+    <text x="230" y="83">Inicio</text>
+    <text x="266" y="83">Productos</text>
+    <text x="318" y="83">Seguimiento</text>
+    <text x="380" y="83">Puntos de recogida</text>
+    <text x="460" y="83">Contacto</text>
+    <text x="502" y="83">Sobre nosotros</text>
+  </g>
+  <rect x="600" y="72" width="46" height="16" rx="4" fill="#FFFFFF" stroke="#E2E8DE"/>
+  <text x="623" y="83" font-size="8" fill="#5A6B62" text-anchor="middle">Carrito 11</text>
+  <rect x="652" y="72" width="50" height="16" rx="4" fill="#FFFFFF" stroke="#E2E8DE"/>
+  <text x="677" y="83" font-size="8" fill="#5A6B62" text-anchor="middle">Mi cuenta</text>
+  <rect x="708" y="72" width="20" height="16" rx="4" fill="#C8F04B"/>
+  <text x="718" y="83" font-size="8" fill="#0F3D2E" text-anchor="middle">ES</text>
+  <rect x="730" y="72" width="20" height="16" rx="4" fill="#FFFFFF" stroke="#E2E8DE"/>
+  <text x="740" y="83" font-size="8" fill="#5A6B62" text-anchor="middle">EN</text>
+
+  <text x="40" y="126" font-size="20" font-weight="bold" fill="#0F3D2E">Hola, Lucía</text>
+  <rect x="660" y="110" width="102" height="20" rx="4" fill="#FFFFFF" stroke="#E2E8DE"/>
+  <text x="711" y="124" font-size="8" fill="#0F3D2E" text-anchor="middle">Cerrar sesión</text>
+
+  <rect x="40" y="138" width="80" height="22" rx="4" fill="#0F3D2E"/>
+  <text x="80" y="153" font-size="8" font-weight="bold" fill="#FFFFFF" text-anchor="middle">Mis pedidos</text>
+  <rect x="128" y="138" width="82" height="22" rx="4" fill="#FFFFFF" stroke="#E2E8DE"/>
+  <text x="169" y="153" font-size="8" fill="#0F3D2E" text-anchor="middle">Ver la tienda</text>
+  <rect x="218" y="138" width="102" height="22" rx="4" fill="#FFFFFF" stroke="#E2E8DE"/>
+  <text x="269" y="153" font-size="8" fill="#0F3D2E" text-anchor="middle">Enviar un paquete</text>
+
+  <text x="40" y="190" font-size="11" font-weight="bold" fill="#0F3D2E">Mis envíos</text>
+  <line x1="40" y1="198" x2="762" y2="198" stroke="#E2E8DE"/>
+  <g font-size="7" fill="#5A6B62">
+    <text x="40" y="212">Número</text>
+    <text x="220" y="212">Destinatario</text>
+    <text x="440" y="212">Estado</text>
+    <text x="660" y="212">Entrega</text>
+  </g>
+  <line x1="40" y1="220" x2="762" y2="220" stroke="#E2E8DE"/>
+  <text x="40" y="238" font-size="8" fill="#2F7A57" text-decoration="underline">AMS0000000010</text>
+  <text x="220" y="238" font-size="8" fill="#16241D">Lucía Fernández Gil</text>
+  <rect x="440" y="228" width="62" height="16" rx="8" fill="#FFF0EB" stroke="#FF9A76"/>
+  <text x="471" y="239" font-size="6.5" fill="#A3341A" text-anchor="middle">Devuelto</text>
+  <text x="660" y="238" font-size="8" fill="#5A6B62">22/11/2026</text>
+  <line x1="40" y1="248" x2="762" y2="248" stroke="#E2E8DE"/>
+  <text x="40" y="266" font-size="8" fill="#2F7A57" text-decoration="underline">AMS000000004</text>
+  <text x="220" y="266" font-size="8" fill="#16241D">Marina López Torres</text>
+  <rect x="440" y="256" width="58" height="16" rx="8" fill="#F4F9DF" stroke="#D5E39B"/>
+  <text x="469" y="267" font-size="6.5" fill="#0F3D2E" text-anchor="middle">Enviado</text>
+  <text x="660" y="266" font-size="8" fill="#5A6B62">Prevista el 12/12/2026</text>
+  <line x1="40" y1="276" x2="762" y2="276" stroke="#E2E8DE"/>
+  <text x="40" y="294" font-size="8" fill="#2F7A57" text-decoration="underline">AMS000000001</text>
+  <text x="220" y="294" font-size="8" fill="#16241D">Lucía Fernández Gil</text>
+  <rect x="440" y="284" width="66" height="16" rx="8" fill="#0F3D2E"/>
+  <text x="473" y="295" font-size="6.5" fill="#FFFFFF" text-anchor="middle">Entregado</text>
+  <text x="660" y="294" font-size="8" fill="#5A6B62">22/11/2026</text>
+  <line x1="40" y1="304" x2="762" y2="304" stroke="#E2E8DE"/>
+
+  <text x="40" y="336" font-size="11" font-weight="bold" fill="#0F3D2E">Tu perfil</text>
+  <g font-size="7" fill="#5A6B62">
+    <text x="40" y="354">Nombre</text>
+    <text x="260" y="354">Tipo de cuenta</text>
+    <text x="480" y="354">Correo</text>
+  </g>
+  <g font-size="8" fill="#16241D">
+    <text x="40" y="368">Lucía Fernández Gil</text>
+    <text x="260" y="368">Cliente</text>
+    <text x="480" y="368">lucia.fernandez@gmail.com</text>
+  </g>
+</svg>

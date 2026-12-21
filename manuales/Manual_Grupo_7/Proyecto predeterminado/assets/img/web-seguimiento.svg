@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450" font-family="Arial, Helvetica, sans-serif" role="img" aria-labelledby="t-seguimiento">
+  <title id="t-seguimiento">Pantalla de seguimiento de un envío con su estado, fecha prevista e historial</title>
+  <rect width="800" height="450" fill="#F3F6EF"/>
+  <rect x="20" y="20" width="760" height="410" rx="12" fill="#FFFFFF" stroke="#E2E8DE"/>
+  <line x1="20" y1="56" x2="780" y2="56" stroke="#E2E8DE"/>
+  <circle cx="40" cy="38" r="4" fill="#FF9A76"/>
+  <circle cx="54" cy="38" r="4" fill="#C8F04B"/>
+  <circle cx="68" cy="38" r="4" fill="#0F3D2E"/>
+  <rect x="90" y="30" width="300" height="16" rx="8" fill="#F3F6EF"/>
+
+  <rect x="40" y="68" width="22" height="22" rx="5" fill="#0F3D2E"/>
+  <text x="51" y="84" font-size="14" font-weight="bold" fill="#FFFFFF" text-anchor="middle">S</text>
+  <text x="70" y="85" font-size="16" font-weight="bold" fill="#0F3D2E">amaSón</text>
+  <g font-size="9" fill="#16241D">
+    <text x="230" y="83">Inicio</text>
+    <text x="266" y="83">Productos</text>
+    <text x="318" y="83" font-weight="bold">Seguimiento</text>
+    <text x="384" y="83">Puntos de recogida</text>
+    <text x="464" y="83">Contacto</text>
+    <text x="506" y="83">Sobre nosotros</text>
+  </g>
+  <rect x="600" y="72" width="46" height="16" rx="4" fill="#FFFFFF" stroke="#E2E8DE"/>
+  <text x="623" y="83" font-size="8" fill="#5A6B62" text-anchor="middle">Carrito</text>
+  <rect x="652" y="72" width="50" height="16" rx="4" fill="#FFFFFF" stroke="#E2E8DE"/>
+  <text x="677" y="83" font-size="8" fill="#5A6B62" text-anchor="middle">Mi cuenta</text>
+  <rect x="708" y="72" width="20" height="16" rx="4" fill="#C8F04B"/>
+  <text x="718" y="83" font-size="8" fill="#0F3D2E" text-anchor="middle">ES</text>
+  <rect x="730" y="72" width="20" height="16" rx="4" fill="#FFFFFF" stroke="#E2E8DE"/>
+  <text x="740" y="83" font-size="8" fill="#5A6B62" text-anchor="middle">EN</text>
+
+  <text x="40" y="118" font-size="17" font-weight="bold" fill="#0F3D2E">Seguimiento de envíos</text>
+  <text x="40" y="142" font-size="8" fill="#5A6B62">Número de seguimiento</text>
+  <rect x="40" y="148" width="330" height="26" rx="4" fill="#FFFFFF" stroke="#E2E8DE"/>
+  <text x="52" y="165" font-size="9" fill="#16241D">AMS000000004</text>
+  <rect x="378" y="148" width="92" height="26" rx="4" fill="#C8F04B"/>
+  <text x="424" y="165" font-size="9" font-weight="bold" fill="#0F3D2E" text-anchor="middle">Seguir envío</text>
+  <rect x="40" y="182" width="430" height="26" rx="4" fill="#C8F04B"/>
+  <text x="255" y="199" font-size="9" font-weight="bold" fill="#0F3D2E" text-anchor="middle">Escanear con la cámara</text>
+
+  <rect x="40" y="224" width="722" height="182" rx="8" fill="#FFFFFF" stroke="#E2E8DE"/>
+  <text x="56" y="246" font-size="8" fill="#5A6B62">Envío AMS000000004</text>
+  <rect x="676" y="234" width="72" height="18" rx="9" fill="#E8F3C8"/>
+  <text x="712" y="247" font-size="8" font-weight="bold" fill="#0F3D2E" text-anchor="middle">En camino</text>
+  <text x="56" y="270" font-size="14" font-weight="bold" fill="#0F3D2E">En camino, ahora en Madrid</text>
+
+  <line x1="72" y1="298" x2="700" y2="298" stroke="#E2E8DE" stroke-width="3"/>
+  <line x1="72" y1="298" x2="320" y2="298" stroke="#0F3D2E" stroke-width="3"/>
+  <circle cx="72" cy="298" r="7" fill="#0F3D2E"/>
+  <circle cx="246" cy="298" r="7" fill="#0F3D2E"/>
+  <circle cx="430" cy="298" r="7" fill="#FFFFFF" stroke="#C9D4C2" stroke-width="2"/>
+  <circle cx="614" cy="298" r="7" fill="#FFFFFF" stroke="#C9D4C2" stroke-width="2"/>
+  <g font-size="8" fill="#16241D">
+    <text x="56" y="318" font-weight="bold">En preparación</text>
+    <text x="56" y="329" fill="#5A6B62">10 de diciembre, 12:05</text>
+    <text x="56" y="340" fill="#5A6B62">Madrid</text>
+    <text x="218" y="318" font-weight="bold">Enviado</text>
+    <text x="218" y="329" fill="#5A6B62">10 de diciembre, 19:00</text>
+    <text x="218" y="340" fill="#5A6B62">Madrid</text>
+    <text x="402" y="318" fill="#5A6B62">En reparto</text>
+    <text x="402" y="329" fill="#5A6B62">Pendiente</text>
+    <text x="586" y="318" fill="#5A6B62">Entregado</text>
+    <text x="586" y="329" fill="#5A6B62">Pendiente</text>
+  </g>
+
+  <line x1="56" y1="356" x2="746" y2="356" stroke="#E2E8DE"/>
+  <g font-size="8">
+    <text x="56" y="372" fill="#5A6B62">Última ciudad</text>
+    <text x="56" y="386" font-weight="bold" fill="#16241D">Madrid</text>
+    <text x="210" y="372" fill="#5A6B62">Entrega prevista</text>
+    <text x="210" y="386" font-weight="bold" fill="#16241D">Sábado 12 de diciembre</text>
+    <text x="390" y="372" fill="#5A6B62">Entrega</text>
+    <text x="390" y="386" font-weight="bold" fill="#16241D">A domicilio</text>
+  </g>
+  <text x="56" y="400" font-size="7" fill="#2F7A57" text-decoration="underline">Si el envío es tuyo, inicia sesión para ver su ubicación exacta y el código de recogida.</text>
+
+  <text x="40" y="424" font-size="10" font-weight="bold" fill="#0F3D2E">Historial</text>
+  <text x="110" y="424" font-size="8" fill="#5A6B62">10 dic, 19:00 · Madrid</text>
+</svg>

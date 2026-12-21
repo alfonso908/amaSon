@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450" font-family="Arial, Helvetica, sans-serif" role="img" aria-labelledby="t-punto">
+  <title id="t-punto">Panel de un punto de recogida con las acciones de entregar, recibir devoluciones y los paquetes en espera</title>
+  <rect width="800" height="450" fill="#F3F6EF"/>
+  <rect x="20" y="20" width="760" height="410" rx="12" fill="#FFFFFF" stroke="#E2E8DE"/>
+  <line x1="20" y1="56" x2="780" y2="56" stroke="#E2E8DE"/>
+  <circle cx="40" cy="38" r="4" fill="#FF9A76"/>
+  <circle cx="54" cy="38" r="4" fill="#C8F04B"/>
+  <circle cx="68" cy="38" r="4" fill="#0F3D2E"/>
+  <rect x="90" y="30" width="300" height="16" rx="8" fill="#F3F6EF"/>
+
+  <rect x="40" y="68" width="22" height="22" rx="5" fill="#0F3D2E"/>
+  <text x="51" y="84" font-size="14" font-weight="bold" fill="#FFFFFF" text-anchor="middle">S</text>
+  <text x="70" y="85" font-size="16" font-weight="bold" fill="#0F3D2E">amaSón</text>
+  <g font-size="9" fill="#16241D">
+    <text x="230" y="83">Inicio</text>
+    <text x="266" y="83">Productos</text>
+    <text x="318" y="83">Seguimiento</text>
+    <text x="380" y="83">Puntos de recogida</text>
+    <text x="460" y="83">Contacto</text>
+    <text x="502" y="83">Sobre nosotros</text>
+  </g>
+  <rect x="600" y="72" width="46" height="16" rx="4" fill="#FFFFFF" stroke="#E2E8DE"/>
+  <text x="623" y="83" font-size="8" fill="#5A6B62" text-anchor="middle">Carrito</text>
+  <rect x="652" y="72" width="50" height="16" rx="4" fill="#FFFFFF" stroke="#E2E8DE"/>
+  <text x="677" y="83" font-size="8" fill="#5A6B62" text-anchor="middle">Mi cuenta</text>
+  <rect x="708" y="72" width="20" height="16" rx="4" fill="#C8F04B"/>
+  <text x="718" y="83" font-size="8" fill="#0F3D2E" text-anchor="middle">ES</text>
+  <rect x="730" y="72" width="20" height="16" rx="4" fill="#FFFFFF" stroke="#E2E8DE"/>
+  <text x="740" y="83" font-size="8" fill="#5A6B62" text-anchor="middle">EN</text>
+
+  <text x="40" y="120" font-size="18" font-weight="bold" fill="#0F3D2E">Kiosco Sol</text>
+
+  <rect x="40" y="136" width="350" height="128" rx="8" fill="#FFFFFF" stroke="#E2E8DE"/>
+  <text x="54" y="156" font-size="10" font-weight="bold" fill="#0F3D2E">Entregar un paquete</text>
+  <text x="54" y="170" font-size="7" fill="#5A6B62">Escanea el QR del paquete o escribe su número. Después pide el código</text>
+  <text x="54" y="180" font-size="7" fill="#5A6B62">de recogida, el DNI y la firma.</text>
+  <rect x="54" y="190" width="322" height="24" rx="4" fill="#C8F04B"/>
+  <text x="215" y="206" font-size="8" font-weight="bold" fill="#0F3D2E" text-anchor="middle">Escanear con la cámara</text>
+  <text x="54" y="226" font-size="7" fill="#5A6B62">O escribe el número de seguimiento</text>
+  <rect x="54" y="232" width="222" height="22" rx="4" fill="#FFFFFF" stroke="#E2E8DE"/>
+  <text x="62" y="246" font-size="8" fill="#16241D">AMS000000001</text>
+  <rect x="282" y="232" width="94" height="22" rx="4" fill="#FFFFFF" stroke="#E2E8DE"/>
+  <text x="329" y="246" font-size="8" fill="#0F3D2E" text-anchor="middle">Continuar</text>
+
+  <rect x="402" y="136" width="360" height="128" rx="8" fill="#FFFFFF" stroke="#E2E8DE"/>
+  <text x="416" y="156" font-size="10" font-weight="bold" fill="#0F3D2E">Recibir una devolución</text>
+  <text x="416" y="170" font-size="7" fill="#5A6B62">El cliente te deja un paquete que ya recibió. Un repartidor pasará</text>
+  <text x="416" y="180" font-size="7" fill="#5A6B62">a recogerlo.</text>
+  <text x="416" y="196" font-size="7" fill="#5A6B62">Número de seguimiento</text>
+  <rect x="416" y="200" width="332" height="20" rx="4" fill="#FFFFFF" stroke="#E2E8DE"/>
+  <text x="424" y="213" font-size="8" fill="#16241D">AMS000000001</text>
+  <text x="416" y="234" font-size="7" fill="#5A6B62">Motivo de la devolución</text>
+  <rect x="416" y="238" width="230" height="18" rx="4" fill="#FFFFFF" stroke="#E2E8DE"/>
+  <rect x="650" y="236" width="98" height="22" rx="4" fill="#0F3D2E"/>
+  <text x="699" y="250" font-size="7" font-weight="bold" fill="#FFFFFF" text-anchor="middle">Recibir la devolución</text>
+
+  <text x="40" y="290" font-size="10" font-weight="bold" fill="#0F3D2E">Paquetes en espera (0)</text>
+  <rect x="40" y="298" width="722" height="36" rx="6" fill="#F3F6EF" stroke="#E2E8DE" stroke-dasharray="4 3"/>
+  <text x="401" y="320" font-size="8" fill="#5A6B62" text-anchor="middle">No hay paquetes esperando en tu punto.</text>
+
+  <text x="40" y="360" font-size="10" font-weight="bold" fill="#0F3D2E">Devoluciones recibidas</text>
+  <rect x="40" y="368" width="240" height="48" rx="6" fill="#FFFFFF" stroke="#E2E8DE"/>
+  <text x="52" y="384" font-size="8" font-weight="bold" fill="#0F3D2E">AMS000000001</text>
+  <rect x="196" y="374" width="70" height="14" rx="7" fill="#FFF0EB" stroke="#FF9A76"/>
+  <text x="231" y="384" font-size="6" font-weight="bold" fill="#A3341A" text-anchor="middle">Pendiente</text>
+  <text x="52" y="396" font-size="6" fill="#5A6B62">Las cajas llegaron aplastadas</text>
+  <text x="52" y="408" font-size="6" fill="#5A6B62">09/12/2026 18:00 · Devolver a amaSón</text>
+
+  <rect x="292" y="368" width="240" height="48" rx="6" fill="#FFFFFF" stroke="#E2E8DE"/>
+  <text x="304" y="384" font-size="8" font-weight="bold" fill="#0F3D2E">AMS000000003</text>
+  <rect x="448" y="374" width="70" height="14" rx="7" fill="#E8F3C8"/>
+  <text x="483" y="384" font-size="6" font-weight="bold" fill="#0F3D2E" text-anchor="middle">Recibida</text>
+  <text x="304" y="396" font-size="6" fill="#5A6B62">El plástico de burbujas no sirve</text>
+  <text x="304" y="408" font-size="6" fill="#5A6B62">05/12/2026 11:30 · Devolver a amaSón</text>
+</svg>
