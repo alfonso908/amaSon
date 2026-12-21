@@ -112,6 +112,7 @@ app.Services.GetRequiredService<IOptions<OpcionesJwt>>().Value.ClaveFirma();
 // Deja abierta una conexión con el FTP para que la primera pantalla de archivos no espere a conectarse
 _ = app.Services.GetRequiredService<AmaSon.Infraestructura.Correo.AlmacenAdjuntos>().CalentarAsync();
 
+app.UseMiddleware<CabecerasSeguridad>();
 app.UseMiddleware<CajaNegraMiddleware>();
 app.UseMiddleware<ErroresMiddleware>();
 app.UseRouting();
