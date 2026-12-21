@@ -11,10 +11,7 @@ public sealed record AdjuntoEntrante(string Nombre, byte[] Contenido);
 
 public sealed record CorreoEntrante(
     long Uid, string? MessageId, string DeEmail, string? DeNombre, string Asunto, string Cuerpo, DateTime Fecha,
-    IReadOnlyList<AdjuntoEntrante> Adjuntos, IReadOnlyList<string>? Para = null, string? EnRespuestaA = null)
-{
-    public string? Uidl { get; init; }
-}
+    IReadOnlyList<AdjuntoEntrante> Adjuntos, IReadOnlyList<string>? Para = null, string? EnRespuestaA = null);
 
 /// <summary>
 /// Lo leído en una revisión, y lo que hay que guardar en cuenta_correo para la siguiente:
@@ -39,38 +36,13 @@ public class LectorImap(IOptions<OpcionesCorreo> opciones)
         return ultimoUid;
     }
 
-    public bool UsaPop => !string.IsNullOrEmpty(opciones.Value.PopHost);
-
     /// <param name="ultimoUid">Último mensaje ya leído. Si es null (cuenta nueva), solo se leen los de los dos últimos días.</param>
     /// <param name="uidValidity">UIDVALIDITY con el que se guardó ultimoUid (null si no se sabe).</param>
     public virtual async Task<LecturaImap> LeerNuevosAsync(string cuenta, string passwordApp, long? ultimoUid, long? uidValidity,
-        CancellationToken ct = default, HashSet<string>? yaLeidos = null)
+        CancellationToken ct = default)
     {
-        if (opciones.Value.PopHost is { Length: > 0 } host)
-        {
-            using var pop = new MailKit.Net.Pop3.Pop3Client();
-            var local = opciones.Value.LaboratorioLocal && host == "127.0.0.1";
-            await pop.ConnectAsync(host, opciones.Value.PopPuerto, !local, ct);
-            await pop.AuthenticateAsync(cuenta, passwordApp, ct);
-            var nuevos = new List<CorreoEntrante>();
-            var ids = await pop.GetMessageUidsAsync(ct);
-            // POP3 conserva los mensajes. El UIDL es estable aunque cambien sus posiciones.
-            for (var i = 0; i < ids.Count; i++)
-            {
-                if (yaLeidos?.Contains(ids[i]) == true) continue;
-                var mensaje = await pop.GetMessageAsync(i, ct);
-                if (mensaje.From.Mailboxes.FirstOrDefault() is not { } origen) continue;
-                nuevos.Add(new CorreoEntrante(i + 1, mensaje.MessageId is null ? null : $"<{mensaje.MessageId}>",
-                    origen.Address, origen.Name, mensaje.Subject ?? "(sin asunto)", TextoPlano(mensaje),
-                    mensaje.Date.LocalDateTime, await AdjuntosDeAsync(mensaje, ct), Destinos(mensaje),
-                    mensaje.InReplyTo is null ? null : $"<{mensaje.InReplyTo}>") { Uidl = ids[i] });
-            }
-            await pop.DisconnectAsync(true, ct);
-            return new LecturaImap(nuevos, uidValidity ?? 0, ultimoUid);
-        }
         using var imap = new ImapClient();
-        await imap.ConnectAsync(opciones.Value.ImapHost, opciones.Value.ImapPuerto,
-            !(opciones.Value.LaboratorioLocal && opciones.Value.ImapHost == "127.0.0.1"), ct);
+        await imap.ConnectAsync(opciones.Value.ImapHost, opciones.Value.ImapPuerto, true, ct);
         await imap.AuthenticateAsync(cuenta, passwordApp, ct);
         await imap.Inbox.OpenAsync(FolderAccess.ReadOnly, ct);
 
@@ -107,8 +79,7 @@ public class LectorImap(IOptions<OpcionesCorreo> opciones)
     public virtual async Task<IReadOnlyList<AdjuntoEntrante>> AdjuntosAsync(string cuenta, string passwordApp, string messageId, CancellationToken ct = default)
     {
         using var imap = new ImapClient();
-        await imap.ConnectAsync(opciones.Value.ImapHost, opciones.Value.ImapPuerto,
-            !(opciones.Value.LaboratorioLocal && opciones.Value.ImapHost == "127.0.0.1"), ct);
+        await imap.ConnectAsync(opciones.Value.ImapHost, opciones.Value.ImapPuerto, true, ct);
         await imap.AuthenticateAsync(cuenta, passwordApp, ct);
         var todos = imap.Capabilities.HasFlag(ImapCapabilities.SpecialUse) ? imap.GetFolder(SpecialFolder.All) : null;
         var carpeta = todos ?? imap.Inbox!;

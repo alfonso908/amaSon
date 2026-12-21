@@ -760,9 +760,6 @@ export interface FacturasEmpresa {
 }
 
 export interface PuntoAlta {
-  servicios: {codigo: number; nombre: string}[];
-  entregados: number;
-  recogidos: number;
   id: number;
   nombre: string;
   cif: string;

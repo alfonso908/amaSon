@@ -151,8 +151,7 @@ const TIPOS_INCIDENCIA = ['ausente', 'direccion_incorrecta', 'rechazado', 'danad
                   }
 
                   @if (abierta() === clave(p, 'incidencia')) {
-                    <form class="formulario entrega" (ngSubmit)="incidencia(p, foto.files?.item(0))">
-                      <label>Justificante (JPEG o PNG, hasta 5 MB)<input type="file" #foto accept="image/jpeg,image/png"></label>
+                    <form class="formulario entrega" (ngSubmit)="incidencia(p)">
                       <h3>{{ 'reparto.incidencia.titulo' | t: { numero: p.numero } }}</h3>
                       <div class="campo">
                         <label [for]="'tipo-' + p.id">{{ 'reparto.incidencia.que' | t }}</label>
@@ -369,18 +368,11 @@ export class Reparto {
     });
   }
 
-  protected async incidencia(p: ParadaReparto, archivo?: File | null): Promise<void> {
+  protected async incidencia(p: ParadaReparto): Promise<void> {
     await this.accion(async () => {
-      if (archivo && archivo.size > 5242880) throw new Error('La foto supera 5 MB.');
-      const foto = archivo ? await new Promise<string>((resolve, reject) => {
-        const lector = new FileReader();
-        lector.onload = () => resolve(String(lector.result).split(',')[1]);
-        lector.onerror = reject;
-        lector.readAsDataURL(archivo);
-      }) : null;
-      const r = await firstValueFrom(this.http.post<{avisado:boolean}>(`/api/reparto/paquetes/${p.id}/incidencia`, { tipo: this.incidenciaTipo, descripcion: this.incidenciaNota, foto }));
+      await firstValueFrom(this.http.post<void>(`/api/reparto/paquetes/${p.id}/incidencia`, { tipo: this.incidenciaTipo, descripcion: this.incidenciaNota }));
       this.abierta.set(null);
-      return r.avisado ? t('reparto.incidencia.enviada') : 'Incidencia guardada. No se pudo enviar el aviso a Flota.';
+      return t('reparto.incidencia.enviada');
     });
   }
 

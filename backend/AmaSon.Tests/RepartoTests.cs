@@ -13,34 +13,6 @@ public class RepartoTests(ApiAmason api) : IClassFixture<ApiAmason>
 {
     // PNG de 1x1 píxel
     private const string FirmaPng = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
-    [FactBd]
-    public async Task Incidencia_con_justificante_y_aviso_a_flota()
-    {
-        using var scope = api.Services.CreateScope();
-        var bd = scope.ServiceProvider.GetRequiredService<AmasonContext>();
-        await using var tx = await bd.Database.BeginTransactionAsync();
-        await bd.Ruta.Where(r => r.IdRuta == 1).ExecuteUpdateAsync(r => r.SetProperty(x => x.Fecha, Hoy));
-        var reparto = scope.ServiceProvider.GetRequiredService<ServicioReparto>();
-        var error = await Assert.ThrowsAsync<ExcepcionNegocio>(() => reparto.IncidenciaAsync(7, new("ausente", null, "AA=="), 7));
-        Assert.Equal(400, error.Estado);
-        api.Smtp.Enviados.Clear();
-        var foto = FirmaPng.Split(',')[1];
-        Assert.True(await reparto.IncidenciaAsync(7, new("ausente", null, foto), 7));
-        var id = await bd.IncidenciaPaquete.Where(x => x.IdPaquete == 7).MaxAsync(x => x.IdIncidenciaPaquete);
-        Assert.Equal(Convert.FromBase64String(foto), (await reparto.FotoAsync(id, default)).Foto);
-        var enviado = Assert.Single(api.Smtp.Enviados);
-        Assert.Contains("?incidencia=" + id, enviado.Cuerpo);
-        var cuenta = await bd.CuentaCorreo.FirstAsync(c => c.Activa == true);
-        var receptor = scope.ServiceProvider.GetRequiredService<AmaSon.Aplicacion.Correo.ServicioRecepcion>();
-        var entrada = new AmaSon.Infraestructura.Correo.CorreoEntrante(1, enviado.MessageId, cuenta.Email, null,
-            enviado.Asunto, enviado.Cuerpo, DateTime.Now, [], enviado.Para);
-        await receptor.ImportarAsync(cuenta, entrada);
-        await receptor.ImportarAsync(cuenta, entrada);
-        Assert.Single(await bd.Mensaje.Where(m => m.MessageId == enviado.MessageId && m.MensajeDestinatario.Any(d => d.IdUsuario == 6)).ToListAsync());
-        var sergio = await api.ClienteDeAsync("sergio");
-        Assert.Equal(HttpStatusCode.Forbidden, (await sergio.GetAsync($"/api/reparto/incidencias/{id}/foto")).StatusCode);
-    }
-
     private static DateOnly Hoy => DateOnly.FromDateTime(DateTime.Now);
 
     [FactBd]

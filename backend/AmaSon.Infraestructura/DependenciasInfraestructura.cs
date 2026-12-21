@@ -38,7 +38,6 @@ public static class DependenciasInfraestructura
         servicios.AddHttpContextAccessor();
         servicios.AddScoped<DireccionWeb>();
         servicios.AddSingleton<EnviadorSmtp>();
-        servicios.AddScoped<Justificante>();
         servicios.AddSingleton<LectorImap>();
         servicios.AddSingleton<AlmacenAdjuntos>();
         servicios.AddSingleton<Historicos.HistoricoRutas>();

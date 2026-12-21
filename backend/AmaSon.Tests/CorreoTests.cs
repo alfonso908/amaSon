@@ -79,16 +79,6 @@ public class ParecidosTests
 
 public class CorreoTests(ApiAmason api) : IClassFixture<ApiAmason>
 {
-    private async Task Recibir(IServiceScope ambito)
-    {
-        var cuenta = await ambito.ServiceProvider.GetRequiredService<AmasonContext>().CuentaCorreo.FirstAsync(c => c.Activa == true);
-        var enviado = api.Smtp.Enviados[^1];
-        var entrada = new CorreoEntrante(1, enviado.MessageId, cuenta.Email, null, enviado.Asunto, enviado.Cuerpo, DateTime.Now, [], enviado.Para);
-        var receptor = ambito.ServiceProvider.GetRequiredService<ServicioRecepcion>();
-        await receptor.ImportarAsync(cuenta, entrada);
-        await receptor.ImportarAsync(cuenta, entrada);
-    }
-
     [FactBd]
     public async Task Cada_destinatario_lleva_su_etiqueta()
     {
@@ -128,7 +118,7 @@ public class CorreoTests(ApiAmason api) : IClassFixture<ApiAmason>
     }
 
     [FactBd]
-    public async Task Interno_y_externo_salen_por_smtp_y_el_interno_se_confirma_una_vez()
+    public async Task Lo_interno_se_entrega_aqui_y_lo_de_fuera_sale_por_gmail()
     {
         using var ambito = api.Services.CreateScope();
         var (bd, correo) = await PrepararAsync(ambito);
@@ -137,12 +127,7 @@ public class CorreoTests(ApiAmason api) : IClassFixture<ApiAmason>
         api.Smtp.Remitentes.Clear();
 
         var interno = await correo.EnviarAsync(2, null, new PeticionCorreo(["carlos@amason.com"], "Prueba interna", "Hola"));
-        Assert.Equal("amason.empresa+carlos@gmail.com", Assert.Single(Assert.Single(api.Smtp.Enviados).Para));
-        Assert.DoesNotContain(await correo.ListarAsync(3, "entrada"), m => m.Id == interno);
-        await Recibir(ambito);
-        Assert.Single(await correo.ListarAsync(3, "entrada"), m => m.Id == interno);
-        api.Smtp.Enviados.Clear();
-        api.Smtp.Remitentes.Clear();
+        Assert.Empty(api.Smtp.Enviados);   // lo interno no pasa por Gmail
         var externo = await correo.EnviarAsync(2, null, new PeticionCorreo(["lucia.fernandez@gmail.com"], "Prueba de envío", "Hola"));
         var mezcla = await Assert.ThrowsAsync<ExcepcionNegocio>(() =>
             correo.EnviarAsync(2, null, new PeticionCorreo(["carlos@amason.com", "lucia.fernandez@gmail.com"], "Mezcla", "Hola")));
@@ -204,7 +189,6 @@ public class CorreoTests(ApiAmason api) : IClassFixture<ApiAmason>
         var borrador = await correo.GuardarBorradorAsync(2, null, new PeticionCorreo(["carlos@amason.com", "nadie@ejemplo.com"], "Con adjunto", "Va el fichero"));
         var adjunto = await correo.AdjuntarAsync(2, borrador.Id, "notas.txt", 4, new MemoryStream("hola"u8.ToArray()));
         await correo.EnviarAsync(2, borrador.Id, new PeticionCorreo(["carlos@amason.com"], "Con adjunto", "Va el fichero"));
-        await Recibir(ambito);
 
         Assert.Equal("nadie@ejemplo.com", Assert.Single(borrador.Descartados).Email);
         var (nombre, contenido) = await correo.AdjuntoAsync(3, adjunto.Id);
@@ -316,9 +300,7 @@ public class CorreoTests(ApiAmason api) : IClassFixture<ApiAmason>
 
         // Interno: Laura escribe a Carlos y Carlos le responde
         var pregunta = await correo.EnviarAsync(2, null, new PeticionCorreo(["carlos@amason.com"], "Inventario", "¿Cuántas cajas quedan?"));
-        await Recibir(ambito);
         var respuesta = await correo.EnviarAsync(3, null, new PeticionCorreo(["laura@amason.com"], "Re: Inventario", "Quedan 40.", pregunta));
-        await Recibir(ambito);
         var hilo = await correo.HiloAsync(2, pregunta);
         Assert.Equal([pregunta, respuesta], hilo.Select(m => m.Id));
         Assert.Equal(pregunta, (await correo.LeerAsync(2, respuesta)).RespuestaA);
@@ -560,7 +542,6 @@ public class CorreoTests(ApiAmason api) : IClassFixture<ApiAmason>
         var (bd, correo) = await PrepararAsync(ambito);
         await using var t = await bd.Database.BeginTransactionAsync();
         var id = await correo.EnviarAsync(2, null, new PeticionCorreo(["carlos@amason.com"], "Solo para Carlos", "Privado"));
-        await Recibir(ambito);
 
         // Marta no participa: para ella ese correo no existe
         foreach (var hacer in new Func<Task>[]
@@ -581,7 +562,6 @@ public class CorreoTests(ApiAmason api) : IClassFixture<ApiAmason>
         var (bd, correo) = await PrepararAsync(ambito);
         await using var t = await bd.Database.BeginTransactionAsync();
         var id = await correo.EnviarAsync(2, null, new PeticionCorreo(["carlos@amason.com"], "Para archivar", "Hola"));
-        await Recibir(ambito);
 
         await correo.MoverAsync(2, id, "papelera");
         Assert.DoesNotContain(await correo.ListarAsync(2, "enviados"), m => m.Id == id);

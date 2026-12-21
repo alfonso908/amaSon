@@ -795,7 +795,6 @@ export class RutasDia {
   imports: [FormsModule, DatePipe, Aviso, EtiquetaEstado, T],
   template: `
     <h1>{{ 'pruebas.titulo' | t }}</h1>
-    @if (justificante()) { <img style="max-width:100%" [src]="justificante()" alt="Justificante de entrega fallida"> }
     <p class="secundario">{{ 'pruebas.entrada' | t }}</p>
     <form class="buscar" (ngSubmit)="buscar()">
       <div class="campo">
@@ -855,7 +854,6 @@ export class RutasDia {
   `,
 })
 export class PruebasEntrega {
-  protected justificante = signal<string | null>(null);
   private readonly http = inject(HttpClient);
   protected numero = '';
   protected readonly prueba = signal<PruebaEntrega | null>(null);
@@ -864,15 +862,7 @@ export class PruebasEntrega {
   protected readonly error = signal<string | null>(null);
 
   constructor() {
-    const id = new URLSearchParams(location.search).get('incidencia');
-    if (id && /^[0-9]+$/.test(id)) this.http.get('/api/reparto/incidencias/'+id+'/foto', {responseType:'blob'}).subscribe({
-      next: blob => this.justificante.set(URL.createObjectURL(blob)),
-      error: () => this.error.set('No se pudo abrir la foto. Comprueba tus permisos y el servidor de archivos.')
-    });
-    inject(DestroyRef).onDestroy(() => {
-      this.soltarFirma();
-      if (this.justificante()) URL.revokeObjectURL(this.justificante()!);
-    });
+    inject(DestroyRef).onDestroy(() => this.soltarFirma());
   }
 
   protected async buscar(): Promise<void> {

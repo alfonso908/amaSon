@@ -83,9 +83,3 @@ amaSón no llama al programa de la empresa: es el programa el que pregunta cada 
 ## Errores
 
 Los errores llegan con un código claro (400, 403, 404, 409) y un mensaje en español en el cuerpo.
-
-## Credencial de seguimiento (PB-82)
-
-En Mi cuenta → Empresa se genera o revoca una clave. La sesión de empresa puede llamar a `POST /api/empresa/credencial` para crearla o sustituirla y a `DELETE /api/empresa/credencial` para revocarla. El valor completo solo aparece en la respuesta del alta. La base guarda la huella SHA-256.
-
-Envía la clave en la cabecera `X-Api-Key` a `GET /api/empresa/credencial/novedades?desde=2026-12-01T00:00:00` mediante HTTPS fuera del laboratorio local. El alcance se limita a las novedades de esa empresa. No la incluyas en una URL.

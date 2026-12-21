@@ -49,18 +49,8 @@ public sealed class RepartoController(ServicioReparto reparto) : ControllerBase
     [Permiso("reparto", NivelPermiso.Editar)]
     public async Task<IActionResult> Incidencia(int id, PeticionIncidencia p, CancellationToken ct)
     {
-        return Ok(new { avisado = await reparto.IncidenciaAsync(id, p, Yo, ct) });
-    }
-
-    [HttpGet("incidencias/{id:int}/foto")]
-    [Permiso("paquetes", NivelPermiso.Leer)]
-    [Accion("ver_justificante", "incidencia_paquete")]
-    public async Task<IActionResult> Foto(int id, CancellationToken ct)
-    {
-        var (foto, tipo) = await reparto.FotoAsync(id, ct);
-        Response.Headers.CacheControl = "private, no-store";
-        Response.Headers.XContentTypeOptions = "nosniff";
-        return File(foto, tipo);
+        await reparto.IncidenciaAsync(id, p, Yo, ct);
+        return NoContent();
     }
 
     [HttpPost("devoluciones/{id:int}/recoger")]

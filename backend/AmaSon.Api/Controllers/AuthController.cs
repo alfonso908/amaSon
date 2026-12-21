@@ -17,7 +17,6 @@ public sealed class AuthController(ServicioAutenticacion auth) : ControllerBase
     [Accion("iniciar_sesion", "usuario")]
     public async Task<RespuestaSesion> Login(PeticionLogin peticion, CancellationToken ct)
     {
-        HttpContext.Items["CuentaIntentada"] = new string(peticion.Usuario.Trim().Where(c => !char.IsControl(c)).Take(150).ToArray());
         var sesion = await auth.IniciarSesionAsync(peticion, ct);
         AnotarUsuario(sesion.Perfil.Id);
         return sesion;

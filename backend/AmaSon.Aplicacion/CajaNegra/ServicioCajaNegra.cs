@@ -9,7 +9,7 @@ namespace AmaSon.Aplicacion.CajaNegra;
 public sealed record EntradaCajaNegra(
     int? IdUsuario, string Accion, string? Tabla, long? IdAfectado, string? Detalle, bool Correcto);
 
-public sealed record FiltroCajaNegra(DateOnly? Desde, DateOnly? Hasta, int? IdUsuario, string? Resultado, int Pagina = 1, int Tamano = 50, string? Tabla = null, string? Accion = null);
+public sealed record FiltroCajaNegra(DateOnly? Desde, DateOnly? Hasta, int? IdUsuario, string? Resultado, int Pagina = 1, int Tamano = 50, string? Tabla = null);
 
 public sealed record RegistroCajaNegra(
     long Id, DateTime Fecha, int? IdUsuario, string? Usuario, string Accion, string? Tabla, long? IdAfectado, string? Detalle, string Resultado);
@@ -44,27 +44,25 @@ public sealed class ServicioCajaNegra(IServiceScopeFactory scopes, ILogger<Servi
 
     public static async Task<(List<RegistroCajaNegra> Registros, int Total)> ConsultarAsync(AmasonContext bd, FiltroCajaNegra f, CancellationToken ct = default)
     {
-        var q = Filtrar(bd, f);
-        var tamano = Math.Clamp(f.Tamano, 1, 200);
-        var pagina = Math.Max(f.Pagina, 1);
-        return (await q.Skip((pagina - 1) * tamano).Take(tamano).ToListAsync(ct), await q.CountAsync(ct));
-    }
-
-    public static IQueryable<RegistroCajaNegra> Filtrar(AmasonContext bd, FiltroCajaNegra f)
-    {
         var q = bd.RegistroActividad.AsNoTracking();
-        if (!string.IsNullOrWhiteSpace(f.Accion)) q = q.Where(r => r.Accion == f.Accion.Trim());
         if (f.Desde is { } desde) q = q.Where(r => r.Fecha >= desde.ToDateTime(TimeOnly.MinValue));
         if (f.Hasta is { } hasta) q = q.Where(r => r.Fecha < hasta.AddDays(1).ToDateTime(TimeOnly.MinValue));
         if (f.IdUsuario is { } id) q = q.Where(r => r.IdUsuario == id);
         if (f.Resultado is "correcto" or "error") q = q.Where(r => r.Resultado == f.Resultado);
         if (!string.IsNullOrWhiteSpace(f.Tabla)) q = q.Where(r => r.TablaAfectada == f.Tabla);
 
-        return q.OrderByDescending(r => r.IdRegistro)
+        var tamano = Math.Clamp(f.Tamano, 1, 200);
+        var pagina = Math.Max(f.Pagina, 1);
+        var total = await q.CountAsync(ct);
+        var registros = await q
+            .OrderByDescending(r => r.IdRegistro)
+            .Skip((pagina - 1) * tamano).Take(tamano)
             .Select(r => new RegistroCajaNegra(
                 r.IdRegistro, r.Fecha, r.IdUsuario,
                 r.IdUsuarioNavigation == null ? null : r.IdUsuarioNavigation.Nombre + " " + r.IdUsuarioNavigation.Apellidos,
-                r.Accion, r.TablaAfectada, r.IdAfectado, r.Detalle, r.Resultado));
+                r.Accion, r.TablaAfectada, r.IdAfectado, r.Detalle, r.Resultado))
+            .ToListAsync(ct);
+        return (registros, total);
     }
 
     private static string? Recortar(string? texto, int max) => texto is null || texto.Length <= max ? texto : texto[..max];

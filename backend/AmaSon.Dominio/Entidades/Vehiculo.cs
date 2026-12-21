@@ -7,9 +7,6 @@ public partial class Vehiculo
 {
     public int IdVehiculo { get; set; }
 
-    [System.ComponentModel.DataAnnotations.Schema.Column("id_almacen")]
-    public int? IdAlmacen { get; set; }
-
     public string Matricula { get; set; } = null!;
 
     public string Tipo { get; set; } = null!;

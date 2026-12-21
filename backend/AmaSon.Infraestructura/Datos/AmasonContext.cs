@@ -1781,7 +1781,7 @@ public partial class AmasonContext : DbContext
             entity.Property(e => e.IdMensajeDestinatario).HasColumnName("id_mensaje_destinatario");
             entity.Property(e => e.Carpeta)
                 .HasDefaultValueSql("'entrada'")
-                .HasColumnType("enum('entrada','archivados','papelera','pendiente')")
+                .HasColumnType("enum('entrada','archivados','papelera')")
                 .HasColumnName("carpeta");
             entity.Property(e => e.DireccionEnvio)
                 .HasMaxLength(150)
@@ -3286,7 +3286,6 @@ public partial class AmasonContext : DbContext
                 .HasColumnName("tipo");
         });
 
-        modelBuilder.Entity<Servicio>().HasKey(s => new { s.IdPunto, s.Codigo });
         OnModelCreatingPartial(modelBuilder);
     }
 

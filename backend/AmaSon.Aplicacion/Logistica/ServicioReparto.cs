@@ -5,7 +5,6 @@ using AmaSon.Infraestructura.Datos;
 using AmaSon.Infraestructura.Geo;
 using AmaSon.Infraestructura.Historicos;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 
 namespace AmaSon.Aplicacion.Logistica;
 
@@ -31,7 +30,7 @@ public sealed record ResultadoEscaneo(int Id, string Numero, string EstadoAnteri
 /// <param name="Firma">Imagen PNG de la firma en pantalla, como data URL (data:image/png;base64,...).</param>
 public sealed record PeticionEntrega(string? Codigo, string? Dni, string? Firma);
 
-public sealed record PeticionIncidencia(string? Tipo, string? Descripcion, string? Foto = null);
+public sealed record PeticionIncidencia(string? Tipo, string? Descripcion);
 
 /// <param name="SinCargar">Paquetes que siguen en el almacén porque no se han escaneado al cargar.</param>
 public sealed record ResultadoInicio(List<string> SinCargar);
@@ -43,7 +42,7 @@ public sealed record ResultadoFin(List<string> SinEntregar, int DevolucionesReci
 /// El repartidor trabaja con su ruta de hoy, y antes con las atrasadas: las de otro día en las que queda algo por hacer. Cada escaneo del QR registra un evento de seguimiento
 /// (los triggers cambian el estado del paquete y comprueban que el cambio es posible).
 /// </summary>
-public sealed class ServicioReparto(AmasonContext bd, ServicioMapa mapa, AlmacenAdjuntos almacen, AvisoPuntoRecogida aviso, TrazadoCalles calles, HistoricoRutas historico, Justificante justificante, BuzonEmpresa buzon, Microsoft.Extensions.Logging.ILogger<ServicioReparto> log)
+public sealed class ServicioReparto(AmasonContext bd, ServicioMapa mapa, AlmacenAdjuntos almacen, AvisoPuntoRecogida aviso, TrazadoCalles calles, HistoricoRutas historico)
 {
     public const int MaxBytesFirma = 300 * 1024;
     private static readonly string[] TiposIncidencia = ["ausente", "direccion_incorrecta", "rechazado", "danado", "perdido", "otro"];
@@ -192,52 +191,19 @@ public sealed class ServicioReparto(AmasonContext bd, ServicioMapa mapa, Almacen
     }
 
     /// <summary>No se ha podido entregar (ausente, dirección mal...): avisa a logística. El paquete sigue en la ruta.</summary>
-    public async Task<bool> IncidenciaAsync(int idPaquete, PeticionIncidencia p, int yo, CancellationToken ct = default)
+    public async Task IncidenciaAsync(int idPaquete, PeticionIncidencia p, int yo, CancellationToken ct = default)
     {
         var paquete = await MiPaqueteEnCursoAsync(idPaquete, yo, ct);
         if (p.Tipo is null || !TiposIncidencia.Contains(p.Tipo)) throw new ExcepcionNegocio(400, "Elige qué ha pasado.");
         var descripcion = Validaciones.Limpio(p.Descripcion);
         if (descripcion?.Length > 255) throw new ExcepcionNegocio(400, "La descripción puede tener como mucho 255 caracteres.");
         var posicion = await UltimaPosicionAsync(paquete.IdRuta, ct);
-        string? foto;
-        try { foto = await justificante.GuardarAsync(p.Foto, ct); }
-        catch (FormatException) { throw new ExcepcionNegocio(400, "Adjunta una foto JPEG o PNG de hasta 5 MB."); }
-        var incidencia = new IncidenciaPaquete
+        bd.IncidenciaPaquete.Add(new IncidenciaPaquete
         {
             IdPaquete = idPaquete, Tipo = p.Tipo, Descripcion = descripcion, Fecha = DateTime.Now, IdUsuario = yo,
-            Latitud = posicion?.Latitud, Longitud = posicion?.Longitud, FotoUrl = foto
-        };
-        bd.IncidenciaPaquete.Add(incidencia);
-        try { await bd.SaveChangesAsync(ct); }
-        catch
-        {
-            if (foto != null) await almacen.BorrarAsync(foto, CancellationToken.None);
-            throw;
-        }
-        if (foto == null) return true;
-        try
-        {
-            var (cuenta, _) = await buzon.ParaGmailAsync(ct);
-            var alias = await bd.Empleado.Where(e => e.IdDepartamento == 3 && e.IdUsuarioNavigation.Activo == true
-                && e.IdUsuarioNavigation.EtiquetaCorreo != null).OrderBy(e => e.IdUsuario)
-                .Select(e => e.IdUsuarioNavigation.EtiquetaCorreo).FirstAsync(ct);
-            await justificante.AvisarAsync(cuenta.Email, alias!, incidencia.IdIncidenciaPaquete, idPaquete, foto, ct);
-            return true;
-        }
-        catch (Exception ex)
-        {
-            log.LogWarning(ex, "No se notificó a Flota la incidencia {Id}", incidencia.IdIncidenciaPaquete);
-            return false;
-        }
-    }
-
-    public async Task<(byte[] Foto, string Tipo)> FotoAsync(int id, CancellationToken ct)
-    {
-        var ruta = await bd.IncidenciaPaquete.Where(x => x.IdIncidenciaPaquete == id).Select(x => x.FotoUrl).SingleOrDefaultAsync(ct);
-        if (ruta == null || !ruta.StartsWith("incidencias/", StringComparison.Ordinal))
-            throw new ExcepcionNegocio(404, "La incidencia no tiene justificante.");
-        return (await almacen.LeerAsync(ruta, ct) ?? throw new ExcepcionNegocio(404, "El justificante no está en el FTP."),
-            ruta.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? "image/png" : "image/jpeg");
+            Latitud = posicion?.Latitud, Longitud = posicion?.Longitud,
+        });
+        await bd.SaveChangesAsync(ct);
     }
 
     /// <summary>Recoge una devolución de su ruta en marcha. Llega al almacén al terminar la ruta.</summary>

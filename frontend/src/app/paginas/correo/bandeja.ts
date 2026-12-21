@@ -120,9 +120,6 @@ const RECIBIDOS = ['entrada', 'archivados', 'papelera'];
                 }
 
                 <pre class="cuerpo">{{ m.cuerpo }}</pre>
-                @if (incidencia(m.cuerpo); as id) {
-                  <a class="boton" routerLink="/logistica/pruebas-entrega" [queryParams]="{incidencia: id}">Abrir justificante</a>
-                }
 
                 @if (hilo().length > 1) {
                   <section class="hilo" [attr.aria-label]="'correo.hilo' | t">
@@ -459,10 +456,6 @@ export class Bandeja {
     } finally {
       this.guardando.set(false);
     }
-  }
-
-  protected incidencia(cuerpo: string) {
-    return /^Justificante \/logistica\/pruebas-entrega\?incidencia=(\d+)$/.exec(cuerpo)?.[1];
   }
 
   protected enlace(m: ResumenMensaje): unknown[] {

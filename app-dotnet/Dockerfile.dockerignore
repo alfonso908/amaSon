@@ -1,9 +1,0 @@
-**
-!app-dotnet/global.json
-!app-dotnet/src/AmaSon.Shared/**
-!app-dotnet/src/AmaSonApi/**
-!backend/AmaSon.Infraestructura/Correo/*.cs
-**/bin
-**/obj
-**/.env*
-**/appsettings.*.local.json

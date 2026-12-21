@@ -27,8 +27,6 @@ public sealed record PeticionEmpleado(
 
 public sealed record NivelEmpleado(string Codigo, string? Nivel);
 
-public sealed record NuevaPlantilla(string Nombre);
-
 public sealed record PeticionPermisos(List<NivelEmpleado>? Permisos);
 
 public sealed record PeticionPassword(string? Password);
@@ -41,21 +39,6 @@ public sealed class ServicioEmpleados(AmasonContext bd, IPasswordHasher<Usuario>
 {
     private static readonly int[] RolesNoEmpleado = [6, 7];   // PuntoRecogida y Cliente
     private static readonly string[] Niveles = ["leer", "editar", "total"];
-
-    public async Task<int> CrearPlantillaAsync(int id, NuevaPlantilla p, CancellationToken ct = default)
-    {
-        var nombre = p.Nombre.Trim();
-        if (nombre.Length is 0 or > 50) throw new ExcepcionNegocio(400, "El nombre del rol debe tener entre 1 y 50 caracteres.");
-        var empleado = await bd.Empleado.AsNoTracking().SingleOrDefaultAsync(e => e.IdUsuario == id, ct)
-            ?? throw new ExcepcionNegocio(404, "No existe ese trabajador.");
-        if (await bd.Rol.AnyAsync(r => r.Nombre == nombre, ct)) throw new ExcepcionNegocio(409, "Ya existe ese rol.");
-        var rol = new Rol { Nombre = nombre, IdDepartamento = empleado.IdDepartamento };
-        foreach (var permiso in await bd.UsuarioPermiso.AsNoTracking().Where(p => p.IdUsuario == id).ToListAsync(ct))
-            rol.RolPermiso.Add(new RolPermiso { IdPermiso = permiso.IdPermiso, Nivel = permiso.Nivel });
-        bd.Rol.Add(rol);
-        await bd.SaveChangesAsync(ct);
-        return rol.IdRol;
-    }
 
     public Task<List<RolOpcion>> RolesAsync(CancellationToken ct = default) =>
         bd.Rol.AsNoTracking().Where(r => !RolesNoEmpleado.Contains(r.IdRol) && r.IdDepartamento != null).OrderBy(r => r.Nombre)

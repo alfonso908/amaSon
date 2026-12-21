@@ -52,7 +52,6 @@ export const CATEGORIAS: Categoria[] = [
     id: 'logistica', texto: 'categoria.logistica', descripcion: 'categoria.logistica.texto',
     secciones: [
       { ruta: '/logistica', texto: 'mapa_logistica.titulo', descripcion: 'seccion.mapa.texto', permiso: 'rutas' },
-      { ruta: '/logistica/flota', texto: 'flota.titulo', descripcion: 'flota.intro', permiso: 'vehiculos' },
       { ruta: '/logistica/rutas', texto: 'rutas.titulo', descripcion: 'seccion.rutas.texto', permiso: 'rutas' },
       { ruta: '/logistica/devoluciones', texto: 'devoluciones.titulo', descripcion: 'seccion.devoluciones.texto', permiso: 'rutas' },
       { ruta: '/logistica/pruebas-entrega', texto: 'pruebas.titulo', descripcion: 'seccion.pruebas.texto', permiso: 'paquetes' },
