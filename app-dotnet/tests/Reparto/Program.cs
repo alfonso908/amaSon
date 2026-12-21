@@ -85,6 +85,9 @@ Verificar(await Estado(2) == 404 && (await api.Mia(null, null, 8, default)).Valu
 repo.Ruta = ruta with { Entregas = [], Devoluciones = [] };
 Verificar((await api.Mia(null, null, null, default)).Value is { Vuelta: true, IdPaquete: null, Aviso: not null }
     && (await api.Mia(null, null, 2, default)).Value is { Vuelta: true }, "Sin paradas: vuelta al almacén");
+Verificar(LlegadaRuta.EnDestino(new(40, -3), new(40.0005, -3))
+    && !LlegadaRuta.EnDestino(new(40, -3), new(40.002, -3))
+    && !LlegadaRuta.EnDestino(null, new(40, -3)), "Cierre con GPS dentro del radio de llegada");
 repo.Ruta = ruta with { Estado = "planificada", Entregas = [], Devoluciones = [] };
 Verificar((await api.Mia(null, null, null, default)).Value is { Vuelta: false }, "Sin salir no hay vuelta");
 repo.Ruta = null;
@@ -177,6 +180,7 @@ sealed class RepartoPrueba : IRepartoRepository
 {
     public Task<int> AsignarDevolucionesAsync(int idRepartidor, CancellationToken token) => Task.FromResult(0);
     public Task<string?> ComenzarRutaAsync(int idRepartidor, int idRuta, CancellationToken token) => throw new NotSupportedException();
+    public Task<string?> FinalizarRutaAsync(int idRepartidor, int idRuta, bool enDestino, CancellationToken token) => throw new NotSupportedException();
     public Task<(EscaneoDto? Escaneo, string? Error)> EscanearAsync(int idRepartidor, string codigo, CancellationToken token) => throw new NotSupportedException();
     public Task<(EntregaHechaDto? Entrega, string? Error, bool Nueva)> ConfirmarEntregaAsync(int idRepartidor, int idRuta,
         ConfirmarEntregaRequest peticion, CoordenadaDto posicion, CancellationToken token) => throw new NotSupportedException();

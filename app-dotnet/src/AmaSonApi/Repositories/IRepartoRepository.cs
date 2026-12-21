@@ -7,6 +7,7 @@ public interface IRepartoRepository
 {
     // La ruta sale del almacén. Devuelve el motivo si no puede empezar, o null si va bien.
     Task<string?> ComenzarRutaAsync(int idRepartidor, int idRuta, CancellationToken cancellationToken);
+    Task<string?> FinalizarRutaAsync(int idRepartidor, int idRuta, bool enDestino, CancellationToken cancellationToken);
 
     // Escanea la etiqueta de un paquete de su ruta y lo hace avanzar, con las mismas reglas que la web: al cargarlo
     // sale del almacén, con la ruta en marcha pasa a reparto y, si es una devolución, queda recogida.

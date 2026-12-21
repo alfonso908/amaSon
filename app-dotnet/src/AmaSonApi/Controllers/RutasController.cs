@@ -132,16 +132,14 @@ public sealed class RutasController(
     // Trayecto desde donde está el repartidor (o, sin GPS, desde su última entrega) hasta el almacén de la ruta
     private async Task<RutaDto> VueltaAsync(RutaRepartoDto ruta, CoordenadaDto? gps, CancellationToken cancellationToken)
     {
-        var almacen = await rutas.BuscarAlmacenAsync(ruta.Id, cancellationToken);
-        var destino = almacen is { Latitud: double latA, Longitud: double lonA } && OpenRouteServiceCliente.CoordenadasValidas(latA, lonA)
-            ? new CoordenadaDto(latA, lonA)
-            : planificador.LeerSalida();
+        var (almacen, destino) = await planificador.UbicacionSalidaAsync(rutas, ruta.Id, cancellationToken);
         var nombre = almacen?.Nombre ?? "Almacén";
         var vuelta = new RutaDto
         {
             Matricula = ruta.Matricula,
             EntregasHechas = ruta.EntregasHechas,
             Vuelta = true,
+            IdRuta = ruta.Id,
             Destino = nombre,
             DireccionDestino = almacen is null ? nombre : $"{nombre} · {almacen.Direccion}",
             PuntoDestino = destino,

@@ -180,35 +180,66 @@ internal sealed class RepartoRepositoryMySql(MySqlDataSource mysql) : IRepartoRe
         }
 
         foreach (var ruta in hechas)
+            await CerrarRutaAsync(conexion, transaccion, idRepartidor, ruta, cancellationToken);
+    }
+
+    public async Task<string?> FinalizarRutaAsync(int idRepartidor, int idRuta, bool enDestino, CancellationToken cancellationToken)
+    {
+        await using var conexion = await mysql.OpenConnectionAsync(cancellationToken);
+        await using var transaccion = await conexion.BeginTransactionAsync(cancellationToken);
+        await using (var comando = new MySqlCommand($"""
+            SELECT r.estado, {RutaActual.ConPendientes} FROM ruta r
+            WHERE r.id_ruta = @ruta AND r.id_repartidor = @repartidor
+            FOR UPDATE
+            """, conexion, transaccion))
         {
-            var devueltos = new List<int>();
-            await using (var comando = new MySqlCommand("""
-                SELECT p.id_paquete FROM devolucion d JOIN paquete p ON p.id_paquete = d.id_paquete
-                WHERE d.id_ruta = @ruta AND d.estado = 'recogida' AND p.estado IN ('entregado', 'en_punto_recogida')
-                """, conexion, transaccion))
-            {
-                comando.Parameters.AddWithValue("@ruta", ruta);
-                await using var lector = await comando.ExecuteReaderAsync(cancellationToken);
-                while (await lector.ReadAsync(cancellationToken))
-                    devueltos.Add(lector.GetInt32(0));
-            }
-            await using (var comando = new MySqlCommand("""
-                UPDATE ruta SET estado = 'finalizada', hora_fin = CURRENT_TIME WHERE id_ruta = @ruta;
-
-                UPDATE vehiculo v JOIN ruta r ON r.id_vehiculo = v.id_vehiculo
-                SET v.kilometros = v.kilometros + ROUND(COALESCE(r.distancia_km, 0)),
-                    v.estado = IF(v.estado = 'en_ruta', 'disponible', v.estado)
-                WHERE r.id_ruta = @ruta;
-
-                UPDATE devolucion SET estado = 'recibida' WHERE id_ruta = @ruta AND estado = 'recogida';
-                """, conexion, transaccion))
-            {
-                comando.Parameters.AddWithValue("@ruta", ruta);
-                await comando.ExecuteNonQueryAsync(cancellationToken);
-            }
-            foreach (var paquete in devueltos)
-                await RegistrarEventoAsync(conexion, transaccion, paquete, "devuelto", idRepartidor, "sistema", null, cancellationToken);
+            comando.Parameters.AddWithValue("@ruta", idRuta);
+            comando.Parameters.AddWithValue("@repartidor", idRepartidor);
+            await using var lector = await comando.ExecuteReaderAsync(cancellationToken);
+            if (!await lector.ReadAsync(cancellationToken))
+                return "Esa ruta no está asignada a tu cuenta.";
+            var estado = lector.GetString(0);
+            if (estado == "finalizada") return null;
+            if (estado != "en_curso") return "La ruta aún no está en curso.";
+            if (lector.GetBoolean(1)) return "Todavía quedan entregas o recogidas pendientes.";
+            if (!enDestino) return "Acércate al destino de vuelta para finalizar la ruta.";
         }
+
+        await CerrarRutaAsync(conexion, transaccion, idRepartidor, idRuta, cancellationToken);
+        await transaccion.CommitAsync(cancellationToken);
+        return null;
+    }
+
+    private static async Task CerrarRutaAsync(MySqlConnection conexion, MySqlTransaction transaccion,
+        int idRepartidor, int ruta, CancellationToken cancellationToken)
+    {
+        var devueltos = new List<int>();
+        await using (var comando = new MySqlCommand("""
+            SELECT p.id_paquete FROM devolucion d JOIN paquete p ON p.id_paquete = d.id_paquete
+            WHERE d.id_ruta = @ruta AND d.estado = 'recogida' AND p.estado IN ('entregado', 'en_punto_recogida')
+            """, conexion, transaccion))
+        {
+            comando.Parameters.AddWithValue("@ruta", ruta);
+            await using var lector = await comando.ExecuteReaderAsync(cancellationToken);
+            while (await lector.ReadAsync(cancellationToken))
+                devueltos.Add(lector.GetInt32(0));
+        }
+        await using (var comando = new MySqlCommand("""
+            UPDATE ruta SET estado = 'finalizada', hora_fin = CURRENT_TIME WHERE id_ruta = @ruta;
+
+            UPDATE vehiculo v JOIN ruta r ON r.id_vehiculo = v.id_vehiculo
+            SET v.kilometros = v.kilometros + ROUND(COALESCE(r.distancia_km, 0)),
+                v.estado = IF(v.estado = 'en_ruta', 'disponible', v.estado)
+            WHERE r.id_ruta = @ruta;
+
+            UPDATE devolucion SET estado = 'recibida' WHERE id_ruta = @ruta AND estado = 'recogida';
+            """, conexion, transaccion))
+        {
+            comando.Parameters.AddWithValue("@ruta", ruta);
+            await comando.ExecuteNonQueryAsync(cancellationToken);
+        }
+        foreach (var paquete in devueltos)
+            await RegistrarEventoAsync(conexion, transaccion, paquete, "devuelto", idRepartidor, "sistema", null, cancellationToken);
     }
 
     public async Task<(EscaneoDto? Escaneo, string? Error)> EscanearAsync(

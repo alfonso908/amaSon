@@ -17,14 +17,13 @@ internal static class RutaActual
         (r.estado = 'en_curso' OR (r.estado = 'planificada' AND (r.fecha >= CURRENT_DATE OR {ConPendientes})))
         """;
 
-    // La que ya está en la calle hoy; las atrasadas (antes las que ya salieron y las más antiguas); la de hoy;
-    // y, al final, las terminadas que nadie ha cerrado.
+    // Las rutas con trabajo pendiente conservan su prioridad. Una vuelta pendiente se ofrece antes de otra salida.
     public const string Orden = $"""
         CASE
             WHEN r.estado = 'en_curso' AND r.fecha >= CURRENT_DATE AND {ConPendientes} THEN 0
             WHEN r.fecha < CURRENT_DATE AND {ConPendientes} THEN IF(r.estado = 'en_curso', 1, 2)
-            WHEN r.estado = 'planificada' AND r.fecha = CURRENT_DATE THEN 3
-            WHEN r.estado = 'en_curso' AND r.fecha >= CURRENT_DATE THEN 4
+            WHEN r.estado = 'en_curso' THEN 3
+            WHEN r.estado = 'planificada' AND r.fecha = CURRENT_DATE THEN 4
             WHEN r.estado = 'planificada' THEN 5
             ELSE 6
         END,

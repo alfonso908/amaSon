@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using AmaSon.Shared.Dtos;
+using AmaSonApi.Repositories;
 using Microsoft.Extensions.Caching.Memory;
 
 namespace AmaSonApi.Services;
@@ -156,5 +157,14 @@ public sealed class PlanificadorRutas(
             return new(latitud, longitud);
 
         return null;
+    }
+
+    public async Task<(AlmacenRuta? Almacen, CoordenadaDto? Posicion)> UbicacionSalidaAsync(
+        IRutaRepartoRepository rutas, int idRuta, CancellationToken ct)
+    {
+        var almacen = await rutas.BuscarAlmacenAsync(idRuta, ct);
+        var posicion = almacen is { Latitud: double lat, Longitud: double lon }
+            && OpenRouteServiceCliente.CoordenadasValidas(lat, lon) ? new CoordenadaDto(lat, lon) : LeerSalida();
+        return (almacen, posicion);
     }
 }

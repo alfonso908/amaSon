@@ -36,6 +36,9 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     // del paquete. Ponlo a false para volver a exigir la ubicación del repartidor.
     private const bool EntregaSinUbicacion = true;
     private bool GpsReciente => _posicionGps.HasValue && CalidadGps.Reciente(_ultimaLectura, DateTimeOffset.UtcNow);
+    private bool _finalizandoRuta;
+    private CoordenadaDto? GpsParaCierre => _simulacion == EstadoSimulacion.Inactiva && GpsReciente && _posicionGps is { } gps
+        ? new(gps.Latitud, gps.Longitud) : null;
 
     // Tiempo mínimo entre dos recálculos de ruta (para no gastar el cupo de OpenRouteService)
     private static readonly TimeSpan EsperaEntreRecalculos = Navegacion.EsperaEntreRecalculos;
@@ -223,6 +226,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         RedLabel.IsVisible = _sinRed;
         RedLabel.Text = _navegacion == null ? "Sin conexión · Esperando red" :
             "Sin conexión · Guía local sin recálculo";
+        ActualizarFinalizarRuta();
     }
 
     private void CambioConexion(object? sender, ConnectivityChangedEventArgs e) =>
@@ -337,6 +341,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
             RestanteLabel.Text = "";
             DibujarRuta();
             EntregarButton.IsVisible = ruta.PermiteConfirmar && ruta.IdPaquete > 0;
+            ActualizarFinalizarRuta();
 
             if (ruta.Puntos.Count < 2)
             {
@@ -355,6 +360,8 @@ public partial class MapaPage : ContentPage, IQueryAttributable
                     MostrarAviso("Sin trayecto", ruta.Aviso ?? "No se ha podido calcular la ruta.");
                 MostrarReintento(ruta.TotalParadas > 0 || ruta.Vuelta);
                 EncuadrarRuta();
+                if (ruta.Vuelta && ruta.PuntoDestino is not null)
+                    await IniciarGpsAsync(token);
                 return;
             }
 
@@ -615,6 +622,46 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         }, () => UbicarEntregaAsync(ruta), simulada != null); // Si el cliente no está, se sigue con el mismo paquete hacia el punto de recogida
         _entregaSimulada = simulada != null ? pagina : null;
         await Navigation.PushModalAsync(pagina);
+    }
+
+    private void ActualizarFinalizarRuta()
+    {
+        FinalizarButton.IsVisible = _ruta is { Vuelta: true, IdRuta: not null } ruta
+            && LlegadaRuta.EnDestino(GpsParaCierre, ruta.PuntoDestino);
+        FinalizarButton.IsEnabled = !_finalizandoRuta && !_sinRed;
+    }
+
+    private async void OnFinalizarRutaClicked(object? sender, EventArgs e)
+    {
+        if (_finalizandoRuta || _sinRed || !FinalizarButton.IsVisible || _ruta is not { IdRuta: int id } ruta)
+            return;
+
+        _finalizandoRuta = true;
+        ActualizarFinalizarRuta();
+        try
+        {
+            if (!await DisplayAlertAsync("Finalizar ruta", "¿Confirmas que has llegado y quieres cerrar la ruta?", "Finalizar", "Cancelar"))
+                return;
+            var gps = GpsParaCierre;
+            if (gps is null || !LlegadaRuta.EnDestino(gps, ruta.PuntoDestino))
+            {
+                await DisplayAlertAsync("Ubicación no disponible", "Acércate al destino y espera a que el GPS confirme tu posición.", "Cerrar");
+                return;
+            }
+            if (await RutaRepartoClient.FinalizarRutaAsync(id, gps) is { } problema)
+            {
+                await DisplayAlertAsync("No se pudo finalizar", problema, "Cerrar");
+                return;
+            }
+            LimpiarRuta();
+            await Shell.Current.GoToAsync("//inicio");
+            await DisplayAlertAsync("Ruta finalizada", "La ruta se ha cerrado.", "Cerrar");
+        }
+        finally
+        {
+            _finalizandoRuta = false;
+            ActualizarFinalizarRuta();
+        }
     }
 
     // Dónde está el repartidor al entregar: la última posición si es reciente o, si no, una nueva.
@@ -981,6 +1028,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
 
     private void ActualizarControlesSimulacion()
     {
+        ActualizarFinalizarRuta();
         var disponible = _navegacion is not null && !ReintentarButton.IsVisible;
         EntregarButton.IsEnabled = !_abriendoEntrega
             && (!ReintentarButton.IsVisible || _ruta is { Puntos.Count: < 2 });
@@ -1009,7 +1057,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
     private async Task IniciarGpsAsync(CancellationToken token)
     {
         // En Windows (solo para probar) no hay GPS: se usa el botón Simular
-        if (DeviceInfo.Platform != DevicePlatform.Android || _gpsActivo || _navegacion == null
+        if (DeviceInfo.Platform != DevicePlatform.Android || _gpsActivo || (_navegacion == null && _ruta is not { Vuelta: true, PuntoDestino: not null })
             || _simulacion != EstadoSimulacion.Inactiva) return;
 
         try
@@ -1112,6 +1160,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
 
     private void PausarGuiaGps()
     {
+        ActualizarFinalizarRuta();
         if (_simulacion != EstadoSimulacion.Inactiva || _navegacion == null || ReintentarButton.IsVisible) return;
         _ultimaVista = null;
         _detenidoDesde = null;
@@ -1160,6 +1209,7 @@ public partial class MapaPage : ContentPage, IQueryAttributable
         AjustarAcciones(ubicacion);
         _ultimaLectura = ubicacion.Timestamp;
         _posicionGps = (ubicacion.Latitude, ubicacion.Longitude);
+        ActualizarFinalizarRuta();
         ProcesarPosicion(ubicacion.Latitude, ubicacion.Longitude, ubicacion.Course is >= 0 and < 360 ? ubicacion.Course : null, ubicacion.Speed);
     }
 

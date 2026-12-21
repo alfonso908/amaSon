@@ -66,6 +66,20 @@ public sealed class RepartoController(
             : NoContent();
     }
 
+    [HttpPost("rutas/{id:int}/finalizar")]
+    public async Task<IActionResult> Finalizar(int id, FinalizarRutaRequest peticion, CancellationToken cancellationToken)
+    {
+        if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var idRepartidor))
+            return Unauthorized();
+        if (!OpenRouteServiceCliente.CoordenadasValidas(peticion.Latitud, peticion.Longitud))
+            return Problem(statusCode: 400, detail: "Indica una ubicación GPS válida.");
+
+        var destino = await planificador.UbicacionSalidaAsync(rutas, id, cancellationToken);
+        var enDestino = LlegadaRuta.EnDestino(new(peticion.Latitud, peticion.Longitud), destino.Posicion);
+        return await reparto.FinalizarRutaAsync(idRepartidor, id, enDestino, cancellationToken) is { } error
+            ? Problem(statusCode: 409, detail: error) : NoContent();
+    }
+
     // POST api/reparto/escanear   con un JSON: { "codigo" }
     // El QR de la etiqueta (o su número): carga el paquete, recoge la devolución o dice que toca entregarlo.
     [HttpPost("escanear")]

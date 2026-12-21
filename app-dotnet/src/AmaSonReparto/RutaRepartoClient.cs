@@ -100,6 +100,10 @@ internal static class RutaRepartoClient
         EnviarAsync(string.Create(CultureInfo.InvariantCulture, $"api/reparto/rutas/{idRuta}/comenzar"), null,
             "No se pudo comenzar la ruta.");
 
+    public static Task<string?> FinalizarRutaAsync(int idRuta, CoordenadaDto posicion) =>
+        EnviarAsync(string.Create(CultureInfo.InvariantCulture, $"api/reparto/rutas/{idRuta}/finalizar"),
+            new FinalizarRutaRequest(posicion.Latitud, posicion.Longitud), "No se pudo finalizar la ruta.");
+
     private static async Task<string?> EnviarAsync(string ruta, object? contenido, string errorPorDefecto)
     {
         try
