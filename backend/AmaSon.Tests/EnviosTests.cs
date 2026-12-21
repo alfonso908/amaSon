@@ -29,6 +29,35 @@ public class EnviosTests(ApiAmason api) : IClassFixture<ApiAmason>
         bd.ChangeTracker.Clear();
     }
 
+    /// <summary>Se confirma de verdad, porque el choque solo se ve entre transacciones distintas; al final se borra lo creado.</summary>
+    [FactBd]
+    public async Task Los_envios_que_se_piden_a_la_vez_no_chocan_por_el_numero_de_seguimiento()
+    {
+        var creados = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(async () =>
+        {
+            using var suyo = api.Services.CreateScope();
+            try { return (Id: (await suyo.ServiceProvider.GetRequiredService<ServicioEnvios>().CrearAsync(Lucia, Regalo())).IdPedido, Error: (Exception?)null); }
+            catch (Exception ex) { return (Id: 0, Error: ex); }
+        })));
+
+        using var ambito = api.Services.CreateScope();
+        var bd = ambito.ServiceProvider.GetRequiredService<AmasonContext>();
+        var ids = creados.Select(c => c.Id).Where(id => id > 0).ToList();
+        try
+        {
+            Assert.All(creados, c => Assert.Null(c.Error));
+            Assert.Equal(8, await bd.Paquete.Where(p => ids.Contains(p.IdPedido!.Value)).Select(p => p.NumeroSeguimiento).Distinct().CountAsync());
+        }
+        finally
+        {
+            await bd.TransaccionRedsys.Where(t => ids.Contains(t.IdPagoNavigation.IdPedido!.Value)).ExecuteDeleteAsync();
+            await bd.Pago.Where(p => ids.Contains(p.IdPedido!.Value)).ExecuteDeleteAsync();
+            await bd.EventoSeguimiento.Where(e => ids.Contains(e.IdPaqueteNavigation.IdPedido!.Value)).ExecuteDeleteAsync();
+            await bd.Paquete.Where(p => ids.Contains(p.IdPedido!.Value)).ExecuteDeleteAsync();
+            await bd.Pedido.Where(p => ids.Contains(p.IdPedido)).ExecuteDeleteAsync();
+        }
+    }
+
     [FactBd]
     public async Task El_precio_sale_de_la_tarifa_y_los_datos_se_comprueban()
     {

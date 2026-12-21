@@ -1,3 +1,4 @@
+using System.Data;
 using System.Globalization;
 using System.Security.Cryptography;
 using AmaSon.Aplicacion.Administracion;
@@ -95,7 +96,7 @@ public sealed class ServicioEnvios(AmasonContext bd, ServicioPedidos pedidos)
         var precio = tarifa.Precio + (recoger ? await AjusteAsync("coste_recogida", 0, ct) : 0);
         var impuestos = Math.Round(precio * await AjusteAsync("iva_general", 21, ct) / 100, 2, MidpointRounding.AwayFromZero);
 
-        await using var transaccion = bd.Database.CurrentTransaction is null ? await bd.Database.BeginTransactionAsync(ct) : null;
+        await using var transaccion = bd.Database.CurrentTransaction is null ? await bd.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct) : null;
         var pedido = new Pedido
         {
             IdCliente = cliente.IdCliente, Tipo = "envio", Fecha = DateTime.Now, Canal = "web",

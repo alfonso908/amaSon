@@ -1,3 +1,4 @@
+using System.Data;
 using System.Security.Cryptography;
 using System.Text.Json;
 using AmaSon.Aplicacion.Administracion;
@@ -93,10 +94,18 @@ public sealed class ServicioPedidos(
         var seleccion = carro?.LineaCarrito.Where(l => l.Seleccionado != false).ToList() ?? [];
         if (seleccion.Count == 0) throw new ExcepcionNegocio(400, "No hay nada seleccionado en el carrito.");
 
-        await using var transaccion = bd.Database.CurrentTransaction is null ? await bd.Database.BeginTransactionAsync(ct) : null;
+        await using var transaccion = bd.Database.CurrentTransaction is null ? await bd.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct) : null;
         var (pedido, pagoAhora) = await NuevoPedidoAsync(cliente, seleccion.Select(l => (l.IdProducto, l.Cantidad)).ToList(), p, "web", null, ct);
         bd.LineaCarrito.RemoveRange(seleccion);
-        await bd.SaveChangesAsync(ct);
+        try
+        {
+            await bd.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // El mismo carrito comprado dos veces a la vez (doble clic, dos ventanas): solo vale el primero
+            throw new ExcepcionNegocio(409, "Este carrito ya se ha comprado o ha cambiado. Revisa tus pedidos antes de volver a intentarlo.");
+        }
 
         FormularioRedsys? formulario = null;
         if (pagoAhora is not null)
@@ -128,7 +137,7 @@ public sealed class ServicioPedidos(
         if (lineas.Select(l => l.IdProducto).Distinct().Count() != lineas.Count)
             throw new ExcepcionNegocio(400, "Cada producto solo puede ir en una línea.");
 
-        await using var transaccion = bd.Database.CurrentTransaction is null ? await bd.Database.BeginTransactionAsync(ct) : null;
+        await using var transaccion = bd.Database.CurrentTransaction is null ? await bd.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct) : null;
         var (pedido, _) = await NuevoPedidoAsync(cliente, lineas, p, "telefono", idEmpleado, ct);
         if (transaccion is not null) await transaccion.CommitAsync(ct);
         return pedido.IdPedido;
@@ -636,9 +645,15 @@ public sealed class ServicioPedidos(
         return new Destino("domicilio", null, nombre, $"{calle}, {ciudad}", cp, telefono, guardar);
     }
 
-    /// <summary>AMS y 9 cifras, el siguiente al último. shortcut: dos pedidos a la vez pueden chocar (el índice único lo para con un 409); con mucho tráfico, usar una secuencia.</summary>
+    /// <summary>
+    /// AMS y 9 cifras, el siguiente al último. Los pedidos simultáneos se turnan: cada uno bloquea la fila de un ajuste hasta que
+    /// termina su transacción, que tiene que ser ReadCommitted para ver el número que ha guardado el anterior. No vale una fila
+    /// que lean los triggers del pedido (empresa, producto): ya la tendrían retenida los dos y se bloquearían entre sí.
+    /// </summary>
     internal async Task<string> NuevoNumeroSeguimientoAsync(CancellationToken ct)
     {
+        if (bd.Database.IsRelational())   // la base en memoria de algunas pruebas no admite SQL
+            await bd.Database.ExecuteSqlAsync($"SELECT clave FROM configuracion WHERE clave = 'dias_entrega' FOR UPDATE", ct);
         var ultimo = await bd.Paquete.Where(x => x.NumeroSeguimiento.StartsWith("AMS")).OrderByDescending(x => x.NumeroSeguimiento)
             .Select(x => x.NumeroSeguimiento).FirstOrDefaultAsync(ct);
         var n = ultimo is not null && long.TryParse(ultimo[3..], out var v) ? v + 1 : 1;

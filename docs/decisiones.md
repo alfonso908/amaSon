@@ -432,3 +432,9 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **La web dice en qué dirección está abierta** (cabecera `X-Direccion-Web`) y ahí se vuelve después de pagar. Antes se deducía del `Host`, que un túnel o un proxy cambian por `localhost`.
 - **Correos.** Llevan `WEB_URL` si está puesta; si no, la dirección de quien hace la acción.
 - **Contraseña olvidada.** Se pide sin entrar y para el correo de cualquiera, así que solo se acepta `WEB_URL` o una dirección de este ordenador. Con cualquier otra, alguien recibiría en su web el enlace de otra persona.
+
+## Compras a la vez
+
+- **Número de seguimiento.** Los pedidos y envíos simultáneos se turnan para cogerlo, sin tocar el esquema: cada uno bloquea la fila `dias_entrega` de `configuracion` hasta que termina. Antes, a uno le salía un error.
+- **El mismo carrito dos veces** (doble clic o dos ventanas): se crea un solo pedido y al otro intento se le avisa.
+- **Albaranes, facturas y compras a proveedores** siguen igual: si dos empleados crean uno en el mismo instante, a uno le sale el aviso y lo repite.
