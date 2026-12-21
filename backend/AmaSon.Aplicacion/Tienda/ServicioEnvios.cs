@@ -58,6 +58,16 @@ public sealed class ServicioEnvios(AmasonContext bd, ServicioPedidos pedidos)
             Hoy.AddDays(1), Hoy.AddDays(DiasParaRecoger), compra.Nombre, compra.Telefono, compra.Direcciones, cobro);
     }
 
+    /// <summary>Si quiere que pasemos a recogerlo, con el día y la franja comprobados. Sin ninguno de los dos, lo lleva él.</summary>
+    internal static bool HayRecogida(DateOnly? fecha, string? franja)
+    {
+        if (fecha is null && franja is null) return false;
+        if (fecha is not { } dia || dia <= Hoy || dia > Hoy.AddDays(DiasParaRecoger))
+            throw new ExcepcionNegocio(400, $"Elige un día de recogida entre mañana y dentro de {DiasParaRecoger} días.");
+        if (franja is null || !Franjas.ContainsKey(franja)) throw new ExcepcionNegocio(400, "Elige la franja: por la mañana o por la tarde.");
+        return true;
+    }
+
     private static DateOnly? CobroACuenta(Cliente c) =>
         c is { Tipo: "empresa", ModalidadPago: "acumulado", DiaCobro: { } dia } ? Cobros.ProximoDiaCobro(Hoy, dia) : null;
 
@@ -80,13 +90,7 @@ public sealed class ServicioEnvios(AmasonContext bd, ServicioPedidos pedidos)
         var email = Validaciones.Limpio(p.EmailDestino);
         if (email is not null && !Validaciones.EsEmail(email)) throw new ExcepcionNegocio(400, "El correo de quien lo recibe no es válido.");
 
-        var recoger = p.FechaRecogida is not null || p.FranjaRecogida is not null;
-        if (recoger)
-        {
-            if (p.FechaRecogida is not { } dia || dia <= Hoy || dia > Hoy.AddDays(DiasParaRecoger))
-                throw new ExcepcionNegocio(400, $"Elige un día de recogida entre mañana y dentro de {DiasParaRecoger} días.");
-            if (p.FranjaRecogida is null || !Franjas.ContainsKey(p.FranjaRecogida)) throw new ExcepcionNegocio(400, "Elige la franja: por la mañana o por la tarde.");
-        }
+        var recoger = HayRecogida(p.FechaRecogida, p.FranjaRecogida);
 
         var precio = tarifa.Precio + (recoger ? await AjusteAsync("coste_recogida", 0, ct) : 0);
         var impuestos = Math.Round(precio * await AjusteAsync("iva_general", 21, ct) / 100, 2, MidpointRounding.AwayFromZero);

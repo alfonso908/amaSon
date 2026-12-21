@@ -155,7 +155,8 @@ legend { font-weight: 700; margin-bottom: 0.5rem; padding: 0; }
 .tabla { width: 100%; border-collapse: collapse; font-size: var(--t-s); }
 .tabla th { text-align: left; font-weight: 700; color: var(--texto-secundario); padding: 0.625rem 0.75rem; border-bottom: 2px solid var(--borde); }
 .tabla td { padding: 0.75rem; border-bottom: 1px solid var(--borde); vertical-align: top; }
-.tabla-contenedor { overflow-x: auto; }
+/* relative: si no, el texto oculto para lectores de pantalla se sale de la tabla y toda la página se desplaza de lado */
+.tabla-contenedor { position: relative; overflow-x: auto; }
 @media (max-width: 40rem) {
   .tabla--tarjetas thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .tabla--tarjetas, .tabla--tarjetas tbody, .tabla--tarjetas tr, .tabla--tarjetas td { display: block; width: 100%; box-sizing: border-box; }

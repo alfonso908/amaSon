@@ -1,8 +1,10 @@
 using AmaSon.Api.Middleware;
 using AmaSon.Api.Seguridad;
 using AmaSon.Aplicacion.Administracion;
+using AmaSon.Aplicacion.Comun;
 using AmaSon.Aplicacion.Oficina;
 using AmaSon.Aplicacion.Permisos;
+using AmaSon.Infraestructura.Historicos;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AmaSon.Api.Controllers;
@@ -168,10 +170,11 @@ public sealed class AdminVentasController(ServicioPedidosAdmin pedidos, Servicio
     public async Task<IActionResult> FacturaPdf(int id, CancellationToken ct)
     {
         var (pdf, nombre) = await facturas.PdfAsync(id, ct);
+        Response.Headers[ClavesContexto.CabeceraGuardado] = await archivado.AlDescargarAsync(Yo, "factura", pdf, nombre, CancellationToken.None) ? "si" : "no";
         return File(pdf, "application/pdf", nombre);
     }
 
-    /// <summary>Guarda el PDF de la factura en Archivos, en el departamento y la carpeta elegidos.</summary>
+    /// <summary>Guarda el PDF de la factura solo en Archivos: en el departamento y la carpeta elegidos o, sin elegir, en la de las facturas.</summary>
     [HttpPost("facturas/{id:int}/archivar")]
     [Permiso("facturas")]
     [Permiso("documentos", NivelPermiso.Editar)]
@@ -179,6 +182,12 @@ public sealed class AdminVentasController(ServicioPedidosAdmin pedidos, Servicio
     public async Task<IActionResult> Archivar(int id, PeticionArchivar p, [FromServices] ServicioDocumentos documentos, CancellationToken ct)
     {
         var (pdf, nombre) = await facturas.PdfAsync(id, ct);
+        if (p is { Departamento: null, Carpeta: null })
+        {
+            if (!await archivado.AlDescargarAsync(Yo, "factura", pdf, nombre, CancellationToken.None))
+                throw new ExcepcionNegocio(502, "No se ha podido guardar en Archivos: el servidor de ficheros no responde. Inténtalo de nuevo en unos minutos.");
+            return NoContent();
+        }
         var idDocumento = await documentos.GuardarGeneradoAsync(User.IdUsuario()!.Value, Path.GetFileNameWithoutExtension(nombre), "factura",
             p.Departamento, p.Carpeta, pdf, nombre, ct);
         HttpContext.Items[ClavesContexto.IdAfectado] = (long)idDocumento;
@@ -223,12 +232,25 @@ public sealed class AdminVentasController(ServicioPedidosAdmin pedidos, Servicio
     [HttpPost("recibos")]
     [Permiso("pagos", NivelPermiso.Editar)]
     [Accion("preparar_recibos", "pago")]
-    public async Task<FicheroRecibos> PrepararRecibos(PeticionRecibos p, [FromServices] ServicioRecibos recibos, CancellationToken ct)
+    public async Task<FicheroRecibos> PrepararRecibos(PeticionRecibos p, [FromServices] ServicioRecibos recibos, [FromServices] HistoricoRemesas historico, CancellationToken ct)
     {
         var f = await recibos.GenerarAsync(p.Fecha, ct);
+        await historico.GuardarAsync(f.Xml, CancellationToken.None);
         await archivado.GuardarAsync(Yo, "recibos", Path.GetFileNameWithoutExtension(f.Nombre), System.Text.Encoding.UTF8.GetBytes(f.Xml), f.Nombre, CancellationToken.None);
         return f;
     }
+
+    /// <summary>Los ficheros ya preparados para el banco, buscando dentro de ellos.</summary>
+    [HttpGet("recibos/historico")]
+    [Permiso("pagos", NivelPermiso.Editar)]
+    public async Task<RemesasGuardadas> Remesas([FromQuery] string? texto, [FromServices] HistoricoRemesas historico, CancellationToken ct) =>
+        new(historico.Configurado, await historico.BuscarAsync(texto, ct));
+
+    [HttpGet("recibos/historico/{id}")]
+    [Permiso("pagos", NivelPermiso.Editar)]
+    [Accion("descargar_recibos", "pago")]
+    public async Task<FicheroRecibos> Remesa(string id, [FromServices] HistoricoRemesas historico, CancellationToken ct) =>
+        new(id + ".xml", await historico.LeerAsync(id, ct) ?? throw new ExcepcionNegocio(404, "No se ha encontrado ese fichero de recibos."));
 
     [HttpPost("pagos/{id:int}/devuelto")]
     [Permiso("pagos", NivelPermiso.Editar)]
@@ -459,3 +481,6 @@ public sealed class AdminFichasController(ServicioFichas fichas, ServicioProduct
         return NoContent();
     }
 }
+
+/// <param name="Disponible">Si este servidor tiene configurado el histórico.</param>
+public sealed record RemesasGuardadas(bool Disponible, List<Remesa> Remesas);

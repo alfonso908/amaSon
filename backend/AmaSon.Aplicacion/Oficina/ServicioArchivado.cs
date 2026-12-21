@@ -14,7 +14,7 @@ public sealed record DestinoArchivo(string Clase, int? Departamento, string Carp
 public sealed record PeticionArchivar(int? Departamento, string? Carpeta);
 
 /// <summary>Dónde está guardado en Archivos un fichero generado.</summary>
-public sealed record SitioArchivo(int Id, string Departamento, string Carpeta, int Version);
+public sealed record SitioArchivo(int Id, int IdDepartamento, string Departamento, string Carpeta, int Version);
 
 /// <summary>
 /// Guarda solo en Archivos lo que genera la aplicación (facturas, informes, recibos del banco y reclamaciones), en la carpeta
@@ -29,7 +29,9 @@ public sealed class ServicioArchivado(AmasonContext bd, AlmacenAdjuntos almacen,
         ["factura"] = "Facturas", ["informe"] = "Informes", ["recibos"] = "Recibos del banco", ["reclamacion"] = "Reclamaciones",
     };
 
-    public async Task<List<DestinoArchivo>> DestinosAsync(CancellationToken ct = default)
+    public Task<List<DestinoArchivo>> DestinosAsync(CancellationToken ct = default) => DestinosAsync(bd, ct);
+
+    public static async Task<List<DestinoArchivo>> DestinosAsync(AmasonContext bd, CancellationToken ct)
     {
         var lista = new List<DestinoArchivo>();
         foreach (var clase in PorDefecto.Keys) lista.Add(await DestinoAsync(bd, clase, ct));
@@ -96,6 +98,27 @@ public sealed class ServicioArchivado(AmasonContext bd, AlmacenAdjuntos almacen,
     }
 
     /// <summary>
+    /// Lo que se descarga queda también en Archivos. Si ya estaba y su fichero sigue ahí no se crea otra versión; si falta
+    /// (o un informe ha cambiado desde entonces), se guarda.
+    /// </summary>
+    public async Task<bool> AlDescargarAsync(int yo, string clase, byte[] contenido, string fichero, CancellationToken ct = default)
+    {
+        var nombre = Path.GetFileNameWithoutExtension(fichero);
+        try
+        {
+            if (await YaGuardado(clase, nombre, await DestinoAsync(bd, clase, ct)).Select(d => d.RutaFichero).FirstOrDefaultAsync(ct) is { } ruta
+                && (clase == "factura" ? await almacen.ExisteAsync(ruta, ct)   // cada PDF lleva su hora de creación: nunca salen dos iguales
+                    : await almacen.LeerAsync(ruta, ct) is { } suyo && suyo.AsSpan().SequenceEqual(contenido)))
+                return true;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            return Fallo(e, nombre);
+        }
+        return await GuardarAsync(yo, clase, nombre, contenido, fichero, ct);
+    }
+
+    /// <summary>
     /// Guarda un fichero recién generado. Si ya estaba en Archivos, aunque lo hayan movido de carpeta, es una versión nueva.
     /// Lo hace la aplicación, no la persona: no hace falta que pueda entrar en ese departamento. Nunca falla: lo que se acaba
     /// de hacer (la factura, el cobro) ya está hecho, así que solo devuelve false y lo apunta en el registro.
@@ -107,8 +130,7 @@ public sealed class ServicioArchivado(AmasonContext bd, AlmacenAdjuntos almacen,
         {
             var tipo = clase == "factura" ? "factura" : "otro";
             var destino = await DestinoAsync(bd, clase, ct);
-            var d = tipo == "factura" ? await Generados(tipo, nombre).FirstOrDefaultAsync(ct)
-                : await Generados(tipo, nombre).FirstOrDefaultAsync(x => x.IdDepartamento == destino.Departamento, ct);
+            var d = await YaGuardado(clase, nombre, destino).FirstOrDefaultAsync(ct);
             var carpeta = d is null ? ServicioDocumentos.Ruta(destino.Departamento!.Value, destino.Carpeta) : d.RutaFichero[..d.RutaFichero.LastIndexOf('/')];
             ruta = await almacen.GuardarAsync(new MemoryStream(contenido), fichero, ct, carpeta);
             if (d is null)
@@ -133,8 +155,12 @@ public sealed class ServicioArchivado(AmasonContext bd, AlmacenAdjuntos almacen,
     public async Task<SitioArchivo?> FacturaGuardadaAsync(string numero, CancellationToken ct = default)
     {
         var d = await Generados("factura", numero).AsNoTracking().Include(x => x.IdDepartamentoNavigation).FirstOrDefaultAsync(ct);
-        return d is null ? null : new SitioArchivo(d.IdDocumento, d.IdDepartamentoNavigation.Nombre, ServicioDocumentos.CarpetaDe(d.RutaFichero, d.IdDepartamento), d.Version);
+        return d is null ? null : new SitioArchivo(d.IdDocumento, d.IdDepartamento, d.IdDepartamentoNavigation.Nombre, ServicioDocumentos.CarpetaDe(d.RutaFichero, d.IdDepartamento), d.Version);
     }
+
+    /// <summary>Una factura se busca en todos los departamentos; lo demás, en el suyo.</summary>
+    private IQueryable<Documento> YaGuardado(string clase, string nombre, DestinoArchivo destino) => clase == "factura"
+        ? Generados("factura", nombre) : Generados("otro", nombre).Where(x => x.IdDepartamento == destino.Departamento);
 
     private IQueryable<Documento> Generados(string tipo, string nombre) =>
         bd.Documento.Where(d => d.Tipo == tipo && d.Nombre == nombre && !d.Eliminado).OrderByDescending(d => d.IdDocumento);

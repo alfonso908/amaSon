@@ -3,6 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { PanelServicio } from '../core/panel';
+import { cadaSegundos } from '../core/refresco';
 import { categoriasVisibles, rutaCategoria, ubicar } from '../core/secciones';
 import { Logo } from '../ui/logo';
 import { SesionServicio } from '../core/sesion';
@@ -178,7 +179,8 @@ export class LayoutEmpleado {
   protected readonly ruta = rutaCategoria;
 
   constructor() {
-    // Los contadores de la barra se ponen al día al cambiar de pantalla (como mucho cada 30 segundos)
+    // Los contadores de la barra se ponen al día solos cada minuto y al cambiar de pantalla (como mucho cada 30 segundos)
+    cadaSegundos(60, () => void this.panel.cargar(true));
     effect(() => {
       this.url();
       untracked(() => void this.panel.cargar(true));

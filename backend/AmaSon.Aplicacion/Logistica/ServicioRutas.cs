@@ -124,7 +124,7 @@ public sealed class ServicioRutas(AmasonContext bd, GeocodificadorNominatim geo,
         lista = [.. await Task.WhenAll(lista.Select(async r => r with { Recorrido = await calles.PorCallesAsync(r.Recorrido, ct) }))];
 
         var paquetes = await PaquetesSinRuta(fecha).AsNoTracking().Include(p => p.IdEmpresaNavigation).OrderBy(p => p.IdPaquete).ToListAsync(ct);
-        var devoluciones = await DevolucionesSinRuta().AsNoTracking().Include(d => d.IdPaqueteNavigation).ThenInclude(p => p.IdEmpresaNavigation)
+        var devoluciones = await DevolucionesSinRuta(fecha).AsNoTracking().Include(d => d.IdPaqueteNavigation).ThenInclude(p => p.IdEmpresaNavigation)
             .Include(d => d.IdPuntoNavigation)
             .OrderBy(d => d.IdDevolucion).ToListAsync(ct);
         var mayor = await bd.Vehiculo.Where(v => v.Estado != "baja").MaxAsync(v => (decimal?)v.CapacidadKg, ct) ?? 0;
@@ -135,6 +135,7 @@ public sealed class ServicioRutas(AmasonContext bd, GeocodificadorNominatim geo,
                 p.IdEmpresaNavigation?.Nombre, Aviso(p.PesoKg)))
             .Concat(devoluciones.Select(d => new PendientePlan(TipoParada.Devolucion, d.IdDevolucion, d.IdPaqueteNavigation.NumeroSeguimiento,
                 d.Estado, d.IdPaqueteNavigation.NombreDestinatario, Donde(d.IdPaqueteNavigation, d.IdPuntoNavigation), d.IdPaqueteNavigation.PesoKg,
+                FechaRecogida: d.IdPunto is null ? d.IdPaqueteNavigation.FechaRecogida : null, Franja: FranjaDe(d),
                 Empresa: d.IdPaqueteNavigation.IdEmpresaNavigation?.Nombre, Aviso: Aviso(d.IdPaqueteNavigation.PesoKg))))
             .ToList();
 
@@ -183,7 +184,7 @@ public sealed class ServicioRutas(AmasonContext bd, GeocodificadorNominatim geo,
         var huecos = Math.Min(repartidores.Count, vehiculos.Count);
 
         var paquetes = await PaquetesSinRuta(fecha).Include(p => p.IdPuntoNavigation).OrderBy(p => p.IdPaquete).ToListAsync(ct);
-        var devoluciones = await DevolucionesSinRuta().Include(d => d.IdPaqueteNavigation).Include(d => d.IdPuntoNavigation)
+        var devoluciones = await DevolucionesSinRuta(fecha).Include(d => d.IdPaqueteNavigation).Include(d => d.IdPuntoNavigation)
             .OrderBy(d => d.IdDevolucion).ToListAsync(ct);
         if (paquetes.Count + devoluciones.Count == 0) throw new ExcepcionNegocio(409, "No hay paquetes ni devoluciones sin ruta.");
 
@@ -209,7 +210,7 @@ public sealed class ServicioRutas(AmasonContext bd, GeocodificadorNominatim geo,
         {
             var peso = d.IdPaqueteNavigation.PesoKg;
             if (await CoordenadasAsync(d.IdPaqueteNavigation, d.IdPuntoNavigation, ct) is { } c)
-                paradas.Add(new Parada(TipoParada.Devolucion, d.IdDevolucion, c, peso, d.IdPaqueteNavigation.NumeroSeguimiento));
+                paradas.Add(new Parada(TipoParada.Devolucion, d.IdDevolucion, c, peso, d.IdPaqueteNavigation.NumeroSeguimiento, FranjaDe(d)));
             else noAsignadas.Add(new NoAsignada(TipoParada.Devolucion, d.IdDevolucion, d.IdPaqueteNavigation.NumeroSeguimiento, peso, MotivoSinRuta.SinMapa));
         }
 
@@ -383,13 +384,13 @@ public sealed class ServicioRutas(AmasonContext bd, GeocodificadorNominatim geo,
         }
         else if (p.Tipo == TipoParada.Devolucion)
         {
-            var d = await DevolucionesSinRuta().Include(x => x.IdPaqueteNavigation).Include(x => x.IdPuntoNavigation)
+            var d = await DevolucionesSinRuta(ruta.Fecha).Include(x => x.IdPaqueteNavigation).Include(x => x.IdPuntoNavigation)
                         .FirstOrDefaultAsync(x => x.IdDevolucion == p.Id, ct)
                     ?? throw new ExcepcionNegocio(409, "Esa devolución ya tiene ruta o no está pendiente de recoger.");
             await ComprobarSitioAsync(ruta, d.IdPaqueteNavigation.PesoKg, ct);
             nueva = new Parada(TipoParada.Devolucion, d.IdDevolucion,
                 await CoordenadasAsync(d.IdPaqueteNavigation, d.IdPuntoNavigation, ct) ?? throw SinMapa(d.IdPaqueteNavigation.NumeroSeguimiento),
-                d.IdPaqueteNavigation.PesoKg, d.IdPaqueteNavigation.NumeroSeguimiento);
+                d.IdPaqueteNavigation.PesoKg, d.IdPaqueteNavigation.NumeroSeguimiento, FranjaDe(d));
         }
         else throw new ExcepcionNegocio(400, "Solo se pueden añadir paquetes o devoluciones.");
 
@@ -501,7 +502,12 @@ public sealed class ServicioRutas(AmasonContext bd, GeocodificadorNominatim geo,
         && (r.Paquete.Any(p => p.Estado == "en_preparacion" || p.Estado == "enviado" || p.Estado == "en_reparto")
             || r.Devolucion.Any(d => d.Estado == "pendiente")));
 
-    private IQueryable<Devolucion> DevolucionesSinRuta() => bd.Devolucion.Where(d => d.IdRuta == null && d.Estado == "pendiente");
+    /// <summary>Las que ya están en un punto, y las que hay que recoger en casa desde su día. Sin día ni punto, el cliente aún no la ha llevado.</summary>
+    private IQueryable<Devolucion> DevolucionesSinRuta(DateOnly fecha) => bd.Devolucion.Where(d => d.IdRuta == null && d.Estado == "pendiente"
+        && (d.IdPunto != null || d.IdPaqueteNavigation.FechaRecogida <= fecha));
+
+    /// <summary>La franja que eligió el cliente, si se recoge en su casa.</summary>
+    private static string? FranjaDe(Devolucion d) => d.IdPunto is null ? d.IdPaqueteNavigation.FranjaRecogida : null;
 
     private IQueryable<Empleado> RepartidoresLibres(DateOnly fecha) => bd.Empleado.Where(e =>
         e.Disponibilidad == "disponible" && e.IdUsuarioNavigation.Activo != false

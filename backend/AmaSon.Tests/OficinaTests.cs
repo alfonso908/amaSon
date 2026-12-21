@@ -62,6 +62,34 @@ public class OficinaTests(ApiAmason api) : IClassFixture<ApiAmason>
     }
 
     [FactBd]
+    public async Task Un_documento_cambia_de_nombre_y_recupera_una_version_anterior_sin_perder_la_actual()
+    {
+        using var ambito = api.Services.CreateScope();
+        var s = ambito.ServiceProvider;
+        var bd = s.GetRequiredService<AmasonContext>();
+        await using var transaccion = await bd.Database.BeginTransactionAsync();
+        var documentos = s.GetRequiredService<ServicioDocumentos>();
+        var id = await documentos.SubirAsync(Elena, "Tarifas", "otro", null, new MemoryStream("uno"u8.ToArray()), "tarifas.txt", 3);
+        await documentos.NuevaVersionAsync(Elena, id, new MemoryStream("dos"u8.ToArray()), "tarifas.txt", 3);
+
+        Assert.Equal(3, await documentos.RecuperarVersionAsync(Elena, id, 1));
+        Assert.Equal("uno", Encoding.UTF8.GetString((await documentos.FicheroAsync(Elena, id, null)).Contenido));
+        Assert.Equal("dos", Encoding.UTF8.GetString((await documentos.FicheroAsync(Elena, id, 2)).Contenido));
+        Assert.Equal("Recuperada la versión 1", (await documentos.VersionesAsync(Elena, id))[0].Comentario);
+        Assert.Equal(409, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => documentos.RecuperarVersionAsync(Elena, id, 3))).Estado);
+        Assert.Equal(404, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => documentos.RecuperarVersionAsync(Elena, id, 9))).Estado);
+
+        await documentos.RenombrarAsync(Elena, id, "  Tarifas 2027 ");
+        Assert.Contains((await documentos.ListarAsync(Elena, new FiltroDocumentos())).Documentos, d => d.Id == id && d.Nombre == "Tarifas 2027" && d.Version == 3);
+        Assert.Equal(400, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => documentos.RenombrarAsync(Elena, id, " "))).Estado);
+        Assert.Equal(404, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => documentos.RenombrarAsync(Elena, 1, "Ajeno"))).Estado);
+
+        var almacen = s.GetRequiredService<AlmacenAdjuntos>();
+        foreach (var ruta in await bd.DocumentoVersion.Where(v => v.IdDocumento == id).Select(v => v.RutaFichero).ToListAsync())
+            await almacen.BorrarAsync(ruta);
+    }
+
+    [FactBd]
     public async Task Los_archivos_se_ordenan_en_carpetas_y_una_carpeta_con_documentos_no_se_borra()
     {
         using var ambito = api.Services.CreateScope();
@@ -166,13 +194,28 @@ public class OficinaTests(ApiAmason api) : IClassFixture<ApiAmason>
         var numero = (await facturas.DetalleAsync(id)).Resumen.Numero;
         var sitio = (await archivado.FacturaGuardadaAsync(numero))!;
         Assert.Equal(("Contabilidad", carpeta + " bis", 1), (sitio.Departamento, sitio.Carpeta, sitio.Version));
+        // Al descargarla no se repite si ya está; si falta su fichero, vuelve
+        var (pdf, fichero) = await facturas.PdfAsync(id);
+        Assert.True(await archivado.AlDescargarAsync(Elena, "factura", pdf, fichero));
+        Assert.Equal(1, (await archivado.FacturaGuardadaAsync(numero))!.Version);
+        await s.GetRequiredService<AlmacenAdjuntos>().BorrarAsync(await bd.Documento.Where(d => d.IdDocumento == sitio.Id).Select(d => d.RutaFichero).SingleAsync());
+        Assert.True(await archivado.AlDescargarAsync(Elena, "factura", pdf, fichero));
+        Assert.Equal(pdf, (await documentos.FicheroAsync(Laura, sitio.Id, null)).Contenido);
+        // Lo último modificado va primero, aunque se subiera antes
+        var nuevo = await documentos.GuardarCopiaAsync(Laura, "nuevo.txt", 6, carpeta + " bis", "x"u8.ToArray());
+        await bd.DocumentoVersion.Where(v => v.IdDocumento == nuevo).ExecuteUpdateAsync(v => v.SetProperty(x => x.FechaSubida, DateTime.Now.AddHours(-1)));
+        bd.ChangeTracker.Clear();
+        Assert.Equal([sitio.Id, nuevo], (await documentos.ListarAsync(Laura, new FiltroDocumentos(Departamento: 6, Carpeta: carpeta + " bis"))).Documentos.Select(d => d.Id));
+        // La carpeta de los informes se ve en su departamento antes de que llegue ninguno
+        var informes = (await archivado.DestinosAsync()).Single(d => d.Clase == "informe");
+        Assert.Contains(informes.Carpeta, (await documentos.ListarAsync(Laura, new FiltroDocumentos(Departamento: informes.Departamento))).Carpetas);
         // Movida a mano, la anulada es una versión nueva allí donde esté
         await documentos.MoverAsync(Laura, sitio.Id, new PeticionMover(""));
         await facturas.AnularAsync(id);
         Assert.True(await archivado.FacturaAsync(Laura, id));
         var despues = (await archivado.FacturaGuardadaAsync(numero))!;
-        Assert.Equal((sitio.Id, "", 3), (despues.Id, despues.Carpeta, despues.Version));
-        Assert.NotEqual((await documentos.FicheroAsync(Laura, sitio.Id, 1)).Contenido, (await documentos.FicheroAsync(Laura, sitio.Id, 3)).Contenido);
+        Assert.Equal((sitio.Id, "", 4), (despues.Id, despues.Carpeta, despues.Version));
+        Assert.NotEqual((await documentos.FicheroAsync(Laura, sitio.Id, 2)).Contenido, (await documentos.FicheroAsync(Laura, sitio.Id, 4)).Contenido);
         Assert.DoesNotContain((await s.GetRequiredService<ServicioAjustes>().LeerAsync()).Generales, a => a.Clave.StartsWith("archivos_"));
 
         Task<int> Adjunto(string t, string nombre = "factura.txt") => documentos.GuardarCopiaAsync(Elena, nombre, null, carpeta, Encoding.UTF8.GetBytes(t));

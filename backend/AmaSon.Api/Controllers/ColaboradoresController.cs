@@ -28,6 +28,11 @@ public sealed class PuntoController(ServicioPunto punto) : ControllerBase
     [Accion("recibir_devolucion", "devolucion")]
     public async Task<IActionResult> Devolucion(PeticionDevolucionPunto p, CancellationToken ct) =>
         StatusCode(201, new { id = await punto.RecibirDevolucionAsync(Yo, p, ct) });
+
+    /// <summary>El dinero en efectivo de una devolución: primero cuánto es y, con "pagar", queda entregado.</summary>
+    [HttpPost("reembolsos")]
+    [Accion("entregar_reembolso", "devolucion")]
+    public Task<ReembolsoPunto> Reembolso(PeticionReembolsoPunto p, CancellationToken ct) => punto.ReembolsarAsync(Yo, p, ct);
 }
 
 /// <summary>Facturas de la empresa colaboradora (sus paquetes y su seguimiento están en /api/seguimiento).</summary>

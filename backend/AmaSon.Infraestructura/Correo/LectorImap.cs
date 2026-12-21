@@ -61,13 +61,7 @@ public class LectorImap(IOptions<OpcionesCorreo> opciones)
             var m = await imap.Inbox.GetMessageAsync(uid, ct);
             var de = m.From.Mailboxes.FirstOrDefault();
             if (de is null) continue;
-            var adjuntos = new List<AdjuntoEntrante>();
-            foreach (var parte in m.Attachments.OfType<MimePart>())
-            {
-                using var ms = new MemoryStream();
-                await parte.Content.DecodeToAsync(ms, ct);
-                adjuntos.Add(new AdjuntoEntrante(parte.FileName ?? "adjunto", ms.ToArray()));
-            }
+            var adjuntos = await AdjuntosDeAsync(m, ct);
             correos.Add(new CorreoEntrante(uid.Id, m.MessageId is null ? null : $"<{m.MessageId}>", de.Address, de.Name,
                 m.Subject ?? "(sin asunto)", TextoPlano(m), m.Date.LocalDateTime, adjuntos, Destinos(m),
                 m.InReplyTo is null ? null : $"<{m.InReplyTo}>"));
@@ -79,6 +73,34 @@ public class LectorImap(IOptions<OpcionesCorreo> opciones)
         long? ultimoVisto = correos.Count > 0 ? correos.Max(c => c.Uid)
             : ultimoUid ?? (siguiente is { } s ? Math.Max(0, s - 1) : null);
         return new LecturaImap(correos, validezBuzon, ultimoVisto);
+    }
+
+    /// <summary>Los adjuntos de un correo que ya se leyó, por su Message-ID, buscándolo en todo el buzón. Vacío si ya no está.</summary>
+    public virtual async Task<IReadOnlyList<AdjuntoEntrante>> AdjuntosAsync(string cuenta, string passwordApp, string messageId, CancellationToken ct = default)
+    {
+        using var imap = new ImapClient();
+        await imap.ConnectAsync(opciones.Value.ImapHost, opciones.Value.ImapPuerto, true, ct);
+        await imap.AuthenticateAsync(cuenta, passwordApp, ct);
+        var todos = imap.Capabilities.HasFlag(ImapCapabilities.SpecialUse) ? imap.GetFolder(SpecialFolder.All) : null;
+        var carpeta = todos ?? imap.Inbox!;
+        await carpeta.OpenAsync(FolderAccess.ReadOnly, ct);
+        var uids = await carpeta.SearchAsync(SearchQuery.HeaderContains("Message-ID", messageId), ct);
+        var adjuntos = uids.Count == 0 ? [] : await AdjuntosDeAsync(await carpeta.GetMessageAsync(uids[0], ct), ct);
+        await imap.DisconnectAsync(true, ct);
+        return adjuntos;
+    }
+
+    private static async Task<List<AdjuntoEntrante>> AdjuntosDeAsync(MimeMessage m, CancellationToken ct)
+    {
+        var adjuntos = new List<AdjuntoEntrante>();
+        foreach (var parte in m.Attachments.OfType<MimePart>())
+        {
+            if (parte.Content is null) continue;   // un adjunto sin contenido no se puede abrir
+            using var ms = new MemoryStream();
+            await parte.Content.DecodeToAsync(ms, ct);
+            adjuntos.Add(new AdjuntoEntrante(parte.FileName ?? "adjunto", ms.ToArray()));
+        }
+        return adjuntos;
     }
 
     /// <summary>Direcciones a las que iba: Delivered-To (la de verdad, también en copia oculta), Para y Copia.</summary>

@@ -141,11 +141,11 @@ dotnet user-secrets set "Correo:PasswordApp" "LA_CONTRASEÑA_DE_APLICACION" --pr
 
 Sin ella, el correo interno funciona, pero no sale ni entra nada de fuera. El mismo buzón envía los correos de recuperar contraseña y los enlaces de pago.
 
-La API revisa el correo nuevo del buzón cada `minutos_revision_imap` minutos (`configuracion`); en la bandeja también se puede pedir con "Revisar correo nuevo". Para no hacerlo en local, pon `Correo:RevisarImap` a `false`. Los adjuntos se guardan fuera del repositorio, en `Adjuntos:Carpeta` (por defecto, `%LOCALAPPDATA%\amason\adjuntos`).
+La API revisa el correo nuevo del buzón cada `minutos_revision_imap` minutos (`configuracion`); la bandeja se actualiza sola cada 15 segundos con lo que haya llegado, y también se puede pedir al momento con "Revisar correo nuevo". Para no hacerlo en local, pon `Correo:RevisarImap` a `false`. Los adjuntos se guardan fuera del repositorio, en `Adjuntos:Carpeta` (por defecto, `%LOCALAPPDATA%\amason\adjuntos`).
 
 ## 4a. Ficheros por FTP
 
-Los adjuntos del correo, los documentos, las reclamaciones y las firmas de entrega se guardan en un servidor FTP, siempre cifrado (FTPS). `docker compose up -d` arranca uno (`amason-ftp`, puerto 2121 y 30000-30009 para las transferencias). Sus datos van en el `.env`: `FTP_SERVIDOR`, `FTP_PUERTO`, `FTP_USUARIO`, `FTP_PASSWORD` y `FTP_CERTIFICADO_PROPIO=true`, este último solo para el de docker, que usa un certificado hecho por él mismo. Si `FTP_SERVIDOR` está vacío, los ficheros se guardan en una carpeta de este ordenador, como antes.
+Los adjuntos del correo, los documentos, las reclamaciones y las firmas de entrega se guardan en un servidor FTP, siempre cifrado (FTPS). `docker compose up -d` arranca uno (`amason-ftp`, puerto 2121 y 30000-30059 para las transferencias). Sus datos van en el `.env`: `FTP_SERVIDOR`, `FTP_PUERTO`, `FTP_USUARIO`, `FTP_PASSWORD` y `FTP_CERTIFICADO_PROPIO=true`, este último solo para el de docker, que usa un certificado hecho por él mismo. Si `FTP_SERVIDOR` está vacío, los ficheros se guardan en una carpeta de este ordenador, como antes.
 
 Para subir al FTP los ficheros que ya estaban en esa carpeta (con la misma ruta, así se siguen abriendo):
 
@@ -161,6 +161,60 @@ Los navegadores no abren MySQL ni FTP, así que `docker compose up -d` arranca t
 |---|---|---|
 | Base de datos (phpMyAdmin) | http://localhost:8080 | Servidor `mysql`, usuario y contraseña `MYSQL_USER` / `MYSQL_PASSWORD` del `.env`. Para la del centro, su IP y sus datos `BD_` |
 | Ficheros del FTP | http://localhost:8081 | Sin contraseña; solo lectura |
+
+Si el FTP ya estaba creado con los puertos 30000-30009, `docker compose up -d ftp` lo vuelve a crear con 30 conexiones en vez de 5. Los ficheros no se pierden: están en el volumen `ftp-datos`.
+
+### Históricos de rutas y de recibos (opcional)
+
+Dos bases de datos más, aparte de MySQL: PostgreSQL guarda cómo quedó cada ruta al terminar y BaseX guarda los ficheros de recibos para el banco. Sin ellas todo funciona igual y esas dos listas no aparecen. Para usarlas, rellena en el `.env` `PG_SERVIDOR=localhost`, `PG_PUERTO=5433`, `BASEX_URL=http://localhost:8984` y dos contraseñas inventadas, `PG_PASSWORD` y `BASEX_PASSWORD`. Después:
+
+```powershell
+docker compose --profile historicos up -d
+```
+
+Y reinicia la API. Las contraseñas se ponen la primera vez que arrancan: cambiarlas luego en el `.env` no las cambia dentro. Solo se guardan las rutas y los recibos hechos desde entonces. Las dos bases solo son accesibles desde este ordenador.
+
+### Copias de seguridad
+
+Hay que guardar las dos cosas a la vez, la base de datos y los ficheros: una sin la otra deja documentos que no se abren. Con las de docker:
+
+```powershell
+docker exec amason-mysql sh -c 'MYSQL_PWD=$MYSQL_ROOT_PASSWORD mysqldump -uroot --single-transaction --routines --triggers $MYSQL_DATABASE > /tmp/amason.sql'
+```
+
+```powershell
+docker cp amason-mysql:/tmp/amason.sql copia-amason.sql
+```
+
+```powershell
+docker exec amason-ftp tar czf /tmp/ficheros.tgz -C /home/ftpusers/amason .
+```
+
+```powershell
+docker cp amason-ftp:/tmp/ficheros.tgz copia-ficheros.tgz
+```
+
+Si usas los históricos:
+
+```powershell
+docker exec amason-postgres pg_dump -U amason -f /tmp/rutas.sql amason
+```
+
+```powershell
+docker cp amason-postgres:/tmp/rutas.sql copia-rutas.sql
+```
+
+```powershell
+docker cp amason-basex:/opt/basex/data copia-recibos
+```
+
+Guárdalas en otro ordenador y fuera de Git: llevan datos personales.
+
+### Comprobar que todo responde
+
+`http://localhost:5065/salud` contesta 200 si funcionan la base de datos y los archivos, y 503 si falla alguno. Sirve para un programa de vigilancia.
+
+Los intentos de entrar se limitan a 10 por minuto y dirección IP. En una oficina todos salen con la misma, así que si a primera hora aparece "Demasiados intentos", súbelo con `Limites:SesionPorMinuto`.
 
 Para el FTP con un programa (FileZilla Client): `localhost`, puerto 2121, "Requiere FTP explícito sobre TLS", usuario `FTP_USUARIO` y contraseña `FTP_PASSWORD`.
 
@@ -186,7 +240,7 @@ cd backend
 $env:AMASON_TEST_BD = "Server=localhost;Port=3306;Database=amason;User=amason_app;Password=TU_PASSWORD"; dotnet test
 ```
 
-Sin `AMASON_TEST_BD` solo se ejecutan las pruebas que no necesitan la base de datos; las demás aparecen como omitidas. Las pruebas de la base de datos escriben en la caja negra, así que conviene usar la base de datos de Docker con los datos de prueba.
+Sin `AMASON_TEST_BD` solo se ejecutan las pruebas que no necesitan la base de datos; las demás aparecen como omitidas. Las pruebas de la base de datos escriben en la caja negra, así que conviene usar la base de datos de Docker con los datos de prueba. Las de los históricos necesitan además `AMASON_TEST_PG` y `AMASON_TEST_BASEX`, con las contraseñas de esos dos servidores; usan una base y una colección propias, que borran al acabar.
 
 ## Usuarios de prueba
 
@@ -239,7 +293,11 @@ Todos tienen la contraseña **`Amason2026!`** (solo para desarrollo). Se entra c
 | GET | `/api/reparto/hoy` | Permiso `reparto` (leer): su ruta de hoy y avisos de cancelados |
 | POST | `/api/reparto/rutas/{id}/empezar`, `.../terminar`, `/api/reparto/escanear`, `/api/reparto/paquetes/{id}/entregar`, `.../incidencia`, `/api/reparto/devoluciones/{id}/recoger`, `/api/reparto/avisos/{id}/leido` | Permiso `reparto` (editar), solo su ruta de hoy |
 | GET, POST | `/api/solicitudes/mias`, `/api/solicitudes` | Con sesión, solo las suyas |
-| POST | `/api/tienda/pedidos/{id}/devolucion` | Cliente con sesión: pide que recojan en su casa un paquete que ya recibió |
+| POST | `/api/tienda/pedidos/{id}/devolucion` | Cliente con sesión: devolver un paquete que ya recibió, con recogida en casa (día y franja) o llevándolo a un punto |
+| GET | `/api/tienda/pedidos/{id}/devolucion/{numero}/etiqueta` | Cliente con sesión: la etiqueta de su devolución en PDF |
+| GET | `/api/logistica/devoluciones`, `.../{id}/reembolso` | Permiso `rutas` (lista: leer; importe: total) |
+| POST | `/api/logistica/devoluciones/{id}/verificar` | Permiso `rutas` (total): da por bueno lo devuelto y lo reembolsa |
+| POST | `/api/punto/reembolsos` | Puntos aprobados: entregar en efectivo el dinero de una devolución, con el código del cliente |
 | GET | `/api/punto` | Puntos de recogida aprobados: paquetes en espera, devoluciones y comisiones de su punto |
 | POST | `/api/punto/entregar`, `/api/punto/devoluciones` | Puntos aprobados, solo paquetes de su punto (entrega con código, DNI y firma) |
 | GET | `/api/empresa/facturas` | Empresas colaboradoras: sus facturas y el próximo cobro acumulado |
@@ -320,6 +378,7 @@ Los datos de prueba tienen las rutas del 11/12/2026: para verlas moverse otro d�
 2. Revisa cada ruta (**Dar por revisada**). Se puede cambiar el repartidor o el vehículo, quitar o añadir paradas, llevar vehículos al taller y cambiar la disponibilidad de los repartidores.
 3. Entra con `pedro.reparto` (mejor en el móvil) en **Reparto**: escanea el QR de cada paquete al cargarlo (o escribe su número), empieza la ruta, entrega con el código de 4 cifras, el DNI y la firma, y termina la ruta.
 4. Con `elena`, **Pruebas de entrega** muestra el DNI, la hora, la firma y el historial de un paquete.
+5. Con `elena`, **Devoluciones** enseña lo que ha vuelto al almacén: al verificarlo se reembolsa a la tarjeta o queda en efectivo para recogerlo en un punto.
 
 La cámara para leer el QR usa `BarcodeDetector` (Chrome en Android) y necesita HTTPS o `localhost`; si no está, se escribe el número.
 
@@ -331,7 +390,7 @@ La cámara para leer el QR usa `BarcodeDetector` (Chrome en Android) y necesita 
 
 ## Oficina: documentos, informes, solicitudes, trabajadores y ajustes
 
-- **Documentos** (`laura` ve todos; `elena`, solo los de Logística): subir, descargar, versiones anteriores, registro de accesos y eliminar o recuperar.
+- **Documentos** (`laura` ve todos; `elena`, solo los de Logística): subir, descargar, cambiar el nombre, recuperar versiones anteriores, registro de accesos y eliminar o recuperar. Si subes un fichero con el nombre de uno que ya está en la carpeta, se propone guardarlo como versión nueva.
 - **Informes** (`javier`): historial de pedidos o de ventas entre dos fechas. Se guardan en `informe` y se descargan en CSV (separado por `;`, para Excel en español).
 - **Solicitudes** (`laura`, `elena`): las de repartidores, puntos y empresas, por tipo y estado. Al responder, al que la escribió le llega un aviso.
 - **Caja negra** (`laura`): todas las acciones con su resultado, filtradas por fecha, resultado o tabla (`documento` para ver quién ha abierto qué).
@@ -353,5 +412,6 @@ La cámara para leer el QR usa `BarcodeDetector` (Chrome en Android) y necesita 
 | La caja negra registra las acciones y no se puede modificar | Sí (triggers de la base de datos y pantalla de solo lectura) |
 | Los informes se guardan y se exportan a CSV | Sí |
 | Todas las pantallas cumplen el apartado 4 en ordenador y en móvil | Sí, salvo los textos de la pantalla de reclamaciones, que aún están en el código y no en `textos.sql` |
+| Componentes de acceso a datos y servicios en red | Ver [componentes y servicios](docs/componentes-y-servicios.md) |
 | Pruebas de permisos, envío de correo, facturación y entrega | Sí (`dotnet test`) |
 | Sin secretos, CLAUDE.md ni rastro de autoría de una IA | En los ficheros, sí. Algunos commits antiguos de otras ramas llevan una línea de coautoría que habría que quitar reescribiendo el historial |

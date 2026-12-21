@@ -3,15 +3,19 @@ using AmaSon.Api.Seguridad;
 using AmaSon.Aplicacion.Comun;
 using AmaSon.Aplicacion.Logistica;
 using AmaSon.Aplicacion.Permisos;
+using AmaSon.Infraestructura.Historicos;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AmaSon.Api.Controllers;
 
 public sealed record PeticionSimulador(bool Activo);
 
+/// <param name="Disponible">Si este servidor tiene configurado el histórico.</param>
+public sealed record RutasTerminadas(bool Disponible, List<RutaTerminada> Rutas);
+
 [ApiController]
 [Route("api/logistica")]
-public sealed class LogisticaController(ServicioMapa mapa, ServicioSimulador simulador, ServicioRutas rutas, ServicioEmpresasCliente empresas)
+public sealed class LogisticaController(ServicioMapa mapa, ServicioSimulador simulador, ServicioRutas rutas, ServicioEmpresasCliente empresas, ServicioDevoluciones devoluciones)
     : ControllerBase
 {
     private int Yo => User.IdUsuario()!.Value;
@@ -31,6 +35,27 @@ public sealed class LogisticaController(ServicioMapa mapa, ServicioSimulador sim
     [Permiso("rutas", NivelPermiso.Leer)]
     public Task<Planificacion> Planificacion([FromQuery] DateOnly? fecha, CancellationToken ct) =>
         rutas.PlanificacionAsync(fecha ?? DateOnly.FromDateTime(DateTime.Now), ct);
+
+    /// <summary>Cómo quedaron las rutas terminadas. Con un número de seguimiento, aquellas en las que estuvo ese paquete.</summary>
+    [HttpGet("rutas/terminadas")]
+    [Permiso("rutas", NivelPermiso.Leer)]
+    public async Task<RutasTerminadas> Terminadas([FromQuery] string? numero, [FromServices] HistoricoRutas historico, CancellationToken ct) =>
+        new(historico.Configurado, await historico.BuscarAsync(numero?.Trim().ToUpperInvariant(), ct));
+
+    [HttpGet("devoluciones")]
+    [Permiso("rutas", NivelPermiso.Leer)]
+    public Task<List<DevolucionAdmin>> Devoluciones([FromQuery] string? estado, CancellationToken ct) => devoluciones.ListarAsync(estado, ct);
+
+    /// <summary>Cuánto se devolvería y cómo, antes de confirmar.</summary>
+    [HttpGet("devoluciones/{id:int}/reembolso")]
+    [Permiso("rutas", NivelPermiso.Total)]
+    public Task<Reembolso> Reembolso(int id, CancellationToken ct) => devoluciones.CalcularAsync(id, ct);
+
+    /// <summary>El paquete ha vuelto y está bien: se reembolsa. No se deshace: solo quien tiene el control total.</summary>
+    [HttpPost("devoluciones/{id:int}/verificar")]
+    [Accion("verificar_devolucion", "devolucion")]
+    [Permiso("rutas", NivelPermiso.Total)]
+    public Task<Reembolso> Verificar(int id, CancellationToken ct) => devoluciones.VerificarAsync(Yo, id, ct);
 
     [HttpPost("rutas/proponer")]
     [Accion("proponer_rutas", "ruta")]

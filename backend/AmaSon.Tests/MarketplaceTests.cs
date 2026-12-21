@@ -281,7 +281,7 @@ public class MarketplaceBdTests(ApiAmason api) : IClassFixture<ApiAmason>
 {
     private const int ModaSur = 14, Lucia = 11, Laura = 2, Carlos = 3, Pedro = 7;
 
-    private static DatosProductoVendedor Datos(string nombre, int stock, string origen, int? visto = null) =>
+    internal static DatosProductoVendedor Datos(string nombre, int stock, string origen, int? visto = null) =>
         new(null, nombre, null, null, 20, 21, stock, visto, 0.5m, origen, 30, 20, 2);
 
     [FactBd]

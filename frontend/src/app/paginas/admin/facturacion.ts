@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { mensajeDeError } from '../../core/errores';
+import { bajarTexto, descargar } from '../../core/ficheros';
 import { ClienteEncontrado } from '../../core/modelos';
 import { SesionServicio } from '../../core/sesion';
 import { T, t } from '../../core/textos';
@@ -16,6 +17,7 @@ import { EstadoVista } from '../../ui/estado-vista';
 import { EtiquetaEstado } from '../../ui/etiqueta-estado';
 import { Creado, ESTILOS_OFICINA, PaginaDe, Paginador, PantallaOficina } from './comun';
 import { DestinoArchivos } from './destino-archivos';
+import { Remesas } from '../historicos';
 
 /** Guarda el PDF de la factura en Archivos y devuelve el aviso para el usuario. */
 async function archivarFactura(http: HttpClient, id: number, destino: DestinoArchivos): Promise<string> {
@@ -100,7 +102,7 @@ interface FacturaDetalle {
   puedeAnular: boolean;
   puedeRegistrarPago: boolean;
   /** Dónde está su PDF en Archivos; null si no se ha podido guardar. */
-  archivo: { id: number; departamento: string; carpeta: string; version: number } | null;
+  archivo: { id: number; idDepartamento: number; departamento: string; carpeta: string; version: number } | null;
 }
 
 /** Albaranes: uno por pedido confirmado. Los de pedidos ya entregados se pueden facturar. */
@@ -326,6 +328,13 @@ export class Facturas extends PantallaOficina<PaginaDe<FacturaAdmin>> {
           <h1>{{ 'admin.factura' | t }} {{ f.resumen.numero }} <app-etiqueta-estado [estado]="f.resumen.estado" /></h1>
           <div class="acciones">
             <button type="button" class="boton boton--oscuro" [disabled]="ocupado()" (click)="pdf(f)">{{ 'factura.pdf' | t }}</button>
+            @if (puedeArchivar) {
+              @if (f.archivo; as a) {
+                <a class="boton" routerLink="/admin/documentos" [queryParams]="{ departamento: a.idDepartamento, carpeta: a.carpeta }">{{ 'archivos.abrir_carpeta' | t }}</a>
+              } @else {
+                <button type="button" class="boton" [disabled]="ocupado()" (click)="soloArchivos(f)">{{ 'archivos.solo' | t }}</button>
+              }
+            }
             <button type="button" class="boton" (click)="imprimir()">{{ 'admin.imprimir' | t }}</button>
             @if (f.puedeAnular && puedeAnular) {
               <button type="button" class="boton boton--peligro" [disabled]="ocupado()" (click)="anular(f)">{{ 'admin.factura.anular' | t }}</button>
@@ -440,17 +449,18 @@ export class FacturaFicha extends PantallaOficina<FacturaDetalle> {
     window.print();
   }
 
-  /** Con la sesión puesta: un enlace normal no llevaría el token. */
-  protected pdf(f: FacturaDetalle): Promise<boolean> {
-    return this.accion(async () => {
-      const blob = await firstValueFrom(this.http.get(`/api/admin/facturas/${f.resumen.id}/pdf`, { responseType: 'blob' }));
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = f.resumen.numero + '.pdf';
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    }, t('factura.pdf_ok', { numero: f.resumen.numero }), false);
+  /** Lo baja a este dispositivo y la API lo deja también en Archivos. */
+  protected async pdf(f: FacturaDetalle): Promise<void> {
+    let guardado: boolean | null = null;
+    const ok = await this.accion(async () => (guardado = await descargar(this.http, `/api/admin/facturas/${f.resumen.id}/pdf`, f.resumen.numero + '.pdf')), '');
+    if (!ok) return;
+    if (guardado) this.hecho.set(t('archivos.descargado_y_guardado'));
+    else this.errorAccion.set(t('archivos.descargado_sin_guardar'));
+  }
+
+  /** Sin bajar nada a este dispositivo: a la carpeta de las facturas. */
+  protected async soloArchivos(f: FacturaDetalle): Promise<void> {
+    await this.accion(() => firstValueFrom(this.http.post(`/api/admin/facturas/${f.resumen.id}/archivar`, {})), t('archivos.solo_hecho'));
   }
 
   protected async archivar(f: FacturaDetalle): Promise<void> {
@@ -484,7 +494,7 @@ export class FacturaFicha extends PantallaOficina<FacturaDetalle> {
 @Component({
   selector: 'app-pagos',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CurrencyPipe, DatePipe, FormsModule, RouterLink, T, Aviso, EstadoVista, EtiquetaEstado, Paginador],
+  imports: [CurrencyPipe, DatePipe, FormsModule, RouterLink, T, Aviso, EstadoVista, EtiquetaEstado, Paginador, Remesas],
   template: `
     <h1>{{ 'admin.pagos.titulo' | t }}</h1>
     <p class="intro secundario">{{ 'admin.pagos.entrada' | t }}</p>
@@ -498,6 +508,7 @@ export class FacturaFicha extends PantallaOficina<FacturaDetalle> {
           <button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">{{ 'admin.recibos.preparar' | t }}</button>
         </form>
       </section>
+      <app-remesas class="recibos" />
     }
     @if (hecho(); as h) {<app-aviso tipo="exito" [titulo]="h" />}
     @if (errorAccion(); as e) {<app-aviso tipo="error" [titulo]="'comun.no_se_ha_podido' | t">{{ e }}</app-aviso>}
@@ -552,6 +563,7 @@ export class FacturaFicha extends PantallaOficina<FacturaDetalle> {
   styles: [ESTILOS_OFICINA, `.recibos { margin-bottom: 1rem; border-bottom: 1px solid var(--borde); } .recibos h2 { margin: 0 0 0.25rem; font-size: var(--t-l); }`],
 })
 export class Pagos extends PantallaOficina<PaginaDe<PagoAdmin>> {
+  private readonly remesas = viewChild(Remesas);
   private readonly confirmacion = inject(Confirmacion);
   protected readonly puedeEditar = inject(SesionServicio).tienePermiso('pagos', 'editar');
   protected readonly estados = ['pendiente', 'pagado', 'fallido', 'reembolsado'];
@@ -594,13 +606,9 @@ export class Pagos extends PantallaOficina<PaginaDe<PagoAdmin>> {
     if (!si) return;
     await this.accion(async () => {
       const f = await firstValueFrom(this.http.post<{ nombre: string; xml: string }>('/api/admin/recibos', { fecha }));
-      const url = URL.createObjectURL(new Blob([f.xml], { type: 'application/xml' }));
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = f.nombre;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      bajarTexto(f.xml, f.nombre, 'application/xml');
     }, t('admin.recibos.hecho'));
+    void this.remesas()?.cargar();
   }
 
   protected async devuelto(p: PagoAdmin): Promise<void> {

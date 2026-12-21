@@ -6,7 +6,6 @@ using AmaSon.Infraestructura.Datos;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 namespace AmaSon.Aplicacion.Autenticacion;
 
@@ -30,7 +29,7 @@ public sealed class ServicioAutenticacion(
     ServicioPermisos permisos,
     ServicioCajaNegra cajaNegra,
     CorreoSistema correoSistema,
-    IOptions<AmaSon.Infraestructura.Correo.OpcionesCorreo> opcionesCorreo,
+    AmaSon.Infraestructura.Correo.DireccionWeb web,
     ILogger<ServicioAutenticacion> log)
 {
     public const int LongitudMinimaPassword = 8;
@@ -132,7 +131,7 @@ public sealed class ServicioAutenticacion(
 
         var token = tokens.CrearRecuperacion(u.IdUsuario, u.PasswordHash);
         await GuardarTokenAsync(u.IdUsuario, "recuperacion_password", token, ct);
-        var enlace = $"{opcionesCorreo.Value.UrlRestablecer}?token={Uri.EscapeDataString(token.Token)}";
+        var enlace = $"{web.Restablecer}?token={Uri.EscapeDataString(token.Token)}";
         try
         {
             await correoSistema.EnviarAsync(u.Email!,

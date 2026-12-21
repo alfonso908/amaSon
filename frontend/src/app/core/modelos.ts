@@ -436,6 +436,21 @@ export interface PedidoResumen {
   puedePagar: boolean;
 }
 
+export interface DevolucionPedido {
+  estado: string;
+  fecha: string;
+  motivo: string | null;
+  /** El punto donde ya lo ha dejado. */
+  punto: string | null;
+  /** Cuándo lo recogen en casa; sin fecha, lo lleva el cliente a un punto. */
+  fechaRecogida: string | null;
+  franjaRecogida: string | null;
+  reembolso: number | null;
+  fechaReembolso: string | null;
+  /** Dinero que todavía tiene que ir a recoger, con el código que le piden. */
+  efectivo: { importe: number; punto: string | null; codigo: string } | null;
+}
+
 export interface PaquetePedido {
   numeroSeguimiento: string;
   estado: string;
@@ -443,8 +458,8 @@ export interface PaquetePedido {
   destino: string;
   codigoRecogida: string | null;
   fechaEstimada: string | null;
-  devolucion: { estado: string; fecha: string; motivo: string | null; punto: string | null } | null;
-  /** Cómo se puede devolver: lo recogen en casa o lo lleva el cliente a un punto. Null si no se puede. */
+  devolucion: DevolucionPedido | null;
+  /** Por dónde lo recibió, si se puede devolver. Lo recibido en casa se puede recoger allí; todo se puede llevar a un punto. */
   devolver: TipoEntrega | null;
   codigoQr: string | null;
   /** De un envío contratado: qué es, desde dónde sale y cuándo se recoge (sin fecha, lo lleva el cliente). */

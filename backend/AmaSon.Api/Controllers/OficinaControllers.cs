@@ -9,6 +9,8 @@ using Microsoft.AspNetCore.Mvc;
 namespace AmaSon.Api.Controllers;
 
 public sealed record PeticionEliminar(bool Eliminado = true);
+
+public sealed record PeticionNombreDocumento(string? Nombre);
 public sealed record PeticionActivo(bool Activo);
 
 /// <summary>Archivo de documentos por departamento. Cada apertura queda en la caja negra con tabla_afectada = 'documento'.</summary>
@@ -119,6 +121,21 @@ public sealed class DocumentosController(ServicioDocumentos documentos) : Contro
         return Ok(new { version = await documentos.NuevaVersionAsync(Yo, id, contenido, fichero.FileName, fichero.Length, ct) });
     }
 
+    [HttpPost("{id:int}/versiones/{version:int}/recuperar")]
+    [Permiso("documentos", NivelPermiso.Editar)]
+    [Accion("recuperar_version_documento", "documento")]
+    public async Task<IActionResult> RecuperarVersion(int id, int version, CancellationToken ct) =>
+        Ok(new { version = await documentos.RecuperarVersionAsync(Yo, id, version, ct) });
+
+    [HttpPut("{id:int}/nombre")]
+    [Permiso("documentos", NivelPermiso.Editar)]
+    [Accion("renombrar_documento", "documento")]
+    public async Task<IActionResult> Renombrar(int id, PeticionNombreDocumento p, CancellationToken ct)
+    {
+        await documentos.RenombrarAsync(Yo, id, p.Nombre, ct);
+        return NoContent();
+    }
+
     [HttpPut("{id:int}/eliminado")]
     [Permiso("documentos", NivelPermiso.Total)]
     [Accion("eliminar_documento", "documento")]
@@ -177,6 +194,7 @@ public sealed class InformesController(ServicioInformes informes, ServicioArchiv
     public async Task<IActionResult> Csv(int id, CancellationToken ct)
     {
         var (datos, nombre) = await informes.CsvAsync(id, ct);
+        Response.Headers[ClavesContexto.CabeceraGuardado] = await archivado.AlDescargarAsync(User.IdUsuario()!.Value, "informe", datos, nombre, CancellationToken.None) ? "si" : "no";
         return File(datos, "text/csv; charset=utf-8", nombre);
     }
 }

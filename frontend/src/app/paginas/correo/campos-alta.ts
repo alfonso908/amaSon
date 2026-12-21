@@ -86,7 +86,7 @@ export function textoAltaHecha(n: FichaAlta): string {
     <div class="campos">
       <div>
         <label [for]="p + 'alta'">{{ 'lista_confianza.alta.como' | t }}</label>
-        <select [id]="p + 'alta'" name="alta" [(ngModel)]="n.alta" (ngModelChange)="proponerCuenta(); cambiaRol.emit()"
+        <select [id]="p + 'alta'" name="alta" [(ngModel)]="n.alta" [ngModelOptions]="{ standalone: true }" (ngModelChange)="proponerCuenta(); cambiaRol.emit()"
                 [attr.aria-invalid]="err('alta') ? true : null" [attr.aria-describedby]="err('alta') ? p + 'e-alta' : null">
           <option value="" disabled>{{ 'lista_confianza.alta.elige_rol' | t }}</option>
           @if (puedeCliente()) {<option value="cliente">{{ 'lista_confianza.alta.cliente' | t }}</option>}
@@ -106,7 +106,7 @@ export function textoAltaHecha(n: FichaAlta): string {
         @if (n.alta === 'cliente') {
           <div>
             <label [for]="p + 'c-tipo'">{{ 'lista_confianza.alta.tipo' | t }}</label>
-            <select [id]="p + 'c-tipo'" name="ctipo" [(ngModel)]="n.tipo" (ngModelChange)="juntarRazonSocial()">
+            <select [id]="p + 'c-tipo'" name="ctipo" [(ngModel)]="n.tipo" [ngModelOptions]="{ standalone: true }" (ngModelChange)="juntarRazonSocial()">
               <option value="particular">{{ 'lista_confianza.alta.particular' | t }}</option>
               <option value="empresa">{{ 'lista_confianza.alta.empresa' | t }}</option>
             </select>
@@ -114,14 +114,14 @@ export function textoAltaHecha(n: FichaAlta): string {
         }
         <div>
           <label [for]="p + 'a-nombre'">{{ (n.alta === 'cliente' && n.tipo === 'empresa' ? 'lista_confianza.alta.razon_social' : 'perfil.nombre') | t }}</label>
-          <input [id]="p + 'a-nombre'" name="anombre" maxlength="100" [(ngModel)]="n.nombre" (ngModelChange)="proponerCuenta()"
+          <input [id]="p + 'a-nombre'" name="anombre" maxlength="100" [(ngModel)]="n.nombre" [ngModelOptions]="{ standalone: true }" (ngModelChange)="proponerCuenta()"
                  [attr.aria-invalid]="err('nombre') ? true : null" [attr.aria-describedby]="err('nombre') ? p + 'e-nombre' : null" />
           @if (err('nombre'); as e) {<p [id]="p + 'e-nombre'" class="error-campo">{{ e }}</p>}
         </div>
         @if (n.alta !== 'cliente' || n.tipo === 'particular') {
           <div>
             <label [for]="p + 'a-apellidos'">{{ 'lista_confianza.alta.apellidos' | t }}</label>
-            <input [id]="p + 'a-apellidos'" name="aapellidos" maxlength="150" [(ngModel)]="n.apellidos" (ngModelChange)="proponerCuenta()"
+            <input [id]="p + 'a-apellidos'" name="aapellidos" maxlength="150" [(ngModel)]="n.apellidos" [ngModelOptions]="{ standalone: true }" (ngModelChange)="proponerCuenta()"
                    [attr.aria-invalid]="err('apellidos') ? true : null" [attr.aria-describedby]="err('apellidos') ? p + 'e-apellidos' : null" />
             @if (err('apellidos'); as e) {<p [id]="p + 'e-apellidos'" class="error-campo">{{ e }}</p>}
           </div>
@@ -129,25 +129,25 @@ export function textoAltaHecha(n: FichaAlta): string {
         @if (n.alta === 'cliente') {
           <div>
             <label [for]="p + 'c-nif'">{{ (n.tipo === 'empresa' ? 'lista_confianza.alta.cif' : 'lista_confianza.alta.dni') | t }}</label>
-            <input [id]="p + 'c-nif'" name="cnif" maxlength="9" autocapitalize="characters" [(ngModel)]="n.nifCif"
+            <input [id]="p + 'c-nif'" name="cnif" maxlength="9" autocapitalize="characters" [(ngModel)]="n.nifCif" [ngModelOptions]="{ standalone: true }"
                    [attr.aria-invalid]="err('nifCif') ? true : null" [attr.aria-describedby]="err('nifCif') ? p + 'e-nif' : null" />
             @if (err('nifCif'); as e) {<p [id]="p + 'e-nif'" class="error-campo">{{ e }}</p>}
           </div>
           <div class="ancho">
             <label [for]="p + 'c-dir'">{{ 'lista_confianza.alta.direccion' | t }}</label>
-            <input [id]="p + 'c-dir'" name="cdir" maxlength="255" autocomplete="off" [(ngModel)]="n.direccion"
+            <input [id]="p + 'c-dir'" name="cdir" maxlength="255" autocomplete="off" [(ngModel)]="n.direccion" [ngModelOptions]="{ standalone: true }"
                    [attr.aria-invalid]="err('direccion') ? true : null" [attr.aria-describedby]="err('direccion') ? p + 'e-dir' : null" />
             @if (err('direccion'); as e) {<p [id]="p + 'e-dir'" class="error-campo">{{ e }}</p>}
           </div>
           <div>
             <label [for]="p + 'c-ciudad'">{{ 'lista_confianza.alta.ciudad' | t }}</label>
-            <input [id]="p + 'c-ciudad'" name="cciudad" maxlength="100" [(ngModel)]="n.ciudad"
+            <input [id]="p + 'c-ciudad'" name="cciudad" maxlength="100" [(ngModel)]="n.ciudad" [ngModelOptions]="{ standalone: true }"
                    [attr.aria-invalid]="err('ciudad') ? true : null" [attr.aria-describedby]="err('ciudad') ? p + 'e-ciudad' : null" />
             @if (err('ciudad'); as e) {<p [id]="p + 'e-ciudad'" class="error-campo">{{ e }}</p>}
           </div>
           <div>
             <label [for]="p + 'c-cp'">{{ 'lista_confianza.alta.cp' | t }}</label>
-            <input [id]="p + 'c-cp'" name="ccp" maxlength="5" inputmode="numeric" [(ngModel)]="n.codigoPostal"
+            <input [id]="p + 'c-cp'" name="ccp" maxlength="5" inputmode="numeric" [(ngModel)]="n.codigoPostal" [ngModelOptions]="{ standalone: true }"
                    [attr.aria-invalid]="err('codigoPostal') ? true : null" [attr.aria-describedby]="err('codigoPostal') ? p + 'e-cp' : null" />
             @if (err('codigoPostal'); as e) {<p [id]="p + 'e-cp'" class="error-campo">{{ e }}</p>}
           </div>
@@ -155,7 +155,7 @@ export function textoAltaHecha(n: FichaAlta): string {
           <div>
             <label [for]="p + 'e-cuenta'">{{ 'lista_confianza.alta.cuenta' | t }}</label>
             <div class="con-sufijo">
-              <input [id]="p + 'e-cuenta'" name="ecuenta" maxlength="64" autocomplete="off" [(ngModel)]="n.cuenta" (ngModelChange)="n.cuentaTocada = true"
+              <input [id]="p + 'e-cuenta'" name="ecuenta" maxlength="64" autocomplete="off" [(ngModel)]="n.cuenta" [ngModelOptions]="{ standalone: true }" (ngModelChange)="n.cuentaTocada = true"
                      [attr.aria-invalid]="err('cuenta') ? true : null" [attr.aria-describedby]="err('cuenta') ? p + 'e-e-cuenta' : p + 'ayuda-cuenta'" />
               <span aria-hidden="true">&#64;amason.com</span>
             </div>
@@ -164,18 +164,18 @@ export function textoAltaHecha(n: FichaAlta): string {
           </div>
           <div>
             <label [for]="p + 'e-puesto'">{{ 'lista_confianza.alta.puesto' | t }} <span class="secundario">{{ 'comun.campo.opcional' | t }}</span></label>
-            <input [id]="p + 'e-puesto'" name="epuesto" maxlength="100" [(ngModel)]="n.puesto" />
+            <input [id]="p + 'e-puesto'" name="epuesto" maxlength="100" [(ngModel)]="n.puesto" [ngModelOptions]="{ standalone: true }" />
           </div>
         }
         <div>
           <label [for]="p + 'a-tel'">{{ 'lista_confianza.alta.telefono' | t }} <span class="secundario">{{ 'comun.campo.opcional' | t }}</span></label>
-          <input [id]="p + 'a-tel'" name="atel" type="tel" maxlength="20" [(ngModel)]="n.telefono"
+          <input [id]="p + 'a-tel'" name="atel" type="tel" maxlength="20" [(ngModel)]="n.telefono" [ngModelOptions]="{ standalone: true }"
                  [attr.aria-invalid]="err('telefono') ? true : null" [attr.aria-describedby]="err('telefono') ? p + 'e-tel' : null" />
           @if (err('telefono'); as e) {<p [id]="p + 'e-tel'" class="error-campo">{{ e }}</p>}
         </div>
         <div>
           <label [for]="p + 'a-pass'">{{ 'lista_confianza.alta.password' | t }}</label>
-          <input [id]="p + 'a-pass'" name="apass" type="text" autocomplete="off" maxlength="100" [(ngModel)]="n.password"
+          <input [id]="p + 'a-pass'" name="apass" type="text" autocomplete="off" maxlength="100" [(ngModel)]="n.password" [ngModelOptions]="{ standalone: true }"
                  [attr.aria-invalid]="err('password') ? true : null" [attr.aria-describedby]="err('password') ? p + 'e-pass' : p + 'ayuda-pass'" />
           @if (err('password'); as e) {<p [id]="p + 'e-pass'" class="error-campo">{{ e }}</p>}
           @else {<p [id]="p + 'ayuda-pass'" class="pequeno secundario">{{ 'lista_confianza.alta.password.ayuda' | t }}</p>}

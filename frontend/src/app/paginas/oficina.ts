@@ -2,9 +2,10 @@ import { HttpClient } from '@angular/common/http';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { mensajeDeError } from '../core/errores';
+import { descargar, seVe, verFichero } from '../core/ficheros';
 import { SesionServicio } from '../core/sesion';
 import { T, t } from '../core/textos';
 import { Regla, correo, cuentaAmason, dia, dni, numero, obligatorio, password, periodo, revisar, telefono } from '../core/validar';
@@ -15,17 +16,6 @@ import { EstadoVista } from '../ui/estado-vista';
 import { EtiquetaEstado } from '../ui/etiqueta-estado';
 import { Creado, ESTILOS_OFICINA, PantallaOficina, Paginador } from './admin/comun';
 import { DestinoArchivos, errorCarpeta } from './admin/destino-archivos';
-
-/** Descarga con la sesión puesta: un enlace normal no llevaría el token. */
-async function descargar(http: HttpClient, url: string, nombre: string): Promise<void> {
-  const blob = await firstValueFrom(http.get(url, { responseType: 'blob' }));
-  const enlace = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = enlace;
-  a.download = nombre;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(enlace), 1000);
-}
 
 // ---------------------------------------------------------------------------------------------------------------
 // Documentos
@@ -53,6 +43,7 @@ interface DocumentosDe {
   departamento: number;
   carpeta: string;
   carpetas: string[];
+  hayMas: boolean;
 }
 interface VersionVista {
   version: number;
@@ -95,8 +86,23 @@ interface Pendiente {
   fichero: File;
   nombre: string;
   tipo: string;
+  /** Si ya hay uno con ese nombre: guardar los dos en vez de una versión nueva. */
+  aparte: boolean;
   error: string | null;
   estado: 'pendiente' | 'subiendo' | 'error';
+}
+
+/**
+ * El documento que se llama igual y es del mismo tipo de fichero. «tarifas (1).xlsx», el nombre que pone el navegador
+ * al descargarlo otra vez, también es «tarifas».
+ */
+export function mismoDocumento<D extends Pick<DocumentoVista, 'nombre' | 'extension' | 'eliminado' | 'nivel'>>(
+  documentos: D[], nombre: string, fichero: string): D | undefined {
+  const buscado = nombre.toLowerCase();
+  const extension = fichero.split('.').pop()?.toLowerCase();
+  const posibles = documentos.filter((d) => !d.eliminado && d.nivel !== 'leer' && d.extension === extension);
+  return posibles.find((d) => d.nombre.toLowerCase() === buscado)
+    ?? posibles.find((d) => d.nombre.toLowerCase() === buscado.replace(/ ?\(\d+\)$/, ''));
 }
 
 /** Para no añadir dos veces el mismo archivo. */
@@ -117,6 +123,12 @@ function clave(f: File): string {
   template: `
     <h1>{{ 'oficina.documentos.titulo' | t }}</h1>
     <p class="intro">{{ (datos()?.veTodos ? 'oficina.documentos.intro_todos' : 'oficina.documentos.intro') | t }}</p>
+    <details class="ayuda">
+      <summary>{{ 'archivos.ayuda.titulo' | t }}</summary>
+      <ul>
+        @for (a of ayuda; track a) { <li>{{ 'archivos.ayuda.' + a | t }}</li> }
+      </ul>
+    </details>
     @if (hecho()) { <app-aviso tipo="exito">{{ hecho() }}</app-aviso> }
     @if (errorAccion()) { <app-aviso tipo="error">{{ errorAccion() }}</app-aviso> }
 
@@ -143,7 +155,7 @@ function clave(f: File): string {
       <div>
         <label for="filtro-orden">{{ 'oficina.documentos.orden' | t }}</label>
         <select id="filtro-orden" name="orden" [(ngModel)]="filtro.orden" (ngModelChange)="cargar()">
-          <option value="fecha">{{ 'oficina.documentos.orden.fecha' | t }}</option>
+          <option value="fecha">{{ 'oficina.documentos.orden.modificado' | t }}</option>
           <option value="nombre">{{ 'oficina.documentos.orden.nombre' | t }}</option>
           <option value="tipo">{{ 'oficina.documentos.orden.tipo' | t }}</option>
         </select>
@@ -220,6 +232,15 @@ function clave(f: File): string {
                     <button type="button" class="boton" [disabled]="ocupado()" (click)="quitar(p)"
                             [attr.aria-label]="'oficina.documentos.quitar_de' | t: { nombre: p.fichero.name }">{{ 'oficina.documentos.quitar' | t }}</button>
                   </div>
+                  @if (repetido(p); as ya) {
+                    <div class="repetido">
+                      <label [for]="'doc-repe-' + p.id">{{ 'archivos.repetido' | t: { nombre: ya.nombre } }}</label>
+                      <select [id]="'doc-repe-' + p.id" [name]="'repe-' + p.id" [(ngModel)]="p.aparte" [disabled]="ocupado()">
+                        <option [ngValue]="false">{{ 'archivos.repetido.version' | t }}</option>
+                        <option [ngValue]="true">{{ 'archivos.repetido.aparte' | t }}</option>
+                      </select>
+                    </div>
+                  }
                   @if (p.error) { <p [id]="'err-doc-' + p.id" class="error-campo">{{ p.error }}</p> }
                 </li>
               }
@@ -287,6 +308,7 @@ function clave(f: File): string {
 
     <app-estado-vista [cargando]="cargando()" [error]="error()" [vacio]="subcarpetas().length === 0 && (datos()?.documentos?.length ?? 0) === 0"
                       [textoVacio]="(buscando() ? 'oficina.documentos.vacio' : 'oficina.documentos.carpeta_vacia') | t" (reintentar)="cargar()">
+      @if (datos()?.hayMas) { <p class="secundario">{{ 'archivos.hay_mas' | t }}</p> }
       <div class="tabla-contenedor">
         <table class="tabla tabla--tarjetas">
           <caption class="solo-lectores">{{ carpeta() || nombreDepartamento() }}</caption>
@@ -294,7 +316,7 @@ function clave(f: File): string {
             <tr>
               <th scope="col">{{ 'oficina.documentos.nombre' | t }}</th><th scope="col">{{ 'oficina.documentos.tipo' | t }}</th>
               <th scope="col">{{ (buscando() ? 'oficina.documentos.donde' : 'oficina.documentos.version') | t }}</th>
-              <th scope="col">{{ 'oficina.documentos.subido' | t }}</th><th scope="col">{{ 'oficina.acciones' | t }}</th>
+              <th scope="col">{{ 'oficina.documentos.modificado' | t }}</th><th scope="col">{{ 'oficina.acciones' | t }}</th>
             </tr>
           </thead>
           <tbody>
@@ -329,7 +351,16 @@ function clave(f: File): string {
             @for (d of datos()?.documentos ?? []; track d.id) {
               <tr>
                 <td>
-                  {{ d.nombre }} <span class="pequeno secundario">{{ d.extension.toUpperCase() }}</span>
+                  @if (nombrando() === d.id) {
+                    <form class="en-linea" (ngSubmit)="renombrarDocumento(d)" novalidate>
+                      <label [for]="'nom-' + d.id" class="solo-lectores">{{ 'oficina.documentos.nombre' | t }}</label>
+                      <input [id]="'nom-' + d.id" name="nombre" [(ngModel)]="nombreDocumento" maxlength="150" />
+                      <button type="submit" class="boton boton--oscuro" [disabled]="ocupado() || !nombreDocumento.trim()">{{ (ocupado() ? 'comun.guardando' : 'oficina.documentos.carpeta.guardar') | t }}</button>
+                      <button type="button" class="boton" (click)="nombrando.set(null)">{{ 'oficina.documentos.cancelar' | t }}</button>
+                    </form>
+                  } @else {
+                    {{ d.nombre }} <span class="pequeno secundario">{{ d.extension.toUpperCase() }}</span>
+                  }
                   @if (d.eliminado) { <app-etiqueta-estado estado="eliminado" /> }
                 </td>
                 <td [attr.data-etiqueta]="'oficina.documentos.tipo' | t">{{ 'oficina.documentos.tipo.' + d.tipo | t }}</td>
@@ -341,18 +372,27 @@ function clave(f: File): string {
                 } @else {
                   <td class="num" [attr.data-etiqueta]="'oficina.documentos.version' | t">{{ d.version }}</td>
                 }
-                <td [attr.data-etiqueta]="'oficina.documentos.subido' | t">{{ d.subidoPor }}, {{ d.fecha | date: 'dd/MM/yyyy HH:mm' }}</td>
+                <td [attr.data-etiqueta]="'oficina.documentos.modificado' | t">{{ d.fecha | date: 'dd/MM/yyyy HH:mm' }}<br /><span class="pequeno secundario">{{ d.subidoPor }}</span></td>
                 <td>
                   <div class="acciones">
+                    @if (seVe('.' + d.extension)) {
+                      <button type="button" class="boton" (click)="ver(d)" [attr.aria-label]="'archivos.ver_de' | t: { nombre: d.nombre }">{{ 'oficina.ver' | t }}</button>
+                    }
                     <button type="button" class="boton" (click)="bajar(d)">{{ 'oficina.descargar' | t }}</button>
-                    <button type="button" class="boton" [attr.aria-expanded]="abierto() === d.id" (click)="verHistorial(d)">{{ 'oficina.documentos.historial' | t }}</button>
                     @if (puede('editar') && d.nivel !== 'leer' && !d.eliminado) {
                       <label class="boton boton--fichero">
                         {{ 'oficina.documentos.nueva_version' | t }}
                         <input type="file" class="solo-lectores" [attr.accept]="aceptar" (change)="nuevaVersion(d, $event)" />
                       </label>
                     }
+                    <button type="button" class="boton" [attr.aria-expanded]="masDe() === d.id" [attr.aria-label]="'archivos.mas_de' | t: { nombre: d.nombre }"
+                            (click)="masDe.set(masDe() === d.id ? null : d.id)">{{ (masDe() === d.id ? 'archivos.menos' : 'archivos.mas') | t }}</button>
+                  </div>
+                  @if (masDe() === d.id) {
+                  <div class="acciones mas">
+                    <button type="button" class="boton" [attr.aria-expanded]="abierto() === d.id" (click)="verHistorial(d)">{{ 'oficina.documentos.historial' | t }}</button>
                     @if (puede('editar') && esMio(d) && !d.eliminado) {
+                      <button type="button" class="boton" (click)="empezarNombre(d)">{{ 'oficina.documentos.carpeta.renombrar' | t }}</button>
                       <button type="button" class="boton" [attr.aria-expanded]="moviendo() === d.id" (click)="empezarMover(d)">{{ 'oficina.documentos.mover' | t }}</button>
                       <button type="button" class="boton" [attr.aria-expanded]="compartiendo() === d.id" (click)="verCompartido(d)">{{ 'oficina.documentos.compartir' | t }}</button>
                     }
@@ -362,6 +402,7 @@ function clave(f: File): string {
                       </button>
                     }
                   </div>
+                  }
                   @if (moviendo() === d.id) {
                     <form class="en-linea mover" (ngSubmit)="mover(d)">
                       <label [for]="'mover-' + d.id">{{ 'oficina.documentos.mover_a' | t }}</label>
@@ -423,6 +464,11 @@ function clave(f: File): string {
                               <li>
                                 <button type="button" class="boton boton--texto" (click)="bajar(d, v)">{{ 'oficina.documentos.version_bajar' | t: { n: v.version, extension: v.extension.toUpperCase() } }}</button>
                                 {{ v.subidoPor }}, {{ v.fecha | date: 'dd/MM/yyyy HH:mm' }}@if (v.comentario) {<span>. {{ v.comentario }}</span>}
+                                @if (v.version === d.version) { <span class="secundario">&ngsp;({{ 'archivos.version_actual' | t }})</span> }
+                                @else if (puede('editar') && d.nivel !== 'leer' && !d.eliminado) {
+                                  <button type="button" class="boton boton--texto" [disabled]="ocupado()" (click)="recuperarVersion(d, v)"
+                                          [attr.aria-label]="'archivos.recuperar_version_n' | t: { n: v.version }">{{ 'archivos.recuperar_version' | t }}</button>
+                                }
                               </li>
                             }
                           </ul>
@@ -432,7 +478,7 @@ function clave(f: File): string {
                           @if (h.accesos.length === 0) { <p>{{ 'oficina.documentos.sin_accesos' | t }}</p> }
                           <ul>
                             @for (a of h.accesos; track $index) {
-                              <li>{{ a.fecha | date: 'dd/MM/yyyy HH:mm' }}: {{ a.usuario ?? ('oficina.sistema' | t) }}, {{ a.accion }} <app-etiqueta-estado [estado]="a.resultado" /></li>
+                              <li>{{ a.fecha | date: 'dd/MM/yyyy HH:mm' }}: {{ a.usuario ?? ('oficina.sistema' | t) }}, {{ a.accion.replaceAll('_', ' ') }} <app-etiqueta-estado [estado]="a.resultado" /></li>
                             }
                           </ul>
                         </section>
@@ -469,7 +515,11 @@ function clave(f: File): string {
     .nombre-carpeta { font-weight: 700; }
     .en-linea { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
     .en-linea input, .en-linea select { width: auto; flex: 1 1 10rem; }
-    .mover { margin-top: 0.5rem; }
+    .mover, .mas { margin-top: 0.5rem; }
+    .ayuda { margin-bottom: 1rem; }
+    .ayuda summary { width: fit-content; padding: 0.625rem 0; font-weight: 700; color: var(--verde-oscuro); cursor: pointer; }
+    .ayuda ul { margin: 0; padding-left: 1.25rem; display: grid; gap: 0.25rem; max-width: 70ch; }
+    .repetido { display: grid; gap: 0.25rem; }
     .error-campo { margin: 0; color: var(--error); font-weight: 500; flex: 1 1 100%; }
     .boton--fichero { cursor: pointer; }
     .boton--fichero:focus-within { outline: 3px solid var(--verde-oscuro); outline-offset: 2px; }
@@ -497,6 +547,7 @@ function clave(f: File): string {
 export class Documentos extends PantallaOficina<DocumentosDe> {
   private readonly sesion = inject(SesionServicio);
   private readonly confirmacion = inject(Confirmacion);
+  protected readonly seVe = seVe;
   protected readonly tipos = TIPOS_DOCUMENTO;
   protected readonly aceptar = EXTENSIONES.map((e) => '.' + e).join(',');
   protected readonly abierto = signal<number | null>(null);
@@ -511,6 +562,11 @@ export class Documentos extends PantallaOficina<DocumentosDe> {
   protected compartirCon = { departamento: null as number | null, nivel: 'leer' };
   protected readonly renombrando = signal<string | null>(null);
   protected readonly moviendo = signal<number | null>(null);
+  /** El documento con las acciones menos habituales a la vista, y el que está cambiando de nombre. */
+  protected readonly masDe = signal<number | null>(null);
+  protected readonly nombrando = signal<number | null>(null);
+  protected nombreDocumento = '';
+  protected readonly ayuda = ['editar', 'version', 'anterior', 'buscar', 'automatico'];
   protected readonly ultimaBusqueda = signal('');
   protected filtro = { departamento: null as number | null, carpeta: '', buscar: '', tipo: '', orden: 'fecha', eliminados: false, compartidos: false };
   private readonly viendoCompartidos = signal(false);
@@ -541,6 +597,9 @@ export class Documentos extends PantallaOficina<DocumentosDe> {
 
   constructor() {
     super();
+    // Desde una factura se llega ya a su carpeta
+    const { departamento, carpeta } = inject(ActivatedRoute).snapshot.queryParams;
+    if (departamento) Object.assign(this.filtro, { departamento: Number(departamento), carpeta: carpeta ?? '' });
     void this.cargar();
   }
 
@@ -655,6 +714,8 @@ export class Documentos extends PantallaOficina<DocumentosDe> {
     this.abierto.set(null);
     this.moviendo.set(null);
     this.renombrando.set(null);
+    this.masDe.set(null);
+    this.nombrando.set(null);
     void this.cargar();
   }
 
@@ -711,13 +772,19 @@ export class Documentos extends PantallaOficina<DocumentosDe> {
   private anadir(ficheros: File[]): void {
     const ya = new Set(this.pendientes().map((p) => clave(p.fichero)));
     const nuevos = ficheros.filter((f) => !ya.has(clave(f))).map((f): Pendiente => ({
-      id: this.siguientePendiente++, fichero: f, nombre: this.sinExtension(f.name), tipo: 'otro', error: errorFichero(f), estado: 'pendiente',
+      id: this.siguientePendiente++, fichero: f, nombre: this.sinExtension(f.name), tipo: 'otro', aparte: false, error: errorFichero(f), estado: 'pendiente',
     }));
     if (nuevos.length === 0) return;
     this.hecho.set(null);
     this.errorAccion.set(null);
     this.panel.set('subir');
     this.pendientes.update((l) => [...l, ...nuevos]);
+  }
+
+  /** El documento que ya hay en esta carpeta con ese nombre. Al buscar salen los de otras carpetas: esos no cuentan. */
+  protected repetido(p: Pendiente): DocumentoVista | undefined {
+    const aqui = (this.datos()?.documentos ?? []).filter((d) => d.idDepartamento === this.datos()?.departamento && d.carpeta === this.carpeta());
+    return mismoDocumento(aqui, p.nombre.trim() || this.sinExtension(p.fichero.name), p.fichero.name);
   }
 
   protected quitar(p: Pendiente): void {
@@ -756,14 +823,17 @@ export class Documentos extends PantallaOficina<DocumentosDe> {
       // Sin nombre, la API usa el del fichero
       const nombre = p.nombre.trim();
       const datos = new FormData();
-      if (nombre) datos.set('nombre', nombre);
-      datos.set('tipo', p.tipo);
-      datos.set('departamento', String(this.datos()?.departamento ?? ''));
-      datos.set('carpeta', this.carpeta());
+      const ya = p.aparte ? undefined : this.repetido(p);
+      if (!ya) {
+        if (nombre) datos.set('nombre', nombre);
+        datos.set('tipo', p.tipo);
+        datos.set('departamento', String(this.datos()?.departamento ?? ''));
+        datos.set('carpeta', this.carpeta());
+      }
       datos.set('fichero', p.fichero);
       try {
-        await firstValueFrom(this.http.post<Creado>('/api/documentos', datos));
-        subidos.push(nombre || p.fichero.name);
+        await firstValueFrom(this.http.post(ya ? `/api/documentos/${ya.id}/version` : '/api/documentos', datos));
+        subidos.push(ya?.nombre ?? (nombre || p.fichero.name));
         this.pendientes.update((l) => l.filter((x) => x !== p));
       } catch (e) {
         p.estado = 'error';
@@ -822,6 +892,29 @@ export class Documentos extends PantallaOficina<DocumentosDe> {
     await this.accion(() => firstValueFrom(this.http.delete('/api/documentos/carpetas', { params })), t('oficina.documentos.carpeta.borrada', { nombre: this.ultimo(c) }));
   }
 
+  protected empezarNombre(d: DocumentoVista): void {
+    this.nombreDocumento = d.nombre;
+    this.nombrando.set(d.id);
+  }
+
+  protected async renombrarDocumento(d: DocumentoVista): Promise<void> {
+    const nombre = this.nombreDocumento.trim();
+    if (await this.accion(() => firstValueFrom(this.http.put(`/api/documentos/${d.id}/nombre`, { nombre })), t('archivos.nombre_ok', { nombre }))) {
+      this.nombrando.set(null);
+    }
+  }
+
+  protected async recuperarVersion(d: DocumentoVista, v: VersionVista): Promise<void> {
+    const si = await this.confirmacion.preguntar({
+      titulo: t('archivos.recuperar_version.titulo', { n: v.version, nombre: d.nombre }),
+      mensaje: t('archivos.recuperar_version.mensaje'),
+      confirmar: t('archivos.recuperar_version'),
+    });
+    if (!si) return;
+    if (await this.accion(() => firstValueFrom(this.http.post(`/api/documentos/${d.id}/versiones/${v.version}/recuperar`, {})),
+      t('archivos.recuperar_version.hecho', { n: v.version, nombre: d.nombre }))) await this.leerHistorial(d.id);
+  }
+
   protected empezarMover(d: DocumentoVista): void {
     this.destino = d.carpeta;
     this.moviendo.set(this.moviendo() === d.id ? null : d.id);
@@ -868,6 +961,15 @@ export class Documentos extends PantallaOficina<DocumentosDe> {
   }
 
   /** Una versión anterior se baja con su número y con la extensión que tenía entonces. */
+  protected async ver(d: DocumentoVista): Promise<void> {
+    this.errorAccion.set(null);
+    try {
+      await verFichero(this.http, `/api/documentos/${d.id}/fichero`, `${d.nombre}.${d.extension}`);
+    } catch (e) {
+      this.errorAccion.set(mensajeDeError(e));
+    }
+  }
+
   protected async bajar(d: DocumentoVista, v?: VersionVista): Promise<void> {
     this.errorAccion.set(null);
     try {
@@ -1064,8 +1166,11 @@ export class Informes extends PantallaOficina<InformeVista[]> {
 
   protected async csv(i: InformeVista): Promise<void> {
     this.errorAccion.set(null);
+    this.hecho.set(null);
     try {
-      await descargar(this.http, `/api/informes/${i.id}/csv`, `${i.tipo}_${i.desde}_${i.hasta}.csv`);
+      const guardado = await descargar(this.http, `/api/informes/${i.id}/csv`, `${i.tipo}_${i.desde}_${i.hasta}.csv`);
+      if (guardado) this.hecho.set(t('archivos.descargado_y_guardado'));
+      else this.errorAccion.set(t('archivos.descargado_sin_guardar'));
     } catch (e) {
       this.errorAccion.set(mensajeDeError(e));
     }
@@ -1248,7 +1353,7 @@ interface RegistroCajaNegra {
               <tr>
                 <td>{{ r.fecha | date: 'dd/MM/yyyy HH:mm:ss' }}</td>
                 <td>{{ r.usuario ?? ('oficina.sistema' | t) }}</td>
-                <td>{{ r.accion }}</td>
+                <td>{{ r.accion.replaceAll('_', ' ') }}</td>
                 <td>{{ r.tabla }}@if (r.idAfectado !== null) { #{{ r.idAfectado }} }</td>
                 <td class="detalle">{{ r.detalle }}</td>
                 <td><app-etiqueta-estado [estado]="r.resultado" /></td>

@@ -10,6 +10,7 @@ namespace AmaSon.Aplicacion.Oficina;
 
 /// <param name="Carpeta">Dónde está dentro de su departamento ("" es la carpeta principal), como "Facturas/2026".</param>
 /// <param name="Nivel">Hasta dónde llega quien lo pide: "total" en lo de su departamento; en lo compartido, el nivel que le dieron.</param>
+/// <param name="Fecha">La última modificación: cuándo se subió la versión que tiene ahora.</param>
 public sealed record DocumentoVista(
     int Id, string Nombre, string Tipo, int IdDepartamento, string Departamento, string SubidoPor, DateTime Fecha, int Version, bool Eliminado,
     string Carpeta, string Extension, string Nivel);
@@ -39,8 +40,9 @@ public sealed record AccesoDocumento(DateTime Fecha, string? Usuario, string Acc
 public sealed record FicheroDocumento(int Id, byte[] Contenido, string Nombre);
 
 /// <param name="Carpetas">Todas las carpetas del departamento elegido, para el árbol y para mover.</param>
+/// <param name="HayMas">Hay más documentos de los que se devuelven (los primeros 500): hay que buscar por nombre.</param>
 public sealed record DocumentosDe(List<DocumentoVista> Documentos, List<DepartamentoOpcionOficina> Departamentos, bool VeTodos,
-    int Departamento, string Carpeta, List<string> Carpetas);
+    int Departamento, string Carpeta, List<string> Carpetas, bool HayMas);
 
 public sealed record DepartamentoOpcionOficina(int Id, string Nombre);
 
@@ -95,15 +97,25 @@ public sealed class ServicioDocumentos(AmasonContext bd, AlmacenAdjuntos almacen
         if (f.Compartidos)
             docs = docs.Where(d => d.IdDepartamento != q.Departamento
                 && d.DocumentoPermiso.Any(p => p.IdUsuario == q.Id || (p.IdDepartamento != null && p.IdDepartamento == q.Departamento)));
-        else if (texto is null) docs = docs.Where(d => d.IdDepartamento == dep);
+        else if (texto is null)
+        {
+            // Solo los de la carpeta abierta, no los de sus subcarpetas. En la principal están también los de antes de las carpetas
+            var dentro = Ruta(dep, carpeta) + "/";
+            docs = docs.Where(d => d.IdDepartamento == dep);
+            docs = carpeta == ""
+                ? docs.Where(d => !d.RutaFichero.StartsWith(dentro) || !d.RutaFichero.Substring(dentro.Length).Contains("/"))
+                : docs.Where(d => d.RutaFichero.StartsWith(dentro) && !d.RutaFichero.Substring(dentro.Length).Contains("/"));
+        }
         if (texto is not null) docs = docs.Where(d => d.Nombre.Contains(texto));
-        // shortcut: la carpeta se filtra en memoria; vale mientras un departamento tenga unos pocos miles de documentos
-        var lista = (await docs.OrderByDescending(d => d.FechaSubida).Take(2000)
+        // shortcut: el orden por nombre y por tipo se hace con los 2000 más recientes de la carpeta; con más, ordenar en la base
+        // Se ordena por la última modificación: cuándo se subió su última versión
+        var lista = (await docs.OrderByDescending(d => d.DocumentoVersion.Max(v => (DateTime?)v.FechaSubida) ?? d.FechaSubida).ThenByDescending(d => d.IdDocumento).Take(2000)
                 .Select(d => new { d.IdDocumento, d.Nombre, d.Tipo, d.IdDepartamento, Dep = d.IdDepartamentoNavigation.Nombre,
-                    Quien = d.SubidoPorNavigation.Nombre + " " + d.SubidoPorNavigation.Apellidos, d.FechaSubida, d.Version, d.Eliminado, d.RutaFichero,
+                    Quien = d.SubidoPorNavigation.Nombre + " " + d.SubidoPorNavigation.Apellidos,
+                    Fecha = d.DocumentoVersion.Max(v => (DateTime?)v.FechaSubida) ?? d.FechaSubida, d.Version, d.Eliminado, d.RutaFichero,
                     Niveles = d.DocumentoPermiso.Where(p => p.IdUsuario == q.Id || (p.IdDepartamento != null && p.IdDepartamento == q.Departamento)).Select(p => p.Nivel).ToList() })
                 .ToListAsync(ct))
-            .Select(d => new DocumentoVista(d.IdDocumento, d.Nombre, d.Tipo, d.IdDepartamento, d.Dep, d.Quien, d.FechaSubida, d.Version, d.Eliminado,
+            .Select(d => new DocumentoVista(d.IdDocumento, d.Nombre, d.Tipo, d.IdDepartamento, d.Dep, d.Quien, d.Fecha, d.Version, d.Eliminado,
                 CarpetaDe(d.RutaFichero, d.IdDepartamento), Extension(d.RutaFichero),
                 NivelesPermiso.Texto(NivelEn(q, d.IdDepartamento, d.Niveles))))
             .Where(d => texto is not null || f.Compartidos || d.Carpeta == carpeta);
@@ -117,7 +129,22 @@ public sealed class ServicioDocumentos(AmasonContext bd, AlmacenAdjuntos almacen
         var departamentos = await bd.Departamento.AsNoTracking()
             .Where(d => q.VeTodos || d.IdDepartamento == q.Departamento)
             .OrderBy(d => d.Nombre).Select(d => new DepartamentoOpcionOficina(d.IdDepartamento, d.Nombre)).ToListAsync(ct);
-        return new DocumentosDe(lista.Take(500).ToList(), departamentos, q.VeTodos, dep, carpeta, await CarpetasAsync(dep, ct));
+        var documentos = lista.Take(501).ToList();
+        return new DocumentosDe(documentos.Take(500).ToList(), departamentos, q.VeTodos, dep, carpeta, await ConLasAutomaticasAsync(dep, ct), documentos.Count > 500);
+    }
+
+    /// <summary>Las carpetas del departamento. Si falta una de las automáticas (Facturas, Informes…) se crea aquí: así se ve antes de que llegue nada.</summary>
+    private async Task<List<string>> ConLasAutomaticasAsync(int dep, CancellationToken ct)
+    {
+        var carpetas = await CarpetasAsync(dep, ct);
+        var creada = false;
+        foreach (var d in await ServicioArchivado.DestinosAsync(bd, ct))
+        {
+            if (d.Departamento != dep || d.Carpeta.Length == 0 || carpetas.Contains(d.Carpeta)) continue;
+            await almacen.CrearCarpetaAsync(Ruta(dep, d.Carpeta), ct);
+            creada = true;
+        }
+        return creada ? await CarpetasAsync(dep, ct) : carpetas;
     }
 
     public async Task<int> SubirAsync(int yo, string? nombre, string? tipo, int? departamento, Stream contenido, string fichero, long tamano,
@@ -217,6 +244,31 @@ public sealed class ServicioDocumentos(AmasonContext bd, AlmacenAdjuntos almacen
             await almacen.BorrarAsync(ruta, CancellationToken.None);
             throw;
         }
+    }
+
+    /// <summary>Vuelve a poner una versión anterior como la actual. No se pierde nada: se guarda como versión nueva.</summary>
+    public async Task<int> RecuperarVersionAsync(int yo, int id, int version, CancellationToken ct = default)
+    {
+        var d = await DeAsync(yo, id, ct, NivelPermiso.Editar);
+        if (version == d.Version) throw new ExcepcionNegocio(409, "Esa ya es la versión actual.");
+        var f = await FicheroAsync(yo, id, version, ct);
+        var nueva = await NuevaVersionAsync(yo, id, new MemoryStream(f.Contenido), f.Nombre, f.Contenido.LongLength, ct);
+        await ComentarVersionesAsync([d], $"Recuperada la versión {version}", ct);
+        return nueva;
+    }
+
+    /// <summary>Cambia el nombre de un documento. Su fichero y su historial no se tocan.</summary>
+    public async Task RenombrarAsync(int yo, int id, string? nombre, CancellationToken ct = default)
+    {
+        var d = await MioAsync(yo, id, ct);
+        var limpio = Validaciones.Limpio(nombre) ?? throw new ExcepcionNegocio(400, "Escribe el nombre del documento.");
+        if (limpio.Length > 150) throw new ExcepcionNegocio(400, "El nombre puede tener como mucho 150 caracteres.");
+        if (d.Eliminado) throw new ExcepcionNegocio(409, "Ese documento está eliminado.");
+        // La ficha de la factura encuentra su PDF por el número: con otro nombre parecería que no está guardado
+        if (d.Tipo == "factura" && await bd.Factura.AnyAsync(f => f.Numero == d.Nombre, ct))
+            throw new ExcepcionNegocio(409, "El PDF de una factura se llama como su número y no se puede cambiar.");
+        d.Nombre = limpio;
+        await bd.SaveChangesAsync(ct);
     }
 
     public async Task CrearCarpetaAsync(int yo, PeticionCarpetaArchivos p, CancellationToken ct = default)

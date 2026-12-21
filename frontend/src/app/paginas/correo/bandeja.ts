@@ -4,6 +4,8 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { mensajeDeError } from '../../core/errores';
+import { seVe, verFichero } from '../../core/ficheros';
+import { cadaSegundos } from '../../core/refresco';
 import { MensajeCorreo, ResumenMensaje } from '../../core/modelos';
 import { Aviso } from '../../ui/aviso';
 import { EstadoVista } from '../../ui/estado-vista';
@@ -147,6 +149,9 @@ const RECIBIDOS = ['entrada', 'archivados', 'papelera'];
                   <ul class="adjuntos">
                     @for (a of m.adjuntos; track a.id) {
                       <li>
+                        @if (seVe(a.nombre)) {
+                          <button type="button" class="boton boton--oscuro" (click)="ver(a.id, a.nombre)" [attr.aria-label]="'archivos.ver_de' | t: { nombre: a.nombre }">{{ 'oficina.ver' | t }}</button>
+                        }
                         <button type="button" class="boton" (click)="descargar(a.id, a.nombre)">
                           {{ 'correo.descargar' | t: { nombre: a.nombre } }} <span class="secundario">({{ tamano(a.tamanoBytes) }})</span>
                         </button>
@@ -317,6 +322,24 @@ export class Bandeja {
       this.id();
       untracked(() => this.abrir());
     });
+    // La API mira el buzón cada minuto; aquí se enseña lo que haya llegado sin tener que pedirlo
+    cadaSegundos(15, () => void this.actualizar());
+  }
+
+  /** Pone al día la lista y los contadores sin tocar el correo abierto. Si falla, se queda lo que había hasta la próxima vez. */
+  private async actualizar(): Promise<void> {
+    if (this.cargando() || this.cargandoMensaje() || this.revisando()) return;
+    const carpeta = this.carpeta(), antes = this.mensajes();
+    this.correo.refrescar();
+    try {
+      const nuevos = await firstValueFrom(this.http.get<ResumenMensaje[]>(`/api/correo/carpetas/${carpeta}`));
+      // Si mientras tanto se ha cambiado de carpeta, o se ha leído o movido un correo, esta respuesta ya es vieja
+      if (carpeta !== this.carpeta() || antes !== this.mensajes()) return;
+      this.mensajes.set(nuevos);
+      this.error.set(null);
+    } catch {
+      // Se vuelve a intentar sola
+    }
   }
 
   protected async cargar(): Promise<void> {
@@ -390,6 +413,17 @@ export class Bandeja {
       await this.cargar();
     } catch (e) {
       this.errorAccion.set(mensajeDeError(e));
+    }
+  }
+
+  protected readonly seVe = seVe;
+
+  protected async ver(id: number, nombre: string): Promise<void> {
+    this.errorAccion.set(null);
+    try {
+      await verFichero(this.http, `/api/correo/adjuntos/${id}`, nombre);
+    } catch (e) {
+      this.errorAccion.set(mensajeDeError(e, t('correo.error.adjunto')));
     }
   }
 

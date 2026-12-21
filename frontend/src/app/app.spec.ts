@@ -25,9 +25,10 @@ import { MisPedidos } from './paginas/tienda/compra';
 import { FichaProducto } from './paginas/tienda/tienda';
 import { ilustracionDe } from './ui/ilustracion-producto';
 import { tamano } from './paginas/correo/correo-comun';
+import { Bandeja } from './paginas/correo/bandeja';
 import { rellenar, t, TextosServicio } from './core/textos';
 import { cif, codigoPostal, correo, dia, dni, fecha, maximo, numero, obligatorio, periodo, revisar, telefono } from './core/validar';
-import { Informes, reglasAjuste } from './paginas/oficina';
+import { Informes, mismoDocumento, reglasAjuste } from './paginas/oficina';
 import { DestinoArchivos } from './paginas/admin/destino-archivos';
 import { errorAdjuntos } from './paginas/correo/escribir';
 import { errorFotos, Vender } from './paginas/vendedor';
@@ -109,6 +110,22 @@ describe('Textos', () => {
       .toBe('Ese correo ya está registrado.');
     expect(mensajeDeError(new HttpErrorResponse({ status: 0 }))).toContain('No hay conexión');
     expect(mensajeDeError(new HttpErrorResponse({ status: 500, error: 'stack trace' }))).toContain('error inesperado');
+  });
+});
+
+describe('Archivos', () => {
+  const doc = (nombre: string, extra = {}) => ({ nombre, extension: 'xlsx', eliminado: false, nivel: 'total' as const, ...extra });
+
+  it('un fichero con el mismo nombre y tipo es una versión nueva, también con el «(1)» que pone el navegador', () => {
+    const docs = [doc('Tarifas'), doc('Ruta (2)')];
+    expect(mismoDocumento(docs, 'tarifas', 'tarifas.XLSX')).toBe(docs[0]);
+    expect(mismoDocumento(docs, 'tarifas (1)', 'tarifas (1).xlsx')).toBe(docs[0]);
+    expect(mismoDocumento(docs, 'Ruta (2)', 'Ruta (2).xlsx')).toBe(docs[1]);
+  });
+
+  it('no pisa uno de otro tipo, eliminado o que solo se puede leer', () => {
+    expect(mismoDocumento([doc('Tarifas')], 'Tarifas', 'Tarifas.pdf')).toBeUndefined();
+    expect(mismoDocumento([doc('Tarifas', { eliminado: true }), doc('Tarifas', { nivel: 'leer' })], 'Tarifas', 'Tarifas.xlsx')).toBeUndefined();
   });
 });
 
@@ -379,14 +396,16 @@ describe('Devolución desde Mis pedidos', () => {
     motivo.dispatchEvent(new Event('input'));
     pulsar('mis_pedidos.devolver.enviar');
     const envio = control.expectOne('/api/tienda/pedidos/9/devolucion');
-    expect(envio.request.body).toEqual({ numeroSeguimiento: 'AMS000000050', motivo: 'No es mi talla' });
+    const manana = new Date(Date.now() + 86_400_000).toLocaleDateString('sv');
+    expect(envio.request.body).toEqual({ numeroSeguimiento: 'AMS000000050', motivo: 'No es mi talla', fechaRecogida: manana, franjaRecogida: 'manana' });
     envio.flush({ id: 1 });
     await new Promise((r) => setTimeout(r));
     control.expectOne('/api/tienda/pedidos/9')
-      .flush(pedido({ devolver: null, devolucion: { estado: 'pendiente', fecha: '2026-12-16T10:00:00', motivo: 'No es mi talla', punto: null } }));
+      .flush(pedido({ devolver: null, devolucion: { estado: 'pendiente', fecha: '2026-12-16T10:00:00', motivo: 'No es mi talla', punto: null, fechaRecogida: manana, franjaRecogida: 'manana', reembolso: null, fechaReembolso: null, efectivo: null } }));
     await pintar();
 
-    expect(pagina.textContent).toContain('mis_pedidos.devolucion.pendiente');
+    expect(pagina.textContent).toContain('mis_pedidos.devolucion.recogida');
+    expect(pagina.textContent).toContain('mis_pedidos.devolucion.etiqueta');
     pulsar('mis_pedidos.devolucion.qr');
     f.detectChanges();
     expect(pagina.querySelector('app-etiqueta-qr')).not.toBeNull();
@@ -805,6 +824,46 @@ describe('Escáner', () => {
       clearInterval(reloj);
       video.pause();
       video.srcObject = null;
+    }
+  });
+});
+
+describe('Bandeja de correo', () => {
+  it('enseña los correos nuevos sola, sin pulsar Revisar, y deja de pedirlos al salir', async () => {
+    jasmine.clock().install();
+    try {
+      TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
+      const control = TestBed.inject(HttpTestingController);
+      const correo = (id: number) => ({ id, asunto: 'Asunto ' + id, extracto: '', leido: false, externo: false, adjuntos: 0, fecha: '2026-12-20T09:00:00', de: { nombre: 'Ana', email: 'a@b.es' }, para: [] });
+      const carpeta = () => control.match('/api/correo/carpetas/entrada');
+      const vista = TestBed.createComponent(Bandeja);
+      const asentar = async () => {
+        for (let i = 0; i < 5; i++) await Promise.resolve();
+        vista.detectChanges();
+      };
+      vista.detectChanges();
+      carpeta().forEach((r) => r.flush([correo(1)]));
+      await asentar();
+      const filas = () => vista.nativeElement.querySelectorAll('.fila').length;
+      expect(filas()).toBe(1);
+
+      jasmine.clock().tick(15_000);
+      const [peticion] = carpeta();
+      peticion.flush([correo(2), correo(1)]);
+      await asentar();
+      expect(filas()).toBe(2);
+
+      // Un corte no borra lo que se estaba viendo
+      jasmine.clock().tick(15_000);
+      carpeta()[0].flush(null, { status: 503, statusText: 'x' });
+      await asentar();
+      expect(filas()).toBe(2);
+
+      vista.destroy();
+      jasmine.clock().tick(60_000);
+      expect(carpeta().length).toBe(0);
+    } finally {
+      jasmine.clock().uninstall();
     }
   });
 });

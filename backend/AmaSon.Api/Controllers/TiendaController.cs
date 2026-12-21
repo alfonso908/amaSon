@@ -129,6 +129,16 @@ public sealed class TiendaController(ServicioCatalogo catalogo, ServicioCarrito 
         return StatusCode(201, new { id = idDevolucion });
     }
 
+    /// <summary>La etiqueta en PDF, con su QR, para pegarla en el paquete que se devuelve.</summary>
+    [HttpGet("pedidos/{id:int}/devolucion/{numero}/etiqueta")]
+    [Authorize]
+    [Accion("descargar_etiqueta_devolucion", "devolucion")]
+    public async Task<IActionResult> EtiquetaDevolucion(int id, string numero, [FromServices] Aplicacion.Logistica.ServicioDevoluciones devoluciones, CancellationToken ct)
+    {
+        var (pdf, nombre) = await devoluciones.EtiquetaAsync(Yo, id, numero, ct);
+        return File(pdf, "application/pdf", nombre);
+    }
+
     /// <summary>
     /// Vuelta del navegador desde REDSYS. Sin sesión obligatoria (puede caducar mientras se paga): lo que vale es la firma.
     /// </summary>

@@ -1,12 +1,12 @@
 using AmaSon.Infraestructura.Correo;
-using Microsoft.Extensions.Options;
 
 namespace AmaSon.Aplicacion.Comun;
 
 /// <summary>Correos que manda la propia aplicación (recuperar la contraseña, enlaces de pago) desde el buzón de empresa.</summary>
-public sealed class CorreoSistema(BuzonEmpresa buzon, EnviadorSmtp smtp, IOptions<OpcionesCorreo> opciones)
+public sealed class CorreoSistema(BuzonEmpresa buzon, EnviadorSmtp smtp, DireccionWeb web)
 {
-    public string UrlWeb => opciones.Value.UrlWeb.TrimEnd('/');
+    /// <summary>La web con la que se ha entrado (o la configurada), para los enlaces de los correos.</summary>
+    public string UrlWeb => web.Base;
 
     public async Task EnviarAsync(string para, string asunto, string cuerpo, CancellationToken ct)
     {

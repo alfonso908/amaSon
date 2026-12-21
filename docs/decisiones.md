@@ -207,7 +207,7 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **El mismo QR.** Se usa siempre `paquete.codigo_qr`: lo enseña el cliente, lo escanea el punto y lo escanea el repartidor, que así la marca como recogida.
 - **Cambio de idea.** Si pidió la recogida en casa y lo lleva a un punto, la devolución pasa al punto, salvo que ya esté en una ruta.
 - **Qué se devuelve.** El paquete entero de una compra ya entregada, una vez. No hay plazo límite, igual que en los puntos.
-- **Pendiente.** El reembolso (`reembolsada`, `importe_reembolso`) no está hecho: la devolución acaba en `recibida`.
+- **Reembolso.** Ver «Devoluciones: recogida, comprobación y reembolso (19/12)», que también cambia cómo se elige la vuelta.
 
 ## Escaparate (PB-67)
 
@@ -411,3 +411,40 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **Lo que se queda sin ruta** vuelve con su motivo: sin dirección en el mapa, más pesado que cualquier vehículo libre, vehículos llenos o sin repartidores. En *Sin ruta*, lo que no cabe en ningún vehículo se marca antes de proponer.
 - **En la pantalla.** Cada ruta enseña su carga con una barra y lo que queda libre, la hora de vuelta prevista y si pasa de la jornada. *Optimizar el orden* reordena una ruta retocada a mano (añadir una parada la pone la última). Una parada se puede pasar a otra ruta; las rutas donde no cabe salen desactivadas, también al añadir desde *Sin ruta*.
 - **Corregido.** Un paquete que volvió sin entregar y se quitaba de una ruta planificada desaparecía de *Sin ruta*.
+
+## Archivos: descargar también guarda (19/12)
+
+- Al descargar una factura o un informe queda además en su carpeta de Archivos. Si ya estaba y su fichero sigue ahí, no se crea otra versión. Si el FTP falla, la descarga sale igual y la web lo avisa. «Guardar solo en Archivos» no descarga nada en el dispositivo.
+- Las carpetas automáticas de facturas, informes y recibos se crean en el FTP al abrir Archivos en su departamento, aunque estén vacías.
+- El orden por defecto es la última modificación: la fecha de la última versión.
+- «Ver» abre PDF, imágenes y texto en otra pestaña. HTML y SVG no, porque pueden llevar código.
+- **Adjuntos que faltaban.** La base es compartida, pero cada uno tiene su FTP: el adjunto se queda en el FTP de quien recibió el correo. Si no está en el propio, se vuelve a leer de Gmail (hace falta `Correo:PasswordApp`) y se guarda. Sin esa contraseña, se explica.
+
+## Devoluciones: recogida, comprobación y reembolso (19/12)
+
+- **Sin cambios de esquema.** La recogida en casa usa `paquete.fecha_recogida` y `franja_recogida`, como un envío contratado. Sin fecha, el cliente lo lleva a un punto. Lo que recibió en un punto solo se devuelve en un punto. Se devuelve el paquete entero.
+- **Rutas.** Entra en las rutas desde el día elegido, con su franja, o cuando un punto ya lo ha recibido.
+- **Etiqueta.** PDF A5 con el mismo QR del paquete. El QR se dibuja con ZXing.Net, dependencia nueva.
+- **Comprobación.** La hace quien tiene el control total de `rutas`. No hay estado «rechazada» en el esquema: si algo está mal no se confirma y se escribe al cliente.
+- **Cuánto.** Con todo el pedido devuelto, todo lo cobrado, envío incluido; con una parte, los productos de ese paquete con IVA. Primero se quita lo que aún se debía, y nunca se devuelve más de lo pagado.
+- **Cómo.** Lo pagado con tarjeta, a la tarjeta por REDSYS. El resto (efectivo y también transferencia), en efectivo en un punto: se propone el más cercano y vale cualquiera. El punto pide el código de 4 cifras, porque el número va en la etiqueta.
+- **Stock.** Vuelve solo lo que sale del almacén de amaSón. Lo que un vendedor envía desde el suyo lo corrige él.
+- **Pendiente.** No hay tabla para devolver al punto el efectivo que adelanta: quién lo pagó queda en la caja negra. No se hace factura rectificativa. El bloqueo contra el doble reembolso vale para una sola API en marcha.
+
+## Archivos para quien viene de Excel (20/12)
+
+- **Mismo nombre, versión nueva.** Si en la carpeta ya hay uno con ese nombre y tipo, se propone guardarlo como versión, también con el «(1)» que pone el navegador. Se puede elegir guardar los dos.
+- **Recuperar una versión** la guarda como la más reciente. La que había sigue en el historial.
+- **Cambiar el nombre.** Lo hace quien puede editar en el departamento del documento. El PDF de una factura no, porque la ficha lo encuentra por su número.
+- **Menos botones.** En cada fila quedan los habituales; el resto está en «Más».
+- **Corregido.** La carpeta se filtraba después de coger los 2000 documentos más recientes del departamento, así que los antiguos desaparecían sin aviso. Ahora se filtra antes, y si hay más de 500 se dice.
+- **FTP lleno.** Las operaciones esperan su turno en vez de fallar. Ver [componentes y servicios](componentes-y-servicios.md).
+- **No se edita en línea.** Los Excel se descargan, se cambian y se vuelven a subir. Dos personas a la vez no se pisan: cada subida es una versión, pero nadie les avisa.
+
+## Históricos en PostgreSQL y BaseX
+
+- **Aparte de MySQL.** Su esquema no cambia. Son opcionales y van en un perfil de docker, para no obligar a nadie a descargarlos.
+- **Nunca estorban.** Primero termina la ruta o se preparan los recibos y luego se guarda la copia. Si falla, queda en el registro de la API y no se reintenta: esa ruta o ese fichero falta en el histórico. Los recibos están también en Archivos.
+- **PostgreSQL en el puerto 5433**, porque el 5432 suele estar ocupado.
+- **Quién lo ve.** Las rutas, quien tiene permiso de rutas; los recibos, quien puede editar pagos. Descargar un fichero queda en la caja negra.
+- **Solo la web.** Las rutas que se terminan desde la app móvil (`app-dotnet`) no pasan por esta API y no se guardan.

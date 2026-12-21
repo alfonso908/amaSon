@@ -54,6 +54,12 @@ if (!arranqueRemoto && !builder.Environment.IsEnvironment("Testing"))
         if (ArchivoEnv.Valor(builder.Environment.ContentRootPath, env) is { } valor)
             builder.Configuration[$"Ftp:{clave}"] = valor;
 
+// Los históricos de rutas (PostgreSQL) y de recibos (BaseX), opcionales
+if (!builder.Environment.IsEnvironment("Testing"))
+    foreach (var (env, clave) in new[] { ("PG_SERVIDOR", "Postgres:Servidor"), ("PG_PUERTO", "Postgres:Puerto"), ("PG_PASSWORD", "Postgres:Password"), ("BASEX_URL", "BaseX:Url"), ("BASEX_PASSWORD", "BaseX:Password") })
+        if (ArchivoEnv.Valor(builder.Environment.ContentRootPath, env) is { } valor)
+            builder.Configuration[clave] = valor;
+
 // La clave de las rutas por calles (OpenRouteService), la misma que usa la app móvil
 if (!arranqueRemoto && !builder.Environment.IsEnvironment("Testing") && ArchivoEnv.Valor(builder.Environment.ContentRootPath, "ORS_CLAVE") is { } ors)
     builder.Configuration["OpenRouteService:ApiKey"] = ors;
@@ -79,7 +85,7 @@ builder.Services.AddScoped<IAuthorizationHandler, ManejadorPermiso>();
 builder.Services.AddSingleton<IAuthorizationMiddlewareResultHandler, ResultadoAutorizacion>();
 
 var origenes = builder.Configuration.GetSection("Cors:Origenes").Get<string[]>() ?? ["http://localhost:4200"];
-builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(origenes).AllowAnyHeader().AllowAnyMethod()));
+builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(origenes).AllowAnyHeader().AllowAnyMethod().WithExposedHeaders(ClavesContexto.CabeceraGuardado)));
 
 var app = builder.Build();
 
@@ -112,6 +118,18 @@ app.MapGet("/", (HttpContext contexto) =>
     if (arranqueRemoto)
         contexto.Response.Headers["X-AmaSon-Remoto"] = "mysql";
     return Results.Text("API de amaSón funcionando. La web está en http://localhost:4200 y las rutas de la API empiezan por /api.", "text/plain; charset=utf-8");
+});
+// Para vigilar si el servicio está disponible: 200 si responden la base de datos y los archivos, 503 si falla alguno
+app.MapGet("/salud", async (AmasonContext bd, AmaSon.Infraestructura.Correo.AlmacenAdjuntos almacen, CancellationToken ct) =>
+{
+    using var limite = CancellationTokenSource.CreateLinkedTokenSource(ct);
+    limite.CancelAfter(TimeSpan.FromSeconds(10));
+    var archivos = almacen.DisponibleAsync(limite.Token);
+    bool baseDatos;
+    try { baseDatos = await bd.Database.CanConnectAsync(limite.Token); }
+    catch (OperationCanceledException) { baseDatos = false; }
+    var correcto = baseDatos & await archivos;
+    return Results.Json(new { estado = correcto ? "ok" : "fallo", baseDatos, archivos = await archivos }, statusCode: correcto ? 200 : 503);
 });
 
 await app.RunAsync();

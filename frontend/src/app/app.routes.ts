@@ -67,6 +67,7 @@ export const routes: Routes = [
       })),
       { path: 'logistica', title: 'mapa_logistica.titulo', canActivate: [conPermiso('rutas')], loadComponent: () => import('./paginas/logistica/mapa-logistica').then((m) => m.MapaLogistica) },
       { path: 'logistica/rutas', title: 'rutas.titulo', canActivate: [conPermiso('rutas')], loadComponent: () => import('./paginas/logistica/rutas-dia').then((m) => m.RutasDia) },
+      { path: 'logistica/devoluciones', title: 'devoluciones.titulo', canActivate: [conPermiso('rutas')], loadComponent: () => import('./paginas/logistica/devoluciones').then((m) => m.Devoluciones) },
       { path: 'logistica/puntos', title: 'altas.titulo', canActivate: [conPermiso('puntos')], loadComponent: () => import('./paginas/colaboradores').then((m) => m.AltaPuntos) },
       { path: 'logistica/pruebas-entrega', title: 'pruebas.titulo', canActivate: [conPermiso('paquetes')], loadComponent: () => import('./paginas/logistica/rutas-dia').then((m) => m.PruebasEntrega) },
       { path: 'correo', pathMatch: 'full', redirectTo: 'correo/entrada' },
