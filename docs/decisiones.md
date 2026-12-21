@@ -460,3 +460,17 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **Número de seguimiento.** Los pedidos y envíos simultáneos se turnan para cogerlo, sin tocar el esquema: cada uno bloquea la fila `dias_entrega` de `configuracion` hasta que termina. Antes, a uno le salía un error.
 - **El mismo carrito dos veces** (doble clic o dos ventanas): se crea un solo pedido y al otro intento se le avisa.
 - **Albaranes, facturas y compras a proveedores** siguen igual: si dos empleados crean uno en el mismo instante, a uno le sale el aviso y lo repite.
+
+## Flota, puntos, permisos y correo interno (21/12)
+
+- **Cambios en el esquema, aprobados.** `flota_y_servicios.sql` añade la tabla `servicio`, `vehiculo.id_almacen`, el tipo `monovolumen` y `paquete.id_punto_origen`. No cambia datos y se puede repetir.
+- **Bases.** Son los almacenes que ya había. No se borra una con vehículos o con rutas, ni se desactiva la única activa.
+- **Vehículos.** En las altas solo se admiten furgonetas y monovolúmenes. La moto y el camión que ya había siguen. Uno con rutas o taller no se borra: se da de baja.
+- **Servicios de un punto.** La clave es el punto y el código juntos, así que el 1 existe en cada punto.
+- **Borrar un punto.** Solo si no tiene pedidos, envíos ni comisiones. Su cuenta queda desactivada, porque la caja negra la nombra.
+- **Archivos.** Cada uno es de quien subió la primera versión. Los demás del departamento con permiso de edición suben versiones, pero no lo renombran, mueven ni eliminan. Administración puede con todos.
+- **Roles propios.** Se copian al trabajador al darle el rol. Los de la aplicación no se borran, ni los que tiene alguien.
+- **Correo interno.** Sale por SMTP y se recoge por POP3 en Mailpit. Si el servidor falla, no se da por entregado y se queda en borradores. Sustituye en parte al punto 7: el correo de fuera sigue por Gmail.
+- **Entrega fallida.** La foto se comprueba por su contenido (JPG o PNG, 8 MB). Si el correo a Logística falla, la incidencia y su alerta quedan guardadas igual.
+- **Caja negra.** Guarda también los intentos de acceso fallidos con la cuenta usada, nunca la contraseña. El CSV lleva como mucho los 50.000 registros más recientes del filtro.
+- **Pendiente.** Adjuntar la foto desde la app móvil: de momento solo se puede en la web.

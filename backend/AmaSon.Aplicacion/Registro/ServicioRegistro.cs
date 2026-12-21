@@ -153,7 +153,8 @@ public sealed class ServicioRegistro(AmasonContext bd, IPasswordHasher<Usuario> 
     }
 
     /// <summary>La solicitud queda pendiente hasta que logística la apruebe o la rechace.</summary>
-    public async Task<int> SolicitarPuntoAsync(PeticionRegistroPunto p, CancellationToken ct = default)
+    /// <param name="desdeOficina">Lo da de alta un trabajador: no acepta la privacidad por él y tendrá que cambiar la contraseña al entrar.</param>
+    public async Task<int> SolicitarPuntoAsync(PeticionRegistroPunto p, CancellationToken ct = default, bool desdeOficina = false)
     {
         var cif = p.Cif?.Trim().ToUpperInvariant() ?? "";
         if (!Validaciones.EsCif(cif) && !Validaciones.EsDniONie(cif))
@@ -167,8 +168,13 @@ public sealed class ServicioRegistro(AmasonContext bd, IPasswordHasher<Usuario> 
             throw new ExcepcionNegocio(409, "Ya hay un punto de recogida con ese CIF.");
 
         var coordenadas = await geo.BuscarAsync(p.Direccion.Trim(), p.CodigoPostal.Trim(), p.Ciudad.Trim(), ct);
-        ExigirPrivacidad(p.AceptaPrivacidad);
+        if (!desdeOficina) ExigirPrivacidad(p.AceptaPrivacidad);
         var usuario = NuevoUsuario(email, p.Password, nombre, null, telefono, await IdRolAsync(RolPunto, ct));
+        if (desdeOficina)
+        {
+            usuario.FechaAceptacionPrivacidad = null;
+            usuario.DebeCambiarPassword = true;
+        }
         bd.PuntoColaborador.Add(new PuntoColaborador
         {
             IdUsuarioNavigation = usuario,
@@ -186,7 +192,7 @@ public sealed class ServicioRegistro(AmasonContext bd, IPasswordHasher<Usuario> 
             Estado = "pendiente",
             FechaSolicitud = DateTime.Now
         });
-        await AvisarAsync("puntos", "alerta.punto_nuevo", new { punto = nombre }, $"{nombre} pide ser punto de recogida y espera tu aprobación.", ct);
+        if (!desdeOficina) await AvisarAsync("puntos", "alerta.punto_nuevo", new { punto = nombre }, $"{nombre} pide ser punto de recogida y espera tu aprobación.", ct);
         await bd.SaveChangesAsync(ct);
         return usuario.IdUsuario;
     }

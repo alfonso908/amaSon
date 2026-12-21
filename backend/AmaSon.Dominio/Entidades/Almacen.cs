@@ -22,4 +22,6 @@ public partial class Almacen
     public bool? Activo { get; set; }
 
     public virtual ICollection<Ruta> Ruta { get; set; } = new List<Ruta>();
+
+    public virtual ICollection<Vehiculo> Vehiculo { get; set; } = new List<Vehiculo>();
 }

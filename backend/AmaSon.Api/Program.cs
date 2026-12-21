@@ -60,6 +60,12 @@ if (!builder.Environment.IsEnvironment("Testing"))
         if (ArchivoEnv.Valor(builder.Environment.ContentRootPath, env) is { } valor)
             builder.Configuration[clave] = valor;
 
+// El servidor del correo entre trabajadores (Mailpit). Sin él, ese correo solo se guarda en la base de datos
+if (!builder.Environment.IsEnvironment("Testing"))
+    foreach (var (env, clave) in new[] { ("CORREO_INTERNO_SERVIDOR", "Servidor"), ("CORREO_INTERNO_USUARIO", "Usuario"), ("CORREO_INTERNO_PASSWORD", "Password") })
+        if (ArchivoEnv.Valor(builder.Environment.ContentRootPath, env) is { } valor)
+            builder.Configuration[$"CorreoInterno:{clave}"] = valor;
+
 // La dirección pública de la web, para los enlaces de los correos
 if (!builder.Environment.IsEnvironment("Testing") && ArchivoEnv.Valor(builder.Environment.ContentRootPath, "WEB_URL") is { Length: > 0 } urlWeb)
     builder.Configuration["Correo:UrlWeb"] = urlWeb;

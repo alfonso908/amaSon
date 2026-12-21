@@ -163,6 +163,11 @@ const TIPOS_INCIDENCIA = ['ausente', 'direccion_incorrecta', 'rechazado', 'danad
                         <label [for]="'desc-' + p.id">{{ 'reparto.incidencia.nota' | t }}</label>
                         <textarea [id]="'desc-' + p.id" name="descripcion" [(ngModel)]="incidenciaNota" maxlength="255"></textarea>
                       </div>
+                      <div class="campo">
+                        <label [for]="'foto-' + p.id">{{ 'reparto.incidencia.foto' | t }} <span class="secundario">{{ 'comun.campo.opcional' | t }}</span></label>
+                        <input [id]="'foto-' + p.id" type="file" accept="image/jpeg,image/png" capture="environment" (change)="elegirFoto($event)" campoError="foto" [errores]="errores" />
+                        @if (incidenciaFoto(); as f) { <img class="foto" [src]="f" [alt]="'reparto.incidencia.foto.alt' | t" /> }
+                      </div>
                       <div class="formulario__acciones">
                         <button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">{{ 'reparto.incidencia.enviar' | t }}</button>
                         <button type="button" class="boton boton--texto" (click)="abierta.set(null)">{{ 'reparto.cerrar' | t }}</button>
@@ -198,6 +203,7 @@ const TIPOS_INCIDENCIA = ['ausente', 'direccion_incorrecta', 'rechazado', 'danad
     <app-solicitudes class="solicitudes" />
   `,
   styles: `
+    .foto { width: 100%; max-width: 16rem; border: 1px solid var(--borde); border-radius: var(--radio-control); }
     :host { display: grid; gap: 1.25rem; max-width: 44rem; margin-inline: auto; }
     h1, h2, h3, p { margin: 0; }
     h2 { font-size: var(--t-l); }
@@ -263,6 +269,7 @@ export class Reparto {
   protected entrega = { codigo: '', dni: '' };
   protected incidenciaTipo = 'ausente';
   protected incidenciaNota = '';
+  protected readonly incidenciaFoto = signal<string | null>(null);
 
   protected readonly avisos = computed(() => this.datos()?.avisos ?? []);
   /** Lo que queda por hacer, en orden: la primera es la siguiente parada. */
@@ -319,6 +326,7 @@ export class Reparto {
     this.entrega = { codigo: '', dni: '' };
     this.incidenciaTipo = 'ausente';
     this.incidenciaNota = '';
+    this.incidenciaFoto.set(null);
   }
 
   protected async empezar(idRuta: number): Promise<void> {
@@ -368,11 +376,31 @@ export class Reparto {
     });
   }
 
+  /** Se reduce antes de mandarla: la de un móvil pesa varios MB y el repartidor va con datos. */
+  protected async elegirFoto(e: Event): Promise<void> {
+    const fichero = (e.target as HTMLInputElement).files?.[0];
+    this.incidenciaFoto.set(null);
+    this.errores.quitar('foto');
+    if (!fichero) return;
+    try {
+      const imagen = await createImageBitmap(fichero);
+      const escala = Math.min(1, 1600 / Math.max(imagen.width, imagen.height));
+      const lienzo = document.createElement('canvas');
+      lienzo.width = Math.round(imagen.width * escala);
+      lienzo.height = Math.round(imagen.height * escala);
+      lienzo.getContext('2d')!.drawImage(imagen, 0, 0, lienzo.width, lienzo.height);
+      this.incidenciaFoto.set(lienzo.toDataURL('image/jpeg', 0.85));
+    } catch {
+      this.errores.comprobar({ foto: t('reparto.incidencia.foto.mal') });
+    }
+  }
+
   protected async incidencia(p: ParadaReparto): Promise<void> {
     await this.accion(async () => {
-      await firstValueFrom(this.http.post<void>(`/api/reparto/paquetes/${p.id}/incidencia`, { tipo: this.incidenciaTipo, descripcion: this.incidenciaNota }));
+      const r = await firstValueFrom(this.http.post<{ avisada: boolean }>(`/api/reparto/paquetes/${p.id}/incidencia`,
+        { tipo: this.incidenciaTipo, descripcion: this.incidenciaNota, foto: this.incidenciaFoto() }));
       this.abierta.set(null);
-      return t('reparto.incidencia.enviada');
+      return t(r.avisada ? 'reparto.incidencia.avisada' : 'reparto.incidencia.enviada');
     });
   }
 

@@ -137,7 +137,7 @@ public sealed class DocumentosController(ServicioDocumentos documentos) : Contro
     }
 
     [HttpPut("{id:int}/eliminado")]
-    [Permiso("documentos", NivelPermiso.Total)]
+    [Permiso("documentos", NivelPermiso.Editar)]   // el servicio comprueba que es suyo, o que tiene el nivel total
     [Accion("eliminar_documento", "documento")]
     public async Task<IActionResult> Eliminar(int id, PeticionEliminar p, CancellationToken ct)
     {
@@ -242,6 +242,34 @@ public sealed class EmpleadosController(ServicioEmpleados empleados) : Controlle
     [HttpGet("roles")]
     [Permiso("empleados")]
     public Task<List<RolOpcion>> Roles(CancellationToken ct) => empleados.RolesAsync(ct);
+
+    [HttpGet("departamentos")]
+    [Permiso("empleados")]
+    public Task<List<DepartamentoOpcionOficina>> Departamentos(CancellationToken ct) => empleados.DepartamentosAsync(ct);
+
+    [HttpGet("permisos")]
+    [Permiso("empleados")]
+    public Task<List<PermisoEmpleado>> CatalogoPermisos(CancellationToken ct) => empleados.CatalogoPermisosAsync(ct);
+
+    /// <summary>Un rol propio: su departamento y los permisos que se copian a quien lo tenga.</summary>
+    [HttpPost("roles")]
+    [Permiso("empleados", NivelPermiso.Total)]
+    [Accion("crear_rol", "rol")]
+    public async Task<IActionResult> CrearRol(PeticionRol p, CancellationToken ct)
+    {
+        var id = await empleados.CrearRolAsync(p, ct);
+        HttpContext.Items[ClavesContexto.IdAfectado] = (long)id;
+        return StatusCode(201, new Creado(id));
+    }
+
+    [HttpDelete("roles/{id:int}")]
+    [Permiso("empleados", NivelPermiso.Total)]
+    [Accion("borrar_rol", "rol")]
+    public async Task<IActionResult> BorrarRol(int id, CancellationToken ct)
+    {
+        await empleados.BorrarRolAsync(id, ct);
+        return NoContent();
+    }
 
     [HttpGet("{id:int}")]
     [Permiso("empleados")]

@@ -1,4 +1,5 @@
 using AmaSon.Aplicacion.Autenticacion;
+using AmaSon.Aplicacion.CajaNegra;
 using AmaSon.Aplicacion.Comun;
 using AmaSon.Dominio.Entidades;
 using AmaSon.Infraestructura.Correo;
@@ -16,7 +17,7 @@ namespace AmaSon.Aplicacion.Correo;
 /// </summary>
 public sealed class ServicioRecepcion(
     AmasonContext bd, BuzonEmpresa buzon, ServicioDestinatarios destinatarios, LectorImap imap, AlmacenAdjuntos almacen,
-    ILogger<ServicioRecepcion> log)
+    ServicioCajaNegra cajaNegra, ILogger<ServicioRecepcion> log)
 {
     public async Task<int> RevisarTodasAsync(CancellationToken ct = default)
     {
@@ -42,7 +43,11 @@ public sealed class ServicioRecepcion(
         var correos = lectura.Correos;
         foreach (var correo in correos.OrderBy(c => c.Uid))
         {
-            try { await ImportarAsync(cuenta, correo, ct); }
+            try
+            {
+                if (await ImportarAsync(cuenta, correo, ct) is { } entregado)
+                    await cajaNegra.RegistrarAsync(new EntradaCajaNegra(entregado.Usuario, "recibir_correo", "mensaje", entregado.Mensaje, $"Correo de {correo.DeEmail}", true));
+            }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 log.LogWarning(ex, "No se ha podido guardar el correo {Uid} de {Cuenta}", correo.Uid, cuenta.Email);
@@ -56,15 +61,16 @@ public sealed class ServicioRecepcion(
         return correos.Count;
     }
 
-    public async Task ImportarAsync(CuentaCorreo cuenta, CorreoEntrante correo, CancellationToken ct = default)
+    /// <summary>Devuelve a quién se ha entregado y en qué mensaje; null si era repetido, falso o ha quedado retenido.</summary>
+    public async Task<(int Usuario, int Mensaje)?> ImportarAsync(CuentaCorreo cuenta, CorreoEntrante correo, CancellationToken ct = default)
     {
         var de = ServicioAutenticacion.CorreoBase(correo.DeEmail);
-        if (de is null || de == cuenta.EmailBase) return;   // lo que el propio buzón se manda no se reparte
+        if (de is null || de == cuenta.EmailBase) return null;   // lo que el propio buzón se manda no se reparte
         // @amason.com no existe fuera de la aplicación: si llega por IMAP, el remitente es falso
         if (de.EndsWith("@amason.com", StringComparison.Ordinal))
         {
             log.LogWarning("Correo ignorado: remitente falso {De} (Message-ID {MessageId})", de, correo.MessageId);
-            return;
+            return null;
         }
         var asunto = Recortar(correo.Asunto, 200);
         var cuerpo = Recortar(correo.Cuerpo, 60000);
@@ -84,8 +90,9 @@ public sealed class ServicioRecepcion(
             {
                 existente.MensajeDestinatario.Add(new MensajeDestinatario { IdUsuario = d });
                 await bd.SaveChangesAsync(ct);
+                return (d, existente.IdMensaje);
             }
-            return;
+            return null;
         }
 
         var contacto = await bd.ContactoExterno.FirstOrDefaultAsync(c => c.EmailBase == de, ct);
@@ -111,6 +118,8 @@ public sealed class ServicioRecepcion(
             entrante.MensajeDestinatario.Add(new MensajeDestinatario { IdUsuario = destinatario.Value });
             await GuardarAdjuntosAsync(correo, a => entrante.Adjunto.Add(a), ct);
             bd.Mensaje.Add(entrante);
+            await bd.SaveChangesAsync(ct);
+            return (destinatario.Value, entrante.IdMensaje);
         }
         else
         {
@@ -128,6 +137,7 @@ public sealed class ServicioRecepcion(
             bd.MensajeRetenido.Add(retenido);
         }
         await bd.SaveChangesAsync(ct);
+        return null;
     }
 
     /// <summary>El correo externo de ese trabajador al que responde, si lo hay: así queda en el mismo hilo.</summary>

@@ -93,6 +93,10 @@ public partial class Paquete
 
     public virtual PuntoColaborador? IdPuntoNavigation { get; set; }
 
+    public int? IdPuntoOrigen { get; set; }
+
+    public virtual PuntoColaborador? IdPuntoOrigenNavigation { get; set; }
+
     public virtual Ruta? IdRutaNavigation { get; set; }
 
     public virtual Tarifa IdTarifaNavigation { get; set; } = null!;

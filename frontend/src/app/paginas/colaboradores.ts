@@ -8,7 +8,7 @@ import { mensajeDeError } from '../core/errores';
 import { FacturasEmpresa, PuntoAlta } from '../core/modelos';
 import { SesionServicio } from '../core/sesion';
 import { T, t } from '../core/textos';
-import { codigoPostal, iban, maximo, numero, obligatorio, revisar, telefono } from '../core/validar';
+import { codigoPostal, correo, iban, maximo, numero, obligatorio, password, revisar, telefono } from '../core/validar';
 import { CampoError, Errores } from '../ui/error-campo';
 import { Aviso } from '../ui/aviso';
 import { Confirmacion } from '../ui/confirmacion';
@@ -216,6 +216,31 @@ interface FichaPunto {
     @if (hecho()) { <app-aviso tipo="exito">{{ hecho() }}</app-aviso> }
     @if (errorAccion()) { <app-aviso tipo="error">{{ errorAccion() }}</app-aviso> }
 
+    @if (puedeEditar()) {
+      @if (nuevo; as n) {
+        <form class="punto edicion" (ngSubmit)="crear()" [attr.aria-label]="'altas.nuevo' | t">
+          <h2 class="campo--ancho">{{ 'altas.nuevo' | t }}</h2>
+          <p class="campo--ancho secundario">{{ 'altas.nuevo.texto' | t }}</p>
+          <div class="campo"><label for="n-nombre">{{ 'registro.nombre_comercio' | t }}</label><input id="n-nombre" name="nombre" maxlength="150" [(ngModel)]="n.nombreComercial" campoError="n-nombre" [errores]="errores" /></div>
+          <div class="campo"><label for="n-cif">{{ 'altas.cif' | t }}</label><input id="n-cif" name="cif" maxlength="9" autocapitalize="characters" [(ngModel)]="n.cif" campoError="n-cif" [errores]="errores" /></div>
+          <div class="campo"><label for="n-email">{{ 'perfil.correo' | t }}</label><input id="n-email" name="email" type="email" maxlength="150" autocomplete="off" [(ngModel)]="n.email" campoError="n-email" [errores]="errores" /></div>
+          <div class="campo"><label for="n-pass">{{ 'oficina.empleados.password' | t }}</label><input id="n-pass" name="password" type="password" autocomplete="new-password" [(ngModel)]="n.password" campoError="n-password" [errores]="errores" /></div>
+          <div class="campo"><label for="n-tel">{{ 'admin.campo.telefono' | t }}</label><input id="n-tel" name="telefono" type="tel" maxlength="20" autocomplete="off" [(ngModel)]="n.telefono" campoError="n-telefono" [errores]="errores" /></div>
+          <div class="campo"><label for="n-dir">{{ 'altas.direccion' | t }}</label><input id="n-dir" name="direccion" maxlength="255" autocomplete="off" [(ngModel)]="n.direccion" campoError="n-direccion" [errores]="errores" /></div>
+          <div class="campo"><label for="n-ciudad">{{ 'campo.ciudad' | t }}</label><input id="n-ciudad" name="ciudad" maxlength="100" autocomplete="off" [(ngModel)]="n.ciudad" campoError="n-ciudad" [errores]="errores" /></div>
+          <div class="campo"><label for="n-cp">{{ 'campo.codigo_postal' | t }}</label><input id="n-cp" name="cp" maxlength="5" inputmode="numeric" autocomplete="off" [(ngModel)]="n.codigoPostal" campoError="n-cp" [errores]="errores" /></div>
+          <div class="campo"><label for="n-horario">{{ 'registro.horario' | t }}</label><input id="n-horario" name="horario" maxlength="100" [placeholder]="'registro.horario.ayuda' | t" [(ngModel)]="n.horario" campoError="n-horario" [errores]="errores" /></div>
+          <div class="campo"><label for="n-comision">{{ 'altas.comision' | t }} (%)</label><input id="n-comision" name="comision" type="number" min="0" max="100" step="0.5" [(ngModel)]="n.porcentajeComision" campoError="n-comision" [errores]="errores" /></div>
+          <div class="edicion__botones">
+            <button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">{{ (ocupado() ? 'comun.guardando' : 'admin.guardar') | t }}</button>
+            <button type="button" class="boton" [disabled]="ocupado()" (click)="nuevo = null">{{ 'oficina.documentos.cancelar' | t }}</button>
+          </div>
+        </form>
+      } @else {
+        <div><button type="button" class="boton boton--oscuro" (click)="abrirNuevo()">{{ 'altas.nuevo' | t }}</button></div>
+      }
+    }
+
     <app-estado-vista [cargando]="cargando()" [error]="error()" [vacio]="puntos().length === 0" [textoVacio]="'altas.vacio' | t" (reintentar)="cargar()">
       <ul class="lista">
         @for (p of puntos(); track p.id) {
@@ -233,9 +258,44 @@ interface FichaPunto {
               @if (p.aprobadoPor) { <dt>{{ 'altas.aprobado_por' | t }}</dt><dd>{{ p.aprobadoPor }}, {{ p.fechaAprobacion | date: 'dd/MM/yyyy' }}</dd> }
               @if (p.estado === 'aprobada') {
                 <dt>{{ 'altas.comision' | t }}</dt><dd>{{ p.propio ? ('altas.propio' | t) : (p.porcentajeComision ?? 0) + ' %' }}</dd>
+                <dt>{{ 'altas.servicios' | t }}</dt><dd>{{ p.servicios.length }}</dd>
+                <dt>{{ 'altas.entregados' | t }}</dt><dd>{{ p.entregados }}</dd>
+                <dt>{{ 'altas.recogidos' | t }}</dt><dd>{{ p.recogidos }}</dd>
                 <dt>{{ 'altas.mapa' | t }}</dt><dd>{{ (p.enMapa ? 'altas.mapa.si' : 'altas.mapa.no') | t }}</dd>
               }
             </dl>
+            @if (p.estado === 'aprobada') {
+              <details class="servicios" [open]="serviciosDe() === p.id" (toggle)="alternarServicios(p.id, $any($event.target).open)">
+                <summary>{{ 'altas.servicios.ver' | t }}<span class="solo-lectores"> {{ p.nombre }}</span></summary>
+                <ul>
+                  @for (s of p.servicios; track s.codigo) {
+                    <li>
+                      <span><strong>{{ s.codigo }}</strong> {{ s.nombre }}@if (s.descripcion) {. {{ s.descripcion }}}</span>
+                      @if (puedeEditar()) {
+                        <span class="acciones">
+                          <button type="button" class="boton" [attr.aria-label]="('admin.editar' | t) + ' ' + s.nombre" (click)="servicio = { codigo: s.codigo, nombre: s.nombre, descripcion: s.descripcion ?? '', existe: true }">{{ 'admin.editar' | t }}</button>
+                          <button type="button" class="boton boton--peligro" [disabled]="ocupado()" [attr.aria-label]="('oficina.documentos.eliminar' | t) + ' ' + s.nombre" (click)="borrarServicio(p, s)">{{ 'oficina.documentos.eliminar' | t }}</button>
+                        </span>
+                      }
+                    </li>
+                  } @empty { <li>{{ 'altas.servicios.vacio' | t }}</li> }
+                </ul>
+                @if (puedeEditar() && serviciosDe() === p.id) {
+                  <form class="edicion" (ngSubmit)="guardarServicio(p)">
+                    <div class="campo"><label [for]="'s-cod-' + p.id">{{ 'altas.servicio.codigo' | t }}</label>
+                      <input [id]="'s-cod-' + p.id" name="codigo" type="number" min="1" max="9999" [disabled]="servicio.existe" [placeholder]="'altas.servicio.codigo.ayuda' | t" [(ngModel)]="servicio.codigo" campoError="s-codigo" [errores]="errores" /></div>
+                    <div class="campo"><label [for]="'s-nom-' + p.id">{{ 'oficina.empleados.nombre' | t }}</label>
+                      <input [id]="'s-nom-' + p.id" name="nombre" maxlength="100" [(ngModel)]="servicio.nombre" campoError="s-nombre" [errores]="errores" /></div>
+                    <div class="campo"><label [for]="'s-des-' + p.id">{{ 'altas.servicio.descripcion' | t }}</label>
+                      <input [id]="'s-des-' + p.id" name="descripcion" maxlength="255" [(ngModel)]="servicio.descripcion" /></div>
+                    <div class="edicion__botones">
+                      <button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">{{ (servicio.existe ? 'admin.guardar' : 'altas.servicio.nuevo') | t }}</button>
+                      @if (servicio.existe) { <button type="button" class="boton" (click)="servicio = servicioVacio()">{{ 'oficina.documentos.cancelar' | t }}</button> }
+                    </div>
+                  </form>
+                }
+              </details>
+            }
             @if (editando() === p.id) {
               <form class="edicion" (ngSubmit)="guardar(p)" [attr.aria-label]="('admin.editar' | t) + ' ' + p.nombre">
                 <div class="campo campo--ancho">
@@ -276,6 +336,7 @@ interface FichaPunto {
             } @else if (puedeEditar()) {
               <div class="acciones">
                 <button type="button" class="boton" [disabled]="ocupado()" (click)="editar(p)">{{ 'admin.editar' | t }}<span class="solo-lectores"> {{ p.nombre }}</span></button>
+                <button type="button" class="boton boton--peligro" [disabled]="ocupado()" (click)="borrar(p)">{{ 'oficina.documentos.eliminar' | t }}<span class="solo-lectores"> {{ p.nombre }}</span></button>
               </div>
             }
             @if (puedeEditar() && p.estado !== 'aprobada' && editando() !== p.id) {
@@ -314,6 +375,9 @@ interface FichaPunto {
     .edicion input { width: 100%; }
     .campo--ancho { grid-column: 1 / -1; }
     .edicion__botones { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.75rem; }
+    .servicios summary { cursor: pointer; min-height: 44px; padding: 0.625rem 0; font-weight: 500; }
+    .servicios ul { list-style: none; margin: 0 0 0.75rem; padding: 0; }
+    .servicios li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem; padding: 0.5rem 0; border-top: 1px solid var(--borde); }
   `,
 })
 export class AltaPuntos {
@@ -331,6 +395,9 @@ export class AltaPuntos {
   protected readonly hecho = signal<string | null>(null);
   protected readonly puedeEditar = () => this.sesion.tienePermiso('puntos', 'editar');
   protected readonly editando = signal<number | null>(null);
+  protected nuevo: ReturnType<AltaPuntos['puntoVacio']> | null = null;
+  protected readonly serviciosDe = signal<number | null>(null);
+  protected servicio = this.servicioVacio();
   protected ficha: FichaPunto = { nombre: '', telefono: '', direccion: '', ciudad: '', codigoPostal: '', horario: '', comision: '' };
 
   constructor() {
@@ -362,6 +429,66 @@ export class AltaPuntos {
       confirmar: t('altas.aprobar'),
     });
     if (si) await this.accion(() => firstValueFrom(this.http.post<void>(`/api/logistica/puntos/${p.id}/aprobar`, { porcentajeComision: porcentaje })), t('altas.aprobado', { nombre: p.nombre }));
+  }
+
+  private puntoVacio() {
+    return { nombreComercial: '', cif: '', email: '', password: '', telefono: '', direccion: '', ciudad: '', codigoPostal: '', horario: '', porcentajeComision: 10 as number | null };
+  }
+
+  protected abrirNuevo(): void {
+    this.errores.limpiar();
+    this.nuevo = this.puntoVacio();
+  }
+
+  protected async crear(): Promise<void> {
+    const n = this.nuevo!;
+    if (!this.errores.comprobar({
+      'n-nombre': revisar(n.nombreComercial, obligatorio, maximo(150)), 'n-cif': revisar(n.cif, obligatorio), 'n-email': revisar(n.email, obligatorio, correo),
+      'n-password': revisar(n.password, obligatorio, password), 'n-telefono': revisar(n.telefono, obligatorio, telefono), 'n-direccion': revisar(n.direccion, obligatorio),
+      'n-ciudad': revisar(n.ciudad, obligatorio), 'n-cp': revisar(n.codigoPostal, obligatorio, codigoPostal), 'n-horario': revisar(n.horario, obligatorio),
+      'n-comision': revisar(n.porcentajeComision, obligatorio, numero({ min: 0, max: 100, decimales: 2 })),
+    })) return;
+    await this.accion(async () => {
+      await firstValueFrom(this.http.post('/api/logistica/puntos', n));
+      this.nuevo = null;
+      this.estado.set('aprobada');
+    }, t('admin.guardado', { nombre: n.nombreComercial }));
+  }
+
+  protected async borrar(p: PuntoAlta): Promise<void> {
+    const si = await this.confirmacion.preguntar({
+      titulo: t('flota.borrar.titulo', { nombre: p.nombre }), mensaje: t('altas.borrar.mensaje'), confirmar: t('oficina.documentos.eliminar'), peligro: true,
+    });
+    if (si) await this.accion(() => firstValueFrom(this.http.delete(`/api/logistica/puntos/${p.id}`)), t('flota.borrado', { nombre: p.nombre }));
+  }
+
+  protected servicioVacio() {
+    return { codigo: null as number | null, nombre: '', descripcion: '', existe: false };
+  }
+
+  protected alternarServicios(id: number, abierto: boolean): void {
+    if (abierto && this.serviciosDe() !== id) {
+      this.errores.limpiar();
+      this.servicio = this.servicioVacio();
+      this.serviciosDe.set(id);
+    } else if (!abierto && this.serviciosDe() === id) this.serviciosDe.set(null);
+  }
+
+  protected async guardarServicio(p: PuntoAlta): Promise<void> {
+    const s = this.servicio;
+    if (!this.errores.comprobar({ 's-codigo': revisar(s.codigo, numero({ min: 1, max: 9999 })), 's-nombre': revisar(s.nombre, obligatorio, maximo(100)) })) return;
+    const url = `/api/logistica/puntos/${p.id}/servicios`;
+    await this.accion(async () => {
+      await firstValueFrom(s.existe ? this.http.put(`${url}/${s.codigo}`, s) : this.http.post(url, s));
+      this.servicio = this.servicioVacio();
+    }, t('admin.guardado', { nombre: s.nombre }));
+  }
+
+  protected async borrarServicio(p: PuntoAlta, s: PuntoAlta['servicios'][number]): Promise<void> {
+    const si = await this.confirmacion.preguntar({
+      titulo: t('flota.borrar.titulo', { nombre: s.nombre }), mensaje: t('flota.borrar.mensaje'), confirmar: t('oficina.documentos.eliminar'), peligro: true,
+    });
+    if (si) await this.accion(() => firstValueFrom(this.http.delete(`/api/logistica/puntos/${p.id}/servicios/${s.codigo}`)), t('flota.borrado', { nombre: s.nombre }));
   }
 
   protected editar(p: PuntoAlta): void {

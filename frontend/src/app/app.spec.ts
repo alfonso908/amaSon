@@ -28,7 +28,9 @@ import { tamano } from './paginas/correo/correo-comun';
 import { Bandeja } from './paginas/correo/bandeja';
 import { rellenar, t, TextosServicio } from './core/textos';
 import { cif, codigoPostal, correo, dia, dni, fecha, maximo, numero, obligatorio, periodo, revisar, telefono } from './core/validar';
-import { Informes, mismoDocumento, reglasAjuste } from './paginas/oficina';
+import { CajaNegra, Empleados, Informes, mismoDocumento, reglasAjuste } from './paginas/oficina';
+import { Flota } from './paginas/logistica/flota';
+import { AltaPuntos } from './paginas/colaboradores';
 import { DestinoArchivos } from './paginas/admin/destino-archivos';
 import { errorAdjuntos } from './paginas/correo/escribir';
 import { errorFotos, Vender } from './paginas/vendedor';
@@ -686,6 +688,7 @@ describe('Enviar un paquete', () => {
     const control = TestBed.inject(HttpTestingController);
     const f = TestBed.createComponent(Enviar);
     f.detectChanges();
+    control.expectOne('/api/publico/puntos').flush([{ id: 16, nombre: 'Kiosco', direccion: 'Calle 1', ciudad: 'Madrid' }, { id: 17, nombre: 'Estanco', direccion: 'Calle 2', ciudad: 'Madrid' }]);
     control.expectOne('/api/tienda/envios/opciones').flush({
       tarifas: [{ id: 1, tipo: 'carta', tamano: 'S', pesoMaxKg: 0.1, precio: 1.5 }, { id: 3, tipo: 'paquete', tamano: 'S', pesoMaxKg: 2, precio: 4.5 }],
       costeRecogida: 0, ivaPorcentaje: 21, almacen: 'Calle 2, 28045 Madrid', recogidaDesde: dia(1), recogidaHasta: dia(14), nombre: 'Lucía', telefono: '600111222',
@@ -709,11 +712,59 @@ describe('Enviar un paquete', () => {
     expect(html.querySelector('[name=aCuenta]')).toBeNull();   // sin cobro acumulado, solo con tarjeta
   });
 
+  it('de un punto a otro no pide direcciones ni recogida, y no deja repetir el punto', async () => {
+    configurar(perfil({ rol: 'cliente', esEmpleado: false, idCliente: 1, permisos: [] }));
+    const control = TestBed.inject(HttpTestingController);
+    const f = TestBed.createComponent(Enviar);
+    f.detectChanges();
+    control.expectOne('/api/publico/puntos').flush([{ id: 16, nombre: 'Kiosco', direccion: 'Calle 1', ciudad: 'Madrid' }, { id: 17, nombre: 'Estanco', direccion: 'Calle 2', ciudad: 'Madrid' }]);
+    control.expectOne('/api/tienda/envios/opciones').flush({
+      tarifas: [{ id: 3, tipo: 'paquete', tamano: 'S', pesoMaxKg: 2, precio: 4.5 }],
+      costeRecogida: 2, ivaPorcentaje: 21, almacen: null, recogidaDesde: dia(1), recogidaHasta: dia(14), nombre: 'Lucía', telefono: '600111222', direcciones: [], cobroACuenta: null,
+    });
+    const asentar = async () => {
+      await new Promise((r) => setTimeout(r));
+      f.detectChanges();
+      await f.whenStable();
+      f.detectChanges();
+    };
+    await asentar();
+    const html = f.nativeElement as HTMLElement;
+    const elegir = (id: string, texto: string) => {
+      const s = html.querySelector<HTMLSelectElement>('#' + id)!;
+      s.selectedIndex = [...s.options].findIndex((o) => o.value.endsWith(texto));
+      s.dispatchEvent(new Event('change'));
+    };
+    const escribir = (id: string, valor: string) => {
+      const i = html.querySelector<HTMLInputElement>('#' + id)!;
+      i.value = valor;
+      i.dispatchEvent(new Event('input'));
+    };
+    elegir('o-punto', ': 16');
+    elegir('d-punto', ': 16');
+    await asentar();
+    for (const id of ['#o-dir', '#d-dir', '[name=recoger]']) expect(html.querySelector(id)).withContext(id).toBeNull();
+    elegir('e-tamano', ': 3');
+    escribir('e-peso', '1');
+    escribir('d-nombre', 'Marta');
+    escribir('d-tel', '611222333');
+    html.querySelector('form')!.dispatchEvent(new Event('submit'));
+    await asentar();
+    control.expectNone((r) => r.method === 'POST');
+    expect(html.querySelector('#d-punto')!.getAttribute('aria-invalid')).toBe('true');
+    elegir('d-punto', ': 17');
+    html.querySelector('form')!.dispatchEvent(new Event('submit'));
+    await asentar();
+    const { body } = control.expectOne((r) => r.method === 'POST').request;
+    expect([body.idPuntoOrigen, body.idPuntoDestino, body.fechaRecogida]).toEqual([16, 17, null]);
+  });
+
   it('una empresa con cobro acumulado puede cargarlo a su cuenta', async () => {
     configurar(perfil({ rol: 'cliente', esEmpleado: false, idCliente: 4, permisos: [] }));
     const control = TestBed.inject(HttpTestingController);
     const f = TestBed.createComponent(Enviar);
     f.detectChanges();
+    control.expectOne('/api/publico/puntos').flush([{ id: 16, nombre: 'Kiosco', direccion: 'Calle 1', ciudad: 'Madrid' }, { id: 17, nombre: 'Estanco', direccion: 'Calle 2', ciudad: 'Madrid' }]);
     control.expectOne('/api/tienda/envios/opciones').flush({
       tarifas: [], costeRecogida: 0, ivaPorcentaje: 21, almacen: null, recogidaDesde: dia(1), recogidaHasta: dia(14), nombre: 'Moda Sur', telefono: null, direcciones: [], cobroACuenta: dia(5),
     });
@@ -830,6 +881,7 @@ describe('Escáner', () => {
 
 describe('Bandeja de correo', () => {
   it('enseña los correos nuevos sola, sin pulsar Revisar, y deja de pedirlos al salir', async () => {
+    spyOnProperty(document, 'hidden').and.returnValue(false);   // con la ventana de las pruebas tapada, no se piden
     jasmine.clock().install();
     try {
       TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
@@ -865,5 +917,99 @@ describe('Bandeja de correo', () => {
     } finally {
       jasmine.clock().uninstall();
     }
+  });
+});
+
+describe('Lo de la exposición', () => {
+  const montar = async <C,>(clase: new () => C, permisos: Perfil['permisos'], responder: (c: HttpTestingController) => void) => {
+    configurar(perfil({ permisos }));
+    const control = TestBed.inject(HttpTestingController);
+    const f = TestBed.createComponent(clase);
+    f.detectChanges();
+    responder(control);
+    const asentar = async () => {
+      await new Promise((r) => setTimeout(r));
+      f.detectChanges();
+      await f.whenStable();
+      f.detectChanges();
+    };
+    await asentar();
+    return { control, asentar, html: f.nativeElement as HTMLElement };
+  };
+  const flota = {
+    bases: [{ id: 1, nombre: 'Madrid', direccion: 'Calle 1', ciudad: 'Madrid', codigoPostal: '28001', activa: true, enMapa: true, vehiculos: 1, rutas: 0 }],
+    vehiculos: [{ id: 4, matricula: '1234BCD', tipo: 'camion', capacidadKg: 900, kilometros: 10, estado: 'disponible', idBase: 1, base: 'Madrid', rutas: 0, proximaRuta: null }],
+  };
+
+  it('un vehículo nuevo solo puede ser furgoneta o monovolumen; un camión que ya estaba conserva su tipo', async () => {
+    const { control, asentar, html } = await montar(Flota, [{ codigo: 'vehiculos', modulo: '', nivel: 'total' }], (c) => c.expectOne('/api/logistica/flota').flush(flota));
+    const tipos = () => [...html.querySelectorAll<HTMLOptionElement>('#v-tipo option')].map((o) => o.value);
+    html.querySelectorAll<HTMLButtonElement>('section:last-of-type .cabecera-ficha button')[0].click();
+    await asentar();
+    expect(tipos()).toEqual(['furgoneta', 'monovolumen']);
+    html.querySelector('section:last-of-type form')!.dispatchEvent(new Event('submit'));
+    await asentar();
+    control.expectNone((r) => r.method === 'POST');
+    expect(html.querySelector('#v-mat')!.getAttribute('aria-invalid')).toBe('true');
+    html.querySelectorAll<HTMLButtonElement>('section:last-of-type tbody button')[0].click();
+    await asentar();
+    expect(tipos()).toEqual(['furgoneta', 'monovolumen', 'camion']);
+  });
+
+  it('con solo lectura la flota se ve, pero no se puede cambiar', async () => {
+    const { html } = await montar(Flota, [{ codigo: 'vehiculos', modulo: '', nivel: 'leer' }], (c) => c.expectOne('/api/logistica/flota').flush(flota));
+    expect(html.textContent).toContain('1234BCD');
+    expect(html.querySelectorAll('button').length).toBe(0);
+  });
+
+  it('la caja negra filtra por usuario y acción, y el CSV lleva el mismo filtro', async () => {
+    const { control, asentar, html } = await montar(CajaNegra, [{ codigo: 'caja_negra', modulo: '', nivel: 'leer' }], (c) => {
+      c.expectOne((r) => r.url === '/api/caja-negra').flush({ registros: [], total: 0 });
+      c.expectOne('/api/caja-negra/opciones').flush({ acciones: ['iniciar_sesion', 'borrar_documento'], tablas: ['documento'], usuarios: [{ id: 3, nombre: 'Carlos' }] });
+    });
+    for (const [id, valor] of [['cn-usuario', '3'], ['cn-accion', 'iniciar_sesion']]) {
+      const s = html.querySelector<HTMLSelectElement>('#' + id)!;
+      s.value = valor;
+      s.dispatchEvent(new Event('change'));
+    }
+    html.querySelector('form')!.dispatchEvent(new Event('submit'));
+    await asentar();
+    const { params } = control.expectOne((r) => r.url === '/api/caja-negra').request;
+    expect([params.get('idUsuario'), params.get('accion'), params.get('desde')]).toEqual(['3', 'iniciar_sesion', null]);
+    html.querySelector<HTMLButtonElement>('form button[type=button]')!.click();
+    await asentar();
+    control.expectOne('/api/caja-negra/csv?accion=iniciar_sesion&idUsuario=3');
+  });
+
+  it('un punto enseña sus contadores y sus servicios se añaden con su propio código', async () => {
+    const { control, asentar, html } = await montar(AltaPuntos, [{ codigo: 'puntos', modulo: '', nivel: 'editar' }], (c) =>
+      c.expectOne((r) => r.url === '/api/logistica/puntos').flush([{
+        id: 16, nombre: 'Kiosco', cif: 'B1', email: 'k@example.com', telefono: null, direccion: 'Calle 1', ciudad: 'Madrid', codigoPostal: '28001', horario: null, propio: false,
+        porcentajeComision: 10, estado: 'aprobada', activo: true, fechaSolicitud: '2026-01-01', fechaAprobacion: null, aprobadoPor: null, enMapa: true,
+        servicios: [{ codigo: 1, nombre: 'Recogida', descripcion: null }], entregados: 41, recogidos: 73,
+      }]));
+    expect(html.querySelector('.datos')!.textContent).toMatch(/41[\s\S]*73/);
+    html.querySelector<HTMLDetailsElement>('.servicios')!.open = true;
+    await asentar();
+    await asentar();
+    const nombre = html.querySelector<HTMLInputElement>('#s-nom-16')!;
+    nombre.value = 'Embalaje';
+    nombre.dispatchEvent(new Event('input'));
+    html.querySelector('.servicios form')!.dispatchEvent(new Event('submit'));
+    await asentar();
+    const { body } = control.expectOne((r) => r.method === 'POST' && r.url === '/api/logistica/puntos/16/servicios').request;
+    expect([body.codigo, body.nombre]).toEqual([null, 'Embalaje']);
+  });
+
+  it('solo se pueden borrar los roles propios', async () => {
+    const { html } = await montar(Empleados, [{ codigo: 'empleados', modulo: '', nivel: 'total' }], (c) => {
+      c.expectOne((r) => r.url === '/api/empleados').flush([]);
+      c.expectOne('/api/empleados/roles').flush([
+        { id: 1, nombre: 'Direccion', departamento: 'Dirección', propio: false, personas: 1, permisos: 20 },
+        { id: 30, nombre: 'Lector', departamento: 'Ventas', propio: true, personas: 0, permisos: 2 },
+      ]);
+    });
+    const filas = [...html.querySelectorAll('.roles li')];
+    expect(filas.map((x) => x.querySelectorAll('button').length)).toEqual([0, 1]);
   });
 });

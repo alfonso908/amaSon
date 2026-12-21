@@ -27,6 +27,20 @@ public class EnviadorSmtp(IOptions<OpcionesCorreo> opciones)
     public virtual async Task<string> EnviarAsync(string cuenta, string passwordApp, string nombreRemitente, CorreoSaliente correo, string? direccionRemitente = null, CancellationToken ct = default)
     {
         var de = new MailboxAddress(nombreRemitente, direccionRemitente ?? cuenta);
+        var mensaje = Montar(de, correo);
+        using var smtp = new SmtpClient();
+        await smtp.ConnectAsync(opciones.Value.SmtpHost, opciones.Value.SmtpPuerto, SecureSocketOptions.StartTls, ct);
+        await smtp.AuthenticateAsync(cuenta, passwordApp, ct);
+        if (correo.Envio is null)
+            await smtp.SendAsync(mensaje, ct);
+        else
+            await smtp.SendAsync(mensaje, de, correo.Envio.Select(MailboxAddress.Parse), ct);
+        await smtp.DisconnectAsync(true, ct);
+        return $"<{mensaje.MessageId}>";
+    }
+
+    public static MimeMessage Montar(MailboxAddress de, CorreoSaliente correo)
+    {
         var mensaje = new MimeMessage();
         mensaje.From.Add(de);
         // Gmail quita la etiqueta (+juan) del From, pero respeta el Reply-To: así la respuesta vuelve a quien escribió
@@ -45,15 +59,6 @@ public class EnviadorSmtp(IOptions<OpcionesCorreo> opciones)
         foreach (var a in correo.Adjuntos ?? [])
             cuerpo.Attachments.Add(a.Nombre, a.Contenido);
         mensaje.Body = cuerpo.ToMessageBody();
-
-        using var smtp = new SmtpClient();
-        await smtp.ConnectAsync(opciones.Value.SmtpHost, opciones.Value.SmtpPuerto, SecureSocketOptions.StartTls, ct);
-        await smtp.AuthenticateAsync(cuenta, passwordApp, ct);
-        if (correo.Envio is null)
-            await smtp.SendAsync(mensaje, ct);
-        else
-            await smtp.SendAsync(mensaje, de, correo.Envio.Select(MailboxAddress.Parse), ct);
-        await smtp.DisconnectAsync(true, ct);
-        return $"<{mensaje.MessageId}>";
+        return mensaje;
     }
 }

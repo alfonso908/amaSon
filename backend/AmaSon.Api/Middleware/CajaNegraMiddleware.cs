@@ -45,6 +45,7 @@ public sealed class CajaNegraMiddleware(RequestDelegate next, ServicioCajaNegra 
         var detalle = correcto
             ? $"{metodo} {contexto.Request.Path} -> {estado}"
             : $"{metodo} {contexto.Request.Path} -> {estado}: {contexto.Items[ClavesContexto.MensajeError]}";
+        if (!correcto && contexto.Items[ClavesContexto.Cuenta] is string cuenta) detalle += $" (cuenta: {cuenta})";
 
         await cajaNegra.RegistrarAsync(new EntradaCajaNegra(
             idUsuario,

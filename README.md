@@ -180,6 +180,16 @@ Para subir al FTP los ficheros que ya estaban en esa carpeta (con la misma ruta,
 dotnet run --project backend/AmaSon.Api -- subir-ficheros-ftp
 ```
 
+### Correo entre trabajadores
+
+Los correos de una cuenta amaSón a otra pasan por un servidor propio (Mailpit, en `docker compose`): salen por SMTP y se recogen por POP3, sin salir a internet. Copia de `.env.example` a tu `.env` las tres líneas `CORREO_INTERNO_*`, cambia la contraseña y arráncalo:
+
+```powershell
+docker compose up -d correo
+```
+
+Se ven en http://localhost:8025 con ese usuario y contraseña. Con `CORREO_INTERNO_SERVIDOR` vacío, ese correo solo se guarda en la base de datos.
+
 ### Ver la base de datos y los ficheros en el navegador
 
 Los navegadores no abren MySQL ni FTP, así que `docker compose up -d` arranca también dos páginas, solo accesibles desde este ordenador:
@@ -247,7 +257,7 @@ Para el FTP con un programa (FileZilla Client): `localhost`, puerto 2121, "Requi
 
 ## 4b. Actualizar una base de datos que ya existe
 
-En una base de datos con el esquema v11 que ya esté en uso, ejecuta en este orden `database/marketplace.sql`, `database/envios.sql` y `database/domiciliacion.sql` **antes** de arrancar la API: sin ellos, la tienda, las rutas y las cuentas de los clientes no cargan. No borran ni cambian datos y se pueden repetir. Después, ejecuta `database/textos.sql` para los textos. Las instalaciones nuevas no lo necesitan.
+En una base de datos con el esquema v11 que ya esté en uso, ejecuta en este orden `database/marketplace.sql`, `database/envios.sql`, `database/domiciliacion.sql` y `database/flota_y_servicios.sql` **antes** de arrancar la API: sin ellos, la tienda, las rutas, los puntos y las cuentas de los clientes no cargan. No borran ni cambian datos y se pueden repetir. Después, ejecuta `database/textos.sql` para los textos. Las instalaciones nuevas no lo necesitan.
 
 ## 4c. Vincular una empresa colaboradora
 
@@ -404,8 +414,11 @@ Los datos de prueba tienen las rutas del 11/12/2026: para verlas moverse otro d�
 1. Entra con `elena` en **Rutas del día** y pulsa **Proponer rutas**: reparte lo que no tiene ruta (paquetes 8 y 11 y dos devoluciones) entre Pedro y Luis. Las direcciones se buscan en OpenRouteService, como en la app (clave `ORS_CLAVE` en el `.env`), y si no hay clave o no la encuentra, en Nominatim (OpenStreetMap), así que hace falta conexión.
 2. Revisa cada ruta (**Dar por revisada**). Se puede cambiar el repartidor o el vehículo, quitar o añadir paradas, llevar vehículos al taller y cambiar la disponibilidad de los repartidores.
 3. Entra con `pedro.reparto` (mejor en el móvil) en **Reparto**: escanea el QR de cada paquete al cargarlo (o escribe su número), empieza la ruta, entrega con el código de 4 cifras, el DNI y la firma, y termina la ruta.
-4. Con `elena`, **Pruebas de entrega** muestra el DNI, la hora, la firma y el historial de un paquete.
-5. Con `elena`, **Devoluciones** enseña lo que ha vuelto al almacén: al verificarlo se reembolsa a la tarjeta o queda en efectivo para recogerlo en un punto.
+4. Con `elena`, **Pruebas de entrega** muestra el DNI, la hora, la firma, las entregas fallidas con su foto y el historial de un paquete.
+5. Si no se puede entregar, el repartidor pulsa **No se ha podido entregar** y puede adjuntar una foto. A Logística le llega un correo con el enlace.
+6. Con `elena`, **Devoluciones** enseña lo que ha vuelto al almacén: al verificarlo se reembolsa a la tarjeta o queda en efectivo para recogerlo en un punto.
+
+**Flota** (`elena`): altas, cambios y bajas de las bases y de los vehículos de cada una (furgonetas y monovolúmenes).
 
 La cámara para leer el QR usa `BarcodeDetector` (Chrome en Android) y necesita HTTPS o `localhost`; si no está, se escribe el número.
 
@@ -413,22 +426,23 @@ La cámara para leer el QR usa `BarcodeDetector` (Chrome en Android) y necesita 
 
 - **Punto de recogida** (`estanco.plaza@gmail.com`): en **Mi cuenta**, **Abrir mi punto de recogida**. Entrega los paquetes que esperan (QR o número, código de 4 cifras, DNI y firma), recibe devoluciones de paquetes ya entregados, imprime sus etiquetas con QR y ve sus comisiones (un % de la tarifa por cada entrega y devolución). El paquete 7 llega a este punto cuando Pedro lo escanea en su ruta.
 - **Empresa** (`pedidos@modasur.es`): en **Mi cuenta**, **Facturas y solicitudes**: lo pendiente, el día del próximo cobro acumulado, las facturas y los mensajes a la oficina. El seguimiento de sus envíos, sin código de recogida, ya estaba en **Mi cuenta**.
-- **Altas de puntos** (`elena`): en **Altas de puntos de recogida** se aprueba (con su comisión) o se rechaza cada solicitud. Al aprobar, la cuenta se activa y la base de datos propone el correo del punto para la lista de confianza.
+- **Altas de puntos** (`elena`): en **Altas de puntos de recogida** se aprueba (con su comisión) o se rechaza cada solicitud. Al aprobar, la cuenta se activa y la base de datos propone el correo del punto para la lista de confianza. También se crean y se borran puntos (no si tienen pedidos) y se llevan sus servicios, con un código que empieza en 1 en cada punto.
+- **Enviar un paquete** (clientes): puede salir de un punto, entregarse en un punto o las dos cosas.
 
 ## Oficina: documentos, informes, solicitudes, trabajadores y ajustes
 
-- **Documentos** (`laura` ve todos; `elena`, solo los de Logística): subir, descargar, cambiar el nombre, recuperar versiones anteriores, registro de accesos y eliminar o recuperar. Si subes un fichero con el nombre de uno que ya está en la carpeta, se propone guardarlo como versión nueva.
+- **Documentos** (`laura` ve todos; `elena`, solo los de Logística): subir, descargar, cambiar el nombre, recuperar versiones anteriores, registro de accesos y eliminar o recuperar. Solo quien subió un archivo, o administración, puede renombrarlo, moverlo o eliminarlo. Se comparte con un departamento o con una persona. Si subes un fichero con el nombre de uno que ya está en la carpeta, se propone guardarlo como versión nueva.
 - **Informes** (`javier`): historial de pedidos o de ventas entre dos fechas. Se guardan en `informe` y se descargan en CSV (separado por `;`, para Excel en español).
 - **Solicitudes** (`laura`, `elena`): las de repartidores, puntos y empresas, por tipo y estado. Al responder, al que la escribió le llega un aviso.
-- **Caja negra** (`laura`): todas las acciones con su resultado, filtradas por fecha, resultado o tabla (`documento` para ver quién ha abierto qué).
-- **Trabajadores** (`laura`): alta rápida con una contraseña provisional (se le da en persona y tendrá que cambiarla al entrar), estado de la cuenta, desbloqueo y permisos con su nivel. La plantilla del rol (`rol_permiso`) solo se copia si se pide.
+- **Caja negra** (`laura`): todas las acciones con su resultado, filtradas por fecha, resultado, usuario, acción o tabla (`documento` para ver quién ha abierto qué). El resultado se exporta a CSV.
+- **Trabajadores** (`laura`): alta rápida con una contraseña provisional (se le da en persona y tendrá que cambiarla al entrar), estado de la cuenta, desbloqueo y permisos con su nivel. La plantilla del rol (`rol_permiso`) solo se copia si se pide. En **Roles** se crean roles propios con sus permisos; los de la aplicación no se borran.
 - **Ajustes** (`laura`): los valores de `configuracion` y las tarifas de envío.
 
 ## Criterios de aceptación
 
 | Criterio | Estado |
 |---|---|
-| `docker compose up` carga el esquema y los datos de prueba | Sí, con MySQL. No hay Mailpit: el correo es real por Gmail (ver [decisiones](docs/decisiones.md)) |
+| `docker compose up` carga el esquema y los datos de prueba | Sí, con MySQL. El correo entre trabajadores va por Mailpit y el de fuera, por Gmail (ver [decisiones](docs/decisiones.md)) |
 | El backend y el frontend arrancan siguiendo este README | Sí |
 | Cada rol solo ve y hace lo que permiten sus permisos, comprobado en la API | Sí, con pruebas de acceso por HTTP |
 | Seguimiento sin sesión, viendo solo la ciudad | Sí |

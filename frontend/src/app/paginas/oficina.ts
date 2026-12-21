@@ -55,6 +55,7 @@ interface VersionVista {
 interface Compartido {
   permisos: { id: number; con: string; nivel: string; fecha: string }[];
   departamentos: { id: number; nombre: string }[];
+  personas: { id: number; nombre: string }[];
 }
 interface DestinoClase {
   clase: string;
@@ -391,12 +392,14 @@ function clave(f: File): string {
                   @if (masDe() === d.id) {
                   <div class="acciones mas">
                     <button type="button" class="boton" [attr.aria-expanded]="abierto() === d.id" (click)="verHistorial(d)">{{ 'oficina.documentos.historial' | t }}</button>
-                    @if (puede('editar') && esMio(d) && !d.eliminado) {
+                    @if (puede('editar') && d.nivel === 'total' && !d.eliminado) {
                       <button type="button" class="boton" (click)="empezarNombre(d)">{{ 'oficina.documentos.carpeta.renombrar' | t }}</button>
                       <button type="button" class="boton" [attr.aria-expanded]="moviendo() === d.id" (click)="empezarMover(d)">{{ 'oficina.documentos.mover' | t }}</button>
+                    }
+                    @if (puede('editar') && esMio(d) && !d.eliminado) {
                       <button type="button" class="boton" [attr.aria-expanded]="compartiendo() === d.id" (click)="verCompartido(d)">{{ 'oficina.documentos.compartir' | t }}</button>
                     }
-                    @if (puede('total') && d.nivel === 'total') {
+                    @if (puede('editar') && d.nivel === 'total') {
                       <button type="button" class="boton" [class.boton--peligro]="!d.eliminado" (click)="eliminar(d)">
                         {{ (d.eliminado ? 'oficina.documentos.recuperar' : 'oficina.documentos.eliminar') | t }}
                       </button>
@@ -432,9 +435,10 @@ function clave(f: File): string {
                       </ul>
                       <form class="barra" (ngSubmit)="compartir(d)">
                         <div>
-                          <label [for]="'comp-dep-' + d.id">{{ 'oficina.documentos.departamento' | t }}</label>
-                          <select [id]="'comp-dep-' + d.id" name="con" [(ngModel)]="compartirCon.departamento">
-                            @for (o of c.departamentos; track o.id) { <option [ngValue]="o.id">{{ o.nombre }}</option> }
+                          <label [for]="'comp-dep-' + d.id">{{ 'oficina.documentos.compartir.con' | t }}</label>
+                          <select [id]="'comp-dep-' + d.id" name="con" [(ngModel)]="compartirCon.con">
+                            <optgroup [label]="'oficina.documentos.departamento' | t">@for (o of c.departamentos; track o.id) { <option [value]="'d' + o.id">{{ o.nombre }}</option> }</optgroup>
+                            <optgroup [label]="'oficina.documentos.compartir.persona' | t">@for (o of c.personas; track o.id) { <option [value]="'p' + o.id">{{ o.nombre }}</option> }</optgroup>
                           </select>
                         </div>
                         <div>
@@ -559,7 +563,8 @@ export class Documentos extends PantallaOficina<DocumentosDe> {
   private readonly nuevoDestino = viewChild<DestinoArchivos>('nuevoDestino');
   protected readonly compartiendo = signal<number | null>(null);
   protected readonly compartido = signal<Compartido | null>(null);
-  protected compartirCon = { departamento: null as number | null, nivel: 'leer' };
+  /** «con»: d3 es el departamento 3 y p5, la persona 5. */
+  protected compartirCon = { con: '', nivel: 'leer' };
   protected readonly renombrando = signal<string | null>(null);
   protected readonly moviendo = signal<number | null>(null);
   /** El documento con las acciones menos habituales a la vista, y el que está cambiando de nombre. */
@@ -683,7 +688,8 @@ export class Documentos extends PantallaOficina<DocumentosDe> {
   private async leerCompartido(id: number): Promise<void> {
     try {
       const c = await firstValueFrom(this.http.get<Compartido>(`/api/documentos/${id}/permisos`));
-      if (!c.departamentos.some((x) => x.id === this.compartirCon.departamento)) this.compartirCon.departamento = c.departamentos[0]?.id ?? null;
+      const posibles = [...c.departamentos.map((x) => 'd' + x.id), ...c.personas.map((x) => 'p' + x.id)];
+      if (!posibles.includes(this.compartirCon.con)) this.compartirCon.con = posibles[0] ?? '';
       this.compartido.set(c);
     } catch (e) {
       this.errorAccion.set(mensajeDeError(e));
@@ -692,7 +698,9 @@ export class Documentos extends PantallaOficina<DocumentosDe> {
   }
 
   protected async compartir(d: DocumentoVista): Promise<void> {
-    if (await this.accion(() => firstValueFrom(this.http.put(`/api/documentos/${d.id}/permisos`, this.compartirCon)),
+    const { con, nivel } = this.compartirCon;
+    const cuerpo = { nivel, [con[0] === 'p' ? 'usuario' : 'departamento']: Number(con.slice(1)) };
+    if (await this.accion(() => firstValueFrom(this.http.put(`/api/documentos/${d.id}/permisos`, cuerpo)),
       t('oficina.documentos.compartir.hecho', { nombre: d.nombre }), false)) await this.leerCompartido(d.id);
   }
 
@@ -1318,10 +1326,12 @@ interface RegistroCajaNegra {
 @Component({
   selector: 'app-caja-negra',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, DatePipe, CampoError, EstadoVista, EtiquetaEstado, Paginador, T],
+  imports: [FormsModule, DatePipe, Aviso, CampoError, EstadoVista, EtiquetaEstado, Paginador, T],
   template: `
     <h1>{{ 'oficina.caja.titulo' | t }}</h1>
     <p class="intro">{{ 'oficina.caja.intro' | t }}</p>
+    @if (hecho()) { <app-aviso tipo="exito">{{ hecho() }}</app-aviso> }
+    @if (errorAccion()) { <app-aviso tipo="error">{{ errorAccion() }}</app-aviso> }
     <form class="barra" (ngSubmit)="buscar()">
       <div><label for="cn-desde">{{ 'oficina.desde' | t }}</label><input id="cn-desde" name="desde" type="date" [(ngModel)]="filtro.desde" campoError="desde" [errores]="errores" /></div>
       <div><label for="cn-hasta">{{ 'oficina.hasta' | t }}</label><input id="cn-hasta" name="hasta" type="date" [(ngModel)]="filtro.hasta" campoError="hasta" [errores]="errores" /></div>
@@ -1333,8 +1343,29 @@ interface RegistroCajaNegra {
           <option value="error">{{ 'estado.error' | t }}</option>
         </select>
       </div>
-      <div><label for="cn-tabla">{{ 'oficina.caja.tabla' | t }}</label><input id="cn-tabla" name="tabla" [(ngModel)]="filtro.tabla" placeholder="documento" /></div>
+      <div>
+        <label for="cn-usuario">{{ 'oficina.caja.usuario' | t }}</label>
+        <select id="cn-usuario" name="usuario" [(ngModel)]="filtro.idUsuario">
+          <option value="">{{ 'oficina.todos' | t }}</option>
+          @for (u of opciones()?.usuarios ?? []; track u.id) { <option [value]="u.id">{{ u.nombre }}</option> }
+        </select>
+      </div>
+      <div>
+        <label for="cn-accion">{{ 'oficina.caja.accion' | t }}</label>
+        <select id="cn-accion" name="accion" [(ngModel)]="filtro.accion">
+          <option value="">{{ 'oficina.todos' | t }}</option>
+          @for (a of opciones()?.acciones ?? []; track a) { <option [value]="a">{{ a.replaceAll('_', ' ') }}</option> }
+        </select>
+      </div>
+      <div>
+        <label for="cn-tabla">{{ 'oficina.caja.tabla' | t }}</label>
+        <select id="cn-tabla" name="tabla" [(ngModel)]="filtro.tabla">
+          <option value="">{{ 'oficina.todos' | t }}</option>
+          @for (x of opciones()?.tablas ?? []; track x) { <option [value]="x">{{ x.replaceAll('_', ' ') }}</option> }
+        </select>
+      </div>
       <button type="submit" class="boton boton--oscuro">{{ 'oficina.buscar' | t }}</button>
+      <button type="button" class="boton" [disabled]="ocupado()" (click)="exportar()">{{ 'oficina.caja.exportar' | t }}</button>
     </form>
     <app-estado-vista [cargando]="cargando()" [error]="error()" [vacio]="(datos()?.registros?.length ?? 0) === 0" [textoVacio]="'oficina.caja.vacio' | t" (reintentar)="cargar()">
       <p class="secundario">{{ 'oficina.caja.total' | t: { n: datos()?.total ?? 0 } }}</p>
@@ -1369,13 +1400,15 @@ interface RegistroCajaNegra {
 })
 export class CajaNegra extends PantallaOficina<{ registros: RegistroCajaNegra[]; total: number }> {
   protected readonly errores = new Errores();
-  protected filtro = { desde: '', hasta: '', resultado: '', tabla: '' };
+  protected filtro = { desde: '', hasta: '', resultado: '', tabla: '', accion: '', idUsuario: '' };
+  protected readonly opciones = signal<{ acciones: string[]; tablas: string[]; usuarios: { id: number; nombre: string }[] } | null>(null);
   protected pagina = 1;
   private readonly tamano = 50;
 
   constructor() {
     super();
     this.cargar();
+    this.http.get<NonNullable<ReturnType<typeof this.opciones>>>('/api/caja-negra/opciones').subscribe({ next: (o) => this.opciones.set(o), error: () => undefined });
   }
 
   protected url(): string {
@@ -1383,6 +1416,12 @@ export class CajaNegra extends PantallaOficina<{ registros: RegistroCajaNegra[];
   }
   protected override parametros() {
     return { ...this.filtro, pagina: this.pagina, tamano: this.tamano };
+  }
+  /** Todo lo que cumple el filtro, no solo la página que se ve. */
+  protected async exportar(): Promise<void> {
+    if (!this.errores.comprobar(periodo(this.filtro.desde, this.filtro.hasta))) return;
+    const params = new URLSearchParams(Object.entries(this.filtro).filter(([, v]) => v));
+    await this.accion(() => descargar(this.http, `/api/caja-negra/csv?${params}`, `caja_negra_${dia()}.csv`), t('oficina.caja.exportada'), false);
   }
   protected paginas(): number {
     return Math.max(1, Math.ceil((this.datos()?.total ?? 0) / this.tamano));
@@ -1442,6 +1481,16 @@ export class EstadoCuenta {
   readonly e = input.required<EmpleadoVista>();
 }
 
+interface RolVista {
+  id: number;
+  nombre: string;
+  departamento: string;
+  /** Creado por la oficina: se puede borrar. */
+  propio: boolean;
+  personas: number;
+  permisos: number;
+}
+
 @Component({
   selector: 'app-empleados',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -1484,6 +1533,48 @@ export class EstadoCuenta {
       </details>
     }
 
+    <details class="panel">
+      <summary><h2>{{ 'oficina.roles.titulo' | t }}</h2></summary>
+      <p class="intro">{{ 'oficina.roles.intro' | t }}</p>
+      <ul class="roles">
+        @for (r of roles(); track r.id) {
+          <li>
+            <span><strong>{{ r.nombre }}</strong> ({{ r.departamento }}): {{ 'oficina.roles.resumen' | t: { permisos: r.permisos, personas: r.personas } }}</span>
+            @if (r.propio && sesion.tienePermiso('empleados', 'total')) {
+              <button type="button" class="boton boton--peligro" [disabled]="ocupado()" [attr.aria-label]="('oficina.documentos.eliminar' | t) + ' ' + r.nombre" (click)="borrarRol(r)">{{ 'oficina.documentos.eliminar' | t }}</button>
+            }
+          </li>
+        }
+      </ul>
+      @if (sesion.tienePermiso('empleados', 'total')) {
+        @if (rol; as x) {
+          <form class="alta" (ngSubmit)="crearRol()" [attr.aria-label]="'oficina.roles.nuevo' | t">
+            <div><label for="rol-nombre">{{ 'oficina.empleados.nombre' | t }}</label><input id="rol-nombre" name="nombre" maxlength="50" [(ngModel)]="x.nombre" campoError="rol-nombre" [errores]="errores" /></div>
+            <div><label for="rol-dep">{{ 'oficina.documentos.departamento' | t }}</label>
+              <select id="rol-dep" name="departamento" [(ngModel)]="x.idDepartamento" campoError="rol-dep" [errores]="errores">
+                @for (d of departamentos(); track d.id) { <option [ngValue]="d.id">{{ d.nombre }}</option> }
+              </select></div>
+            <fieldset class="permisos-rol">
+              <legend>{{ 'oficina.roles.permisos' | t }}</legend>
+              @for (p of catalogo(); track p.codigo) {
+                <div><label [for]="'rol-' + p.codigo">{{ p.descripcion ?? p.codigo }}</label>
+                  <select [id]="'rol-' + p.codigo" [name]="'rol-' + p.codigo" [(ngModel)]="x.niveles[p.codigo]">
+                    <option [ngValue]="undefined">{{ 'oficina.empleados.sin_permiso' | t }}</option>
+                    @for (n of ['leer', 'editar', 'total']; track n) { <option [ngValue]="n">{{ 'oficina.empleados.nivel.' + n | t }}</option> }
+                  </select></div>
+              }
+            </fieldset>
+            <div class="acciones">
+              <button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">{{ (ocupado() ? 'comun.guardando' : 'oficina.roles.crear') | t }}</button>
+              <button type="button" class="boton" (click)="rol = null">{{ 'oficina.documentos.cancelar' | t }}</button>
+            </div>
+          </form>
+        } @else {
+          <button type="button" class="boton" (click)="abrirRol()">{{ 'oficina.roles.nuevo' | t }}</button>
+        }
+      }
+    </details>
+
     <form class="barra" (ngSubmit)="cargar()">
       <div><label for="emp-buscar">{{ 'oficina.buscar' | t }}</label><input id="emp-buscar" name="buscar" type="search" [(ngModel)]="buscar" /></div>
       <button type="submit" class="boton">{{ 'oficina.buscar' | t }}</button>
@@ -1520,14 +1611,24 @@ export class EstadoCuenta {
     summary h2 { display: inline; margin: 0; }
     .alta { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 0.75rem 1rem; margin-top: 1rem; align-items: start; }
     .alta > div { display: grid; gap: 0.375rem; }
+    .alta > .acciones { display: flex; }
+    .roles { list-style: none; margin: 0 0 1rem; padding: 0; }
+    .roles li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem; padding: 0.5rem 0; border-bottom: 1px solid var(--borde); }
+    .permisos-rol { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 0.75rem 1rem; margin: 0; padding: 0; border: 0; }
+    .permisos-rol legend { font-weight: 700; margin-bottom: 0.5rem; }
+    .permisos-rol > div { display: grid; gap: 0.25rem; align-content: end; }
     .cuenta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; }
     .cuenta input { flex: 1; min-width: 0; }
     .casilla { display: flex; gap: 0.5rem; align-items: center; min-height: 44px; font-weight: 400; }
   `,
 })
 export class Empleados extends PantallaOficina<EmpleadoVista[]> {
-  private readonly sesion = inject(SesionServicio);
-  protected readonly roles = signal<{ id: number; nombre: string; departamento: string }[]>([]);
+  protected readonly sesion = inject(SesionServicio);
+  private readonly confirmacion = inject(Confirmacion);
+  protected readonly roles = signal<RolVista[]>([]);
+  protected readonly catalogo = signal<PermisoEmpleado[]>([]);
+  protected readonly departamentos = signal<{ id: number; nombre: string }[]>([]);
+  protected rol: { nombre: string; idDepartamento: number | null; niveles: Record<string, string | undefined> } | null = null;
   protected readonly abierto = signal(false);
   protected readonly errores = new Errores();
   protected buscar = '';
@@ -1536,7 +1637,43 @@ export class Empleados extends PantallaOficina<EmpleadoVista[]> {
   constructor() {
     super();
     this.cargar();
-    this.http.get<{ id: number; nombre: string; departamento: string }[]>('/api/empleados/roles').subscribe({ next: (r) => this.roles.set(r), error: () => undefined });
+    this.cargarRoles();
+  }
+
+  private cargarRoles(): void {
+    this.http.get<RolVista[]>('/api/empleados/roles').subscribe({ next: (r) => this.roles.set(r), error: () => undefined });
+  }
+
+  protected async abrirRol(): Promise<void> {
+    this.errores.limpiar();
+    this.errorAccion.set(null);
+    try {
+      const [permisos, departamentos] = await Promise.all([
+        firstValueFrom(this.http.get<PermisoEmpleado[]>('/api/empleados/permisos')), firstValueFrom(this.http.get<{ id: number; nombre: string }[]>('/api/empleados/departamentos')),
+      ]);
+      this.departamentos.set(departamentos);
+      this.rol = { nombre: '', idDepartamento: departamentos[0]?.id ?? null, niveles: {} };
+      this.catalogo.set(permisos);
+    } catch (e) {
+      this.errorAccion.set(mensajeDeError(e));
+    }
+  }
+
+  protected async crearRol(): Promise<void> {
+    const r = this.rol!;
+    if (!this.errores.comprobar({ 'rol-nombre': revisar(r.nombre, obligatorio, maximo(50)), 'rol-dep': revisar(r.idDepartamento, obligatorio) })) return;
+    const permisos = Object.entries(r.niveles).filter(([, nivel]) => nivel).map(([codigo, nivel]) => ({ codigo, nivel }));
+    if (await this.accion(() => firstValueFrom(this.http.post('/api/empleados/roles', { nombre: r.nombre, idDepartamento: r.idDepartamento, permisos })), t('admin.guardado', { nombre: r.nombre }), false)) {
+      this.rol = null;
+      this.cargarRoles();
+    }
+  }
+
+  protected async borrarRol(r: RolVista): Promise<void> {
+    const si = await this.confirmacion.preguntar({
+      titulo: t('flota.borrar.titulo', { nombre: r.nombre }), mensaje: t('flota.borrar.mensaje'), confirmar: t('oficina.documentos.eliminar'), peligro: true,
+    });
+    if (si && await this.accion(() => firstValueFrom(this.http.delete(`/api/empleados/roles/${r.id}`)), t('flota.borrado', { nombre: r.nombre }), false)) this.cargarRoles();
   }
 
   protected url(): string {

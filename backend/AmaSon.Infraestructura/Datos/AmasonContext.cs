@@ -136,6 +136,8 @@ public partial class AmasonContext : DbContext
 
     public virtual DbSet<Ruta> Ruta { get; set; }
 
+    public virtual DbSet<Servicio> Servicio { get; set; }
+
     public virtual DbSet<Solicitud> Solicitud { get; set; }
 
     public virtual DbSet<Tarifa> Tarifa { get; set; }
@@ -2101,6 +2103,7 @@ public partial class AmasonContext : DbContext
                 .HasMaxLength(20)
                 .HasColumnName("telefono_origen");
             entity.Property(e => e.FechaRecogida).HasColumnName("fecha_recogida");
+            entity.Property(e => e.IdPuntoOrigen).HasColumnName("id_punto_origen");
             entity.Property(e => e.FranjaRecogida)
                 .HasColumnType("enum('manana','tarde')")
                 .HasColumnName("franja_recogida");
@@ -2175,6 +2178,10 @@ public partial class AmasonContext : DbContext
             entity.HasOne(d => d.IdPuntoNavigation).WithMany(p => p.Paquete)
                 .HasForeignKey(d => d.IdPunto)
                 .HasConstraintName("fk_paquete_punto");
+
+            entity.HasOne(d => d.IdPuntoOrigenNavigation).WithMany(p => p.PaqueteOrigen)
+                .HasForeignKey(d => d.IdPuntoOrigen)
+                .HasConstraintName("fk_paquete_punto_origen");
 
             entity.HasOne(d => d.IdRutaNavigation).WithMany(p => p.Paquete)
                 .HasForeignKey(d => d.IdRuta)
@@ -3261,6 +3268,23 @@ public partial class AmasonContext : DbContext
                 .HasColumnName("valor");
         });
 
+        modelBuilder.Entity<Servicio>(entity =>
+        {
+            entity.HasKey(e => new { e.IdPunto, e.Codigo }).HasName("PRIMARY");
+
+            entity.ToTable("servicio");
+
+            entity.Property(e => e.IdPunto).HasColumnName("id_punto").ValueGeneratedNever();
+            entity.Property(e => e.Codigo).HasColumnName("codigo").ValueGeneratedNever();
+            entity.Property(e => e.Descripcion).HasMaxLength(255).HasColumnName("descripcion");
+            entity.Property(e => e.Nombre).HasMaxLength(100).HasColumnName("nombre");
+
+            entity.HasOne(d => d.IdPuntoNavigation).WithMany(p => p.Servicio)
+                .HasForeignKey(d => d.IdPunto)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("fk_servicio_punto");
+        });
+
         modelBuilder.Entity<Vehiculo>(entity =>
         {
             entity.HasKey(e => e.IdVehiculo).HasName("PRIMARY");
@@ -3282,8 +3306,13 @@ public partial class AmasonContext : DbContext
                 .HasMaxLength(10)
                 .HasColumnName("matricula");
             entity.Property(e => e.Tipo)
-                .HasColumnType("enum('furgoneta','moto','camion')")
+                .HasColumnType("enum('furgoneta','moto','camion','monovolumen')")
                 .HasColumnName("tipo");
+            entity.Property(e => e.IdAlmacen).HasColumnName("id_almacen");
+
+            entity.HasOne(d => d.IdAlmacenNavigation).WithMany(p => p.Vehiculo)
+                .HasForeignKey(d => d.IdAlmacen)
+                .HasConstraintName("fk_vehiculo_almacen");
         });
 
         OnModelCreatingPartial(modelBuilder);

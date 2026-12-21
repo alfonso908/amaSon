@@ -100,12 +100,15 @@ public sealed class ServicioAutenticacion(
     }
 
     /// <summary>Cierra la sesión en este dispositivo: su token de refresco deja de valer.</summary>
-    public async Task CerrarSesionAsync(PeticionRefresh p, CancellationToken ct = default)
+    /// <summary>Devuelve de quién era la sesión, para la caja negra: al salir puede que ya no tenga un token de acceso válido.</summary>
+    public async Task<int?> CerrarSesionAsync(PeticionRefresh p, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(p.TokenRefresh)) return;
+        if (string.IsNullOrWhiteSpace(p.TokenRefresh)) return null;
         var hash = ServicioTokens.Hash(p.TokenRefresh);
-        await bd.TokenUsuario.Where(t => t.TokenHash == hash && t.Tipo == "refresco")
-            .ExecuteUpdateAsync(t => t.SetProperty(x => x.Revocado, true), ct);
+        var sesion = bd.TokenUsuario.Where(t => t.TokenHash == hash && t.Tipo == "refresco");
+        var id = await sesion.Select(t => (int?)t.IdUsuario).FirstOrDefaultAsync(ct);
+        await sesion.ExecuteUpdateAsync(t => t.SetProperty(x => x.Revocado, true), ct);
+        return id;
     }
 
     public async Task<PerfilUsuario> PerfilAsync(int idUsuario, CancellationToken ct = default)

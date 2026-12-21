@@ -19,7 +19,10 @@ public sealed record EmpleadoFicha(EmpleadoVista Empleado, List<PermisoEmpleado>
 /// <summary>Datos personales del trabajador que se pueden corregir. La cuenta amaSón y el rol no cambian aquí.</summary>
 public sealed record DatosEmpleado(string? Nombre, string? Apellidos, string? Dni, string? Telefono, string? Puesto, string? NombreUsuario);
 
-public sealed record RolOpcion(int Id, string Nombre, string Departamento);
+/// <param name="Propio">Creado por la oficina: se puede borrar si no lo tiene nadie.</param>
+public sealed record RolOpcion(int Id, string Nombre, string Departamento, bool Propio, int Personas, int Permisos);
+
+public sealed record PeticionRol(string? Nombre, string? Descripcion, int? IdDepartamento, List<NivelEmpleado>? Permisos);
 
 public sealed record PeticionEmpleado(
     string? Nombre, string? Apellidos, string? Dni, string? Telefono, string? Cuenta, string? NombreUsuario,
@@ -42,7 +45,49 @@ public sealed class ServicioEmpleados(AmasonContext bd, IPasswordHasher<Usuario>
 
     public Task<List<RolOpcion>> RolesAsync(CancellationToken ct = default) =>
         bd.Rol.AsNoTracking().Where(r => !RolesNoEmpleado.Contains(r.IdRol) && r.IdDepartamento != null).OrderBy(r => r.Nombre)
-            .Select(r => new RolOpcion(r.IdRol, r.Nombre, r.IdDepartamentoNavigation!.Nombre)).ToListAsync(ct);
+            .Select(r => new RolOpcion(r.IdRol, r.Nombre, r.IdDepartamentoNavigation!.Nombre, !r.EsDeSistema, r.Usuario.Count, r.RolPermiso.Count)).ToListAsync(ct);
+
+    public Task<List<DepartamentoOpcionOficina>> DepartamentosAsync(CancellationToken ct = default) =>
+        bd.Departamento.AsNoTracking().OrderBy(d => d.Nombre).Select(d => new DepartamentoOpcionOficina(d.IdDepartamento, d.Nombre)).ToListAsync(ct);
+
+    public Task<List<PermisoEmpleado>> CatalogoPermisosAsync(CancellationToken ct = default) =>
+        bd.Permiso.AsNoTracking().OrderBy(p => p.Modulo).ThenBy(p => p.Codigo)
+            .Select(p => new PermisoEmpleado(p.Codigo, p.Modulo, p.Descripcion, null, null)).ToListAsync(ct);
+
+    public async Task<int> CrearRolAsync(PeticionRol p, CancellationToken ct = default)
+    {
+        var nombre = ServicioFichas.Texto(p.Nombre, 50, "el nombre del rol", obligatorio: true)!;
+        var descripcion = ServicioFichas.Texto(p.Descripcion, 255, "la descripción");
+        if (!await bd.Departamento.AnyAsync(d => d.IdDepartamento == p.IdDepartamento, ct)) throw new ExcepcionNegocio(400, "Elige el departamento del rol.");
+        var (pedidos, ids) = await ComprobarPermisosAsync(p.Permisos, ct);
+        if (pedidos.Count == 0) throw new ExcepcionNegocio(400, "Elige al menos un permiso para el rol.");
+        if (await bd.Rol.AnyAsync(r => r.Nombre == nombre, ct)) throw new ExcepcionNegocio(409, "Ya hay un rol con ese nombre.");
+        var rol = new Rol { Nombre = nombre, Descripcion = descripcion, IdDepartamento = p.IdDepartamento };
+        foreach (var x in pedidos) rol.RolPermiso.Add(new RolPermiso { IdPermiso = ids[x.Codigo], Nivel = x.Nivel! });
+        bd.Rol.Add(rol);
+        await bd.SaveChangesAsync(ct);
+        return rol.IdRol;
+    }
+
+    public async Task BorrarRolAsync(int id, CancellationToken ct = default)
+    {
+        var rol = await bd.Rol.Include(r => r.RolPermiso).FirstOrDefaultAsync(r => r.IdRol == id, ct) ?? throw new ExcepcionNegocio(404, "No existe ese rol.");
+        if (rol.EsDeSistema) throw new ExcepcionNegocio(409, "Los roles de la aplicación no se pueden borrar.");
+        if (await bd.Usuario.AnyAsync(u => u.IdRol == id, ct)) throw new ExcepcionNegocio(409, "Hay personas con este rol y no se puede borrar.");
+        bd.RolPermiso.RemoveRange(rol.RolPermiso);
+        bd.Rol.Remove(rol);
+        await bd.SaveChangesAsync(ct);
+    }
+
+    private async Task<(List<NivelEmpleado> Pedidos, Dictionary<string, int> Ids)> ComprobarPermisosAsync(List<NivelEmpleado>? lista, CancellationToken ct)
+    {
+        var pedidos = (lista ?? []).Where(x => x.Nivel is not null).ToList();
+        if (pedidos.Any(x => !Niveles.Contains(x.Nivel))) throw new ExcepcionNegocio(400, "Nivel de permiso no válido.");
+        var codigos = pedidos.Select(x => x.Codigo).ToList();
+        if (codigos.Distinct().Count() != codigos.Count) throw new ExcepcionNegocio(400, "Hay un permiso repetido.");
+        var ids = await bd.Permiso.Where(x => codigos.Contains(x.Codigo)).ToDictionaryAsync(x => x.Codigo, x => x.IdPermiso, ct);
+        return ids.Count == codigos.Count ? (pedidos, ids) : throw new ExcepcionNegocio(400, "Hay un permiso que no existe.");
+    }
 
     public Task<List<EmpleadoVista>> ListarAsync(string? buscar, CancellationToken ct = default)
     {
@@ -149,11 +194,7 @@ public sealed class ServicioEmpleados(AmasonContext bd, IPasswordHasher<Usuario>
     public async Task GuardarPermisosAsync(int yo, int id, PeticionPermisos p, CancellationToken ct = default)
     {
         await EmpleadoAsync(yo, id, ct);
-        var pedidos = (p.Permisos ?? []).Where(x => x.Nivel is not null).ToList();
-        if (pedidos.Any(x => !Niveles.Contains(x.Nivel))) throw new ExcepcionNegocio(400, "Nivel de permiso no válido.");
-        var codigos = pedidos.Select(x => x.Codigo).ToList();
-        var permisos = await bd.Permiso.Where(x => codigos.Contains(x.Codigo)).ToDictionaryAsync(x => x.Codigo, x => x.IdPermiso, ct);
-        if (permisos.Count != codigos.Distinct().Count()) throw new ExcepcionNegocio(400, "Hay un permiso que no existe.");
+        var (pedidos, permisos) = await ComprobarPermisosAsync(p.Permisos, ct);
 
         await using var tx = bd.Database.CurrentTransaction is null ? await bd.Database.BeginTransactionAsync(ct) : null;
         await BorrarPermisosAsync(id, ct);

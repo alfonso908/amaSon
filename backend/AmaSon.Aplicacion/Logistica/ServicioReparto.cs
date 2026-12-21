@@ -1,10 +1,12 @@
 using AmaSon.Aplicacion.Comun;
+using AmaSon.Aplicacion.Correo;
 using AmaSon.Dominio.Entidades;
 using AmaSon.Infraestructura.Correo;
 using AmaSon.Infraestructura.Datos;
 using AmaSon.Infraestructura.Geo;
 using AmaSon.Infraestructura.Historicos;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace AmaSon.Aplicacion.Logistica;
 
@@ -30,7 +32,11 @@ public sealed record ResultadoEscaneo(int Id, string Numero, string EstadoAnteri
 /// <param name="Firma">Imagen PNG de la firma en pantalla, como data URL (data:image/png;base64,...).</param>
 public sealed record PeticionEntrega(string? Codigo, string? Dni, string? Firma);
 
-public sealed record PeticionIncidencia(string? Tipo, string? Descripcion);
+/// <param name="Foto">Justificante opcional, PNG o JPG como data URL.</param>
+public sealed record PeticionIncidencia(string? Tipo, string? Descripcion, string? Foto = null);
+
+/// <param name="Avisada">Si el correo a Logística ha salido. La incidencia queda registrada igual.</param>
+public sealed record ResultadoIncidencia(int Id, bool Avisada);
 
 /// <param name="SinCargar">Paquetes que siguen en el almacén porque no se han escaneado al cargar.</param>
 public sealed record ResultadoInicio(List<string> SinCargar);
@@ -42,9 +48,11 @@ public sealed record ResultadoFin(List<string> SinEntregar, int DevolucionesReci
 /// El repartidor trabaja con su ruta de hoy, y antes con las atrasadas: las de otro día en las que queda algo por hacer. Cada escaneo del QR registra un evento de seguimiento
 /// (los triggers cambian el estado del paquete y comprueban que el cambio es posible).
 /// </summary>
-public sealed class ServicioReparto(AmasonContext bd, ServicioMapa mapa, AlmacenAdjuntos almacen, AvisoPuntoRecogida aviso, TrazadoCalles calles, HistoricoRutas historico)
+public sealed class ServicioReparto(AmasonContext bd, ServicioMapa mapa, AlmacenAdjuntos almacen, AvisoPuntoRecogida aviso, TrazadoCalles calles, HistoricoRutas historico,
+    ServicioCorreo correo, DireccionWeb web, ILogger<ServicioReparto> log)
 {
     public const int MaxBytesFirma = 300 * 1024;
+    public const int MaxBytesFoto = 8 * 1024 * 1024;
     private static readonly string[] TiposIncidencia = ["ausente", "direccion_incorrecta", "rechazado", "danado", "perdido", "otro"];
     private static readonly byte[] CabeceraPng = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
@@ -54,6 +62,7 @@ public sealed class ServicioReparto(AmasonContext bd, ServicioMapa mapa, Almacen
         var ruta = await bd.Ruta.AsNoTracking().AsSplitQuery()
             .Include(r => r.IdVehiculoNavigation)
             .Include(r => r.Paquete).ThenInclude(p => p.IdPuntoNavigation)
+            .Include(r => r.Paquete).ThenInclude(p => p.IdPuntoOrigenNavigation)
             .Include(r => r.Paquete).ThenInclude(p => p.IdEmpresaNavigation)
             .Include(r => r.Devolucion).ThenInclude(d => d.IdPaqueteNavigation)
             .Include(r => r.Devolucion).ThenInclude(d => d.IdPuntoNavigation)
@@ -85,7 +94,7 @@ public sealed class ServicioReparto(AmasonContext bd, ServicioMapa mapa, Almacen
             .Concat(ruta.Paquete.Where(p => p.OrdenRecogida is not null).Select(p => (OrdenRuta: p.OrdenRecogida, P: Punto(p.OrdenRecogida), Parada: new ParadaReparto(
                 TipoParada.Recogida, p.IdPaquete, p.OrdenRecogida!.Value, p.NumeroSeguimiento, ServicioRutas.EstadoRecogida(p), "recogida",
                 ServicioRutas.QuienLoDa(p), $"{p.DireccionOrigen}, {p.CpOrigen}", p.NombreOrigen is null ? p.IdEmpresaNavigation.Telefono : p.TelefonoOrigen,
-                null, null, null, null, p.FranjaRecogida))))
+                p.IdPuntoOrigenNavigation?.NombreComercial, null, null, null, p.FranjaRecogida))))
             .OrderBy(x => x.OrdenRuta ?? short.MaxValue)
             .Select(x => x.Parada with { Latitud = x.P?.Item1, Longitud = x.P?.Item2 })
             .ToList();
@@ -191,19 +200,65 @@ public sealed class ServicioReparto(AmasonContext bd, ServicioMapa mapa, Almacen
     }
 
     /// <summary>No se ha podido entregar (ausente, dirección mal...): avisa a logística. El paquete sigue en la ruta.</summary>
-    public async Task IncidenciaAsync(int idPaquete, PeticionIncidencia p, int yo, CancellationToken ct = default)
+    public async Task<ResultadoIncidencia> IncidenciaAsync(int idPaquete, PeticionIncidencia p, int yo, CancellationToken ct = default)
     {
         var paquete = await MiPaqueteEnCursoAsync(idPaquete, yo, ct);
         if (p.Tipo is null || !TiposIncidencia.Contains(p.Tipo)) throw new ExcepcionNegocio(400, "Elige qué ha pasado.");
         var descripcion = Validaciones.Limpio(p.Descripcion);
         if (descripcion?.Length > 255) throw new ExcepcionNegocio(400, "La descripción puede tener como mucho 255 caracteres.");
+        var foto = string.IsNullOrEmpty(p.Foto) ? ((byte[] Contenido, string Extension)?)null : LeerFoto(p.Foto);
         var posicion = await UltimaPosicionAsync(paquete.IdRuta, ct);
-        bd.IncidenciaPaquete.Add(new IncidenciaPaquete
+        var numero = paquete.NumeroSeguimiento;
+        var incidencia = new IncidenciaPaquete
         {
             IdPaquete = idPaquete, Tipo = p.Tipo, Descripcion = descripcion, Fecha = DateTime.Now, IdUsuario = yo,
             Latitud = posicion?.Latitud, Longitud = posicion?.Longitud,
-        });
-        await bd.SaveChangesAsync(ct);
+            FotoUrl = foto is { } f ? await almacen.GuardarAsync(new MemoryStream(f.Contenido), numero + f.Extension, ct, "incidencias") : null,
+        };
+        bd.IncidenciaPaquete.Add(incidencia);
+        try { await bd.SaveChangesAsync(ct); }
+        catch when (incidencia.FotoUrl is not null)
+        {
+            await almacen.BorrarAsync(incidencia.FotoUrl, CancellationToken.None);
+            throw;
+        }
+        return new ResultadoIncidencia(incidencia.IdIncidenciaPaquete, await AvisarLogisticaAsync(numero, incidencia, yo, ct));
+    }
+
+    /// <summary>Correo interno a las cuentas de Logística, con el enlace a la foto. Si falla, la incidencia ya está guardada y su alerta también.</summary>
+    private async Task<bool> AvisarLogisticaAsync(string numero, IncidenciaPaquete i, int yo, CancellationToken ct)
+    {
+        try
+        {
+            var quienes = await bd.Empleado.Where(e => e.IdUsuario != yo && e.IdUsuarioNavigation.Activo != false && e.IdUsuarioNavigation.TipoEmail == "corporativo"
+                    && bd.Configuracion.Any(c => c.Clave == "departamento_alertas_reparto" && c.Valor == e.IdDepartamentoNavigation.Nombre))
+                .Select(e => e.IdUsuario).ToListAsync(ct);
+            if (quienes.Count == 0) return false;
+            await correo.AvisarDentroAsync(yo, quienes, $"Entrega fallida: {numero}",
+                $"El paquete {numero} no se ha podido entregar.\n\nMotivo: {i.Tipo.Replace('_', ' ')}\nNota: {i.Descripcion ?? "sin nota"}\nFecha: {i.Fecha:dd/MM/yyyy HH:mm}\n\n"
+                + (i.FotoUrl is null ? "Sin foto. Detalle del paquete:" : "Foto del justificante:")
+                + $"\n{web.Base}/logistica/pruebas-entrega?numero={numero}", ct);
+            return true;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            log.LogWarning(e, "La incidencia {Id} está guardada, pero no se ha podido avisar por correo", i.IdIncidenciaPaquete);
+            return false;
+        }
+    }
+
+    /// <summary>Por el contenido, no por lo que diga: un JPG o un PNG de verdad.</summary>
+    public static (byte[] Contenido, string Extension) LeerFoto(string dataUrl)
+    {
+        var coma = dataUrl.IndexOf(";base64,", StringComparison.Ordinal);
+        var bytes = new byte[dataUrl.Length];
+        if (coma < 0 || !dataUrl.StartsWith("data:image/", StringComparison.Ordinal) || !Convert.TryFromBase64String(dataUrl[(coma + 8)..], bytes, out var n))
+            throw new ExcepcionNegocio(400, "La foto no se ha podido leer. Hazla otra vez.");
+        if (n > MaxBytesFoto) throw new ExcepcionNegocio(400, "La foto puede tener como mucho 8 MB.");
+        var foto = bytes[..n];
+        foreach (var ext in new[] { ".jpg", ".png" })
+            if (Ficheros.EsLoQueDice(ext, new MemoryStream(foto))) return (foto, ext);
+        throw new ExcepcionNegocio(400, "La foto tiene que ser JPG o PNG.");
     }
 
     /// <summary>Recoge una devolución de su ruta en marcha. Llega al almacén al terminar la ruta.</summary>

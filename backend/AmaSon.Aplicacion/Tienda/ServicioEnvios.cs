@@ -24,10 +24,12 @@ public sealed record ExtremoEnvio(string? Nombre, string? Telefono, string? Dire
 
 /// <param name="Contenido">carta, regalo u otro. Una carta va con las tarifas de carta; lo demás, con las de paquete.</param>
 /// <param name="FechaRecogida">Con la franja (manana o tarde), si quiere que pasemos a recogerlo. Sin ellas, lo lleva al almacén.</param>
+/// <param name="IdPuntoOrigen">Si lo deja en un punto: la dirección de origen es la del punto y de allí lo recogemos nosotros.</param>
+/// <param name="IdPuntoDestino">Si se recoge en un punto en vez de llevarlo a una dirección.</param>
 /// <param name="ACuenta">Cargarlo a la cuenta de la empresa en vez de pagarlo ahora con tarjeta.</param>
 public sealed record PeticionEnvio(
     string? Contenido, int? IdTarifa, decimal? PesoKg, ExtremoEnvio? Origen, ExtremoEnvio? Destino, string? EmailDestino,
-    DateOnly? FechaRecogida, string? FranjaRecogida, bool ACuenta = false);
+    DateOnly? FechaRecogida, string? FranjaRecogida, bool ACuenta = false, int? IdPuntoOrigen = null, int? IdPuntoDestino = null);
 
 /// <summary>
 /// Envíos que contrata un cliente desde la web: cartas, regalos u otros. Es un pedido de tipo "envio" con su paquete y un
@@ -86,12 +88,16 @@ public sealed class ServicioEnvios(AmasonContext bd, ServicioPedidos pedidos)
             throw new ExcepcionNegocio(400, "Escribe el peso en kg, con dos decimales como mucho.");
         if (p.PesoKg > tarifa.PesoMaxKg)
             throw new ExcepcionNegocio(400, $"Ese tamaño admite hasta {tarifa.PesoMaxKg.ToString("0.##", CultureInfo.GetCultureInfo("es-ES"))} kg. Elige uno mayor.");
-        var origen = Comprobar(p.Origen, "de quien lo envía");
-        var destino = Comprobar(p.Destino, "de quien lo recibe");
+        if (p.IdPuntoOrigen is { } mismo && mismo == p.IdPuntoDestino) throw new ExcepcionNegocio(400, "El punto de origen y el de destino tienen que ser distintos.");
+        var origen = Comprobar(await EnPuntoAsync(p.Origen, p.IdPuntoOrigen, ct), "de quien lo envía");
+        var destino = Comprobar(await EnPuntoAsync(p.Destino, p.IdPuntoDestino, ct), "de quien lo recibe");
         var email = Validaciones.Limpio(p.EmailDestino);
         if (email is not null && !Validaciones.EsEmail(email)) throw new ExcepcionNegocio(400, "El correo de quien lo recibe no es válido.");
 
         var recoger = HayRecogida(p.FechaRecogida, p.FranjaRecogida);
+        if (recoger && p.IdPuntoOrigen is not null) throw new ExcepcionNegocio(400, "Si lo dejas en un punto, no pasamos a recogerlo a tu dirección.");
+        // De un punto lo recoge la ruta del día siguiente, sin coste
+        var (dia, franja) = p.IdPuntoOrigen is null ? (p.FechaRecogida, p.FranjaRecogida) : (Hoy.AddDays(1), "manana");
 
         var precio = tarifa.Precio + (recoger ? await AjusteAsync("coste_recogida", 0, ct) : 0);
         var impuestos = Math.Round(precio * await AjusteAsync("iva_general", 21, ct) / 100, 2, MidpointRounding.AwayFromZero);
@@ -111,12 +117,13 @@ public sealed class ServicioEnvios(AmasonContext bd, ServicioPedidos pedidos)
             NumeroSeguimiento = await pedidos.NuevoNumeroSeguimientoAsync(ct), CodigoQr = Guid.NewGuid().ToString(),
             CodigoRecogida = RandomNumberGenerator.GetInt32(0, 10000).ToString("D4"),
             IdEmpresa = await EmpresaClienteAsync(cliente.IdCliente, ct),
-            IdCliente = cliente.IdCliente, IdPedido = pedido.IdPedido, IdTarifa = tarifa.IdTarifa, TipoEntrega = "domicilio",
+            IdCliente = cliente.IdCliente, IdPedido = pedido.IdPedido, IdTarifa = tarifa.IdTarifa,
+            TipoEntrega = p.IdPuntoDestino is null ? "domicilio" : "punto_recogida", IdPunto = p.IdPuntoDestino, IdPuntoOrigen = p.IdPuntoOrigen,
             Contenido = p.Contenido, PesoKg = p.PesoKg.Value, Estado = "en_preparacion",
             NombreOrigen = origen.Nombre, TelefonoOrigen = origen.Telefono, DireccionOrigen = origen.Calle, CpOrigen = origen.Cp,
             NombreDestinatario = destino.Nombre, TelefonoDestino = destino.Telefono, DireccionDestino = destino.Calle, CpDestino = destino.Cp,
-            EmailDestinatario = email, FechaRecogida = p.FechaRecogida, FranjaRecogida = p.FranjaRecogida,
-            FechaEstimada = (p.FechaRecogida ?? Hoy).ToDateTime(TimeOnly.MinValue).AddDays(diasEntrega),
+            EmailDestinatario = email, FechaRecogida = dia, FranjaRecogida = franja,
+            FechaEstimada = (dia ?? Hoy).ToDateTime(TimeOnly.MinValue).AddDays(diasEntrega),
         });
         var pago = new Pago
         {
@@ -133,6 +140,15 @@ public sealed class ServicioEnvios(AmasonContext bd, ServicioPedidos pedidos)
         var formulario = p.ACuenta ? null : await pedidos.IniciarPagoAsync(pago, pedido.IdPedido, ct);
         if (transaccion is not null) await transaccion.CommitAsync(ct);
         return new PedidoCreado(pedido.IdPedido, formulario);
+    }
+
+    /// <summary>Quién es y la dirección del punto elegido, si lo hay. Nunca se usa la dirección que mande la web para un punto.</summary>
+    private async Task<ExtremoEnvio?> EnPuntoAsync(ExtremoEnvio? e, int? idPunto, CancellationToken ct)
+    {
+        if (idPunto is null) return e;
+        var punto = await bd.PuntoColaborador.AsNoTracking().FirstOrDefaultAsync(x => x.IdUsuario == idPunto && x.Estado == "aprobada" && x.Activo != false, ct)
+                    ?? throw new ExcepcionNegocio(400, "Ese punto ya no está disponible. Elige otro.");
+        return new ExtremoEnvio(e?.Nombre, e?.Telefono, punto.Direccion, punto.Ciudad, punto.CodigoPostal);
     }
 
     /// <summary>Nombre, teléfono y dirección, ya comprobados. La calle lleva la ciudad, como en el resto de paquetes.</summary>

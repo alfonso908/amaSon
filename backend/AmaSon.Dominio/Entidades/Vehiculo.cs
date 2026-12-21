@@ -17,6 +17,11 @@ public partial class Vehiculo
 
     public string Estado { get; set; } = null!;
 
+    /// <summary>Su base. Null: todavía sin asignar.</summary>
+    public int? IdAlmacen { get; set; }
+
+    public virtual Almacen? IdAlmacenNavigation { get; set; }
+
     public virtual ICollection<MantenimientoVehiculo> MantenimientoVehiculo { get; set; } = new List<MantenimientoVehiculo>();
 
     public virtual ICollection<PosicionVehiculo> PosicionVehiculo { get; set; } = new List<PosicionVehiculo>();
