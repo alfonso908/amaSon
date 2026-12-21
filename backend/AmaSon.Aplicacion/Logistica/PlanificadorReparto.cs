@@ -443,8 +443,23 @@ public static class PlanificadorReparto
             var aqui = -1;
             while (quedan.Count > 0)
             {
-                var siguiente = quedan.Where(i => !EsEntregaConRecogida(i) || !quedan.Contains(pareja[i]))
-                    .OrderBy(i => franja[i]).ThenBy(i => D(aqui, i)).ThenBy(i => i).First();
+                var siguiente = -1;
+                var mejorFranja = int.MaxValue;
+                var mejorDistancia = double.PositiveInfinity;
+                foreach (var i in quedan)
+                {
+                    if (franja[i] > mejorFranja || (EsEntregaConRecogida(i) && quedan.Contains(pareja[i])))
+                        continue;
+
+                    var distancia = D(aqui, i);
+                    if (franja[i] == mejorFranja && (distancia > mejorDistancia || (distancia == mejorDistancia && i > siguiente)))
+                        continue;
+
+                    siguiente = i;
+                    mejorFranja = franja[i];
+                    mejorDistancia = distancia;
+                }
+                if (siguiente < 0) throw new InvalidOperationException("No hay una parada disponible para continuar la ruta.");
                 orden.Add(siguiente);
                 quedan.Remove(siguiente);
                 aqui = siguiente;
@@ -457,6 +472,7 @@ public static class PlanificadorReparto
         {
             var n = s.Count;
             if (n < 2) return;
+            var dentro = s.Any(i => pareja[i] >= 0) ? new HashSet<int>() : null;
             int En(int i) => i < 0 || i >= n ? -1 : s[i];
             for (var vuelta = 0; vuelta < 50; vuelta++)
             {
@@ -466,7 +482,7 @@ public static class PlanificadorReparto
                     for (var j = i + 1; j < n; j++)
                     {
                         var ahorro = D(En(i - 1), s[i]) + D(s[j], En(j + 1)) - D(En(i - 1), s[j]) - D(s[i], En(j + 1));
-                        if (ahorro > 1e-9 && SeLePuedeDarLaVuelta(s, i, j))
+                        if (ahorro > 1e-9 && SeLePuedeDarLaVuelta(s, i, j, dentro))
                         {
                             s.Reverse(i, j - i + 1);
                             mejora = true;
@@ -494,13 +510,19 @@ public static class PlanificadorReparto
         }
 
         /// <summary>Solo un tramo de la misma franja y que no tenga dentro a la vez una recogida y su entrega.</summary>
-        private bool SeLePuedeDarLaVuelta(List<int> s, int i, int j)
+        private bool SeLePuedeDarLaVuelta(List<int> s, int i, int j, HashSet<int>? dentro)
         {
-            var dentro = new HashSet<int>();
+            // El orden por franja se conserva en todos los movimientos, así que basta mirar los extremos.
+            if (franja[s[i]] != franja[s[j]]) return false;
+            if (dentro is null) return true;
+
+            dentro.Clear();
             for (var k = i; k <= j; k++)
             {
-                if (franja[s[k]] != franja[s[i]] || (pareja[s[k]] >= 0 && dentro.Contains(pareja[s[k]]))) return false;
-                dentro.Add(s[k]);
+                var parada = s[k];
+                if (pareja[parada] < 0) continue;
+                if (dentro.Contains(pareja[parada])) return false;
+                dentro.Add(parada);
             }
             return true;
         }
