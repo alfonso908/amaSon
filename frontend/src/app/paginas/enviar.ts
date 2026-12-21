@@ -5,7 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { mensajeDeError } from '../core/errores';
-import { FormularioRedsys } from '../core/modelos';
+import { FormularioRedsys, PuntoRecogida } from '../core/modelos';
 import { T, t } from '../core/textos';
 import { codigoPostal, correo, fecha, numero, obligatorio, revisar, telefono } from '../core/validar';
 import { Aviso } from '../ui/aviso';
@@ -84,7 +84,12 @@ export function precioEnvio(tarifa: number, recogida: number, iva: number): { ba
 
               <fieldset class="paso">
                 <legend>{{ 'enviar.origen' | t }}</legend>
-                @if (o.direcciones.length > 1) {
+                <div class="campo"><label for="o-punto">{{ 'enviar.desde' | t }}</label>
+                  <select id="o-punto" name="opunto" [(ngModel)]="puntoOrigen">
+                    <option [ngValue]="null">{{ 'enviar.desde.direccion' | t }}</option>
+                    @for (p of puntos(); track p.id) { <option [ngValue]="p.id">{{ 'enviar.punto' | t: { nombre: p.nombre, direccion: p.direccion, ciudad: p.ciudad } }}</option> }
+                  </select></div>
+                @if (puntoOrigen === null && o.direcciones.length > 1) {
                   <div class="campo"><label for="e-guardada">{{ 'enviar.guardada' | t }}</label>
                     <select id="e-guardada" name="guardada" [ngModel]="guardada" (ngModelChange)="usarDireccion($event)">
                       @for (d of o.direcciones; track d.id) {<option [ngValue]="d.id">{{ d.direccion }}, {{ d.codigoPostal }} {{ d.ciudad }}</option>}
@@ -94,24 +99,33 @@ export function precioEnvio(tarifa: number, recogida: number, iva: number): { ba
                   <div class="campo"><label for="o-nombre">{{ 'perfil.nombre' | t }}</label><input id="o-nombre" name="onombre" maxlength="150" autocomplete="name" [(ngModel)]="origen.nombre" campoError="o-nombre" [errores]="errores" /></div>
                   <div class="campo"><label for="o-tel">{{ 'contacto.telefono' | t }}</label><input id="o-tel" name="otel" type="tel" maxlength="20" autocomplete="tel" [(ngModel)]="origen.telefono" campoError="o-telefono" [errores]="errores" /></div>
                 </div>
+                @if (puntoOrigen === null) {
                 <div class="campo"><label for="o-dir">{{ 'seguimiento.direccion' | t }}</label><input id="o-dir" name="odir" maxlength="150" autocomplete="street-address" [(ngModel)]="origen.direccion" campoError="o-direccion" [errores]="errores" /></div>
                 <div class="formulario__fila">
                   <div class="campo"><label for="o-ciudad">{{ 'campo.ciudad' | t }}</label><input id="o-ciudad" name="ociudad" maxlength="100" autocomplete="address-level2" [(ngModel)]="origen.ciudad" campoError="o-ciudad" [errores]="errores" /></div>
                   <div class="campo"><label for="o-cp">{{ 'campo.codigo_postal' | t }}</label><input id="o-cp" name="ocp" maxlength="5" inputmode="numeric" autocomplete="postal-code" [(ngModel)]="origen.codigoPostal" campoError="o-codigoPostal" [errores]="errores" /></div>
                 </div>
+                }
               </fieldset>
 
               <fieldset class="paso">
                 <legend>{{ 'enviar.destino' | t }}</legend>
+                <div class="campo"><label for="d-punto">{{ 'enviar.hasta' | t }}</label>
+                  <select id="d-punto" name="dpunto" [(ngModel)]="puntoDestino" campoError="d-punto" [errores]="errores">
+                    <option [ngValue]="null">{{ 'enviar.hasta.direccion' | t }}</option>
+                    @for (p of puntos(); track p.id) { <option [ngValue]="p.id">{{ 'enviar.punto' | t: { nombre: p.nombre, direccion: p.direccion, ciudad: p.ciudad } }}</option> }
+                  </select></div>
                 <div class="formulario__fila">
                   <div class="campo"><label for="d-nombre">{{ 'perfil.nombre' | t }}</label><input id="d-nombre" name="dnombre" maxlength="150" autocomplete="off" [(ngModel)]="destino.nombre" campoError="d-nombre" [errores]="errores" /></div>
                   <div class="campo"><label for="d-tel">{{ 'contacto.telefono' | t }}</label><input id="d-tel" name="dtel" type="tel" maxlength="20" autocomplete="off" [(ngModel)]="destino.telefono" campoError="d-telefono" [errores]="errores" /></div>
                 </div>
+                @if (puntoDestino === null) {
                 <div class="campo"><label for="d-dir">{{ 'seguimiento.direccion' | t }}</label><input id="d-dir" name="ddir" maxlength="150" autocomplete="off" [(ngModel)]="destino.direccion" campoError="d-direccion" [errores]="errores" /></div>
                 <div class="formulario__fila">
                   <div class="campo"><label for="d-ciudad">{{ 'campo.ciudad' | t }}</label><input id="d-ciudad" name="dciudad" maxlength="100" autocomplete="off" [(ngModel)]="destino.ciudad" campoError="d-ciudad" [errores]="errores" /></div>
                   <div class="campo"><label for="d-cp">{{ 'campo.codigo_postal' | t }}</label><input id="d-cp" name="dcp" maxlength="5" inputmode="numeric" autocomplete="off" [(ngModel)]="destino.codigoPostal" campoError="d-codigoPostal" [errores]="errores" /></div>
                 </div>
+                }
                 <div class="campo"><label for="d-email">{{ 'perfil.correo' | t }} <span class="secundario">{{ 'comun.campo.opcional' | t }}</span></label>
                   <input id="d-email" name="demail" type="email" maxlength="150" autocomplete="off" aria-describedby="d-email-ayuda" [(ngModel)]="email" campoError="email" [errores]="errores" />
                   <span id="d-email-ayuda" class="pequeno secundario">{{ 'enviar.email.ayuda' | t }}</span></div>
@@ -119,6 +133,9 @@ export function precioEnvio(tarifa: number, recogida: number, iva: number): { ba
 
               <fieldset class="paso">
                 <legend>{{ 'enviar.como' | t }}</legend>
+                @if (puntoOrigen !== null) {
+                  <p>{{ 'enviar.en_punto' | t }}</p>
+                } @else {
                 <div class="opciones">
                   <label class="opcion opcion--bloque"><input type="radio" name="recoger" [value]="true" [(ngModel)]="recoger" />
                     <span><strong>{{ 'enviar.recoger' | t }}</strong><br /><span class="pequeno secundario">{{ (o.costeRecogida ? 'enviar.recoger.coste' : 'enviar.recoger.gratis') | t: { precio: (o.costeRecogida | currency) ?? '' } }}</span></span></label>
@@ -136,6 +153,7 @@ export function precioEnvio(tarifa: number, recogida: number, iva: number): { ba
                         <option value="manana">{{ 'enviar.franja.manana' | t }}</option><option value="tarde">{{ 'enviar.franja.tarde' | t }}</option>
                       </select></div>
                   </div>
+                }
                 }
               </fieldset>
 
@@ -157,7 +175,7 @@ export function precioEnvio(tarifa: number, recogida: number, iva: number): { ba
                 @let p = precio();
                 <dl class="importes">
                   <div><dt>{{ 'enviar.contenido.' + contenido | t }}, {{ x.tamano }}</dt><dd>{{ x.precio | currency }}</dd></div>
-                  @if (recoger) {<div><dt>{{ 'enviar.recogida' | t }}</dt><dd>{{ o.costeRecogida | currency }}</dd></div>}
+                  @if (seRecoge()) {<div><dt>{{ 'enviar.recogida' | t }}</dt><dd>{{ o.costeRecogida | currency }}</dd></div>}
                   <div><dt>{{ 'carrito.iva' | t }}</dt><dd>{{ p.iva | currency }}</dd></div>
                   <div class="total"><dt>{{ 'carrito.total' | t }}</dt><dd>{{ p.total | currency }}</dd></div>
                 </dl>
@@ -219,6 +237,9 @@ export class Enviar {
   protected destino = extremo();
   protected email = '';
   protected recoger: boolean | null = null;
+  protected readonly puntos = signal<PuntoRecogida[]>([]);
+  protected puntoOrigen: number | null = null;
+  protected puntoDestino: number | null = null;
   protected dia = '';
   protected franja: '' | 'manana' | 'tarde' = '';
   protected aCuenta = false;
@@ -231,7 +252,10 @@ export class Enviar {
     this.cargando.set(true);
     this.error.set(null);
     try {
-      const o = await firstValueFrom(this.http.get<OpcionesEnvio>('/api/tienda/envios/opciones'));
+      const [o, puntos] = await Promise.all([
+        firstValueFrom(this.http.get<OpcionesEnvio>('/api/tienda/envios/opciones')), firstValueFrom(this.http.get<PuntoRecogida[]>('/api/publico/puntos')),
+      ]);
+      this.puntos.set(puntos);
       this.opciones.set(o);
       this.origen.nombre ||= o.nombre;
       this.origen.telefono ||= o.telefono ?? '';
@@ -253,9 +277,14 @@ export class Enviar {
     return this.tarifas().find((x) => x.id === this.idTarifa) ?? null;
   }
 
+  /** Si pasamos a por él a su dirección. Lo que se deja en un punto no lleva recogida. */
+  protected seRecoge(): boolean {
+    return this.puntoOrigen === null && this.recoger === true;
+  }
+
   protected precio() {
     const o = this.opciones()!;
-    return precioEnvio(this.tarifa()?.precio ?? 0, this.recoger ? o.costeRecogida : 0, o.ivaPorcentaje);
+    return precioEnvio(this.tarifa()?.precio ?? 0, this.seRecoge() ? o.costeRecogida : 0, o.ivaPorcentaje);
   }
 
   protected cambiarContenido(): void {
@@ -270,9 +299,10 @@ export class Enviar {
     for (const campo of ['direccion', 'ciudad', 'codigoPostal']) this.errores.quitar('o-' + campo);
   }
 
-  private revisarExtremo(prefijo: string, e: ReturnType<typeof extremo>): Record<string, string | null> {
-    return {
-      [prefijo + 'nombre']: revisar(e.nombre, obligatorio), [prefijo + 'telefono']: revisar(e.telefono, obligatorio, telefono),
+  private revisarExtremo(prefijo: string, e: ReturnType<typeof extremo>, enPunto: boolean): Record<string, string | null> {
+    const quien = { [prefijo + 'nombre']: revisar(e.nombre, obligatorio), [prefijo + 'telefono']: revisar(e.telefono, obligatorio, telefono) };
+    return enPunto ? quien : {
+      ...quien,
       [prefijo + 'direccion']: revisar(e.direccion, obligatorio), [prefijo + 'ciudad']: revisar(e.ciudad, obligatorio),
       [prefijo + 'codigoPostal']: revisar(e.codigoPostal, obligatorio, codigoPostal),
     };
@@ -282,21 +312,24 @@ export class Enviar {
     const o = this.opciones()!;
     this.errorEnvio.set(null);
     const tarifa = this.tarifa();
+    const recoger = this.seRecoge();
     const bien = this.errores.comprobar({
       tarifa: tarifa ? null : t('enviar.tamano.falta'),
       peso: revisar(this.peso, obligatorio, numero({ min: 0.01, max: tarifa?.pesoMaxKg, decimales: 2 })),
-      ...this.revisarExtremo('o-', this.origen), ...this.revisarExtremo('d-', this.destino),
+      ...this.revisarExtremo('o-', this.origen, this.puntoOrigen !== null), ...this.revisarExtremo('d-', this.destino, this.puntoDestino !== null),
+      'd-punto': this.puntoDestino !== null && this.puntoDestino === this.puntoOrigen ? t('enviar.punto.igual') : null,
       email: revisar(this.email, correo),
-      recoger: this.recoger === null ? t('enviar.como.falta') : null,
-      dia: this.recoger ? revisar(this.dia, obligatorio, fecha({ desde: o.recogidaDesde, hasta: o.recogidaHasta })) : null,
-      franja: this.recoger ? revisar(this.franja, obligatorio) : null,
+      recoger: this.puntoOrigen === null && this.recoger === null ? t('enviar.como.falta') : null,
+      dia: recoger ? revisar(this.dia, obligatorio, fecha({ desde: o.recogidaDesde, hasta: o.recogidaHasta })) : null,
+      franja: recoger ? revisar(this.franja, obligatorio) : null,
     });
     if (!bien) return irAlPrimerError();
     this.enviando.set(true);
     try {
       const r = await firstValueFrom(this.http.post<{ idPedido: number; pago: FormularioRedsys | null }>('/api/tienda/envios', {
         contenido: this.contenido, idTarifa: this.idTarifa, pesoKg: this.peso, origen: this.origen, destino: this.destino,
-        emailDestino: this.email.trim() || null, fechaRecogida: this.recoger ? this.dia : null, franjaRecogida: this.recoger ? this.franja : null, aCuenta: this.aCuenta,
+        emailDestino: this.email.trim() || null, fechaRecogida: recoger ? this.dia : null, franjaRecogida: recoger ? this.franja : null, aCuenta: this.aCuenta,
+        idPuntoOrigen: this.puntoOrigen, idPuntoDestino: this.puntoDestino,
       }));
       if (r.pago) enviarARedsys(r.pago);
       else await this.router.navigate(['/cuenta/pedidos', r.idPedido]);

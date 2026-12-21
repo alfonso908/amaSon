@@ -680,6 +680,7 @@ export interface PruebaEntrega {
   tieneFirma: boolean;
   repartidor: string | null;
   eventos: { fecha: string; estado: string; origen: string; quien: string | null }[];
+  incidencias: { id: number; fecha: string; tipo: string; descripcion: string | null; tieneFoto: boolean; quien: string | null }[];
 }
 
 export interface ParadaReparto {
@@ -777,4 +778,8 @@ export interface PuntoAlta {
   fechaAprobacion: string | null;
   aprobadoPor: string | null;
   enMapa: boolean;
+  /** Lo que ofrece. El código vuelve a empezar en cada punto. */
+  servicios: { codigo: number; nombre: string; descripcion: string | null }[];
+  entregados: number;
+  recogidos: number;
 }

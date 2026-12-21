@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { mensajeDeError } from '../../core/errores';
 import {
@@ -827,6 +828,21 @@ export class RutasDia {
         } @else if (p.estado === 'entregado') {
           <p class="pequeno">{{ 'pruebas.sin_firma' | t }}</p>
         }
+        @if (p.incidencias.length) {
+          <h3>{{ 'pruebas.incidencias' | t }}</h3>
+          <ul class="eventos">
+            @for (i of p.incidencias; track i.id) {
+              <li>
+                {{ i.fecha | date: 'dd/MM/yyyy HH:mm' }}, {{ 'reparto.incidencia.' + i.tipo | t }}@if (i.descripcion) {. {{ i.descripcion }}}@if (i.quien) {. {{ i.quien }}}{{ ' ' }}
+                @if (fotos()[i.id]; as f) {
+                  <figure class="firma"><img [src]="f" [alt]="'pruebas.incidencia.foto' | t: { numero: p.numero }" /></figure>
+                } @else if (i.tieneFoto) {
+                  <button type="button" class="boton" (click)="verFoto(i.id)">{{ 'pruebas.incidencia.ver' | t }}</button>
+                } @else { <span class="secundario">{{ 'pruebas.incidencia.sin_foto' | t }}</span> }
+              </li>
+            }
+          </ul>
+        }
         <h3>{{ 'pruebas.historial' | t }}</h3>
         <ol class="eventos">
           @for (e of p.eventos; track $index) {
@@ -858,11 +874,15 @@ export class PruebasEntrega {
   protected numero = '';
   protected readonly prueba = signal<PruebaEntrega | null>(null);
   protected readonly firma = signal<string | null>(null);
+  protected readonly fotos = signal<Record<number, string>>({});
   protected readonly cargando = signal(false);
   protected readonly error = signal<string | null>(null);
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.soltarFirma());
+    // Con el número en la dirección (el enlace del aviso por correo) se busca solo
+    this.numero = inject(ActivatedRoute).snapshot.queryParamMap.get('numero') ?? '';
+    if (this.numero) void this.buscar();
   }
 
   protected async buscar(): Promise<void> {
@@ -886,7 +906,20 @@ export class PruebasEntrega {
     }
   }
 
+  /** Cada foto que se abre queda en la caja negra, por eso no se cargan todas solas. */
+  protected async verFoto(id: number): Promise<void> {
+    this.error.set(null);
+    try {
+      const url = URL.createObjectURL(await firstValueFrom(this.http.get(`/api/logistica/incidencias/${id}/foto`, { responseType: 'blob' })));
+      this.fotos.update((f) => ({ ...f, [id]: url }));
+    } catch (e) {
+      this.error.set(mensajeDeError(e, t('pruebas.incidencia.error')));
+    }
+  }
+
   private soltarFirma(): void {
+    for (const url of Object.values(this.fotos())) URL.revokeObjectURL(url);
+    this.fotos.set({});
     const f = this.firma();
     if (f) URL.revokeObjectURL(f);
     this.firma.set(null);

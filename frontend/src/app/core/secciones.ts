@@ -55,6 +55,7 @@ export const CATEGORIAS: Categoria[] = [
       { ruta: '/logistica/rutas', texto: 'rutas.titulo', descripcion: 'seccion.rutas.texto', permiso: 'rutas' },
       { ruta: '/logistica/devoluciones', texto: 'devoluciones.titulo', descripcion: 'seccion.devoluciones.texto', permiso: 'rutas' },
       { ruta: '/logistica/pruebas-entrega', texto: 'pruebas.titulo', descripcion: 'seccion.pruebas.texto', permiso: 'paquetes' },
+      { ruta: '/logistica/flota', texto: 'flota.titulo', descripcion: 'seccion.flota.texto', permiso: 'vehiculos' },
       { ruta: '/logistica/puntos', texto: 'altas.titulo', descripcion: 'seccion.puntos.texto', permiso: 'puntos' },
     ],
   },
