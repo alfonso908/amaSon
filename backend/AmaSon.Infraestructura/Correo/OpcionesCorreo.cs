@@ -11,8 +11,6 @@ public sealed class OpcionesCorreo
     /// Va en user-secrets o en la variable de entorno Correo__PasswordApp, nunca en Git ni en la base de datos.
     /// </summary>
     public string? PasswordApp { get; set; }
-    /// <summary>Página del frontend que recibe el enlace de recuperación (se le añade ?token=...).</summary>
-    public string UrlRestablecer { get; set; } = "http://localhost:4200/restablecer";
-    /// <summary>Dirección de la web, para los enlaces de los correos (por ejemplo, el enlace de pago).</summary>
+    /// <summary>Dirección pública de la web (WEB_URL en el .env), para los enlaces de los correos. Ver <see cref="DireccionWeb"/>.</summary>
     public string UrlWeb { get; set; } = "http://localhost:4200";
 }

@@ -549,9 +549,7 @@ public sealed class ServicioPedidos(
         t.DsOrder = $"{DateTime.Now:yyMMdd}{t.IdTransaccionRedsys % 100000:D5}";
         await bd.SaveChangesAsync(ct);
         var concepto = pago.NumeroPlazo is { } n && pago.Metodo == "tarjeta" ? $"Pedido {idPedido} (pago {n})" : $"Pedido {idPedido}";
-        // Vuelve a la web desde la que se paga (localhost o la IP del ordenador); sin petición, a la configurada
-        var vuelta = web.DeLaPeticion is { } desde ? $"{desde}/pedido/resultado" : null;
-        return redsys.FormularioPago(t.DsOrder, pago.Importe, concepto, vuelta);
+        return redsys.FormularioPago(t.DsOrder, pago.Importe, concepto, $"{web.DelNavegador}/pedido/resultado");
     }
 
     /// <summary>

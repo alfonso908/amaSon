@@ -118,7 +118,7 @@ La web queda en `http://localhost:4200` y pasa las llamadas a `/api` a la API (v
 
 ## 3c. Abrir la web en el móvil y en el portátil
 
-`iniciar-web-red.bat` (doble clic) arranca la API y la web por HTTPS abierta a la red (`ng serve --host 0.0.0.0 --ssl`), y muestra la dirección que hay que abrir: `https://IP-DE-ESTE-PC:4200`. Ábrela con esa misma dirección en el móvil y en el portátil, no con `localhost`: la sesión se guarda por dirección y el pago con tarjeta vuelve a ella. El .bat arranca la API con la vuelta del pago (`Redsys:UrlVuelta`) y los enlaces de los correos apuntando a esa IP. Angular necesita Node 22.22 o más nuevo: el .bat usa el de `C:\Program Files\nodejs` si está instalado.
+`iniciar-web-red.bat` (doble clic) arranca la API y la web por HTTPS abierta a la red (`ng serve --host 0.0.0.0 --ssl`), y muestra la dirección que hay que abrir: `https://IP-DE-ESTE-PC:4200`. Ábrela con esa misma dirección en el móvil y en el portátil, no con `localhost`: la sesión se guarda por dirección y el pago con tarjeta vuelve a ella. El .bat arranca la API con los enlaces de los correos apuntando a esa IP. Angular necesita Node 22.22 o más nuevo: el .bat usa el de `C:\Program Files\nodejs` si está instalado.
 
 HTTPS hace falta para la cámara del móvil (escáner de QR). El certificado lo crea Angular para pruebas, así que el navegador avisa de que no es seguro: pulsa Avanzado › Continuar.
 
@@ -129,6 +129,19 @@ Start-Process powershell -Verb RunAs -ArgumentList '-NoProfile -Command New-NetF
 ```
 
 La IP puede cambiar al reconectar la wifi: si cambia, vuelve a abrir el .bat. Muchas wifis de centros (la del instituto también) no dejan que los dispositivos se vean entre sí. En ese caso, enciende en el portátil la zona wifi de Windows (Configuración › Red e Internet › Zona con cobertura inalámbrica móvil), conecta el móvil a esa red y abre el .bat: detecta la zona wifi y da la dirección `https://192.168.137.1:4200`. Otra opción es compartir datos desde un móvil y conectar a esa red el portátil y el otro móvil.
+
+### Desde internet, con la IP pública o un túnel
+
+1. En el `.env`, pon en `WEB_URL` la dirección con la que se entra desde fuera, por ejemplo `WEB_URL=http://83.45.10.20:4200`, y reinicia la API. Es la que llevan los enlaces de los correos. Sin ella funciona todo menos cambiar la contraseña olvidada desde fuera: ese enlace iría a `localhost`, para que nadie pueda hacer que apunte a su propia web.
+2. Arranca la web abierta a la red:
+
+```powershell
+npm start --prefix frontend -- --host 0.0.0.0
+```
+
+3. Con la IP pública, abre el puerto 4200 en el router hacia este ordenador. Abre solo ese: el 3306 (MySQL), el 2121 (FTP) y el 5065 (API) no hacen falta. Con un túnel o un dominio no hay que abrir nada, pero Angular pide autorizar el nombre: añade `--allowed-hosts nombre.del.tunel`.
+
+La web se queda siempre en la dirección con la que se ha entrado, también al volver de pagar. Es para enseñarla y probarla: `ng serve` no está pensado para tener la web publicada de forma permanente, y los datos de prueba llevan una contraseña conocida.
 
 ## 4. Cuentas de correo (Gmail)
 

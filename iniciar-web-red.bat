@@ -27,7 +27,6 @@ set "COMPROBAR_API=curl.exe --silent --max-time 2 --output nul http://localhost:
 %COMPROBAR_API%
 if not errorlevel 1 (
     echo La API ya responde en el puerto 5065: se usa esa.
-    echo OJO: si no la abrio este archivo, el pago con tarjeta vuelve a localhost y no al movil.
     goto web
 )
 
@@ -44,10 +43,8 @@ pause
 exit /b 1
 
 :arrancar_api
-rem Los enlaces que da la API (vuelta del pago, correos) van a la direccion de la red, no a localhost
-set "Redsys__UrlVuelta=%WEB%/pedido/resultado"
+rem Los enlaces de los correos van a la direccion de la red, no a localhost
 set "Correo__UrlWeb=%WEB%"
-set "Correo__UrlRestablecer=%WEB%/restablecer"
 
 rem Sin Jwt:Clave guardada, una clave para esta sesion: al cerrar la API hay que volver a entrar
 if defined Jwt__Clave goto clave_lista

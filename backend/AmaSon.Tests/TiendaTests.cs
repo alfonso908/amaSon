@@ -49,7 +49,7 @@ public class FirmaRedsysTests
     {
         var redsys = new ClienteRedsys(Options.Create(new OpcionesRedsys { CodigoComercio = "999008881", Clave = TiendaTests.ClavePrueba }), new HttpClient());
 
-        var f = redsys.FormularioPago("26121400042", 35.57m, "Pedido 1");
+        var f = redsys.FormularioPago("26121400042", 35.57m, "Pedido 1", "http://localhost:4200/pedido/resultado");
         var json = JsonSerializer.Deserialize<Dictionary<string, string>>(Convert.FromBase64String(f.Ds_MerchantParameters))!;
 
         Assert.Equal("3557", json["DS_MERCHANT_AMOUNT"]);
@@ -62,7 +62,7 @@ public class FirmaRedsysTests
     {
         var redsys = new ClienteRedsys(Options.Create(new OpcionesRedsys()), new HttpClient());
 
-        var f = redsys.FormularioPago("26121400042", 10m, "Pedido 1");
+        var f = redsys.FormularioPago("26121400042", 10m, "Pedido 1", "http://localhost:4200/pedido/resultado");
         var peticion = redsys.LeerPeticion(f.Ds_SignatureVersion, f.Ds_MerchantParameters, f.Ds_Signature);
         var (datos, firma) = redsys.RespuestaSimulada(peticion!, "0000", "123456");
         var respuesta = redsys.Comprobar("HMAC_SHA256_V1", datos, firma);

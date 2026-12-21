@@ -16,8 +16,6 @@ public sealed class OpcionesRedsys
     public string Moneda { get; set; } = "978";   // euros
     public string UrlPago { get; set; } = "https://sis-t.redsys.es:25443/sis/realizarPago";
     public string UrlRest { get; set; } = "https://sis-t.redsys.es:25443/sis/rest/trataPeticionREST";
-    /// <summary>Donde vuelve el navegador al terminar el pago (la web de Angular).</summary>
-    public string UrlVuelta { get; set; } = "http://localhost:4200/pedido/resultado";
     /// <summary>Aviso servidor a servidor. En local REDSYS no llega, y basta con la vuelta del navegador (también firmada).</summary>
     public string? UrlNotificacion { get; set; }
     /// <summary>Pasarela de pruebas de la propia API, que se usa cuando no hay código de comercio ni clave.</summary>
@@ -51,10 +49,9 @@ public class ClienteRedsys(IOptions<OpcionesRedsys> opciones, HttpClient http)
     private string Clave => Simulado ? ClaveSimulada : O.Clave;
     private string Comercio => Simulado ? "000000000" : O.CodigoComercio;
 
-    /// <param name="urlVuelta">Adónde vuelve el navegador al terminar; si es null, la de la configuración (Redsys:UrlVuelta).</param>
-    public FormularioRedsys FormularioPago(string orden, decimal importe, string descripcion, string? urlVuelta = null)
+    /// <param name="vuelta">Página de la web a la que vuelve el navegador al terminar.</param>
+    public FormularioRedsys FormularioPago(string orden, decimal importe, string descripcion, string vuelta)
     {
-        var vuelta = urlVuelta ?? O.UrlVuelta;
         var parametros = new Dictionary<string, string>
         {
             ["DS_MERCHANT_AMOUNT"] = Centimos(importe),

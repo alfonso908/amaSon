@@ -426,3 +426,9 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **PostgreSQL en el puerto 5433**, porque el 5432 suele estar ocupado.
 - **Quién lo ve.** Las rutas, quien tiene permiso de rutas; los recibos, quien puede editar pagos. Descargar un fichero queda en la caja negra.
 - **Solo la web.** Las rutas que se terminan desde la app móvil (`app-dotnet`) no pasan por esta API y no se guardan.
+
+## Entrar por la IP o desde internet
+
+- **La web dice en qué dirección está abierta** (cabecera `X-Direccion-Web`) y ahí se vuelve después de pagar. Antes se deducía del `Host`, que un túnel o un proxy cambian por `localhost`.
+- **Correos.** Llevan `WEB_URL` si está puesta; si no, la dirección de quien hace la acción.
+- **Contraseña olvidada.** Se pide sin entrar y para el correo de cualquiera, así que solo se acepta `WEB_URL` o una dirección de este ordenador. Con cualquier otra, alguien recibiría en su web el enlace de otra persona.

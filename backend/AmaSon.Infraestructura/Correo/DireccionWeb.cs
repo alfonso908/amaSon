@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.NetworkInformation;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
 
@@ -5,33 +7,33 @@ namespace AmaSon.Infraestructura.Correo;
 
 /// <summary>
 /// Dirección de la web para lo que la API manda abrir fuera de ella: la vuelta del pago y los enlaces de los correos.
-/// Si la petición viene de la propia web, se usa la dirección con la que se ha entrado (localhost, la IP del ordenador
-/// o el dominio); si no, como en lo que se hace en segundo plano, la de la configuración (Correo:UrlWeb).
 /// </summary>
 public sealed class DireccionWeb(IOptions<OpcionesCorreo> opciones, IHttpContextAccessor contexto)
 {
-    /// <summary>La de la petición o, si no la hay, la configurada. Sin barra al final.</summary>
-    public string Base => DeLaPeticion ?? opciones.Value.UrlWeb.TrimEnd('/');
+    /// <summary>La web dice aquí en qué dirección está abierta. El Host no sirve: un túnel o un proxy lo cambian por localhost.</summary>
+    public const string Cabecera = "X-Direccion-Web";
 
-    /// <summary>Página para elegir una contraseña nueva.</summary>
-    public string Restablecer => DeLaPeticion is { } web ? $"{web}/restablecer" : opciones.Value.UrlRestablecer;
+    private string Configurada => opciones.Value.UrlWeb.TrimEnd('/');
+    private bool HayPublica => Uri.TryCreate(Configurada, UriKind.Absolute, out var u) && !u.IsLoopback;
 
     /// <summary>
-    /// La web desde la que se ha hecho la petición, o null. Se toma del Origin (o, si no viene, del Referer) solo
-    /// cuando coincide con el host al que ha llegado la petición: es la propia web, a través del proxy de ng serve
-    /// o del servidor que la sirve. Así otra página no puede hacer que los enlaces apunten a ella.
+    /// Para volver al navegador que hace la petición: la dirección en la que tiene abierta la web (localhost, una IP o un
+    /// dominio). Quien se la invente solo se manda a sí mismo a otro sitio.
     /// </summary>
-    public string? DeLaPeticion
-    {
-        get
-        {
-            var peticion = contexto.HttpContext?.Request;
-            if (peticion is null || !peticion.Host.HasValue) return null;
-            var origen = peticion.Headers.Origin.ToString() is { Length: > 0 } o && o != "null" ? o : peticion.Headers.Referer.ToString();
-            if (!Uri.TryCreate(origen, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")) return null;
-            return string.Equals(uri.Authority, peticion.Host.Value, StringComparison.OrdinalIgnoreCase)
-                ? uri.GetLeftPart(UriPartial.Authority)
-                : null;
-        }
-    }
+    public string DelNavegador => DeLaPeticion?.GetLeftPart(UriPartial.Authority) ?? Configurada;
+
+    /// <summary>Para los enlaces de los correos: la pública si está configurada; si no, la de quien hace la petición.</summary>
+    public string Base => HayPublica ? Configurada : DelNavegador;
+
+    /// <summary>
+    /// Página para elegir una contraseña nueva. Se pide sin haber entrado y para el correo de cualquiera, así que la dirección
+    /// de la petición solo vale si es de este ordenador: si no, alguien podría recibir en su web el enlace de otra persona.
+    /// </summary>
+    public string Restablecer => (HayPublica || DeLaPeticion is not { } u || !EsDeEsteOrdenador(u) ? Configurada : DelNavegador) + "/restablecer";
+
+    private Uri? DeLaPeticion =>
+        Uri.TryCreate(contexto.HttpContext?.Request.Headers[Cabecera].ToString(), UriKind.Absolute, out var u) && (u.Scheme is "http" or "https") ? u : null;
+
+    private static bool EsDeEsteOrdenador(Uri u) => u.IsLoopback || IPAddress.TryParse(u.Host, out var ip)
+        && NetworkInterface.GetAllNetworkInterfaces().Any(r => r.GetIPProperties().UnicastAddresses.Any(a => a.Address.Equals(ip)));
 }

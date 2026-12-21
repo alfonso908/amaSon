@@ -32,6 +32,10 @@ if (!builder.Environment.IsEnvironment("Testing"))
         if (ArchivoEnv.Valor(builder.Environment.ContentRootPath, env) is { } valor)
             builder.Configuration[clave] = valor;
 
+// La dirección pública de la web, para los enlaces de los correos
+if (!builder.Environment.IsEnvironment("Testing") && ArchivoEnv.Valor(builder.Environment.ContentRootPath, "WEB_URL") is { Length: > 0 } urlWeb)
+    builder.Configuration["Correo:UrlWeb"] = urlWeb;
+
 // La clave de las rutas por calles (OpenRouteService), la misma que usa la app móvil
 if (!builder.Environment.IsEnvironment("Testing") && ArchivoEnv.Valor(builder.Environment.ContentRootPath, "ORS_CLAVE") is { } ors)
     builder.Configuration["OpenRouteService:ApiKey"] = ors;

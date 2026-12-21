@@ -3,8 +3,9 @@ import { inject } from '@angular/core';
 import { catchError, switchMap, throwError } from 'rxjs';
 import { SesionServicio } from './sesion';
 
+/** Además del token, dice en qué dirección está abierta la web, para volver a ella tras pagar y en los enlaces de los correos. */
 const conToken = (req: HttpRequest<unknown>, token: string | null) =>
-  token ? req.clone({ setHeaders: { Authorization: `Bearer ${token}` } }) : req;
+  req.clone({ setHeaders: { 'X-Direccion-Web': location.origin, ...(token && { Authorization: `Bearer ${token}` }) } });
 
 /**
  * Añade el token a las peticiones a la API. Si caduca (401), lo renueva una vez y repite la petición;
