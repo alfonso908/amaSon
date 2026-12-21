@@ -108,23 +108,6 @@ internal sealed class PedidoRepositoryMySql(MySqlDataSource mysql) : IPedidoRepo
         return new PedidoDetalleDto(idPedido, fecha, estado, canal, formaPago, cliente, lineas, paquetes);
     }
 
-    public async Task<PaqueteEscaneadoDto?> BuscarPaqueteAsync(string codigo, CancellationToken cancellationToken)
-    {
-        const string sql = """
-            SELECT numero_seguimiento, estado, id_pedido
-            FROM paquete
-            WHERE codigo_qr = @codigo OR numero_seguimiento = @codigo
-            LIMIT 1
-            """;
-        await using var conexion = await mysql.OpenConnectionAsync(cancellationToken);
-        await using var comando = new MySqlCommand(sql, conexion);
-        comando.Parameters.AddWithValue("@codigo", codigo.Trim());
-        await using var lector = await comando.ExecuteReaderAsync(cancellationToken);
-        return await lector.ReadAsync(cancellationToken)
-            ? new(lector.GetString(0), lector.GetString(1), lector.IsDBNull(2) ? null : lector.GetInt32(2))
-            : null;
-    }
-
     private static string? Texto(MySqlDataReader lector, int columna) =>
         lector.IsDBNull(columna) ? null : lector.GetString(columna);
 }

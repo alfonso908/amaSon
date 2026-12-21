@@ -84,6 +84,83 @@ internal sealed class RepartoRepositoryMySql(MySqlDataSource mysql) : IRepartoRe
         return null;
     }
 
+    public async Task<int> AsignarDevolucionesAsync(int idRepartidor, CancellationToken cancellationToken)
+    {
+        await using var conexion = await mysql.OpenConnectionAsync(cancellationToken);
+        await using var transaccion = await conexion.BeginTransactionAsync(cancellationToken);
+        var asignadas = await AsignarDevolucionesAsync(conexion, transaccion, idRepartidor, cancellationToken);
+        await transaccion.CommitAsync(cancellationToken);
+        return asignadas;
+    }
+
+    private static async Task<int> AsignarDevolucionesAsync(MySqlConnection conexion, MySqlTransaction transaccion,
+        int idRepartidor, CancellationToken cancellationToken)
+    {
+        int idRuta;
+        decimal libreKg;
+        // La capacidad del vehículo es un límite estricto: cuenta lo que aún lleva o va a recoger en la ruta
+        await using (var comando = new MySqlCommand("""
+            SELECT r.id_ruta,
+                   v.capacidad_kg
+                   - COALESCE((SELECT SUM(p.peso_kg) FROM paquete p
+                               WHERE p.id_ruta = r.id_ruta AND p.estado IN ('en_preparacion', 'enviado', 'en_reparto')), 0)
+                   - COALESCE((SELECT SUM(pd.peso_kg) FROM devolucion d JOIN paquete pd ON pd.id_paquete = d.id_paquete
+                               WHERE d.id_ruta = r.id_ruta AND d.estado IN ('pendiente', 'recogida')), 0)
+            FROM ruta r
+            JOIN vehiculo v ON v.id_vehiculo = r.id_vehiculo
+            WHERE r.id_repartidor = @repartidor AND r.estado = 'en_curso'
+            ORDER BY r.fecha DESC, r.id_ruta DESC
+            LIMIT 1
+            FOR UPDATE
+            """, conexion, transaccion))
+        {
+            comando.Parameters.AddWithValue("@repartidor", idRepartidor);
+            await using var lector = await comando.ExecuteReaderAsync(cancellationToken);
+            if (!await lector.ReadAsync(cancellationToken))
+                return 0;
+            idRuta = lector.GetInt32(0);
+            libreKg = lector.GetDecimal(1);
+        }
+
+        var libres = new List<(int Id, decimal PesoKg)>();
+        await using (var comando = new MySqlCommand("""
+            SELECT d.id_devolucion, p.peso_kg
+            FROM devolucion d
+            JOIN paquete p ON p.id_paquete = d.id_paquete
+            LEFT JOIN ruta rd ON rd.id_ruta = d.id_ruta
+            LEFT JOIN ruta rp ON rp.id_ruta = p.id_ruta
+            WHERE d.estado = 'pendiente'
+              AND (d.id_ruta IS NULL OR rd.estado = 'finalizada')
+              AND (rp.id_repartidor IS NULL OR rp.id_repartidor = @repartidor
+                   OR NOT EXISTS (SELECT 1 FROM ruta o WHERE o.id_repartidor = rp.id_repartidor AND o.estado = 'en_curso'))
+            ORDER BY d.id_devolucion
+            FOR UPDATE
+            """, conexion, transaccion))
+        {
+            comando.Parameters.AddWithValue("@repartidor", idRepartidor);
+            await using var lector = await comando.ExecuteReaderAsync(cancellationToken);
+            while (await lector.ReadAsync(cancellationToken))
+                libres.Add((lector.GetInt32(0), lector.GetDecimal(1)));
+        }
+
+        // Sin orden: van al final de la ruta, después de las entregas. Lo que no cabe se queda para otra ruta.
+        var asignadas = 0;
+        foreach (var (idDevolucion, pesoKg) in libres)
+        {
+            if (pesoKg > libreKg)
+                continue;
+            libreKg -= pesoKg;
+            asignadas++;
+            await using var comando = new MySqlCommand(
+                "UPDATE devolucion SET id_ruta = @ruta, orden_ruta = NULL WHERE id_devolucion = @id AND estado = 'pendiente'",
+                conexion, transaccion);
+            comando.Parameters.AddWithValue("@ruta", idRuta);
+            comando.Parameters.AddWithValue("@id", idDevolucion);
+            await comando.ExecuteNonQueryAsync(cancellationToken);
+        }
+        return asignadas;
+    }
+
     // Cierra las rutas del repartidor en las que ya no queda nada, como "Terminar" en la web: la furgoneta queda
     // libre, con sus kilómetros, y las devoluciones recogidas llegan al almacén.
     private static async Task CerrarHechasAsync(MySqlConnection conexion, MySqlTransaction transaccion,
@@ -294,7 +371,7 @@ internal sealed class RepartoRepositoryMySql(MySqlDataSource mysql) : IRepartoRe
         var esCliente = entrega.Tipo == TipoEntrega.Cliente;
         if (esCliente)
         {
-            // La app ya lo comprueba, pero la API no se fía: vuelve a validar el DNI/NIE y la firma
+            // La app ya lo comprueba, pero la API no se fía: vuelve a validar el DNI y la firma
             if (ValidadorDni.Error(peticion.Dni) is { } errorDni)
                 return (null, errorDni, false);
             if (!FirmaCompacta.EsValida(peticion.Firma))
@@ -428,9 +505,9 @@ internal sealed class RepartoRepositoryMySql(MySqlDataSource mysql) : IRepartoRe
         // Las dos últimas de cada ruta: con la anterior se calcula hacia dónde va la furgoneta.
         // La antigüedad la calcula la base, así no importa en qué zona horaria esté la API.
         var sql = $"""
-            SELECT id_ruta, latitud, longitud, antiguedad
+            SELECT id_ruta, latitud, longitud, antiguedad, simulada
             FROM (
-                SELECT id_ruta, latitud, longitud, TIMESTAMPDIFF(SECOND, fecha_hora, NOW()) AS antiguedad,
+                SELECT id_ruta, latitud, longitud, simulada, TIMESTAMPDIFF(SECOND, fecha_hora, NOW()) AS antiguedad,
                        ROW_NUMBER() OVER (PARTITION BY id_ruta ORDER BY fecha_hora DESC, id_posicion DESC) AS n
                 FROM posicion_vehiculo
                 WHERE id_ruta IS NOT NULL AND fecha_hora > NOW() - INTERVAL {MinutosPosicion} MINUTE
@@ -452,7 +529,7 @@ internal sealed class RepartoRepositoryMySql(MySqlDataSource mysql) : IRepartoRe
                 posiciones[idRuta] = ultima with { Rumbo = Rumbo(latitud, longitud, ultima.Latitud, ultima.Longitud) };
             else
                 posiciones.Add(idRuta, new(latitud, longitud, null,
-                    DateTimeOffset.UtcNow.AddSeconds(-Convert.ToInt64(lector.GetValue(3)))));
+                    DateTimeOffset.UtcNow.AddSeconds(-Convert.ToInt64(lector.GetValue(3))), lector.GetBoolean(4)));
         }
         return posiciones;
     }

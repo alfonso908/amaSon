@@ -13,6 +13,9 @@ public record RutaDto
     public PlanRutaDto? Plan { get; init; }
     public string? Aviso { get; init; }
 
+    // Sin paradas pendientes: el trayecto es la vuelta al almacén, donde termina la jornada
+    public bool Vuelta { get; init; }
+
     // Puntos de la línea de la ruta, en orden: [latitud, longitud]
     public List<double[]> Puntos { get; set; } = [];
 
@@ -36,6 +39,9 @@ public record RutaDto
     // El pedido que se entrega al llegar
     public string CodigoPedido { get; init; } = "";   // Lo que lleva el QR
     public string? Numero { get; init; }              // El número de seguimiento impreso en la etiqueta
+    // En un punto de recogida: a cuál va y el código de su QR (para comprobar al escanearlo que es ese)
+    public string? NombrePunto { get; init; }
+    public string? CodigoPunto { get; init; }
     public TipoEntrega TipoEntrega { get; init; }
     public bool PermiteConfirmar { get; init; }
 

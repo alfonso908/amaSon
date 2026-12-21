@@ -13,6 +13,27 @@ public class RecorridoTests
     // Almacén, una parada al norte y vuelta: 0,02° de latitud son unos 2,2 km
     private static readonly Recorrido IdaYVuelta = new([(40.40, -3.70), (40.42, -3.70), (40.40, -3.70)]);
 
+    [Theory]
+    [InlineData(0.1)]
+    [InlineData(2)]
+    public void Sale_y_regresa_sin_saltos(double limite)
+    {
+        var maniobra = new DesvioSimulado();
+        var origen = IdaYVuelta.PuntoEn(1);
+        var punto = origen;
+        double maximo = 0;
+        for (var i = 0; i < 100 && !maniobra.Terminado; i++)
+        {
+            var previo = punto;
+            punto = maniobra.Paso(IdaYVuelta, 1, .08, limite);
+            Assert.InRange(new Recorrido([previo, punto]).LongitudKm, 0, .081);
+            maximo = Math.Max(maximo, IdaYVuelta.Proyectar(punto.Lat, punto.Lng).DistanciaKm);
+        }
+        Assert.True(maximo > limite);
+        Assert.True(maniobra.Terminado);
+        Assert.Equal(origen, punto);
+    }
+
     [Fact]
     public void Mide_el_recorrido_y_sus_paradas()
     {
@@ -113,12 +134,23 @@ public class LogisticaTests(ApiAmason api) : IClassFixture<ApiAmason>
         var alertasAntes = await bd.Alerta.CountAsync(a => a.Tipo == "desvio_ruta");
 
         Assert.Equal(1, await simulador.AvanzarAsync());
-        await simulador.ForzarDesvioAsync(1);
+        var opciones = await simulador.EstadoAsync();
+        Assert.Equal(0.5, opciones.IntervaloSeg);
+        var seguimiento = s.GetRequiredService<EstadoSeguimiento>();
+        var antes = seguimiento.Progreso[1];
         await simulador.AvanzarAsync();
-        await simulador.AvanzarAsync();   // sigue desviada: no se repite el aviso
+        Assert.Equal(opciones.VelocidadKmh * opciones.Aceleracion * .5 / 3600, seguimiento.Progreso[1] - antes, 6);
+        await simulador.ForzarDesvioAsync(1);
+        for (var i = 0; i < 200 && s.GetRequiredService<EstadoSeguimiento>().DesvioForzado.ContainsKey(1); i++)
+            await simulador.AvanzarAsync();
+        Assert.False(s.GetRequiredService<EstadoSeguimiento>().DesvioForzado.ContainsKey(1));
 
         var posiciones = await bd.PosicionVehiculo.Where(p => p.IdRuta == 1 && p.Simulada).OrderByDescending(p => p.IdPosicion).Take(3).ToListAsync();
         Assert.Equal(3, posiciones.Count);
+        var actual = (await s.GetRequiredService<ServicioMapa>().PosicionesAsync(default)).Single(x => x.Id == 1);
+        Assert.Equal(posiciones[0].Latitud, actual.Ultima.Latitud);
+        Assert.Equal(posiciones[0].Longitud, actual.Ultima.Longitud);
+        Assert.False(actual.Desviada);
         var logistica = await bd.Departamento.Where(d => d.Nombre == "Logística").Select(d => d.IdDepartamento).FirstAsync();
         Assert.Equal(alertasAntes + 1, await bd.Alerta.CountAsync(a => a.Tipo == "desvio_ruta"));   // un solo aviso, al departamento
         Assert.Equal(logistica, (await bd.Alerta.Where(a => a.Tipo == "desvio_ruta").OrderByDescending(a => a.IdAlerta).FirstAsync()).IdDepartamento);
@@ -127,6 +159,22 @@ public class LogisticaTests(ApiAmason api) : IClassFixture<ApiAmason>
         Assert.NotEqual(new TimeOnly(12, 0), paquete.HoraEstimada);   // ya no es la hora de los datos de prueba
 
         s.GetRequiredService<EstadoSeguimiento>().Progreso.Clear();
+    }
+
+    [FactBd]
+    public async Task Una_posicion_real_excluye_la_ruta_del_simulador()
+    {
+        using var ambito = api.Services.CreateScope();
+        var s = ambito.ServiceProvider;
+        var bd = s.GetRequiredService<AmasonContext>();
+        await using var transaccion = await bd.Database.BeginTransactionAsync();
+        await PrepararRutaDeHoyAsync(bd, s);
+        var simulador = s.GetRequiredService<ServicioSimulador>();
+        Assert.Equal(1, await simulador.AvanzarAsync());
+        await bd.PosicionVehiculo.Where(p => p.IdRuta == 1).ExecuteUpdateAsync(c => c.SetProperty(p => p.Simulada, false));
+        Assert.Equal(0, await simulador.AvanzarAsync());
+        await Assert.ThrowsAsync<ExcepcionNegocio>(() => simulador.ForzarDesvioAsync(1));
+        await Assert.ThrowsAsync<ExcepcionNegocio>(() => simulador.ReiniciarAsync(1));
     }
 
     [FactBd]
@@ -165,6 +213,7 @@ public class LogisticaTests(ApiAmason api) : IClassFixture<ApiAmason>
         await bd.Configuracion.Where(c => c.Clave == "simulador_activo").ExecuteUpdateAsync(c => c.SetProperty(x => x.Valor, "true"));
         var estado = s.GetRequiredService<EstadoSeguimiento>();
         estado.Progreso.Clear();
+        estado.UltimaEstimacion.Clear();
         estado.Avisada.Clear();
         estado.DesvioForzado.Clear();
     }

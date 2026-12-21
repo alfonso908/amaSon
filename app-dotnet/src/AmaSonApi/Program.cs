@@ -63,6 +63,7 @@ builder.Services.AddSingleton<IRutaRepartoRepository, RutaRepartoRepositoryMySql
 builder.Services.AddSingleton<IRepartoRepository, RepartoRepositoryMySql>();
 builder.Services.AddSingleton<IPuntoRecogidaRepository, PuntoRecogidaRepositoryMySql>();
 builder.Services.AddSingleton<IPedidoRepository, PedidoRepositoryMySql>();
+builder.Services.AddSingleton<IPaqueteAdminRepository, PaqueteAdminRepositoryMySql>();
 
 // Para proteger endpoints con [Authorize]: la API comprobará que el token
 // que envía la app está firmado con nuestra clave y no ha caducado.

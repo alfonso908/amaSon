@@ -13,7 +13,7 @@ Aplicación de amaSón: paquetería y tienda web propia.
 
 - Docker Desktop
 - SDK de .NET 10
-- Node.js 22 o superior y Google Chrome (para las pruebas de Angular)
+- Node.js compatible con Angular CLI (22.22.3+, 24.15.0+ o 26+) y Google Chrome (para las pruebas de Angular)
 
 ## 1. Base de datos
 
@@ -106,7 +106,17 @@ La API queda en `http://localhost:5065`.
 
 ## 3b. Arrancar la web (Angular)
 
-Con la API arrancada, en otra terminal:
+En Windows, abre `iniciar-web.bat` desde la raíz del repositorio. Si hace falta, inicia Docker Desktop, arranca MySQL y espera a que responda. Después arranca o reutiliza la API en modo local en el puerto 5065, instala las dependencias si falta Angular y abre la web en el navegador.
+
+Para este lanzador, el `.env` debe tener `BD_SERVIDOR=127.0.0.1`, `BD_PUERTO=3306` y `BD_NOMBRE=amason`. Configura `BD_USUARIO` y `BD_PASSWORD` con los mismos valores que `MYSQL_USER` y `MYSQL_PASSWORD`, y guarda `Jwt:Clave` en los secretos del backend. El contenedor publica MySQL solo en el equipo y conserva los datos en un volumen de Docker.
+
+Para arrancar solo la API con su configuración habitual, abre `iniciar-api-web.bat`. Si esa API ocupa el puerto 5065, ciérrala antes de usar el lanzador local. Al cerrar las consolas se detienen Angular y la API que hayas iniciado. MySQL sigue disponible en Docker Desktop.
+
+Para trabajar con la base remota, abre `iniciar-web-remota.bat`. La web usa el puerto 4201 y su propia API el 5067. Configura `ConnectionStrings:AmasonRemota` en los secretos de `backend/AmaSon.Api`. La API usa TLS y las acciones de la web se aplican a la base remota con los permisos de la cuenta configurada. Si la versión remota difiere de MariaDB 11.8, configura también `BaseDatosRemota:Version`.
+
+Los lanzadores usan la carpeta del BAT y las instalaciones de .NET y Node.js que estén en el `PATH`. Si ya tienes Angular instalado y cambia el fichero `frontend/package-lock.json`, ejecuta `npm ci --prefix frontend` desde la raíz. Puedes ejecutar `.\iniciar-web.bat --sin-navegador` para dejar la web disponible sin abrir una pestaña.
+
+Para arrancar Angular manualmente, con la API arrancada, ejecuta en otra terminal:
 
 ```powershell
 cd frontend
@@ -302,7 +312,7 @@ Todos tienen la contraseña **`Amason2026!`** (solo para desarrollo). Se entra c
 | GET | `/api/logistica/mapa?fecha=` | Permiso `rutas` (leer): rutas del día (hoy, también las atrasadas), entregas hechas, puntos de recogida y almacén |
 | POST | `/api/logistica/rutas/{id}/iniciar` | Permiso `rutas` (editar) |
 | GET | `/api/logistica/planificacion?fecha=` | Permiso `rutas` (leer): rutas, sin ruta, repartidores y vehículos |
-| POST | `/api/logistica/rutas/proponer?fecha=`, `/api/logistica/rutas/{id}/revisar`, `.../paradas`, `.../paradas/quitar` | Permiso `rutas` (editar) |
+| POST | `/api/logistica/rutas/proponer?fecha=&criterio=optimizar\|equilibrar`, `/api/logistica/rutas/{id}/revisar`, `.../optimizar`, `.../paradas`, `.../paradas/quitar`, `.../paradas/mover` | Permiso `rutas` (editar) |
 | PUT, DELETE | `/api/logistica/rutas/{id}` | Permiso `rutas` (cambiar: editar; borrar: total), solo rutas planificadas |
 | POST | `/api/logistica/vehiculos/{id}/taller`, `.../taller/salida` | Permiso `vehiculos` (editar) |
 | PUT | `/api/logistica/repartidores/{id}/disponibilidad` | Permiso `repartidores` (editar) |
@@ -327,6 +337,7 @@ Todos tienen la contraseña **`Amason2026!`** (solo para desarrollo). Se entra c
 | GET, POST | `/api/admin/vendedores` (+ `/{id}/aprobar`, `/{id}/rechazar`) | Permiso `empresas` (aprobar y rechazar: editar) |
 | GET | `/api/logistica/puntos?estado=` | Permiso `puntos` (leer) |
 | POST | `/api/logistica/puntos/{id}/aprobar`, `.../rechazar` | Permiso `puntos` (editar) |
+| GET | `/api/logistica/mapa/posiciones` | Última posición y desvío de las rutas en curso. Permiso `rutas` de lectura |
 | GET, POST | `/api/logistica/simulador` | Permiso `rutas` (leer para ver, editar para encender o parar) |
 | POST | `/api/logistica/simulador/rutas/{id}/desvio`, `.../reiniciar` | Permiso `rutas` (editar) |
 | GET | `/api/correo/estado`, `/api/correo/carpetas/{carpeta}`, `/api/correo/mensajes/{id}`, `/api/correo/pendientes/{id}`, `/api/correo/adjuntos/{id}` | Permiso `correo` (leer), solo su buzón |
@@ -375,7 +386,9 @@ Todos tienen la contraseña **`Amason2026!`** (solo para desarrollo). Se entra c
 
 ## Simulador de furgonetas
 
-En el área de empleado, quien tiene el permiso `rutas` (por ejemplo, `elena`) entra en **Mapa de logística** y pulsa **Poner en marcha el simulador**. Las rutas de hoy en curso empiezan a moverse; con **Simular un desvío** la furgoneta se sale de su ruta y llega el aviso a logística. Los ajustes (velocidad, intervalo, desvío permitido, velocidad media para la hora estimada) están en la tabla `configuracion`.
+En el área de empleado, quien tiene el permiso `rutas` (por ejemplo, `elena`) entra en **Mapa de logística** y pulsa **Poner en marcha el simulador**. Solo se mueven las rutas de hoy en curso sin posiciones reales. **Simular un desvío** detiene el avance por el recorrido, separa la furgoneta hasta superar el umbral y vuelve automáticamente al punto de salida. La maniobra es geométrica y puede cruzar calles o edificios.
+
+La API guarda dos muestras por segundo con el simulador de fondo habilitado. El panel visible consulta las posiciones cada 500 ms para rutas en curso, con GPS real o simulado, sin solapar peticiones. En `configuracion`, `simulador_intervalo_seg` regula la frecuencia de recálculo de las horas estimadas. Se conservan la velocidad, la aceleración y el umbral de desvío. Usar solo datos de prueba.
 
 Los datos de prueba tienen las rutas del 11/12/2026: para verlas moverse otro día, cambia la fecha de la ruta 1 a hoy.
 

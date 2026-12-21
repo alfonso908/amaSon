@@ -5,7 +5,8 @@ import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { mensajeDeError } from '../../core/errores';
 import {
-  PendientePlan, Planificacion, PruebaEntrega, RepartidorPlan, ResultadoPropuesta, RutaPlan, TipoParada, VehiculoPlan,
+  CriterioReparto, EmpresaCliente, PaqueteEmpresaCliente, PendientePlan, Planificacion, PruebaEntrega, RepartidorPlan, ResultadoOrden,
+  ResultadoPropuesta, RutaPlan, TipoParada, VehiculoPlan,
 } from '../../core/modelos';
 import { SesionServicio } from '../../core/sesion';
 import { T, t } from '../../core/textos';
@@ -39,6 +40,12 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
           <input id="fecha-rutas" type="date" [min]="hoy" [ngModel]="fecha()" (ngModelChange)="cambiarFecha($event)" />
         </div>
         @if (puede('rutas')) {
+          <div class="campo">
+            <label for="criterio-rutas">{{ 'rutas.criterio' | t }}</label>
+            <select id="criterio-rutas" [ngModel]="criterio()" (ngModelChange)="criterio.set($event)">
+              @for (c of criterios; track c) { <option [value]="c">{{ 'rutas.criterio.' + c | t }}</option> }
+            </select>
+          </div>
           <button type="button" class="boton boton--principal" [disabled]="ocupado() || !datos()?.sinRuta?.length" (click)="proponer()">
             {{ 'rutas.proponer' | t }}
           </button>
@@ -49,11 +56,21 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
     @if (propuesta(); as p) {
       <app-aviso [tipo]="p.sinSitio.length || p.sinCoordenadas.length ? 'alerta' : 'exito'" [titulo]="'rutas.propuestas' | t: { rutas: p.rutas, paradas: p.paradas }">
         {{ 'rutas.propuestas.texto' | t }}
-        @if (p.sinCoordenadas.length) {
-          <br />{{ 'rutas.sin_mapa' | t: { lista: p.sinCoordenadas.join(', ') } }}
-        }
-        @if (p.sinSitio.length) {
-          <br />{{ 'rutas.sin_sitio' | t: { lista: p.sinSitio.join(', ') } }}
+        {{ 'rutas.propuestas.km' | t: { km: (p.distanciaKm | number: '1.0-1'), libres: p.repartidoresLibres } }}
+        @if (p.noAsignadas?.length) {
+          <span class="no-asignadas">{{ 'rutas.no_asignadas' | t }}</span>
+          <ul class="no-asignadas__lista">
+            @for (n of p.noAsignadas; track n.tipo + n.id) {
+              <li><strong>{{ n.numero }}</strong> ({{ n.pesoKg | number: '1.0-2' }} kg): {{ 'rutas.motivo.' + n.motivo | t: { horas: jornadaHoras() } }}</li>
+            }
+          </ul>
+        } @else {
+          @if (p.sinCoordenadas.length) {
+            <br />{{ 'rutas.sin_mapa' | t: { lista: p.sinCoordenadas.join(', ') } }}
+          }
+          @if (p.sinSitio.length) {
+            <br />{{ 'rutas.sin_sitio' | t: { lista: p.sinSitio.join(', ') } }}
+          }
         }
       </app-aviso>
     }
@@ -69,8 +86,8 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
         <p class="resumen" role="status">{{ 'rutas.resumen' | t: { rutas: d.rutas.length, revisar: porRevisar(), sin: d.sinRuta.length } }}</p>
         <div class="pestanas" role="group" [attr.aria-label]="'rutas.ver' | t">
           @for (p of pestanas; track p) {
-            <button type="button" class="pestana" [class.pestana--activa]="pestana() === p" [attr.aria-pressed]="pestana() === p" (click)="pestana.set(p)">
-              {{ 'rutas.pestana.' + p | t: { n: p === 'sin_ruta' ? d.sinRuta.length : d.rutas.length } }}
+            <button type="button" class="pestana" [class.pestana--activa]="pestana() === p" [attr.aria-pressed]="pestana() === p" (click)="elegirPestana(p)">
+              {{ 'rutas.pestana.' + p | t: { n: p === 'sin_ruta' ? d.sinRuta.length : p === 'empresas' ? (empresas()?.length ?? '…') : d.rutas.length } }}
             </button>
           }
         </div>
@@ -97,8 +114,19 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
                 <p class="pequeno">
                   {{ r.repartidor }}, {{ r.matricula }}.
                   {{ 'rutas.carga' | t: { carga: (r.cargaKg | number: '1.0-1'), capacidad: (r.capacidadKg | number: '1.0-0') } }}
+                  {{ 'rutas.carga.libre' | t: { kg: (libreKg(r) | number: '1.0-1') } }}
                   @if (r.distanciaKm) { {{ 'mapa_logistica.recorrido' | t: { km: (r.distanciaKm | number: '1.1-1') } }} }
                 </p>
+                <div class="carga" role="meter" [attr.aria-label]="'rutas.carga.barra' | t" aria-valuemin="0" [attr.aria-valuemax]="r.capacidadKg"
+                     [attr.aria-valuenow]="r.cargaKg" [attr.aria-valuetext]="(r.cargaKg | number: '1.0-1') + ' kg / ' + (r.capacidadKg | number: '1.0-0') + ' kg'">
+                  <span class="carga__lleno" [class.carga__lleno--casi]="ocupacion(r) >= 90" [style.width.%]="ocupacion(r)"></span>
+                </div>
+                @if (r.horaVuelta && r.minutos !== null) {
+                  <p class="pequeno" [class.pendiente]="r.minutos > d.jornadaMinutos">
+                    {{ 'rutas.vuelta' | t: { hora: r.horaVuelta.slice(0, 5), duracion: duracion(r.minutos) } }}
+                    @if (r.minutos > d.jornadaMinutos) { {{ 'rutas.jornada_superada' | t: { horas: jornadaHoras() } }} }
+                  </p>
+                }
                 <p class="pequeno" [class.pendiente]="!r.revisadaPor">
                   {{ r.revisadaPor ? ('rutas.revisada_por' | t: { nombre: r.revisadaPor }) : ('rutas.sin_revisar' | t) }}
                 </p>
@@ -114,15 +142,34 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
                         <span>{{ p.destinatario }}, {{ p.direccion }}</span>
                         <span class="pequeno secundario">
                           {{ quePasa(p.tipo) | t }}.
+                          @if (p.empresa) { {{ 'rutas.de_empresa' | t: { empresa: p.empresa } }}. }
                           @if (p.franja) { {{ 'enviar.franja.' + p.franja | t }}. }
                           @if (p.horaEstimada) { {{ 'mapa_logistica.llegada' | t: { hora: p.horaEstimada.slice(0, 5) } }}. }
                           {{ p.pesoKg | number: '1.0-2' }} kg
                         </span>
                       </div>
                       @if (editable(r) && p.tipo !== 'recogida') {
-                        <button type="button" class="boton boton--texto" [disabled]="ocupado()" (click)="quitar(r, p.tipo, p.id)">
-                          {{ 'rutas.quitar' | t }}<span class="solo-lectores"> {{ p.numero }}</span>
-                        </button>
+                        <div class="paradas__acciones">
+                          @if (otrasPlanificadas(r).length) {
+                            <div class="en-linea en-linea--corta">
+                              <label class="solo-lectores" [for]="'mover-' + r.id + p.tipo + p.id">{{ 'rutas.mover_a' | t: { numero: p.numero } }}</label>
+                              <select [id]="'mover-' + r.id + p.tipo + p.id" #mover>
+                                @for (o of otrasPlanificadas(r); track o.id) {
+                                  <option [value]="o.id" [disabled]="p.pesoKg > libreKg(o)">
+                                    {{ 'mapa_logistica.ruta' | t: { id: o.id } }} · {{ p.pesoKg > libreKg(o) ? ('rutas.no_cabe' | t) : ('rutas.libre_kg' | t: { kg: (libreKg(o) | number: '1.0-0') }) }}
+                                  </option>
+                                }
+                              </select>
+                              <button type="button" class="boton boton--texto" [disabled]="ocupado() || !cabeEnAlguna(p.pesoKg, otrasPlanificadas(r))"
+                                      (click)="moverParada(r, p.tipo, p.id, p.numero, +mover.value)">
+                                {{ 'rutas.mover' | t }}<span class="solo-lectores"> {{ p.numero }}</span>
+                              </button>
+                            </div>
+                          }
+                          <button type="button" class="boton boton--texto" [disabled]="ocupado()" (click)="quitar(r, p.tipo, p.id)">
+                            {{ 'rutas.quitar' | t }}<span class="solo-lectores"> {{ p.numero }}</span>
+                          </button>
+                        </div>
                       }
                     </li>
                   }
@@ -160,6 +207,7 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
                     } @else if (!r.revisadaPor) {
                       <button type="button" class="boton boton--oscuro" [disabled]="ocupado() || !r.paradas.length" (click)="revisar(r)">{{ 'rutas.revisar' | t }}</button>
                     }
+                    <button type="button" class="boton" [disabled]="ocupado() || r.paradas.length < 2" (click)="optimizar(r)">{{ 'rutas.optimizar' | t }}</button>
                     <button type="button" class="boton boton--peligro" [disabled]="ocupado()" (click)="borrar(r)">{{ 'rutas.borrar' | t }}</button>
                   </div>
                 }
@@ -175,23 +223,36 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
           @if (d.sinRuta.length === 0) {
             <p class="vacio">{{ 'rutas.sin_ruta.vacio' | t }}</p>
           } @else {
+            @if (empresasSinRuta().length > 1) {
+              <div class="campo filtro">
+                <label for="filtro-empresa">{{ 'rutas.filtro.empresa' | t }}</label>
+                <select id="filtro-empresa" [ngModel]="filtroEmpresa()" (ngModelChange)="filtroEmpresa.set($event)">
+                  <option [ngValue]="null">{{ 'rutas.filtro.todas' | t: { n: d.sinRuta.length } }}</option>
+                  @for (e of empresasSinRuta(); track e.nombre) {
+                    <option [ngValue]="e.nombre">{{ e.nombre }} ({{ e.n }})</option>
+                  }
+                </select>
+              </div>
+            }
             <div class="tabla-contenedor">
               <table class="tabla">
                 <caption class="solo-lectores">{{ 'rutas.sin_ruta' | t }}</caption>
                 <thead>
                   <tr>
-                    <th scope="col">{{ 'rutas.col.numero' | t }}</th><th scope="col">{{ 'rutas.col.que' | t }}</th>
-                    <th scope="col">{{ 'rutas.col.destino' | t }}</th><th scope="col">{{ 'rutas.col.peso' | t }}</th>
+                    <th scope="col">{{ 'rutas.col.numero' | t }}</th><th scope="col">{{ 'rutas.col.empresa' | t }}</th>
+                    <th scope="col">{{ 'rutas.col.que' | t }}</th><th scope="col">{{ 'rutas.col.destino' | t }}</th><th scope="col">{{ 'rutas.col.peso' | t }}</th>
                     @if (planificadas().length && puede('rutas')) { <th scope="col">{{ 'rutas.col.anadir' | t }}</th> }
                   </tr>
                 </thead>
                 <tbody>
-                  @for (p of d.sinRuta; track p.tipo + p.id) {
+                  @for (p of sinRutaFiltrada(); track p.tipo + p.id) {
                     <tr>
                       <td>{{ p.numero }}</td>
+                      <td>{{ p.empresa ?? '—' }}</td>
                       <td>{{ quePasa(p.tipo) | t }}@if (p.origen) {<br /><span class="pequeno">{{ 'rutas.sale_de' | t: { origen: p.origen } }}</span>}
                         @if (p.fechaRecogida) {<br /><span class="pequeno">{{ p.fechaRecogida | date: 'dd/MM/yyyy' }}@if (p.franja) {, {{ 'enviar.franja.' + p.franja | t }}}</span>}
-                        @if (p.loTrae) {<br /><span class="pequeno">{{ 'rutas.lo_trae' | t }}</span>}</td>
+                        @if (p.loTrae) {<br /><span class="pequeno">{{ 'rutas.lo_trae' | t }}</span>}
+                        @if (p.aviso) {<br /><span class="pequeno pendiente">{{ 'rutas.aviso.' + p.aviso | t }}</span>}</td>
                       <td>{{ p.destinatario }}, {{ p.direccion }}</td>
                       <td>{{ p.pesoKg | number: '1.0-2' }} kg</td>
                       @if (planificadas().length && puede('rutas')) {
@@ -200,10 +261,12 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
                             <label class="solo-lectores" [for]="'anadir-' + p.tipo + p.id">{{ 'rutas.anadir_a' | t: { numero: p.numero } }}</label>
                             <select [id]="'anadir-' + p.tipo + p.id" #destino>
                               @for (r of planificadas(); track r.id) {
-                                <option [value]="r.id">{{ 'mapa_logistica.ruta' | t: { id: r.id } }} ({{ r.repartidor }})</option>
+                                <option [value]="r.id" [disabled]="p.pesoKg > libreKg(r)">
+                                  {{ 'mapa_logistica.ruta' | t: { id: r.id } }} ({{ r.repartidor }}) · {{ p.pesoKg > libreKg(r) ? ('rutas.no_cabe' | t) : ('rutas.libre_kg' | t: { kg: (libreKg(r) | number: '1.0-0') }) }}
+                                </option>
                               }
                             </select>
-                            <button type="button" class="boton" [disabled]="ocupado()" (click)="anadir(+destino.value, p)">{{ 'rutas.anadir' | t }}</button>
+                            <button type="button" class="boton" [disabled]="ocupado() || !cabeEnAlguna(p.pesoKg, planificadas())" (click)="anadir(+destino.value, p)">{{ 'rutas.anadir' | t }}</button>
                           </div>
                         </td>
                       }
@@ -213,6 +276,87 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
               </table>
             </div>
           }
+        </section>
+        }
+
+        @if (pestana() === 'empresas') {
+        <section aria-labelledby="titulo-empresas">
+          <h2 id="titulo-empresas">{{ 'rutas.empresas' | t }}</h2>
+          <p class="secundario entrada">{{ 'rutas.empresas.texto' | t }}</p>
+          <app-estado-vista [cargando]="empresas() === null && !errorEmpresas()" [error]="errorEmpresas()" (reintentar)="cargarEmpresas()">
+            @if (empresas()?.length === 0) {
+              <p class="vacio">{{ 'rutas.empresas.vacio' | t }}</p>
+            } @else {
+              <div class="tabla-contenedor">
+                <table class="tabla">
+                  <caption class="solo-lectores">{{ 'rutas.empresas' | t }}</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ 'rutas.col.empresa' | t }}</th>
+                      <th scope="col" class="num">{{ 'rutas.empresas.por_preparar' | t }}</th>
+                      <th scope="col" class="num">{{ 'rutas.empresas.en_camino' | t }}</th>
+                      <th scope="col" class="num">{{ 'rutas.empresas.en_punto' | t }}</th>
+                      <th scope="col" class="num">{{ 'rutas.empresas.entregados' | t }}</th>
+                      <th scope="col" class="num">{{ 'rutas.empresas.incidencias' | t }}</th>
+                      <th scope="col"><span class="solo-lectores">{{ 'rutas.empresas.acciones' | t }}</span></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (e of empresas(); track e.id) {
+                      <tr>
+                        <th scope="row" class="empresa">
+                          {{ e.nombre }}
+                          @if (e.tipo === 'propia') { <span class="pequeno secundario">{{ 'rutas.empresas.propia' | t }}</span> }
+                          @if (!e.activa) { <span class="pequeno pendiente">{{ 'rutas.empresas.de_baja' | t }}</span> }
+                        </th>
+                        <td class="num">{{ e.porPreparar }}</td>
+                        <td class="num">{{ e.enCamino }}</td>
+                        <td class="num">{{ e.enPunto }}</td>
+                        <td class="num">{{ e.entregados }}</td>
+                        <td class="num" [class.pendiente]="e.incidencias > 0">{{ e.incidencias }}</td>
+                        <td>
+                          <div class="en-linea">
+                            <button type="button" class="boton boton--texto" [attr.aria-expanded]="abierta() === e.id" [attr.aria-controls]="'paquetes-' + e.id"
+                                    [disabled]="e.porPreparar + e.enCamino + e.enPunto === 0" (click)="verPaquetes(e)">
+                              {{ (abierta() === e.id ? 'rutas.empresas.ocultar' : 'rutas.empresas.ver') | t }}<span class="solo-lectores"> {{ e.nombre }}</span>
+                            </button>
+                            @if (sinRutaDe(e.nombre) > 0) {
+                              <button type="button" class="boton boton--texto" (click)="verSinRuta(e.nombre)">
+                                {{ 'rutas.empresas.ver_sin_ruta' | t: { n: sinRutaDe(e.nombre) } }}<span class="solo-lectores"> {{ e.nombre }}</span>
+                              </button>
+                            }
+                          </div>
+                        </td>
+                      </tr>
+                      @if (abierta() === e.id) {
+                        <tr [id]="'paquetes-' + e.id" class="detalle">
+                          <td colspan="7">
+                            <app-estado-vista [cargando]="paquetes() === null && !errorPaquetes()" [error]="errorPaquetes()" (reintentar)="verPaquetes(e, true)">
+                              <ul class="paquetes">
+                                @for (p of paquetes(); track p.id) {
+                                  <li>
+                                    <span class="paradas__numero">{{ p.numero }}</span>
+                                    <app-etiqueta-estado [estado]="p.estado" />
+                                    <span>{{ p.destinatario }}, {{ p.destino }}</span>
+                                    <span class="pequeno secundario">
+                                      {{ p.ruta ? ('mapa_logistica.ruta' | t: { id: p.ruta }) : ('rutas.sin_ruta' | t) }}.
+                                      @if (p.recoger) { {{ 'rutas.recoger_paquete' | t }}. }
+                                      @if (p.fechaEstimada) { {{ 'rutas.empresas.estimada' | t: { fecha: (p.fechaEstimada | date: 'dd/MM/yyyy') } }}. }
+                                      {{ p.pesoKg | number: '1.0-2' }} kg
+                                    </span>
+                                  </li>
+                                }
+                              </ul>
+                            </app-estado-vista>
+                          </td>
+                        </tr>
+                      }
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          </app-estado-vista>
         </section>
         }
 
@@ -326,6 +470,15 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
     .paradas li { display: flex; justify-content: space-between; align-items: start; gap: 0.5rem; }
     .paradas__texto { display: grid; gap: 0.125rem; justify-items: start; }
     .paradas__numero { font-weight: 700; letter-spacing: 0.03em; }
+    .paradas li:has(.paradas__acciones) { flex-wrap: wrap; }
+    .paradas__acciones { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; }
+    .en-linea--corta { min-width: 0; flex-wrap: wrap; }
+    .en-linea--corta select { width: auto; max-width: 100%; }
+    .carga { height: 0.5rem; border-radius: 999px; background: var(--borde); overflow: hidden; }
+    .carga__lleno { display: block; height: 100%; background: var(--enlace); }
+    .carga__lleno--casi { background: var(--melocoton); }
+    .no-asignadas { display: block; margin-top: 0.5rem; font-weight: 700; }
+    .no-asignadas__lista { margin: 0.25rem 0 0; padding-left: 1.25rem; }
 
     .resumen { margin: 0; font-weight: 500; }
     .pestanas { display: flex; flex-wrap: wrap; gap: 0.5rem; border-bottom: 1px solid var(--borde); }
@@ -335,6 +488,12 @@ const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD en hor
     .plegable summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 500; color: var(--verde-medio); }
     .plegable[open] summary { margin-bottom: 0.5rem; }
     .en-linea { display: flex; gap: 0.5rem; align-items: center; min-width: 16rem; }
+    .filtro { max-width: 22rem; margin-bottom: 0.75rem; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .empresa { display: grid; gap: 0.125rem; justify-items: start; text-align: left; }
+    .detalle td { background: var(--verde-claro); }
+    .paquetes { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+    .paquetes li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; }
     .flota { display: grid; grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr)); gap: 1.25rem; align-items: start; }
 
     @media (max-width: 60rem) {
@@ -359,6 +518,8 @@ export class RutasDia {
   protected readonly errorAccion = signal<string | null>(null);
   protected readonly hecho = signal<string | null>(null);
   protected readonly propuesta = signal<ResultadoPropuesta | null>(null);
+  protected readonly criterios: CriterioReparto[] = ['optimizar', 'equilibrar'];
+  protected readonly criterio = signal<CriterioReparto>('optimizar');
   /** Repartidor y vehículo elegidos en cada ruta y aún sin guardar. */
   protected readonly cambios = signal<Record<number, { rep?: number; veh?: number }>>({});
 
@@ -366,8 +527,67 @@ export class RutasDia {
     return { paquete: 'rutas.entregar', devolucion: 'rutas.recoger', recogida: 'rutas.recoger_paquete' }[tipo];
   }
 
-  protected readonly pestanas = ['rutas', 'sin_ruta', 'flota'] as const;
+  protected readonly pestanas = ['rutas', 'sin_ruta', 'empresas', 'flota'] as const;
   protected readonly pestana = signal<(typeof this.pestanas)[number]>('rutas');
+
+  // Empresas cliente (PB-73): amaSón y las colaboradoras, con lo que logística tiene de cada una
+  protected readonly empresas = signal<EmpresaCliente[] | null>(null);
+  protected readonly errorEmpresas = signal<string | null>(null);
+  /** La empresa cuyos paquetes se están viendo. */
+  protected readonly abierta = signal<number | null>(null);
+  protected readonly paquetes = signal<PaqueteEmpresaCliente[] | null>(null);
+  protected readonly errorPaquetes = signal<string | null>(null);
+  /** En Sin ruta, solo lo de esta empresa. */
+  protected readonly filtroEmpresa = signal<string | null>(null);
+
+  /** Las empresas que tienen algo sin ruta, con cuántos. */
+  protected readonly empresasSinRuta = computed(() => {
+    const cuenta = new Map<string, number>();
+    for (const p of this.datos()?.sinRuta ?? []) if (p.empresa) cuenta.set(p.empresa, (cuenta.get(p.empresa) ?? 0) + 1);
+    return [...cuenta].map(([nombre, n]) => ({ nombre, n })).sort((a, b) => a.nombre.localeCompare(b.nombre));
+  });
+
+  protected readonly sinRutaFiltrada = computed(() => {
+    const filtro = this.filtroEmpresa();
+    const lista = this.datos()?.sinRuta ?? [];
+    return filtro ? lista.filter((p) => p.empresa === filtro) : lista;
+  });
+
+  protected sinRutaDe(empresa: string): number {
+    return this.empresasSinRuta().find((e) => e.nombre === empresa)?.n ?? 0;
+  }
+
+  protected elegirPestana(p: (typeof this.pestanas)[number]): void {
+    this.pestana.set(p);
+    if (p === 'empresas') this.cargarEmpresas();
+  }
+
+  protected cargarEmpresas(): void {
+    this.errorEmpresas.set(null);
+    this.http.get<EmpresaCliente[]>('/api/logistica/empresas').subscribe({
+      next: (e) => this.empresas.set(e),
+      error: (e) => this.errorEmpresas.set(mensajeDeError(e)),
+    });
+  }
+
+  protected verPaquetes(e: EmpresaCliente, otraVez = false): void {
+    if (this.abierta() === e.id && !otraVez) {
+      this.abierta.set(null);
+      return;
+    }
+    this.abierta.set(e.id);
+    this.paquetes.set(null);
+    this.errorPaquetes.set(null);
+    this.http.get<PaqueteEmpresaCliente[]>(`/api/logistica/empresas/${e.id}/paquetes`).subscribe({
+      next: (p) => this.abierta() === e.id && this.paquetes.set(p),
+      error: (err) => this.abierta() === e.id && this.errorPaquetes.set(mensajeDeError(err)),
+    });
+  }
+
+  protected verSinRuta(empresa: string): void {
+    this.filtroEmpresa.set(empresa);
+    this.pestana.set('sin_ruta');
+  }
   protected readonly porRevisar = computed(() => this.planificadas().filter((r) => !r.revisadaPor).length);
 
   protected readonly planificadas = computed(() => (this.datos()?.rutas ?? []).filter((r) => r.estado === 'planificada'));
@@ -398,6 +618,30 @@ export class RutasDia {
 
   protected puede(permiso: string): boolean {
     return this.sesion.tienePermiso(permiso, 'editar');
+  }
+
+  protected readonly jornadaHoras = computed(() => Math.round((this.datos()?.jornadaMinutos ?? 480) / 6) / 10);
+
+  /** Lo que aún cabe en el vehículo de la ruta. La API vuelve a comprobarlo. */
+  protected libreKg(r: RutaPlan): number {
+    return Math.max(0, r.capacidadKg - r.cargaKg);
+  }
+
+  protected ocupacion(r: RutaPlan): number {
+    return r.capacidadKg > 0 ? Math.min(100, (r.cargaKg / r.capacidadKg) * 100) : 100;
+  }
+
+  protected cabeEnAlguna(pesoKg: number, rutas: RutaPlan[]): boolean {
+    return rutas.some((r) => pesoKg <= this.libreKg(r));
+  }
+
+  protected duracion(minutos: number): string {
+    return t('rutas.duracion', { h: Math.floor(minutos / 60), m: minutos % 60 });
+  }
+
+  /** Las otras rutas planificadas, a las que se puede pasar una parada. */
+  protected otrasPlanificadas(r: RutaPlan): RutaPlan[] {
+    return this.planificadas().filter((o) => o.id !== r.id);
   }
 
   protected editable(r: RutaPlan): boolean {
@@ -434,6 +678,8 @@ export class RutasDia {
     this.http.get<Planificacion>('/api/logistica/planificacion', { params: { fecha: this.fecha() } }).subscribe({
       next: (d) => {
         this.datos.set(d);
+        if (!d.sinRuta.some((p) => p.empresa === this.filtroEmpresa())) this.filtroEmpresa.set(null);
+        if (this.empresas() !== null) this.cargarEmpresas();
         this.cambios.set({});
         this.cargando.set(false);
       },
@@ -447,12 +693,13 @@ export class RutasDia {
   protected async proponer(): Promise<void> {
     const si = await this.confirmacion.preguntar({
       titulo: t('rutas.proponer.titulo'),
-      mensaje: t('rutas.proponer.mensaje', { n: this.datos()?.sinRuta.length ?? 0 }),
+      mensaje: `${t('rutas.proponer.mensaje', { n: this.datos()?.sinRuta.length ?? 0 })} ${t('rutas.proponer.' + this.criterio(), { horas: this.jornadaHoras() })}`,
       confirmar: t('rutas.proponer'),
     });
     if (!si) return;
     await this.accion(async () => {
-      this.propuesta.set(await firstValueFrom(this.http.post<ResultadoPropuesta>('/api/logistica/rutas/proponer', null, { params: { fecha: this.fecha() } })));
+      this.propuesta.set(await firstValueFrom(this.http.post<ResultadoPropuesta>('/api/logistica/rutas/proponer', null,
+        { params: { fecha: this.fecha(), criterio: this.criterio() } })));
     });
   }
 
@@ -476,6 +723,22 @@ export class RutasDia {
       peligro: true,
     });
     if (si) await this.accion(() => firstValueFrom(this.http.delete<void>(`/api/logistica/rutas/${r.id}`)), t('rutas.borrada', { id: r.id }));
+  }
+
+  protected async optimizar(r: RutaPlan): Promise<void> {
+    let mensaje: string | null = null;
+    await this.accion(async () => {
+      const o = await firstValueFrom(this.http.post<ResultadoOrden>(`/api/logistica/rutas/${r.id}/optimizar`, null));
+      mensaje = o.kmDespues < o.kmAntes
+        ? t('rutas.optimizada', { id: r.id, antes: o.kmAntes.toLocaleString(undefined, { maximumFractionDigits: 1 }), despues: o.kmDespues.toLocaleString(undefined, { maximumFractionDigits: 1 }) })
+        : t('rutas.ya_optimizada', { id: r.id });
+    });
+    if (mensaje && !this.errorAccion()) this.hecho.set(mensaje);
+  }
+
+  protected async moverParada(r: RutaPlan, tipo: string, id: number, numero: string, destino: number): Promise<void> {
+    await this.accion(() => firstValueFrom(this.http.post<void>(`/api/logistica/rutas/${r.id}/paradas/mover`, { tipo, id, idRutaDestino: destino })),
+      t('rutas.movida', { numero, id: destino }));
   }
 
   protected async quitar(r: RutaPlan, tipo: string, id: number): Promise<void> {

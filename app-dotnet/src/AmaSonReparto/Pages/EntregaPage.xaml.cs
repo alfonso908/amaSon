@@ -9,6 +9,7 @@ namespace AmaSonReparto.Pages;
 // Pasos de la entrega:
 //   Cliente:           1) QR del paquete  2) DNI de quien lo recoge  3) Su firma
 //   Punto de recogida: 1) QR del paquete  2) QR del punto de recogida
+// Cada QR se comprueba al leerlo: que sea el de este paquete y el del punto al que va (no el de otro).
 // Si el cliente no está, el paquete se lleva al punto de recogida más cercano y se le avisa.
 // Al confirmar, la API lo comprueba; si está bien, se vuelve al mapa con el siguiente pedido.
 public partial class EntregaPage : ContentPage
@@ -40,7 +41,8 @@ public partial class EntregaPage : ContentPage
         _enviar = enviar;
         _ubicar = ubicar;
 
-        TipoLabel.Text = EsCliente ? "Entrega a domicilio" : "Entrega en un punto de recogida";
+        TipoLabel.Text = EsCliente ? "Entrega a domicilio"
+            : ruta.NombrePunto is { } punto ? $"Entrega en el punto de recogida {punto}" : "Entrega en un punto de recogida";
         if (simulacion) TipoLabel.Text += " · Simulación: se guarda de verdad";
         DestinoLabel.Text = ruta.Destino;
         DireccionLabel.Text = ruta.DireccionDestino;
@@ -93,6 +95,16 @@ public partial class EntregaPage : ContentPage
         });
     }
 
+    private void OnCodigoCambiado(object? sender, TextChangedEventArgs e)
+    {
+        if (_codigoPedido == null || _segundo != null || !EsCliente) return;
+        var texto = e.NewTextValue ?? "";
+        var (limpio, cursor) = ValidadorDni.Editar(e.OldTextValue ?? "", texto);
+        if (limpio == texto) return;
+        CodigoEntry.Text = limpio;
+        CodigoEntry.CursorPosition = cursor;
+    }
+
     private void OnUsarClicked(object? sender, EventArgs e)
     {
         if (!string.IsNullOrWhiteSpace(CodigoEntry.Text)) Usar(CodigoEntry.Text);
@@ -108,6 +120,11 @@ public partial class EntregaPage : ContentPage
         if (_codigoPedido == null)
         {
             // Primer paso: el QR del paquete tiene que ser el de este pedido
+            if (CodigoPuntoRecogida.Parece(texto))
+            {
+                MostrarError($"Ese es el QR de un punto de recogida. Primero escanea el del paquete ({Numero}).");
+                return;
+            }
             if (!CodigoPaquete.Es(texto, _ruta.CodigoPedido, _ruta.Numero))
             {
                 MostrarError($"Ese QR no es el de este pedido (se espera {Numero}).");
@@ -124,7 +141,7 @@ public partial class EntregaPage : ContentPage
             if (CodigoPaquete.Es(texto, _ruta.CodigoPedido, _ruta.Numero)) return;
             if (EsCliente)
             {
-                // El DNI/NIE tiene que ser correcto (letra de control incluida) antes de seguir
+                // El DNI tiene que ser correcto (letra de control incluida) antes de seguir
                 if (ValidadorDni.Error(texto) is { } error)
                 {
                     MostrarError(error);
@@ -132,8 +149,14 @@ public partial class EntregaPage : ContentPage
                 }
                 texto = ValidadorDni.Normalizar(texto);
             }
+            else if (ErrorPunto(texto) is { } errorPunto)
+            {
+                MostrarError(errorPunto);
+                return;
+            }
             _segundo = texto;
-            SegundoOkLabel.Text = EsCliente ? "✓ DNI introducido" : $"✓ Punto {texto}";
+            SegundoOkLabel.Text = EsCliente ? "✓ DNI introducido"
+                : $"✓ Punto {_ruta.NombrePunto ?? texto}: el paquete y el lugar son correctos";
             SegundoOkLabel.IsVisible = true;
             Vibrar();
         }
@@ -163,7 +186,7 @@ public partial class EntregaPage : ContentPage
         }
         else if (_segundo == null && EsCliente)
         {
-            PasoLabel.Text = "2. Escribe el DNI o NIE de quien lo recoge";
+            PasoLabel.Text = "2. Escribe el DNI de quien lo recoge (8 números y una letra)";
             CodigoEntry.Placeholder = "12345678Z";
             CodigoEntry.Keyboard = Keyboard.Text;
             CodigoEntry.Focus();
@@ -182,7 +205,7 @@ public partial class EntregaPage : ContentPage
 
     private void ActualizarConfirmar() =>
         ConfirmarButton.IsEnabled = !_enviando && _codigoPedido != null && _segundo != null
-            && (!EsCliente || Firma.Leer() != null);
+            && (!EsCliente || Firma.TieneFirma);
 
     private void OnFirmaCambiada(object? sender, EventArgs e) => ActualizarConfirmar();
 
@@ -288,6 +311,18 @@ public partial class EntregaPage : ContentPage
             await Navigation.PopModalAsync();
     }
 
+    // El segundo QR de una entrega en un punto: tiene que ser el del punto al que va este paquete.
+    // Si la API no dice cuál es (una versión anterior), se acepta y lo comprueba ella al confirmar.
+    private string? ErrorPunto(string texto)
+    {
+        if (!CodigoPuntoRecogida.Parece(texto))
+            return "Ese QR no es el de un punto de recogida (puede ser el de otro paquete). "
+                + "Escanea el QR que tiene el punto en el mostrador.";
+        if (_ruta.CodigoPunto is { } esperado && !CodigoPuntoRecogida.Es(texto, esperado))
+            return $"Ese QR es de otro punto ({texto}). Este paquete va a {_ruta.NombrePunto ?? "otro punto"} ({esperado}).";
+        return null;
+    }
+
     private void MostrarError(string mensaje)
     {
         ErrorAviso.Texto = mensaje;
@@ -296,7 +331,8 @@ public partial class EntregaPage : ContentPage
 
     private static void Vibrar()
     {
+        // Vibrar es solo un aviso: si el móvil no puede (o falta el permiso), se sigue sin vibrar
         try { HapticFeedback.Default.Perform(HapticFeedbackType.Click); }
-        catch (FeatureNotSupportedException) { }
+        catch (Exception) { }
     }
 }

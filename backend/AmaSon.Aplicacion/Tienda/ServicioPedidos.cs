@@ -129,7 +129,13 @@ public sealed class ServicioPedidos(
             throw new ExcepcionNegocio(400, "Cada producto solo puede ir en una línea.");
 
         await using var transaccion = bd.Database.CurrentTransaction is null ? await bd.Database.BeginTransactionAsync(ct) : null;
-        var (pedido, _) = await NuevoPedidoAsync(cliente, lineas, p, "telefono", idEmpleado, ct);
+        var (pedido, pagoConTarjeta) = await NuevoPedidoAsync(cliente, lineas, p, "telefono", idEmpleado, ct);
+        // Lo que va con tarjeta avisa al pagarse por el enlace; lo demás ya se puede preparar
+        if (pagoConTarjeta is null)
+        {
+            await AvisarLogisticaAsync(pedido.IdPedido, ct);
+            await bd.SaveChangesAsync(ct);
+        }
         if (transaccion is not null) await transaccion.CommitAsync(ct);
         return pedido.IdPedido;
     }
@@ -294,24 +300,8 @@ public sealed class ServicioPedidos(
             : new ResultadoPago(idPedido, false, "El banco no ha aceptado el pago. El pedido está guardado: puedes volver a intentarlo desde Mis pedidos.");
     }
 
-    /// <summary>
-    /// Aviso en la campana de logística por cada paquete de un pedido que ya se puede preparar: el número de seguimiento
-    /// y, si sale del almacén de un vendedor o de casa de un particular, que hay que pasar a recogerlo. No guarda: lo hace quien llama.
-    /// </summary>
-    internal async Task AvisarLogisticaAsync(int idPedido, CancellationToken ct)
-    {
-        if (await DepartamentoRepartoAsync(ct) is not { } departamento) return;
-        var paquetes = await bd.Paquete.AsNoTracking().Where(x => x.IdPedido == idPedido)
-            .Select(x => new { x.IdPaquete, x.NumeroSeguimiento, x.DireccionOrigen, x.CpOrigen }).ToListAsync(ct);
-        foreach (var x in paquetes)
-            bd.Alerta.Add(new Alerta
-            {
-                IdDepartamento = departamento, Tipo = "cambio_estado_paquete", IdPaquete = x.IdPaquete, Fecha = DateTime.Now,
-                Mensaje = x.DireccionOrigen is null
-                    ? $"Pedido {idPedido}: el paquete {x.NumeroSeguimiento} está listo para preparar en el almacén."
-                    : $"Pedido {idPedido}: hay que recoger el paquete {x.NumeroSeguimiento} en {x.DireccionOrigen} ({x.CpOrigen}).",
-            });
-    }
+    /// <summary>Aviso a logística de que el pedido ya se puede preparar (PB-72). No guarda: lo hace quien llama.</summary>
+    internal Task AvisarLogisticaAsync(int idPedido, CancellationToken ct) => Logistica.AvisoLogistica.PedidoListoAsync(bd, idPedido, ct);
 
     private Task<int?> DepartamentoRepartoAsync(CancellationToken ct) => bd.Departamento
         .Where(d => bd.Configuracion.Any(c => c.Clave == "departamento_alertas_reparto" && c.Valor == d.Nombre))

@@ -24,6 +24,7 @@ export interface Marcador {
   /** No cuenta para encuadrar el mapa (los puntos de recogida, que son de toda la ciudad). */
   fuera?: boolean;
   ficha?: Ficha;
+  origenGps?: 'simulado' | 'real';
   rumbo?: number;
   alerta?: boolean;
   etiqueta?: string;
@@ -75,6 +76,8 @@ const RADIO_TOQUE = 28;
 })
 export class Mapa implements OnDestroy {
   readonly marcadores = input<Marcador[]>([]);
+  /** Si se indica, solo cambian furgonetas y huella entre dos versiones del mapa. */
+  readonly versionBase = input<number>();
   readonly lineas = input<Linea[]>([]);
   readonly etiqueta = input('');
   readonly seleccionado = input<string | number | null>(null);
@@ -88,7 +91,11 @@ export class Mapa implements OnDestroy {
   private readonly lienzo = viewChild.required<ElementRef<HTMLDivElement>>('lienzo');
   private mapa?: L.Map;
   private capa = L.layerGroup();
+  private directo = L.layerGroup();
+  private versionDibujada?: number;
   private globo?: L.Popup;
+  private moviles = new Map<Marcador['id'], { origen: Marcador['origenGps']; marca: L.Marker }>();
+  private fotograma = 0;
   private observador?: ResizeObserver;
   private encuadrado = false;
   private focoAnterior: string | number | null = null;
@@ -101,6 +108,7 @@ export class Mapa implements OnDestroy {
         attribution: '&copy; colaboradores de OpenStreetMap',
       }).addTo(this.mapa);
       this.capa.addTo(this.mapa);
+      this.directo.addTo(this.mapa);
       // Leaflet no se entera si su caja cambia de tamaño (al cargar datos, al girar el móvil)
       this.observador = new ResizeObserver(() => {
         this.mapa?.invalidateSize();
@@ -132,13 +140,17 @@ export class Mapa implements OnDestroy {
 
   private dibujar(): void {
     if (!this.mapa) return;
-    this.capa.clearLayers();
+    const version = this.versionBase();
+    const soloDirecto = this.encuadrado && version !== undefined && this.versionDibujada === version;
+    this.versionDibujada = version;
+    if (!soloDirecto) this.capa.clearLayers();
+    this.directo.clearLayers();
     const foco = this.foco();
     const puntos: L.LatLngExpression[] = [];
     // La ruta elegida, la última: queda encima
     const lineas = [...this.lineas()].sort((a, b) => Number(a.grupo === foco) - Number(b.grupo === foco));
     for (const l of lineas) {
-      if (l.puntos.length < 2) continue;
+      if (l.puntos.length < 2 || (soloDirecto && !l.huella)) continue;
       const elegida = foco !== null && l.grupo === foco;
       const apagada = foco !== null && !elegida;
       L.polyline(l.puntos, {
@@ -147,13 +159,19 @@ export class Mapa implements OnDestroy {
         opacity: apagada ? 0.25 : 0.95,
         dashArray: l.huella ? '1 7' : l.discontinua ? '12 10' : undefined,
         interactive: false,
-      }).addTo(this.capa);
+      }).addTo(l.huella ? this.directo : this.capa);
       if (l.grupo !== undefined && !l.huella)   // Una línea invisible más ancha, para acertar con el dedo
         L.polyline(l.puntos, { weight: 24, opacity: 0 }).on('click', () => this.elegirGrupo.emit(l.grupo!)).addTo(this.capa);
       if (!apagada) puntos.push(...l.puntos);
     }
     const etiquetas: L.Point[] = [];
+    const anteriores = this.moviles;
+    this.moviles = new Map();
+    const movimientos: Array<(t: number) => void> = [];
+    const animar = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    cancelAnimationFrame(this.fotograma);
     for (const m of this.marcadores()) {
+      if (soloDirecto && m.tipo !== 'furgoneta') continue;
       const tipo = m.id === this.seleccionado() && (m.tipo ?? 'normal') === 'normal' ? 'destacado' : (m.tipo ?? 'normal');
       const apagada = foco !== null && m.grupo !== undefined && m.grupo !== foco;
       let bajada = 0;
@@ -168,8 +186,28 @@ export class Mapa implements OnDestroy {
         zIndexOffset: MEDIDAS[tipo].capa + (foco !== null && m.grupo === foco ? 100 : 0),
       }).on('click', () => (m.ficha ? this.abrirFicha(m) : this.elegir.emit(m.id)));
       if (!m.ficha) marca.bindTooltip(m.titulo);
-      marca.addTo(this.capa);
+      if (m.origenGps) {
+        this.moviles.set(m.id, { origen: m.origenGps, marca });
+        const anterior = anteriores.get(m.id);
+        const a = anterior?.origen === m.origenGps ? anterior.marca.getLatLng() : undefined;
+        const b = marca.getLatLng();
+        // Solo interpolar muestras cercanas. Un reinicio o un corte no dibuja un viaje ficticio.
+        if (animar && a && !a.equals(b) && a.distanceTo(b) < (m.origenGps === 'real' ? 100 : 400)) {
+          marca.setLatLng(a);
+          movimientos.push(t => marca.setLatLng([a.lat + (b.lat - a.lat) * t, a.lng + (b.lng - a.lng) * t]));
+        }
+      }
+      marca.addTo(tipo === 'furgoneta' ? this.directo : this.capa);
       if (!apagada && !m.fuera && (foco === null || m.grupo === foco)) puntos.push([m.lat, m.lng]);
+    }
+    if (movimientos.length) {
+      const inicio = performance.now();
+      const mover = (ahora: number) => {
+        const t = Math.max(0, Math.min(1, (ahora - inicio) / 500));
+        for (const paso of movimientos) paso(t);
+        if (t < 1) this.fotograma = requestAnimationFrame(mover);
+      };
+      this.fotograma = requestAnimationFrame(mover);
     }
     if (this.encuadrado || puntos.length === 0) return;
     this.encuadrado = true;
@@ -183,7 +221,7 @@ export class Mapa implements OnDestroy {
     const sitio = this.punto(tocada);
     const foco = this.foco();
     const juntas = this.marcadores()
-      .filter((m) => m.ficha && m !== tocada && (foco === null || m.grupo === undefined || m.grupo === foco))
+      .filter((m) => m.ficha && m.id !== tocada.id && (foco === null || m.grupo === undefined || m.grupo === foco))
       .map((m) => ({ m, lejos: this.punto(m).distanceTo(sitio) }))
       .filter((x) => x.lejos <= RADIO_TOQUE)
       .sort((a, b) => a.lejos - b.lejos)
@@ -239,6 +277,7 @@ export class Mapa implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    cancelAnimationFrame(this.fotograma);
     this.observador?.disconnect();
     this.mapa?.remove();
   }

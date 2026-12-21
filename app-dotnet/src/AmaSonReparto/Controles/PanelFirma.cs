@@ -7,6 +7,8 @@ public sealed class PanelFirma : GraphicsView, IDrawable
 {
     private readonly List<List<PointF>> _trazos = [];
 
+    public bool TieneFirma { get; private set; }
+
     public event EventHandler? Cambiada;
 
     public PanelFirma()
@@ -20,10 +22,16 @@ public sealed class PanelFirma : GraphicsView, IDrawable
         DragInteraction += (_, e) =>
         {
             if (_trazos.Count == 0 || e.Touches.Length == 0) return;
-            _trazos[^1].Add(Dentro(e.Touches[0]));
+            var punto = Dentro(e.Touches[0]);
+            if (_trazos[^1][^1].Equals(punto)) return;
+            _trazos[^1].Add(punto);
+            if (!TieneFirma)
+            {
+                TieneFirma = true;
+                Cambiada?.Invoke(this, EventArgs.Empty);
+            }
             Invalidate();
         };
-        EndInteraction += (_, _) => Cambiada?.Invoke(this, EventArgs.Empty);
     }
 
     // null si no ha firmado
@@ -32,6 +40,7 @@ public sealed class PanelFirma : GraphicsView, IDrawable
 
     public void Borrar()
     {
+        TieneFirma = false;
         _trazos.Clear();
         Invalidate();
         Cambiada?.Invoke(this, EventArgs.Empty);

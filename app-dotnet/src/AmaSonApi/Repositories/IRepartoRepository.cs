@@ -24,6 +24,11 @@ public interface IRepartoRepository
     Task<(string? Error, bool Nueva)> DesviarAPuntoAsync(
         int idRepartidor, int idRuta, ClienteAusenteRequest peticion, CancellationToken cancellationToken);
 
+    // Las devoluciones que el cliente ha pedido y nadie va a recoger (sin ruta, o en una ruta ya terminada) pasan a la
+    // ruta en curso del repartidor, al final, antes de volver al almacén. Si el paquete lo entregó otro repartidor que
+    // también está en la calle, se quedan para él. Devuelve cuántas se le han añadido.
+    Task<int> AsignarDevolucionesAsync(int idRepartidor, CancellationToken cancellationToken);
+
     // Solo guarda la posición si el repartidor tiene una ruta en curso.
     Task GuardarPosicionAsync(int idRepartidor, double latitud, double longitud, bool simulada,
         CancellationToken cancellationToken);
@@ -32,4 +37,4 @@ public interface IRepartoRepository
     Task<IReadOnlyDictionary<int, PosicionRuta>> PosicionesAsync(CancellationToken cancellationToken);
 }
 
-public sealed record PosicionRuta(double Latitud, double Longitud, double? Rumbo, DateTimeOffset Hora);
+public sealed record PosicionRuta(double Latitud, double Longitud, double? Rumbo, DateTimeOffset Hora, bool Simulada = false);

@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AmaSon.Aplicacion.Logistica;
 
+public sealed record ActualizacionMapa(int Id, PosicionMapa Ultima, double? DesvioKm, bool Desviada);
 public sealed record PosicionMapa(decimal Latitud, decimal Longitud, DateTime FechaHora, bool Simulada);
 
 /// <summary>Dónde y cuándo se dejó un paquete. Aproximada: no se guardó la posición y es la de la parada.</summary>
@@ -34,6 +35,29 @@ public sealed record Mapa(
 /// <summary>Panel de logística: dónde está cada furgoneta, qué le queda por entregar y si se ha salido de su ruta.</summary>
 public sealed class ServicioMapa(AmasonContext bd, ServicioPosiciones posiciones, TrazadoCalles calles)
 {
+    private static double? Distancia(Recorrido? rec, PosicionMapa? p) => rec == null || p == null
+        ? null : rec.Proyectar((double)p.Latitud, (double)p.Longitud).DistanciaKm;
+
+    // Solo la última coordenada por ruta. Evita transferir paquetes, historial y trazados en cada pulso.
+    public async Task<ActualizacionMapa[]> PosicionesAsync(CancellationToken ct)
+    {
+        var hoy = DateOnly.FromDateTime(DateTime.Now);
+        var op = await OpcionesLogistica.LeerAsync(bd, ct);
+        var filas = await bd.Ruta.AsNoTracking().Where(r => r.Fecha <= hoy && r.Estado == "en_curso")
+            .Select(r => new
+            {
+                r.IdRuta, r.RecorridoPrevisto,
+                Ultima = r.PosicionVehiculo.OrderByDescending(p => p.FechaHora).ThenByDescending(p => p.IdPosicion)
+                    .Select(p => new PosicionMapa(p.Latitud, p.Longitud, p.FechaHora, p.Simulada)).FirstOrDefault()
+            }).ToListAsync(ct);
+        return filas.Where(r => r.Ultima != null).Select(r =>
+        {
+            var p = r.Ultima!;
+            var km = Distancia(Recorrido.DesdeJson(r.RecorridoPrevisto), p);
+            return new ActualizacionMapa(r.IdRuta, p, km, km > op.DesvioMaxKm);
+        }).ToArray();
+    }
+
     /// <summary>Las rutas de ese día. Si es hoy, también las atrasadas: hay que terminarlas hoy.</summary>
     public async Task<Mapa> DelDiaAsync(DateOnly fecha, CancellationToken ct = default)
     {
@@ -68,8 +92,7 @@ public sealed class ServicioMapa(AmasonContext bd, ServicioPosiciones posiciones
         {
             var rec = Recorrido.DesdeJson(r.RecorridoPrevisto);
             var ultima = r.Posiciones.LastOrDefault();
-            double? desvio = rec is not null && ultima is not null
-                ? Math.Round(rec.Proyectar((double)ultima.Latitud, (double)ultima.Longitud).DistanciaKm, 2) : null;
+            var desvio = Distancia(rec, ultima);
             return new RutaMapa(
                 r.IdRuta, r.Estado, r.Repartidor.Trim(), r.Matricula, r.TipoVehiculo, r.HoraInicio, r.HoraFin, (double?)r.DistanciaKm,
                 rec?.Puntos.Select(p => new[] { p.Lat, p.Lng }).ToArray() ?? [],

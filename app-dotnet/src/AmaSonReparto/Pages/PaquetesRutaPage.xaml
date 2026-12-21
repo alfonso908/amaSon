@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Los paquetes que lleva un repartidor en una ruta, por orden de parada (se abre desde la pestaña Rutas
+     del administrador). Al tocar uno se ve su QR y todos sus datos. -->
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:controles="clr-namespace:AmaSonReparto.Controles"
+             xmlns:pages="clr-namespace:AmaSonReparto.Pages"
+             x:Class="AmaSonReparto.Pages.PaquetesRutaPage"
+             ControlTemplate="{StaticResource MarcoEmpleado}"
+             Title="Paquetes de la ruta">
+
+    <!-- La cabecera va fuera de la lista: dentro de CollectionView.Header se vuelve a crear al filtrar,
+         y el buscador pierde el foco y las letras (y sus botones dejan de responder en Windows) -->
+    <Grid RowDefinitions="Auto,*">
+        <VerticalStackLayout Padding="16,24,16,8" Spacing="16">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                <controles:BotonVolver VerticalOptions="Start" />
+                <VerticalStackLayout Grid.Column="1" Spacing="2">
+                    <Label x:Name="TituloLabel" Style="{StaticResource Titulo}" />
+                    <Label x:Name="EstadoLabel" Text="Cargando…" Style="{StaticResource Subtitulo}" />
+                </VerticalStackLayout>
+            </Grid>
+
+            <!-- Buscador: por el número que dicta el repartidor, el id, el destinatario o la dirección -->
+            <controles:Campo Etiqueta="Buscar">
+                <Entry x:Name="BuscarEntry" Placeholder="N.º de seguimiento, id o destinatario"
+                       ClearButtonVisibility="WhileEditing" TextChanged="OnBuscarCambiado" />
+            </controles:Campo>
+
+            <controles:Aviso x:Name="AvisoLista" IsVisible="False" />
+            <Button x:Name="ReintentarButton" Text="Volver a cargar" IsVisible="False"
+                    Style="{StaticResource BotonSecundario}" HorizontalOptions="Start"
+                    Clicked="OnReintentarClicked" />
+        </VerticalStackLayout>
+
+        <RefreshView Grid.Row="1" x:Name="Refresco" Refreshing="OnRefrescando" RefreshColor="{StaticResource Marca}">
+            <CollectionView x:Name="Lista" SelectionMode="Single" SelectionChanged="OnPaqueteSeleccionado">
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="pages:FilaPaqueteRuta">
+                        <Grid Padding="16,6">
+                            <Border Style="{StaticResource Tarjeta}">
+                                <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="4">
+                                    <!-- Número de parada -->
+                                    <Border Grid.RowSpan="3" WidthRequest="34" HeightRequest="34" VerticalOptions="Start"
+                                            BackgroundColor="{StaticResource Base}" Stroke="{StaticResource Borde}">
+                                        <Border.StrokeShape>
+                                            <RoundRectangle CornerRadius="17" />
+                                        </Border.StrokeShape>
+                                        <Label Text="{Binding Parada}" FontFamily="RedHatBold" FontSize="14"
+                                               HorizontalOptions="Center" VerticalOptions="Center" />
+                                    </Border>
+                                    <Label Grid.Column="1" Text="{Binding Numero}" FontFamily="RedHatBold" VerticalOptions="Center" />
+                                    <controles:EtiquetaEstado Grid.Column="2" Estado="{Binding Tono}" Texto="{Binding Estado}" />
+                                    <Label Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding Destinatario}"
+                                           LineBreakMode="TailTruncation" />
+                                    <Label Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding Detalle}"
+                                           Style="{StaticResource Subtitulo}" LineBreakMode="TailTruncation" />
+                                </Grid>
+                            </Border>
+                        </Grid>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+
+                <CollectionView.Footer>
+                    <BoxView HeightRequest="16" Color="Transparent" />
+                </CollectionView.Footer>
+            </CollectionView>
+        </RefreshView>
+    </Grid>
+</ContentPage>

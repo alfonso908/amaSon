@@ -31,6 +31,25 @@ internal sealed class RutaRepartoRepositoryMySql(MySqlDataSource mysql) : IRutaR
         return historial;
     }
 
+    public async Task<AlmacenRuta?> BuscarAlmacenAsync(int idRuta, CancellationToken cancellationToken)
+    {
+        const string sql = """
+            SELECT a.nombre, CONCAT_WS(', ', a.direccion, CONCAT_WS(' ', a.codigo_postal, a.ciudad)), a.latitud, a.longitud
+            FROM ruta r JOIN almacen a ON a.id_almacen = r.id_almacen
+            WHERE r.id_ruta = @ruta
+            """;
+        await using var conexion = await mysql.OpenConnectionAsync(cancellationToken);
+        await using var comando = new MySqlCommand(sql, conexion);
+        comando.Parameters.AddWithValue("@ruta", idRuta);
+        await using var lector = await comando.ExecuteReaderAsync(cancellationToken);
+        if (!await lector.ReadAsync(cancellationToken))
+            return null;
+
+        return new(lector.GetString(0), lector.GetString(1),
+            lector.IsDBNull(2) ? null : (double)lector.GetDecimal(2),
+            lector.IsDBNull(3) ? null : (double)lector.GetDecimal(3));
+    }
+
     public async Task<RutaRepartoDto?> BuscarActualAsync(int idRepartidor, CancellationToken cancellationToken)
     {
         const string sql = $"""
@@ -38,7 +57,7 @@ internal sealed class RutaRepartoRepositoryMySql(MySqlDataSource mysql) : IRutaR
                    p.id_paquete, p.id_pedido, p.codigo_qr,
                    COALESCE(pc.direccion, p.direccion_destino, ''),
                    COALESCE(pc.codigo_postal, p.cp_destino), p.tipo_entrega, p.orden_ruta,
-                   p.estado, p.numero_seguimiento
+                   p.estado, p.numero_seguimiento, pc.id_usuario, pc.nombre_comercial
             FROM (
                 SELECT r.id_ruta, r.fecha, r.estado, r.id_vehiculo
                 FROM ruta r
@@ -76,7 +95,13 @@ internal sealed class RutaRepartoRepositoryMySql(MySqlDataSource mysql) : IRutaR
                     lector.GetInt32(4), lector.IsDBNull(5) ? null : lector.GetInt32(5),
                     lector.GetString(6), lector.GetString(7), lector.IsDBNull(8) ? "" : lector.GetString(8),
                     Tipo(lector.GetString(9)),
-                    lector.IsDBNull(10) ? null : lector.GetInt32(10)) { Estado = estado, Numero = lector.GetString(12) };
+                    lector.IsDBNull(10) ? null : lector.GetInt32(10))
+                {
+                    Estado = estado,
+                    Numero = lector.GetString(12),
+                    CodigoPunto = lector.IsDBNull(13) ? null : CodigoPuntoRecogida.De(lector.GetInt32(13)),
+                    NombrePunto = lector.IsDBNull(14) ? null : lector.GetString(14)
+                };
                 if (estado is "en_preparacion" or "enviado" or "en_reparto")
                     entregas.Add(paquete);
                 else

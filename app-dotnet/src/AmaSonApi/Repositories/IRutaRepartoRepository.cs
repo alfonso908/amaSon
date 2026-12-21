@@ -6,6 +6,9 @@ public interface IRutaRepartoRepository
 {
     Task<RutaRepartoDto?> BuscarActualAsync(int idRepartidor, CancellationToken cancellationToken);
 
+    // El almacén del que sale la ruta (y al que vuelve), o null si no tiene
+    Task<AlmacenRuta?> BuscarAlmacenAsync(int idRuta, CancellationToken cancellationToken);
+
     Task<IReadOnlyList<ResumenRutaDto>> HistorialAsync(int idRepartidor, CancellationToken cancellationToken);
 
     // Para el administrador: la ruta actual de cada repartidor que tenga una.
@@ -19,6 +22,8 @@ public interface IRutaRepartoRepository
     // Si el día es hoy, también las atrasadas: se tienen que hacer hoy.
     Task<IReadOnlyList<RutaAsignada>> ListarDelDiaAsync(DateOnly fecha, CancellationToken cancellationToken);
 }
+
+public sealed record AlmacenRuta(string Nombre, string Direccion, double? Latitud, double? Longitud);
 
 // Ruta de un repartidor. Entregadas: paquetes de la ruta que ya se han entregado.
 public sealed record RutaAsignada(int IdRepartidor, string Repartidor, RutaRepartoDto Ruta, int Entregadas)
