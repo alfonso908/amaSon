@@ -13,11 +13,12 @@ public sealed record LineaFacturaVista(string Concepto, decimal Cantidad, decima
 
 public sealed record PagoAdmin(
     int Id, DateTime Fecha, decimal Importe, string Metodo, string Estado, string Origen, int? IdPedido, int? IdFactura, string? Factura,
-    string? Cliente, int? NumeroPlazo, DateOnly? FechaPrevista, bool PuedeMarcarCobrado);
+    string? Cliente, int? NumeroPlazo, DateOnly? FechaPrevista, bool PuedeMarcarCobrado, bool PuedeDevolver);
 
 public sealed record FacturaDetalle(
     FacturaAdmin Resumen, ClienteBreve Cliente, decimal BaseImponible, decimal Iva, List<LineaFacturaVista> Lineas,
-    List<PagoAdmin> Pagos, decimal Cobrado, decimal Pendiente, bool PuedeAnular, bool PuedeRegistrarPago);
+    List<PagoAdmin> Pagos, decimal Cobrado, decimal Pendiente, bool PuedeAnular, bool PuedeRegistrarPago,
+    Oficina.SitioArchivo? Archivo = null);
 
 public sealed record PeticionPagoFactura(decimal Importe, string? Metodo);
 
@@ -28,7 +29,8 @@ public sealed record LineaManual(string? Concepto, decimal Cantidad, decimal Pre
 /// <param name="Precio">Sin IVA.</param>
 public sealed record ConceptoFactura(string Tipo, string Concepto, string? Detalle, decimal Precio, decimal IvaPorcentaje);
 
-public sealed record PeticionFacturaManual(int IdCliente, string FormaPago, List<LineaManual>? Lineas, string? Observaciones);
+/// <param name="Archivo">Dónde guardar el PDF, si no se quiere en la carpeta de siempre.</param>
+public sealed record PeticionFacturaManual(int IdCliente, string FormaPago, List<LineaManual>? Lineas, string? Observaciones, Oficina.PeticionArchivar? Archivo = null);
 
 public sealed record FiltroPagos(string? Estado, string? Metodo, string? Origen, int Pagina = 1);
 
@@ -312,5 +314,5 @@ public sealed class ServicioFacturas(AmasonContext bd)
         p.IdPedido is not null ? "pedido" : p.IdFactura is not null ? "factura" : "devolucion",
         p.IdPedido, p.IdFactura, p.IdFacturaNavigation?.Numero,
         p.IdPedidoNavigation?.IdClienteNavigation.Nombre ?? p.IdFacturaNavigation?.IdClienteNavigation.Nombre,
-        p.NumeroPlazo, p.FechaPrevista, PuedeMarcarCobrado(p));
+        p.NumeroPlazo, p.FechaPrevista, PuedeMarcarCobrado(p), ServicioRecibos.PuedeDevolver(p));
 }

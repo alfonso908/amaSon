@@ -236,6 +236,8 @@ CREATE TABLE cliente (
     codigo_postal  VARCHAR(5),
     modalidad_pago ENUM('inmediato', 'acumulado') NOT NULL DEFAULT 'inmediato',
     dia_cobro      TINYINT      NULL,
+    iban           VARCHAR(34)  NULL,   -- dónde se le cobra, si la empresa lo ha autorizado
+    fecha_mandato  DATE         NULL,   -- cuándo autorizó el cobro en esa cuenta
     especial       BOOLEAN      NOT NULL DEFAULT FALSE,
     activo         BOOLEAN      NOT NULL DEFAULT TRUE,
     fecha_alta     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -1273,6 +1275,8 @@ INSERT INTO configuracion (clave, valor, descripcion) VALUES
     ('distancia_desvio_km',   '5',  'Distancia máxima de desvío de una ruta, en km'),
     ('dias_entrega',          '3',  'Días de entrega de un paquete'),
     ('iva_general',           '21', 'IVA general, en %'),
+    ('sepa_iban',             '',   'IBAN de amaSón donde se cobran los recibos de las empresas'),
+    ('sepa_identificador',    '',   'Identificador de acreedor SEPA de amaSón; lo da el banco'),
     ('minutos_revision_imap', '1',  'Cada cuántos minutos se revisan las cuentas de correo por IMAP'),
     ('coste_envio_domicilio', '4.95', 'Coste de envío a domicilio, en euros'),
     ('coste_envio_punto',     '2.95', 'Coste de envío a un punto de recogida, en euros'),

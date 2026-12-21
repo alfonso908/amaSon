@@ -22,10 +22,40 @@ Las empresas que venden en amaSón, y las que usan su logística, pueden conecta
 
 | Qué | Ruta |
 |-----|------|
+| Tarifas y días de recogida | `GET /api/tienda/envios/opciones` |
+| Contratar un envío o una recogida | `POST /api/tienda/envios` |
+| Ver ese envío, con su número de seguimiento | `GET /api/tienda/pedidos/{idPedido}` |
+| Cancelar un envío | `POST /api/tienda/pedidos/{idPedido}/cancelar` |
 | Seguir un paquete | `GET /api/seguimiento/{numero}` |
 | Sus paquetes | `GET /api/seguimiento/mios` |
 | Sus facturas | `GET /api/empresa/facturas` |
 | Lo nuevo desde la última vez | `GET /api/empresa/novedades?desde=2026-12-17T10:00:00` |
+
+### Contratar un envío
+
+```json
+{
+  "contenido": "otro", "idTarifa": 3, "pesoKg": 1.5,
+  "origen": { "nombre": "Moda Sur", "telefono": "912345001", "direccion": "Calle de Goya 30", "ciudad": "Madrid", "codigoPostal": "28001" },
+  "destino": { "nombre": "Marta Ruiz", "telefono": "611222333", "direccion": "Calle de Serrano 50", "ciudad": "Madrid", "codigoPostal": "28001" },
+  "emailDestino": null, "fechaRecogida": "2026-12-21", "franjaRecogida": "manana"
+}
+```
+
+- `contenido`: carta, regalo u otro. Una carta lleva una tarifa de tipo carta; lo demás, de tipo paquete.
+- Sin `fechaRecogida` ni `franjaRecogida` (manana o tarde), la empresa lleva el paquete al almacén.
+- La respuesta trae `idPedido`. El envío se paga con tarjeta en la web, en **Mis pedidos**: hasta entonces logística no recibe el aviso ni entra en una ruta.
+- Con `"aCuenta": true` se carga a la cuenta de la empresa: entra en el reparto ya y queda pendiente hasta su día de cobro. Solo para empresas con cobro acumulado (si no, 403); `cobroACuenta`, en las opciones, dice qué día sería. Hasta ese día se puede pagar con tarjeta en **Mis pedidos**.
+
+### Cancelar un envío
+
+`POST /api/tienda/pedidos/{idPedido}/cancelar`, sin cuerpo. Responde 204 si se ha cancelado.
+
+- Se puede mientras el paquete no haya salido: sin pagar, o pagado o cargado a la cuenta mientras siga en preparación (el repartidor aún no lo ha recogido ni cargado).
+- Lo pagado con tarjeta se devuelve solo. Lo cargado a la cuenta deja de cobrarse.
+- Si su ruta ya ha empezado, al repartidor le llega el aviso de que no pase a recogerlo.
+- No se puede (409) si ya ha salido, si ya está cancelado o si ya se ha cobrado en el recibo del banco: eso lo devuelve la oficina (escríbenos desde **Facturas y solicitudes**).
+- El cambio sale también en las novedades, como un `envio` en estado `cancelado`.
 
 ## Novedades
 

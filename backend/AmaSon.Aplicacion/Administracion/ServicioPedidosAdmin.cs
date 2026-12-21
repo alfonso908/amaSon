@@ -95,9 +95,20 @@ public sealed class ServicioPedidosAdmin(AmasonContext bd, ServicioPedidos pedid
         var x = await bd.Pedido.FirstOrDefaultAsync(p => p.IdPedido == id, ct) ?? throw new ExcepcionNegocio(404, "No se ha encontrado ese pedido.");
         if (x.Estado != "pendiente")
             throw new ExcepcionNegocio(409, "Solo se confirman los pedidos pendientes de revisar.");
+        var stock = await Tienda.AvisosEmpresa.StockDePedidoAsync(bd, id, ct);
         x.Estado = "en_curso";
         x.RevisadoPor = idEmpleado;
         await bd.SaveChangesAsync(ct);
+        // Aviso a las empresas cuyos productos se han agotado o quedan pocos. El pedido ya está confirmado: si el aviso falla, solo se anota
+        try
+        {
+            await Tienda.AvisosEmpresa.StockAsync(bd, stock, ct);
+            await bd.SaveChangesAsync(ct);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            log.LogWarning(e, "No se ha podido avisar del stock a las empresas del pedido {Pedido}", id);
+        }
     }
 
     /// <summary>Cancela un pedido pendiente o en curso. Si estaba en curso, el stock vuelve (trigger). Lo cobrado con tarjeta se devuelve.</summary>

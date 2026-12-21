@@ -18,7 +18,8 @@ interface VendedorFicha {
   cif: string;
   email: string;
   telefono: string | null;
-  descripcion: string;
+  /** Null si solo es una cuenta de empresa por aprobar, sin solicitud para vender. */
+  descripcion: string | null;
   direccion: string;
   estado: 'pendiente' | 'aprobada' | 'rechazada';
   fechaSolicitud: string;
@@ -29,14 +30,14 @@ interface VendedorFicha {
   productos: number;
 }
 
-/** Empresas que piden vender en la tienda: la oficina las aprueba o las rechaza. La API comprueba el permiso de empresas. */
+/** Empresas recién registradas y las que piden vender en la tienda: la oficina las aprueba o las rechaza. La API comprueba el permiso de empresas. */
 @Component({
   selector: 'app-vendedores',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DatePipe, FormsModule, Aviso, CampoError, EstadoVista, EtiquetaEstado, T],
   template: `
     <h1>{{ 'vendedores.titulo' | t }}</h1>
-    <p class="intro secundario">{{ 'vendedores.entrada' | t }}</p>
+    <p class="intro secundario">{{ 'vendedores.entrada_todas' | t }}</p>
     @if (hecho(); as h) {<app-aviso tipo="exito" [titulo]="h" />}
     @if (errorAccion(); as e) {<app-aviso tipo="error" [titulo]="'comun.no_se_ha_podido' | t">{{ e }}</app-aviso>}
     <div class="barra">
@@ -51,11 +52,11 @@ interface VendedorFicha {
         @for (v of datos(); track v.id) {
           <li class="panel">
             <div class="cabecera-ficha"><h2>{{ v.nombre }}</h2><app-etiqueta-estado [estado]="v.estado" /></div>
-            <p class="texto">{{ v.descripcion }}</p>
+            <p class="texto">{{ v.descripcion ?? ('vendedores.solo_cuenta' | t) }}</p>
             <dl class="datos">
               <div><dt>{{ 'altas.cif' | t }}</dt><dd>{{ v.cif }}</dd></div>
               <div><dt>{{ 'altas.contacto' | t }}</dt><dd>{{ v.email }}@if (v.telefono) {, {{ v.telefono }}}</dd></div>
-              <div><dt>{{ 'vendedores.almacen' | t }}</dt><dd>{{ v.direccion }}</dd></div>
+              <div><dt>{{ (v.descripcion === null ? 'altas.direccion' : 'vendedores.almacen') | t }}</dt><dd>{{ v.direccion }}</dd></div>
               <div><dt>{{ 'altas.solicitud' | t }}</dt><dd>{{ v.fechaSolicitud | date: 'dd/MM/yyyy' }}</dd></div>
               @if (v.revisadoPor) {<div><dt>{{ 'vendedores.revisado' | t }}</dt><dd>{{ v.revisadoPor }}, {{ v.fechaRevision | date: 'dd/MM/yyyy' }}</dd></div>}
               @if (v.estado === 'aprobada') {<div><dt>{{ 'vendedores.productos' | t }}</dt><dd>{{ v.productos }}</dd></div>}
@@ -76,7 +77,7 @@ interface VendedorFicha {
               } @else {
                 <div class="acciones">
                   <button type="button" class="boton boton--oscuro" [disabled]="ocupado()" (click)="aprobar(v)">{{ 'altas.aprobar' | t }}<span class="solo-lectores"> {{ v.nombre }}</span></button>
-                  @if (v.estado === 'pendiente') {
+                  @if (v.estado === 'pendiente' && v.descripcion !== null) {
                     <button type="button" class="boton boton--peligro" [disabled]="ocupado()" (click)="empezarRechazo(v)">{{ 'altas.rechazar' | t }}<span class="solo-lectores"> {{ v.nombre }}</span></button>
                   }
                 </div>
@@ -120,12 +121,12 @@ export class Vendedores extends PantallaOficina<VendedorFicha[]> {
   protected async aprobar(v: VendedorFicha): Promise<void> {
     const si = await this.confirmacion.preguntar({
       titulo: t('altas.aprobar.titulo', { nombre: v.nombre }),
-      mensaje: t('vendedores.aprobar.mensaje'),
+      mensaje: t(v.descripcion === null ? 'vendedores.aprobar_cuenta.mensaje' : 'vendedores.aprobar.mensaje'),
       detalles: v.vinculada ? [t('vendedores.vinculada', { empresa: v.vinculada })] : undefined,
       confirmar: t('altas.aprobar'),
       peligro: !!v.vinculada,
     });
-    if (si) await this.accion(() => firstValueFrom(this.http.post(`/api/admin/vendedores/${v.id}/aprobar`, null)), t('vendedores.aprobada', { nombre: v.nombre }));
+    if (si) await this.accion(() => firstValueFrom(this.http.post(`/api/admin/vendedores/${v.id}/aprobar`, null)), t(v.descripcion === null ? 'vendedores.cuenta_aprobada' : 'vendedores.aprobada', { nombre: v.nombre }));
   }
 
   protected empezarRechazo(v: VendedorFicha): void {

@@ -18,6 +18,19 @@ export interface AlertaVista {
   paquete: string | null;
 }
 
+/** El aviso en el idioma de quien lo lee si su clave tiene texto; si no, el que guardó la base de datos. */
+export function textoAlerta(a: AlertaVista): string {
+  if (!a.claveTexto) return a.mensaje;
+  let parametros: Record<string, string | number> = {};
+  try {
+    parametros = a.parametros ? JSON.parse(a.parametros) : {};
+  } catch {
+    return a.mensaje;
+  }
+  const texto = t(a.claveTexto, parametros);
+  return texto === a.claveTexto ? a.mensaje : texto;
+}
+
 /** Lo que devuelve /api/admin/panel: la API manda null en lo que el usuario no puede ver. */
 export interface PanelDia {
   pedidosPorRevisar: number | null;
@@ -32,6 +45,7 @@ export interface PanelDia {
   productosStockBajo: number | null;
   alertasSinLeer: number;
   ultimasAlertas: AlertaVista[];
+  empresasPorAprobar: number | null;
 }
 
 /** Una tarea del día: una cifra que lleva a la pantalla donde se resuelve. */
@@ -55,6 +69,7 @@ export function cifrasDe(p: PanelDia): Cifra[] {
     { n: p.facturasVencidas, texto: 'admin.panel.facturas_vencidas', ruta: '/admin/facturas', filtro: { estado: 'vencida' }, aviso: true },
     { n: p.correosSinLeer, texto: 'admin.panel.correos', ruta: '/correo/entrada', filtro: {}, aviso: false },
     { n: p.contactosPendientes, texto: 'admin.panel.contactos', ruta: '/lista-confianza', filtro: {}, aviso: true },
+    { n: p.empresasPorAprobar, texto: 'admin.panel.empresas', ruta: '/admin/vendedores', filtro: {}, aviso: true },
     { n: p.productosStockBajo, texto: 'admin.panel.stock_bajo', ruta: '/admin/productos', filtro: { estado: 'stock_bajo' }, aviso: true },
     { n: p.reclamacionesAbiertas, texto: 'admin.panel.reclamaciones', ruta: '/reclamaciones', filtro: {}, aviso: true },
     { n: solicitudes, texto: 'admin.panel.solicitudes', ruta: '/admin/solicitudes', filtro: {}, aviso: true },

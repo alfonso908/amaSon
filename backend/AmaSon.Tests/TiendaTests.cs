@@ -123,6 +123,7 @@ public class TiendaTests(ApiAmason api) : IClassFixture<ApiAmason>
 
         Assert.NotNull(pagina);
         Assert.Equal(7, categorias!.Sum(c => c.Productos));
+        Assert.All(categorias, c => Assert.StartsWith("/", c.ImagenUrl));   // la foto de uno de sus productos, para la portada
         Assert.All(pagina.Productos, p => Assert.InRange(p.Id, 1, 7));
         Assert.Equal(1.09m, pagina.Productos[0].PrecioConIva);   // sobre acolchado: 0,90 + 21 %
         Assert.Equal(HttpStatusCode.NotFound, ajenos.StatusCode);

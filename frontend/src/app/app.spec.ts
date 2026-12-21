@@ -16,6 +16,7 @@ import { mensajeError } from './ui/campo';
 import { textoEstado } from './ui/etiqueta-estado';
 import { BarraFases } from './ui/barra-fases';
 import { passwordSegura } from './paginas/acceso/recuperar';
+import { Registro } from './paginas/acceso/registro';
 import { CarritoServicio } from './core/carrito';
 import { Cuenta } from './paginas/cuenta';
 import { Reclamaciones } from './paginas/reclamaciones';
@@ -27,6 +28,7 @@ import { tamano } from './paginas/correo/correo-comun';
 import { rellenar, t, TextosServicio } from './core/textos';
 import { cif, codigoPostal, correo, dia, dni, fecha, maximo, numero, obligatorio, periodo, revisar, telefono } from './core/validar';
 import { Informes, reglasAjuste } from './paginas/oficina';
+import { DestinoArchivos } from './paginas/admin/destino-archivos';
 import { errorAdjuntos } from './paginas/correo/escribir';
 import { errorFotos, Vender } from './paginas/vendedor';
 import { Enviar, precioEnvio } from './paginas/enviar';
@@ -429,6 +431,43 @@ describe('Escaparate', () => {
   });
 });
 
+describe('Elegir dónde se guarda un archivo', () => {
+  it('propone la carpeta de siempre y deja elegida la que se crea', async () => {
+    configurar(perfil({}));
+    const control = TestBed.inject(HttpTestingController);
+    const f = TestBed.createComponent(DestinoArchivos);
+    const pagina = f.nativeElement as HTMLElement;
+    const archivos = (carpetas: string[]) => ({ departamentos: [{ id: 6, nombre: 'Contabilidad' }], veTodos: true, departamento: 6, carpetas });
+    f.componentRef.setInput('inicial', { departamento: 6, carpeta: 'Facturas' });
+    f.detectChanges();
+    control.expectOne('/api/documentos?departamento=6').flush(archivos([]));
+    await f.whenStable();
+    f.detectChanges();
+    expect(f.componentInstance.valor()).toEqual({ departamento: 6, carpeta: 'Facturas' });
+
+    const boton = () => pagina.querySelector<HTMLButtonElement>('button')!;
+    boton().click();
+    await f.whenStable();
+    f.detectChanges();
+    const nombre = pagina.querySelector<HTMLInputElement>('#destino-nueva')!;
+    nombre.value = '../otra';
+    nombre.dispatchEvent(new Event('input'));
+    boton().click();   // no se pide nada a la API: control.verify lo comprueba
+    control.verify();
+    nombre.value = '2026';
+    nombre.dispatchEvent(new Event('input'));
+    boton().click();
+    const alta = control.expectOne('/api/documentos/carpetas');
+    expect(alta.request.body).toEqual({ departamento: 6, carpeta: 'Facturas', nombre: '2026' });
+    alta.flush(null);
+    await new Promise((r) => setTimeout(r));
+    control.expectOne('/api/documentos?departamento=6').flush(archivos(['Facturas', 'Facturas/2026']));
+    await f.whenStable();
+    f.detectChanges();
+    expect(f.componentInstance.valor()).toEqual({ departamento: 6, carpeta: 'Facturas/2026' });
+  });
+});
+
 describe('El QR del pedido', () => {
   it('sale abierto al hacer el pedido', async () => {
     configurar(perfil({ rol: 'cliente', esEmpleado: false, idCliente: 1, permisos: [] }));
@@ -598,6 +637,24 @@ describe('Vender en amaSón', () => {
   });
 });
 
+describe('Registro', () => {
+  it('un proveedor tiene que decir qué quiere vender; una empresa, no', async () => {
+    configurar(null);
+    const f = TestBed.createComponent(Registro);
+    f.componentRef.setInput('tipo', 'proveedor');
+    await f.whenStable();
+    const html = f.nativeElement as HTMLElement;
+    html.querySelector('form')!.dispatchEvent(new Event('submit'));
+    await f.whenStable();
+    expect(html.querySelector('textarea')!.getAttribute('aria-invalid')).toBe('true');
+    expect(html.querySelector('textarea')!.closest('app-campo')!.querySelector('.error')).not.toBeNull();
+    html.querySelector<HTMLInputElement>('input[value=empresa]')!.click();
+    await f.whenStable();
+    expect(html.querySelector('textarea')).toBeNull();
+    TestBed.inject(HttpTestingController).expectNone('/api/registro/cliente');
+  });
+});
+
 describe('Enviar un paquete', () => {
   it('el precio se redondea como en la API', () => {
     expect(precioEnvio(4.5, 0, 21).total).toBeCloseTo(5.45, 5);
@@ -630,6 +687,26 @@ describe('Enviar un paquete', () => {
     control.expectNone((r) => r.method === 'POST');
     for (const id of ['e-tamano', 'e-peso', 'd-nombre', 'd-cp', 'e-dia', 'e-franja']) expect(html.querySelector('#' + id)!.getAttribute('aria-invalid')).withContext(id).toBe('true');
     expect(html.querySelector('#o-dir')!.hasAttribute('aria-invalid')).toBeFalse();
+    expect(html.querySelector('[name=aCuenta]')).toBeNull();   // sin cobro acumulado, solo con tarjeta
+  });
+
+  it('una empresa con cobro acumulado puede cargarlo a su cuenta', async () => {
+    configurar(perfil({ rol: 'cliente', esEmpleado: false, idCliente: 4, permisos: [] }));
+    const control = TestBed.inject(HttpTestingController);
+    const f = TestBed.createComponent(Enviar);
+    f.detectChanges();
+    control.expectOne('/api/tienda/envios/opciones').flush({
+      tarifas: [], costeRecogida: 0, ivaPorcentaje: 21, almacen: null, recogidaDesde: dia(1), recogidaHasta: dia(14), nombre: 'Moda Sur', telefono: null, direcciones: [], cobroACuenta: dia(5),
+    });
+    await new Promise((r) => setTimeout(r));
+    f.detectChanges();
+    const html = f.nativeElement as HTMLElement;
+    await new Promise((r) => setTimeout(r));   // ngModel conecta los campos en la siguiente vuelta
+    const boton = () => html.querySelector('aside button')!.textContent!.trim();
+    const antes = boton();
+    html.querySelectorAll<HTMLInputElement>('[name=aCuenta]')[1].click();
+    f.detectChanges();
+    expect(boton()).not.toBe(antes);
   });
 });
 

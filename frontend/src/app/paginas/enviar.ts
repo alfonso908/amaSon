@@ -1,8 +1,8 @@
 import { HttpClient } from '@angular/common/http';
-import { CurrencyPipe, DecimalPipe } from '@angular/common';
+import { CurrencyPipe, DatePipe, DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { mensajeDeError } from '../core/errores';
 import { FormularioRedsys } from '../core/modelos';
@@ -33,6 +33,8 @@ interface OpcionesEnvio {
   nombre: string;
   telefono: string | null;
   direcciones: { id: number; direccion: string; ciudad: string; codigoPostal: string }[];
+  /** Cuándo se cobraría si va a la cuenta de la empresa. Null si no puede. */
+  cobroACuenta: string | null;
 }
 
 const extremo = () => ({ nombre: '', telefono: '', direccion: '', ciudad: '', codigoPostal: '' });
@@ -45,13 +47,13 @@ export function precioEnvio(tarifa: number, recogida: number, iva: number): { ba
 }
 
 /**
- * Contratar un envío: qué es y cuánto pesa, quién lo envía, quién lo recibe y si pasamos a recogerlo. Se paga con tarjeta;
- * el precio de verdad lo pone la API con la tarifa.
+ * Contratar un envío: qué es y cuánto pesa, quién lo envía, quién lo recibe y si pasamos a recogerlo. Se paga con tarjeta o,
+ * si la empresa tiene cobro acumulado, se carga a su cuenta; el precio de verdad lo pone la API con la tarifa.
  */
 @Component({
   selector: 'app-enviar',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CurrencyPipe, DecimalPipe, FormsModule, RouterLink, Aviso, CampoError, EstadoVista, T],
+  imports: [CurrencyPipe, DatePipe, DecimalPipe, FormsModule, RouterLink, Aviso, CampoError, EstadoVista, T],
   template: `
     <div class="contenedor pagina">
       <h1>{{ 'enviar.titulo' | t }}</h1>
@@ -136,6 +138,17 @@ export function precioEnvio(tarifa: number, recogida: number, iva: number): { ba
                   </div>
                 }
               </fieldset>
+
+              @if (o.cobroACuenta) {
+                <fieldset class="paso">
+                  <legend>{{ 'enviar.pago' | t }}</legend>
+                  <div class="opciones">
+                    <label class="opcion opcion--bloque"><input type="radio" name="aCuenta" [value]="false" [(ngModel)]="aCuenta" /> <strong>{{ 'enviar.pago.tarjeta' | t }}</strong></label>
+                    <label class="opcion opcion--bloque"><input type="radio" name="aCuenta" [value]="true" [(ngModel)]="aCuenta" />
+                      <span><strong>{{ 'enviar.pago.cuenta' | t }}</strong><br /><span class="pequeno secundario">{{ 'enviar.pago.cuenta.texto' | t: { fecha: (o.cobroACuenta | date: 'dd/MM/yyyy') ?? '' } }}</span></span></label>
+                  </div>
+                </fieldset>
+              }
             </div>
 
             <aside class="resumen" [attr.aria-label]="'enviar.resumen' | t">
@@ -150,8 +163,8 @@ export function precioEnvio(tarifa: number, recogida: number, iva: number): { ba
                 </dl>
               } @else {<p class="secundario">{{ 'enviar.resumen.vacio' | t }}</p>}
               @if (errorEnvio(); as e) {<app-aviso tipo="error">{{ e }}</app-aviso>}
-              <button type="submit" class="boton boton--principal boton--ancho" [disabled]="enviando()">{{ (enviando() ? 'comun.enviando' : 'enviar.pagar') | t }}</button>
-              <p class="pequeno secundario">{{ 'enviar.pagar.texto' | t }}</p>
+              <button type="submit" class="boton boton--principal boton--ancho" [disabled]="enviando()">{{ (enviando() ? 'comun.enviando' : aCuenta ? 'enviar.contratar' : 'enviar.pagar') | t }}</button>
+              @if (!aCuenta) {<p class="pequeno secundario">{{ 'enviar.pagar.texto' | t }}</p>}
               <p class="pequeno secundario">{{ 'enviar.acepto' | t }} <a routerLink="/terminos" target="_blank">{{ 'comun.pie.terminos' | t }}</a>.</p>
             </aside>
           </form>
@@ -189,6 +202,7 @@ export function precioEnvio(tarifa: number, recogida: number, iva: number): { ba
 })
 export class Enviar {
   private readonly http = inject(HttpClient);
+  private readonly router = inject(Router);
   protected readonly contenidos: Contenido[] = ['carta', 'regalo', 'otro'];
   protected readonly opciones = signal<OpcionesEnvio | null>(null);
   protected readonly cargando = signal(true);
@@ -207,6 +221,7 @@ export class Enviar {
   protected recoger: boolean | null = null;
   protected dia = '';
   protected franja: '' | 'manana' | 'tarde' = '';
+  protected aCuenta = false;
 
   constructor() {
     void this.cargar();
@@ -279,11 +294,12 @@ export class Enviar {
     if (!bien) return irAlPrimerError();
     this.enviando.set(true);
     try {
-      const r = await firstValueFrom(this.http.post<{ idPedido: number; pago: FormularioRedsys }>('/api/tienda/envios', {
+      const r = await firstValueFrom(this.http.post<{ idPedido: number; pago: FormularioRedsys | null }>('/api/tienda/envios', {
         contenido: this.contenido, idTarifa: this.idTarifa, pesoKg: this.peso, origen: this.origen, destino: this.destino,
-        emailDestino: this.email.trim() || null, fechaRecogida: this.recoger ? this.dia : null, franjaRecogida: this.recoger ? this.franja : null,
+        emailDestino: this.email.trim() || null, fechaRecogida: this.recoger ? this.dia : null, franjaRecogida: this.recoger ? this.franja : null, aCuenta: this.aCuenta,
       }));
-      enviarARedsys(r.pago);
+      if (r.pago) enviarARedsys(r.pago);
+      else await this.router.navigate(['/cuenta/pedidos', r.idPedido]);
     } catch (e) {
       this.errorEnvio.set(mensajeDeError(e));
       this.enviando.set(false);

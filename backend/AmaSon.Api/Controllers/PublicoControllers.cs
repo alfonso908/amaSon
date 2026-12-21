@@ -20,7 +20,12 @@ public sealed class RegistroController(ServicioRegistro registro) : ControllerBa
     public async Task<IActionResult> Cliente(PeticionRegistroCliente peticion, CancellationToken ct)
     {
         Anotar(await registro.RegistrarClienteAsync(peticion, ct));
-        return StatusCode(201, new { mensaje = "Cuenta creada. Ya puedes iniciar sesión." });
+        return StatusCode(201, new
+        {
+            mensaje = peticion.Tipo?.Trim().ToLowerInvariant() == "proveedor"
+                ? "Cuenta creada y solicitud para vender enviada. Ya puedes iniciar sesión: en tu cuenta verás si la oficina la aprueba."
+                : "Cuenta creada. Ya puedes iniciar sesión."
+        });
     }
 
     [HttpPost("punto")]
