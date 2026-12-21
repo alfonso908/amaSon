@@ -7,7 +7,7 @@ import { firstValueFrom } from 'rxjs';
 import { mensajeDeError } from '../core/errores';
 import { SesionServicio } from '../core/sesion';
 import { T, t } from '../core/textos';
-import { Regla, correo, cuentaAmason, dia, dni, numero, obligatorio, password, periodo, revisar, telefono } from '../core/validar';
+import { Regla, correo, cuentaAmason, dia, dni, maximo, numero, obligatorio, password, periodo, revisar, telefono } from '../core/validar';
 import { CampoError, Errores } from '../ui/error-campo';
 import { Aviso } from '../ui/aviso';
 import { Confirmacion } from '../ui/confirmacion';
@@ -1464,6 +1464,16 @@ export class Empleados extends PantallaOficina<EmpleadoVista[]> {
   }
 }
 
+/** Datos personales de un trabajador que se pueden corregir desde su ficha. */
+interface DatosEmpleado {
+  nombre: string;
+  apellidos: string | null;
+  dni: string | null;
+  telefono: string | null;
+  puesto: string | null;
+  nombreUsuario: string | null;
+}
+
 @Component({
   selector: 'app-empleado-ficha',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -1485,7 +1495,47 @@ export class Empleados extends PantallaOficina<EmpleadoVista[]> {
             <div><dt>{{ 'oficina.empleados.rol' | t }}</dt><dd>{{ d.empleado.rol }}, {{ d.empleado.departamento }}</dd></div>
             <div><dt>{{ 'oficina.empleados.puesto' | t }}</dt><dd>{{ d.empleado.puesto ?? '-' }}</dd></div>
             <div><dt>{{ 'oficina.empleados.ultimo_acceso' | t }}</dt><dd>{{ d.empleado.ultimoAcceso ? (d.empleado.ultimoAcceso | date: 'dd/MM/yyyy HH:mm') : ('oficina.empleados.nunca' | t) }}</dd></div>
+            <div><dt>{{ 'oficina.empleados.dni' | t }}</dt><dd>{{ d.datos.dni ?? '-' }}</dd></div>
+            <div><dt>{{ 'oficina.empleados.telefono' | t }}</dt><dd>{{ d.datos.telefono ?? '-' }}</dd></div>
           </dl>
+          @if (puede('editar')) {
+            @if (editando()) {
+              <form class="rejilla separado" (ngSubmit)="guardarDatos()" [attr.aria-label]="('admin.editar' | t) + ' ' + d.empleado.nombre">
+                <div>
+                  <label for="editar-nombre">{{ 'oficina.empleados.nombre' | t }}</label>
+                  <input id="editar-nombre" name="nombre" [(ngModel)]="ficha.nombre" maxlength="100" autocomplete="off" campoError="editarNombre" [errores]="errores" />
+                </div>
+                <div>
+                  <label for="editar-apellidos">{{ 'oficina.empleados.apellidos' | t }}</label>
+                  <input id="editar-apellidos" name="apellidos" [(ngModel)]="ficha.apellidos" maxlength="150" autocomplete="off" campoError="editarApellidos" [errores]="errores" />
+                </div>
+                <div>
+                  <label for="editar-dni">{{ 'oficina.empleados.dni' | t }}</label>
+                  <input id="editar-dni" name="dni" [(ngModel)]="ficha.dni" maxlength="9" autocomplete="off" campoError="editarDni" [errores]="errores" />
+                </div>
+                <div>
+                  <label for="editar-telefono">{{ 'oficina.empleados.telefono' | t }}</label>
+                  <input id="editar-telefono" name="telefono" type="tel" [(ngModel)]="ficha.telefono" maxlength="20" autocomplete="off" campoError="editarTelefono" [errores]="errores" />
+                </div>
+                <div>
+                  <label for="editar-puesto">{{ 'oficina.empleados.puesto' | t }}</label>
+                  <input id="editar-puesto" name="puesto" [(ngModel)]="ficha.puesto" maxlength="100" autocomplete="off" campoError="editarPuesto" [errores]="errores" />
+                </div>
+                <div>
+                  <label for="editar-usuario">{{ 'oficina.empleados.usuario' | t }}</label>
+                  <input id="editar-usuario" name="nombreUsuario" [(ngModel)]="ficha.nombreUsuario" maxlength="50" autocomplete="off" campoError="editarUsuario" [errores]="errores" />
+                </div>
+                <div class="acciones ancho-completo">
+                  <button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">{{ 'admin.guardar' | t }}</button>
+                  <button type="button" class="boton" [disabled]="ocupado()" (click)="editando.set(false)">{{ 'oficina.documentos.cancelar' | t }}</button>
+                </div>
+              </form>
+            } @else {
+              <div class="acciones separado">
+                <button type="button" class="boton" [disabled]="ocupado()" (click)="editar(d.datos)">{{ 'admin.editar' | t }}<span class="solo-lectores"> {{ d.empleado.nombre }}</span></button>
+              </div>
+            }
+          }
           @if (esYo()) {
             <p class="secundario">{{ 'oficina.empleados.tu_cuenta' | t }}</p>
           } @else {
@@ -1553,9 +1603,13 @@ export class Empleados extends PantallaOficina<EmpleadoVista[]> {
       }
     </app-estado-vista>
   `,
-  styles: ESTILOS_OFICINA + ` .separado { margin-top: 1rem; } .cabecera-ficha h2 { margin: 0; } th[scope='row'] { font-weight: 500; text-align: left; }`,
+  styles: ESTILOS_OFICINA + ` .separado { margin-top: 1rem; } .cabecera-ficha h2 { margin: 0; } th[scope='row'] { font-weight: 500; text-align: left; }
+    .rejilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 0.75rem; align-items: start; }
+    .rejilla > div:not(.acciones) { display: grid; gap: 0.25rem; }
+    .rejilla input { width: 100%; }
+    .ancho-completo { grid-column: 1 / -1; }`,
 })
-export class EmpleadoFicha extends PantallaOficina<{ empleado: EmpleadoVista; permisos: PermisoEmpleado[] }> {
+export class EmpleadoFicha extends PantallaOficina<{ empleado: EmpleadoVista; permisos: PermisoEmpleado[]; datos: DatosEmpleado }> {
   readonly id = input.required<string>();
   private readonly sesion = inject(SesionServicio);
   private readonly confirmacion = inject(Confirmacion);
@@ -1563,10 +1617,41 @@ export class EmpleadoFicha extends PantallaOficina<{ empleado: EmpleadoVista; pe
   protected niveles: Record<string, string | null> = {};
   protected readonly errores = new Errores();
   protected password = '';
+  protected readonly editando = signal(false);
+  protected ficha = { nombre: '', apellidos: '', dni: '', telefono: '', puesto: '', nombreUsuario: '' };
 
   constructor() {
     super();
     effect(() => void (this.id() && this.cargar()));
+  }
+
+  protected editar(d: DatosEmpleado): void {
+    this.errores.limpiar();
+    this.ficha = {
+      nombre: d.nombre,
+      apellidos: d.apellidos ?? '',
+      dni: d.dni ?? '',
+      telefono: d.telefono ?? '',
+      puesto: d.puesto ?? '',
+      nombreUsuario: d.nombreUsuario ?? '',
+    };
+    this.editando.set(true);
+  }
+
+  protected async guardarDatos(): Promise<void> {
+    const f = this.ficha;
+    const bien = this.errores.comprobar({
+      editarNombre: revisar(f.nombre, obligatorio, maximo(100)),
+      editarApellidos: revisar(f.apellidos, maximo(150)),
+      editarDni: revisar(f.dni, dni),
+      editarTelefono: revisar(f.telefono, telefono),
+      editarPuesto: revisar(f.puesto, maximo(100)),
+      editarUsuario: revisar(f.nombreUsuario, maximo(50)),
+    });
+    if (!bien) return;
+    const nombre = `${f.nombre.trim()} ${f.apellidos.trim()}`.trim();
+    if (await this.accion(() => firstValueFrom(this.http.put(`/api/empleados/${this.id()}`, f)), t('admin.guardado', { nombre })))
+      this.editando.set(false);
   }
 
   protected url(): string {

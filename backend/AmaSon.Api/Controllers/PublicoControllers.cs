@@ -74,3 +74,19 @@ public sealed class PublicoController(ServicioPublico publico) : ControllerBase
     [HttpGet("contacto")]
     public Task<DatosContacto> Contacto(CancellationToken ct) => publico.ContactoAsync(ct);
 }
+
+/// <summary>Mi cuenta: el cliente consulta y corrige sus propios datos.</summary>
+[ApiController]
+[Route("api/cuenta/datos")]
+[Authorize]
+public sealed class MisDatosController(ServicioMisDatos misDatos) : ControllerBase
+{
+    private int Yo => User.IdUsuario()!.Value;
+
+    [HttpGet]
+    public Task<MisDatos> Leer(CancellationToken ct) => misDatos.LeerAsync(Yo, ct);
+
+    [HttpPut]
+    [Accion("modificar_mis_datos", "cliente")]
+    public Task<MisDatos> Guardar(PeticionMisDatos p, CancellationToken ct) => misDatos.GuardarAsync(Yo, p, ct);
+}

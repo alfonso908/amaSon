@@ -21,6 +21,7 @@ public static class DependenciasAplicacion
         servicios.AddScoped<ServicioPermisos>();
         servicios.AddScoped<ServicioAutenticacion>();
         servicios.AddScoped<Registro.ServicioRegistro>();
+        servicios.AddScoped<Registro.ServicioMisDatos>();
         servicios.AddScoped<Seguimiento.ServicioSeguimiento>();
         servicios.AddScoped<Publico.ServicioPublico>();
         servicios.AddScoped<Reclamaciones.ServicioReclamaciones>();

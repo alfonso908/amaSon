@@ -14,7 +14,10 @@ public sealed record EmpleadoVista(
 
 public sealed record PermisoEmpleado(string Codigo, string Modulo, string? Descripcion, string? Nivel, string? Plantilla);
 
-public sealed record EmpleadoFicha(EmpleadoVista Empleado, List<PermisoEmpleado> Permisos);
+public sealed record EmpleadoFicha(EmpleadoVista Empleado, List<PermisoEmpleado> Permisos, DatosEmpleado Datos);
+
+/// <summary>Datos personales del trabajador que se pueden corregir. La cuenta amaSón y el rol no cambian aquí.</summary>
+public sealed record DatosEmpleado(string? Nombre, string? Apellidos, string? Dni, string? Telefono, string? Puesto, string? NombreUsuario);
 
 public sealed record RolOpcion(int Id, string Nombre, string Departamento);
 
@@ -60,7 +63,11 @@ public sealed class ServicioEmpleados(AmasonContext bd, IPasswordHasher<Usuario>
                 p.UsuarioPermiso.Where(up => up.IdUsuario == id).Select(up => up.Nivel).FirstOrDefault(),
                 p.RolPermiso.Where(rp => rp.IdRol == idRol).Select(rp => rp.Nivel).FirstOrDefault()))
             .ToListAsync(ct);
-        return new EmpleadoFicha(e, permisos);
+        var datos = await bd.Empleado.AsNoTracking().Where(x => x.IdUsuario == id)
+            .Select(x => new DatosEmpleado(x.IdUsuarioNavigation.Nombre, x.IdUsuarioNavigation.Apellidos, x.IdUsuarioNavigation.Dni,
+                x.IdUsuarioNavigation.Telefono, x.Puesto, x.IdUsuarioNavigation.NombreUsuario))
+            .FirstAsync(ct);
+        return new EmpleadoFicha(e, permisos, datos);
     }
 
     /// <summary>
@@ -110,6 +117,33 @@ public sealed class ServicioEmpleados(AmasonContext bd, IPasswordHasher<Usuario>
         if (p.CopiarPermisos) await CopiarPlantillaAsync(yo, u.IdUsuario, ct);
         if (tx is not null) await tx.CommitAsync(ct);
         return u.IdUsuario;
+    }
+
+    /// <summary>Corrige los datos personales de un trabajador (también los propios: no dan más permisos).</summary>
+    public async Task EditarAsync(int id, DatosEmpleado p, CancellationToken ct = default)
+    {
+        var e = await bd.Empleado.Include(x => x.IdUsuarioNavigation).FirstOrDefaultAsync(x => x.IdUsuario == id, ct)
+            ?? throw new ExcepcionNegocio(404, "No existe ese trabajador.");
+        var u = e.IdUsuarioNavigation;
+        var nombre = ServicioFichas.Texto(p.Nombre, 100, "el nombre", obligatorio: true)!;
+        var apellidos = ServicioFichas.Texto(p.Apellidos, 150, "los apellidos");
+        var puesto = ServicioFichas.Texto(p.Puesto, 100, "el puesto");
+        var telefono = Validaciones.TelefonoLimpio(p.Telefono);
+        var dni = Validaciones.Limpio(p.Dni)?.ToUpperInvariant();
+        if (dni is not null && !Validaciones.EsDniONie(dni)) throw new ExcepcionNegocio(400, "El DNI o NIE no es válido.");
+        var usuario = ServicioFichas.Texto(p.NombreUsuario, 50, "el nombre de usuario");
+        if (usuario is not null && usuario != u.NombreUsuario && await bd.Usuario.AnyAsync(x => x.NombreUsuario == usuario && x.IdUsuario != id, ct))
+            throw new ExcepcionNegocio(409, "Ese nombre de usuario ya existe.");
+        if (dni is not null && dni != u.Dni && await bd.Usuario.AnyAsync(x => x.Dni == dni && x.IdUsuario != id, ct))
+            throw new ExcepcionNegocio(409, "Ya hay una cuenta con ese DNI o NIE.");
+
+        u.Nombre = nombre;
+        u.Apellidos = apellidos;
+        u.Dni = dni;
+        u.Telefono = telefono;
+        u.NombreUsuario = usuario;
+        e.Puesto = puesto;
+        await bd.SaveChangesAsync(ct);
     }
 
     public async Task GuardarPermisosAsync(int yo, int id, PeticionPermisos p, CancellationToken ct = default)

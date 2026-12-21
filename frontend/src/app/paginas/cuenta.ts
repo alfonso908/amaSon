@@ -11,6 +11,7 @@ import { Aviso } from '../ui/aviso';
 import { EstadoVista } from '../ui/estado-vista';
 import { EtiquetaEstado, textoEstado } from '../ui/etiqueta-estado';
 import { Confirmacion } from '../ui/confirmacion';
+import { MisDatosCliente } from '../ui/mis-datos';
 import { PerfilCuenta } from '../ui/perfil';
 import { T, t } from '../core/textos';
 
@@ -18,7 +19,7 @@ import { T, t } from '../core/textos';
 @Component({
   selector: 'app-cuenta',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, FormsModule, DatePipe, Aviso, EstadoVista, EtiquetaEstado, PerfilCuenta, T],
+  imports: [RouterLink, FormsModule, DatePipe, Aviso, EstadoVista, EtiquetaEstado, PerfilCuenta, MisDatosCliente, T],
   template: `
     @if (sesion.perfil(); as p) {
       <div class="contenedor pagina">
@@ -117,6 +118,7 @@ import { T, t } from '../core/textos';
         }
 
         <app-perfil [perfil]="p" />
+        @if (p.idCliente) { <app-mis-datos /> }
       </div>
     }
   `,
