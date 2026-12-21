@@ -219,6 +219,17 @@ CREATE TABLE punto_colaborador (
     CONSTRAINT chk_punto_comision CHECK (porcentaje_comision IS NULL OR porcentaje_comision BETWEEN 0 AND 100)
 ) ENGINE=InnoDB;
 
+-- Lo que ofrece cada punto. El código vuelve a empezar en 1 en cada punto: la clave es el punto y el código juntos
+CREATE TABLE servicio (
+    id_punto    INT          NOT NULL,
+    codigo      INT          NOT NULL,
+    nombre      VARCHAR(100) NOT NULL,
+    descripcion VARCHAR(255) NULL,
+    PRIMARY KEY (id_punto, codigo),
+    CONSTRAINT fk_servicio_punto FOREIGN KEY (id_punto) REFERENCES punto_colaborador (id_usuario),
+    CONSTRAINT chk_servicio_codigo CHECK (codigo > 0)
+) ENGINE=InnoDB;
+
 -- ---------------------------------------------------------------------
 -- 2 · Clientes y empresas
 -- ---------------------------------------------------------------------
@@ -531,10 +542,12 @@ CREATE TABLE almacen (
 CREATE TABLE vehiculo (
     id_vehiculo  INT AUTO_INCREMENT PRIMARY KEY,
     matricula    VARCHAR(10)  NOT NULL UNIQUE,
-    tipo         ENUM('furgoneta', 'moto', 'camion') NOT NULL,
+    tipo         ENUM('furgoneta', 'moto', 'camion', 'monovolumen') NOT NULL,   -- los nuevos, solo furgoneta o monovolumen
     capacidad_kg DECIMAL(8,2) NOT NULL,
     kilometros   INT          NOT NULL DEFAULT 0,
-    estado       ENUM('disponible', 'en_ruta', 'taller', 'baja') NOT NULL DEFAULT 'disponible'
+    estado       ENUM('disponible', 'en_ruta', 'taller', 'baja') NOT NULL DEFAULT 'disponible',
+    id_almacen   INT          NULL,   -- su base
+    CONSTRAINT fk_vehiculo_almacen FOREIGN KEY (id_almacen) REFERENCES almacen (id_almacen)
 ) ENGINE=InnoDB;
 
 -- Entradas de un vehículo en el taller. Mientras está abierta, el vehículo está en el taller
@@ -606,12 +619,14 @@ CREATE TABLE paquete (
     telefono_origen      VARCHAR(20)  NULL,
     fecha_recogida       DATE         NULL,   -- recogida a domicilio contratada; vacía en un envío: lo lleva al almacén
     franja_recogida      ENUM('manana', 'tarde') NULL,
+    id_punto_origen      INT          NULL,   -- punto en el que lo deja quien lo envía
     CONSTRAINT fk_paquete_empresa FOREIGN KEY (id_empresa) REFERENCES empresa (id_empresa),
     CONSTRAINT fk_paquete_cliente FOREIGN KEY (id_cliente) REFERENCES cliente (id_cliente),
     CONSTRAINT fk_paquete_pedido  FOREIGN KEY (id_pedido)  REFERENCES pedido (id_pedido),
     CONSTRAINT fk_paquete_tarifa  FOREIGN KEY (id_tarifa)  REFERENCES tarifa (id_tarifa),
     CONSTRAINT fk_paquete_ruta    FOREIGN KEY (id_ruta)    REFERENCES ruta (id_ruta),
     CONSTRAINT fk_paquete_punto   FOREIGN KEY (id_punto)   REFERENCES punto_colaborador (id_usuario),
+    CONSTRAINT fk_paquete_punto_origen FOREIGN KEY (id_punto_origen) REFERENCES punto_colaborador (id_usuario),
     CONSTRAINT chk_paquete_codigo CHECK (codigo_recogida REGEXP '^[0-9]{4}$'),
     CONSTRAINT chk_paquete_punto_previsto CHECK (tipo_entrega = 'domicilio' OR id_punto IS NOT NULL),
     CONSTRAINT chk_paquete_punto_real     CHECK (entregado_en IS NULL OR entregado_en = 'domicilio' OR id_punto IS NOT NULL),

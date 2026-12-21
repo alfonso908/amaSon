@@ -17,6 +17,7 @@ public sealed class AuthController(ServicioAutenticacion auth) : ControllerBase
     [Accion("iniciar_sesion", "usuario")]
     public async Task<RespuestaSesion> Login(PeticionLogin peticion, CancellationToken ct)
     {
+        HttpContext.Items[ClavesContexto.Cuenta] = peticion.Usuario is { Length: > 150 } largo ? largo[..150] : peticion.Usuario;
         var sesion = await auth.IniciarSesionAsync(peticion, ct);
         AnotarUsuario(sesion.Perfil.Id);
         return sesion;
@@ -33,7 +34,7 @@ public sealed class AuthController(ServicioAutenticacion auth) : ControllerBase
     [Accion("cerrar_sesion", "usuario")]
     public async Task<IActionResult> Salir(PeticionRefresh peticion, CancellationToken ct)
     {
-        await auth.CerrarSesionAsync(peticion, ct);
+        if (await auth.CerrarSesionAsync(peticion, ct) is { } id) AnotarUsuario(id);
         return NoContent();
     }
 

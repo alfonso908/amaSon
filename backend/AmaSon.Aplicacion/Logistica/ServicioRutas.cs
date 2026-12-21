@@ -79,7 +79,9 @@ public sealed record EventoPrueba(DateTime Fecha, string Estado, string Origen, 
 /// <summary>Prueba de entrega: quién lo recogió, cuándo y dónde, con su firma.</summary>
 public sealed record PruebaEntrega(
     int Id, string Numero, string Estado, string Destinatario, DateTime? FechaEntrega, string? EntregadoEn,
-    string? DniReceptor, bool TieneFirma, string? Repartidor, List<EventoPrueba> Eventos);
+    string? DniReceptor, bool TieneFirma, string? Repartidor, List<EventoPrueba> Eventos, List<IncidenciaVista> Incidencias);
+
+public sealed record IncidenciaVista(int Id, DateTime Fecha, string Tipo, string? Descripcion, bool TieneFoto, string? Quien);
 
 /// <summary>
 /// Rutas del día: se proponen solas con los repartidores y vehículos disponibles, logística las revisa y las retoca
@@ -468,13 +470,23 @@ public sealed class ServicioRutas(AmasonContext bd, GeocodificadorNominatim geo,
         var p = await bd.Paquete.AsNoTracking().AsSplitQuery()
                     .Include(x => x.IdRutaNavigation).ThenInclude(r => r!.IdRepartidorNavigation).ThenInclude(e => e.IdUsuarioNavigation)
                     .Include(x => x.EventoSeguimiento).ThenInclude(e => e.IdUsuarioNavigation)
+                    .Include(x => x.IncidenciaPaquete).ThenInclude(i => i.IdUsuarioNavigation)
                     .FirstOrDefaultAsync(x => x.NumeroSeguimiento == numero, ct)
                 ?? throw new ExcepcionNegocio(404, "No hay ningún paquete con ese número de seguimiento.");
         return new PruebaEntrega(p.IdPaquete, p.NumeroSeguimiento, p.Estado, p.NombreDestinatario, p.FechaEntrega, p.EntregadoEn,
             p.DniReceptor, p.FirmaUrl is not null && await almacen.ExisteAsync(p.FirmaUrl, ct),
             p.IdRutaNavigation?.IdRepartidorNavigation.IdUsuarioNavigation is { } u ? Nombre(u) : null,
             p.EventoSeguimiento.OrderBy(e => e.Fecha).ThenBy(e => e.IdEvento)
-                .Select(e => new EventoPrueba(e.Fecha, e.Estado, e.Origen, e.IdUsuarioNavigation is { } q ? Nombre(q) : null)).ToList());
+                .Select(e => new EventoPrueba(e.Fecha, e.Estado, e.Origen, e.IdUsuarioNavigation is { } q ? Nombre(q) : null)).ToList(),
+            p.IncidenciaPaquete.OrderByDescending(i => i.Fecha).Select(i => new IncidenciaVista(i.IdIncidenciaPaquete, i.Fecha, i.Tipo, i.Descripcion,
+                i.FotoUrl is not null, i.IdUsuarioNavigation is { } q ? Nombre(q) : null)).ToList());
+    }
+
+    public async Task<(byte[] Contenido, string Tipo)> FotoIncidenciaAsync(int id, CancellationToken ct = default)
+    {
+        var ruta = await bd.IncidenciaPaquete.Where(i => i.IdIncidenciaPaquete == id).Select(i => i.FotoUrl).FirstOrDefaultAsync(ct);
+        var foto = (ruta is null ? null : await almacen.LeerAsync(ruta, ct)) ?? throw new ExcepcionNegocio(404, "Esta incidencia no tiene foto.");
+        return (foto, ruta!.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? "image/png" : "image/jpeg");
     }
 
     public async Task<byte[]> FirmaAsync(int idPaquete, CancellationToken ct = default)

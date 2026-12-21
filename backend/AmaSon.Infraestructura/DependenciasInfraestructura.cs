@@ -39,6 +39,7 @@ public static class DependenciasInfraestructura
         servicios.AddScoped<DireccionWeb>();
         servicios.AddSingleton<EnviadorSmtp>();
         servicios.AddSingleton<LectorImap>();
+        servicios.AddSingleton<CorreoInterno>();
         servicios.AddSingleton<AlmacenAdjuntos>();
         servicios.AddSingleton<Historicos.HistoricoRutas>();
         servicios.AddHttpClient<Historicos.HistoricoRemesas>(c => c.Timeout = TimeSpan.FromSeconds(10));

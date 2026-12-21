@@ -1,3 +1,4 @@
+using AmaSon.Aplicacion.CajaNegra;
 using AmaSon.Aplicacion.Comun;
 using AmaSon.Aplicacion.Permisos;
 using AmaSon.Dominio.Entidades;
@@ -37,12 +38,12 @@ public sealed record BorradorGuardado(int Id, List<DestinatarioComprobado> Desca
 
 /// <summary>
 /// El webmail de cada trabajador. Cada uno ve solo sus correos: los que ha escrito y los que ha recibido.
-/// Un correo es interno (entre cuentas amaSón, solo en la base de datos) o externo (sale por el buzón de empresa
+/// Un correo es interno (entre cuentas amaSón, por el servidor interno: sale por SMTP y se recoge por POP3) o externo (sale por el buzón de empresa
 /// con la etiqueta de quien lo escribe), nunca las dos cosas. Lo de fuera se devuelve siempre como texto.
 /// </summary>
 public sealed class ServicioCorreo(
     AmasonContext bd, ServicioDestinatarios destinatarios, ServicioPermisos permisos, BuzonEmpresa buzon,
-    EnviadorSmtp smtp, AlmacenAdjuntos almacen, LectorImap imap, ILogger<ServicioCorreo> log)
+    EnviadorSmtp smtp, AlmacenAdjuntos almacen, LectorImap imap, CorreoInterno interno, ServicioCajaNegra cajaNegra, ILogger<ServicioCorreo> log)
 {
     public static readonly string[] CarpetasRecibidos = ["entrada", "archivados", "papelera"];
     public const long MaxBytesAdjunto = 10 * 1024 * 1024;
@@ -285,8 +286,8 @@ public sealed class ServicioCorreo(
     }
 
     /// <summary>
-    /// Envía un correo nuevo o un borrador. El interno se entrega en la aplicación; el externo sale por SMTP desde el
-    /// buzón de empresa, con la dirección +etiqueta del remitente. Si Gmail falla, no sale a nadie y queda en borradores.
+    /// Envía un correo nuevo o un borrador. El interno va por el servidor interno (SMTP y POP3); el externo sale por SMTP desde el
+    /// buzón de empresa, con la dirección +etiqueta del remitente. Si el servidor falla, no llega a nadie y queda en borradores.
     /// </summary>
     public async Task<int> EnviarAsync(int yo, int? idBorrador, PeticionCorreo p, CancellationToken ct = default)
     {
@@ -313,11 +314,11 @@ public sealed class ServicioCorreo(
             if (mensaje.Sentido == "saliente") mensaje.MessageId = $"<{Guid.NewGuid():N}@amason.local>";
             await bd.SaveChangesAsync(ct);
 
-            if (mensaje.Sentido == "saliente")
+            var dentro = mensaje.Sentido == "interno";
+            if (!dentro || interno.Configurado)
             {
                 try
                 {
-                    var (cuenta, password) = await buzon.ParaGmailAsync(ct);
                     // El trigger pone direccion_envio: se lee de la base de datos
                     var para = await bd.MensajeDestinatario.AsNoTracking().Where(d => d.IdMensaje == mensaje.IdMensaje)
                         .Select(d => d.DireccionEnvio!).ToListAsync(ct);
@@ -327,30 +328,79 @@ public sealed class ServicioCorreo(
                     foreach (var a in mensaje.Adjunto)
                         adjuntos.Add(new AdjuntoSaliente(a.NombreFichero, await almacen.LeerAsync(a.RutaFichero, ct)
                             ?? throw new ExcepcionNegocio(404, $"El adjunto {a.NombreFichero} ya no está en el servidor.")));
-                    await smtp.EnviarAsync(cuenta.Email, password, $"{yoUsuario.Nombre} {yoUsuario.Apellidos}".Trim(),
-                        new CorreoSaliente(mensaje.Asunto, mensaje.Cuerpo ?? "", para, null,
-                            adjuntos,
-                            mensaje.MessageId, original),
-                        BuzonEmpresa.DireccionExterna(cuenta.Email, yoUsuario.EtiquetaCorreo!), ct);
+                    var nombre = $"{yoUsuario.Nombre} {yoUsuario.Apellidos}".Trim();
+                    var correo = new CorreoSaliente(mensaje.Asunto, mensaje.Cuerpo ?? "", para, null, adjuntos, mensaje.MessageId, original);
+                    if (dentro) await interno.EntregarAsync(nombre, yoUsuario.Email!, correo, ct);
+                    else
+                    {
+                        var (cuenta, password) = await buzon.ParaGmailAsync(ct);
+                        await smtp.EnviarAsync(cuenta.Email, password, nombre, correo, BuzonEmpresa.DireccionExterna(cuenta.Email, yoUsuario.EtiquetaCorreo!), ct);
+                    }
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    log.LogWarning(ex, "Gmail no ha aceptado el correo del usuario {Id}", yo);
+                    log.LogWarning(ex, "El servidor de correo no ha aceptado el envío del usuario {Id}", yo);
                     await transaccion.RollbackToSavepointAsync("envio", ct);
                     bd.ChangeTracker.Clear();
                     if (idBorrador is null) await GuardarBorradorAsync(yo, null, p, ct);
                     if (propia) await transaccion.CommitAsync(ct);
-                    throw new ExcepcionNegocio(502, (ex is ExcepcionNegocio n ? n.Message : "Gmail no ha aceptado el envío.")
+                    throw new ExcepcionNegocio(502, (ex is ExcepcionNegocio n ? n.Message : dentro ? "El servidor de correo interno no responde." : "Gmail no ha aceptado el envío.")
                         + " No ha salido a nadie: lo tienes en Borradores para intentarlo más tarde.");
                 }
             }
             if (propia) await transaccion.CommitAsync(ct);
+            if (dentro) await AnotarRecibidosAsync(mensaje.IdMensaje, comprobados.Select(d => d.IdUsuario!.Value));
             return mensaje.IdMensaje;
         }
         finally
         {
             if (propia) await transaccion.DisposeAsync();
         }
+    }
+
+    /// <summary>
+    /// Aviso automático a otros trabajadores (una entrega fallida). Va como un correo interno de quien lo provoca, que no
+    /// necesita permiso para escribir correos. Si el servidor falla no se guarda nada y lo decide quien llama.
+    /// </summary>
+    public async Task AvisarDentroAsync(int de, IReadOnlyCollection<int> para, string asunto, string cuerpo, CancellationToken ct = default)
+    {
+        var remitente = await CuentaActivaAsync(de, ct);
+        var propia = bd.Database.CurrentTransaction is null;
+        var transaccion = bd.Database.CurrentTransaction ?? await bd.Database.BeginTransactionAsync(ct);
+        try
+        {
+            await transaccion.CreateSavepointAsync("aviso", ct);
+            var mensaje = new Mensaje { Sentido = "interno", IdRemitente = de, CarpetaRemitente = "enviados", Asunto = asunto, Cuerpo = cuerpo, Fecha = DateTime.Now };
+            foreach (var id in para) mensaje.MensajeDestinatario.Add(new MensajeDestinatario { IdUsuario = id });
+            try
+            {
+                bd.Mensaje.Add(mensaje);
+                await bd.SaveChangesAsync(ct);
+                if (interno.Configurado)
+                    await interno.EntregarAsync($"{remitente.Nombre} {remitente.Apellidos}".Trim(), remitente.Email!, new CorreoSaliente(asunto, cuerpo,
+                        await bd.MensajeDestinatario.Where(d => d.IdMensaje == mensaje.IdMensaje).Select(d => d.DireccionEnvio!).ToListAsync(ct)), ct);
+            }
+            catch
+            {
+                await transaccion.RollbackToSavepointAsync("aviso", CancellationToken.None);
+                bd.ChangeTracker.Clear();
+                throw;
+            }
+            if (propia) await transaccion.CommitAsync(ct);
+            await AnotarRecibidosAsync(mensaje.IdMensaje, para);
+        }
+        finally
+        {
+            if (propia) await transaccion.DisposeAsync();
+        }
+    }
+
+    /// <summary>La caja negra guarda también quién ha recibido cada correo. Solo si de verdad ha pasado por el servidor.</summary>
+    private async Task AnotarRecibidosAsync(int idMensaje, IEnumerable<int> quienes)
+    {
+        if (!interno.Configurado) return;
+        foreach (var id in quienes)
+            await cajaNegra.RegistrarAsync(new EntradaCajaNegra(id, "recibir_correo", "mensaje", idMensaje, "Correo interno recogido por POP3", true));
     }
 
     /// <summary>Un correo va solo a compañeros (interno) o solo a contactos de fuera (externo): lo exige la base de datos.</summary>

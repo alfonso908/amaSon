@@ -47,11 +47,7 @@ public sealed class RepartoController(ServicioReparto reparto) : ControllerBase
     [HttpPost("paquetes/{id:int}/incidencia")]
     [Accion("incidencia_paquete", "incidencia_paquete")]
     [Permiso("reparto", NivelPermiso.Editar)]
-    public async Task<IActionResult> Incidencia(int id, PeticionIncidencia p, CancellationToken ct)
-    {
-        await reparto.IncidenciaAsync(id, p, Yo, ct);
-        return NoContent();
-    }
+    public Task<ResultadoIncidencia> Incidencia(int id, PeticionIncidencia p, CancellationToken ct) => reparto.IncidenciaAsync(id, p, Yo, ct);
 
     [HttpPost("devoluciones/{id:int}/recoger")]
     [Accion("recoger_devolucion", "devolucion")]

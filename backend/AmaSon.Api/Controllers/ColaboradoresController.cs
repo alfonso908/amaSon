@@ -91,6 +91,50 @@ public sealed class AltaPuntosController(ServicioAltaPuntos altas) : ControllerB
     public async Task<RespuestaEditarPunto> Editar(int id, PeticionEditarPunto p, CancellationToken ct) =>
         new(await altas.EditarAsync(id, p, ct));
 
+    [HttpPost]
+    [Accion("crear_punto", "punto_colaborador")]
+    [Permiso("puntos", NivelPermiso.Editar)]
+    public async Task<IActionResult> Crear(PeticionCrearPunto p, CancellationToken ct)
+    {
+        var id = await altas.CrearAsync(p, User.IdUsuario()!.Value, ct);
+        HttpContext.Items[ClavesContexto.IdAfectado] = (long)id;
+        return StatusCode(201, new Creado(id));
+    }
+
+    [HttpDelete("{id:int}")]
+    [Accion("borrar_punto", "punto_colaborador")]
+    [Permiso("puntos", NivelPermiso.Editar)]
+    public async Task<IActionResult> Borrar(int id, CancellationToken ct)
+    {
+        await altas.BorrarAsync(id, ct);
+        return NoContent();
+    }
+
+    /// <summary>Lo que ofrece el punto. El código es suyo: vuelve a empezar en cada punto.</summary>
+    [HttpPost("{id:int}/servicios")]
+    [Accion("crear_servicio", "servicio")]
+    [Permiso("puntos", NivelPermiso.Editar)]
+    public async Task<IActionResult> CrearServicio(int id, PeticionServicio p, CancellationToken ct) =>
+        StatusCode(201, new { codigo = await altas.CrearServicioAsync(id, p, ct) });
+
+    [HttpPut("{id:int}/servicios/{codigo:int}")]
+    [Accion("editar_servicio", "servicio")]
+    [Permiso("puntos", NivelPermiso.Editar)]
+    public async Task<IActionResult> EditarServicio(int id, int codigo, PeticionServicio p, CancellationToken ct)
+    {
+        await altas.EditarServicioAsync(id, codigo, p, ct);
+        return NoContent();
+    }
+
+    [HttpDelete("{id:int}/servicios/{codigo:int}")]
+    [Accion("borrar_servicio", "servicio")]
+    [Permiso("puntos", NivelPermiso.Editar)]
+    public async Task<IActionResult> BorrarServicio(int id, int codigo, CancellationToken ct)
+    {
+        await altas.BorrarServicioAsync(id, codigo, ct);
+        return NoContent();
+    }
+
     [HttpPost("{id:int}/rechazar")]
     [Accion("rechazar_punto", "punto_colaborador")]
     [Permiso("puntos", NivelPermiso.Editar)]

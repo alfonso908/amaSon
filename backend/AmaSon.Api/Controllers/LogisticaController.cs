@@ -167,6 +167,16 @@ public sealed class LogisticaController(ServicioMapa mapa, ServicioSimulador sim
     [Permiso("paquetes", NivelPermiso.Leer)]
     public async Task<IActionResult> Firma(int id, CancellationToken ct) => File(await rutas.FirmaAsync(id, ct), "image/png");
 
+    /// <summary>La foto que adjuntó el repartidor a una entrega fallida.</summary>
+    [HttpGet("incidencias/{id:int}/foto")]
+    [Accion("ver_foto_incidencia", "incidencia_paquete")]
+    [Permiso("paquetes", NivelPermiso.Leer)]
+    public async Task<IActionResult> FotoIncidencia(int id, CancellationToken ct)
+    {
+        var (foto, tipo) = await rutas.FotoIncidenciaAsync(id, ct);
+        return File(foto, tipo);
+    }
+
     /// <summary>Rutas del día (hoy si no se indica) con posiciones, paradas y desvíos.</summary>
     [HttpGet("mapa/posiciones")]
     [Permiso("rutas", NivelPermiso.Leer)]

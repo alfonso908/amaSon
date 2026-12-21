@@ -7,6 +7,8 @@ public static class ClavesContexto
 {
     public const string IdUsuario = "amason.idUsuario";
     public const string IdAfectado = "amason.idAfectado";
+    /// <summary>La cuenta con la que se ha intentado entrar, para la caja negra. Nunca la contraseña.</summary>
+    public const string Cuenta = "amason.cuenta";
     public const string MensajeError = "amason.mensajeError";
     /// <summary>En una descarga: "si" o "no" ha quedado guardada también en Archivos.</summary>
     public const string CabeceraGuardado = "X-Guardado";

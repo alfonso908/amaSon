@@ -48,4 +48,9 @@ public partial class PuntoColaborador
     public virtual Usuario IdUsuarioNavigation { get; set; } = null!;
 
     public virtual ICollection<Paquete> Paquete { get; set; } = new List<Paquete>();
+
+    /// <summary>Los envíos que se dejan en él (los de <see cref="Paquete"/> son los que se recogen en él).</summary>
+    public virtual ICollection<Paquete> PaqueteOrigen { get; set; } = new List<Paquete>();
+
+    public virtual ICollection<Servicio> Servicio { get; set; } = new List<Servicio>();
 }

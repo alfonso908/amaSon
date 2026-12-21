@@ -54,6 +54,28 @@ services:
     volumes:
       - ftp-datos:/home/ftpusers
 
+  # Correo entre trabajadores: la API lo manda por SMTP y lo recoge por POP3. Nada sale a internet.
+  # Para verlo en el navegador: http://localhost:8025 (usuario y contraseña CORREO_INTERNO_* del .env).
+  correo:
+    image: axllent/mailpit:latest
+    container_name: amason-correo
+    restart: unless-stopped
+    environment:
+      MP_SMTP_AUTH: ${CORREO_INTERNO_USUARIO:?Copia de .env.example a .env las líneas CORREO_INTERNO_}:${CORREO_INTERNO_PASSWORD:?Copia de .env.example a .env las líneas CORREO_INTERNO_}
+      MP_POP3_AUTH: ${CORREO_INTERNO_USUARIO}:${CORREO_INTERNO_PASSWORD}
+      MP_UI_AUTH: ${CORREO_INTERNO_USUARIO}:${CORREO_INTERNO_PASSWORD}
+      MP_SMTP_AUTH_ALLOW_INSECURE: "true"   # sin TLS: solo escucha en este ordenador
+      MP_DATABASE: /data/correo.db
+      MP_MAX_MESSAGES: 5000
+      MP_DISABLE_VERSION_CHECK: "true"
+      TZ: Europe/Madrid
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:1110:1110"
+      - "127.0.0.1:8025:8025"
+    volumes:
+      - correo-datos:/data
+
   # Para ver la base de datos en el navegador: http://localhost:8080 (usuario y contraseña de MySQL del .env).
   # En "Servidor" se puede poner mysql (la de docker) u otra base de datos.
   phpmyadmin:
@@ -113,5 +135,6 @@ services:
 volumes:
   mysql-datos:
   ftp-datos:
+  correo-datos:
   postgres-datos:
   basex-datos:
