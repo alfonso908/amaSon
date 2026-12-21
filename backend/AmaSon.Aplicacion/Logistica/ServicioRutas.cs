@@ -518,7 +518,7 @@ public sealed class ServicioRutas(AmasonContext bd, GeocodificadorNominatim geo,
     private IQueryable<Vehiculo> VehiculosLibres(DateOnly fecha)
     {
         var hoy = fecha == Hoy;
-        return bd.Vehiculo.Where(v => (v.Estado == "disponible" || (!hoy && v.Estado == "en_ruta")) && !v.Ruta.Any(r => r.Fecha == fecha));
+        return bd.Vehiculo.Where(v => (v.IdAlmacen == null || bd.Almacen.Any(a => a.IdAlmacen == v.IdAlmacen && a.Activo == true)) && (v.Estado == "disponible" || (!hoy && v.Estado == "en_ruta")) && !v.Ruta.Any(r => r.Fecha == fecha));
     }
 
     private Task<Almacen?> AlmacenAsync(CancellationToken ct) => bd.Almacen.AsNoTracking()

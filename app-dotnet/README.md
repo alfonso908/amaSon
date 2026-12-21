@@ -480,3 +480,7 @@ dotnet tool install --global dotnet-ef --version 9.0.23
 - [X] Conexión con la base MySQL del instituto (TLS y esquema real)
 - [X] API publicada en Render: la app funciona sin portátil encendido
 - [X] Inicio del repartidor, recorrido numerado y avisos de devoluciones
+
+### Justificante de cliente ausente
+
+La API móvil comparte el código de FTPS y de envío de justificantes con la web. Compila el contenedor desde la raíz del repositorio con `docker build -f app-dotnet/Dockerfile -t amason-api .`. Configura `Ftp__Servidor`, `Ftp__Puerto`, `Ftp__Usuario`, `Ftp__Password`, `Correo__SmtpHost`, `Correo__SmtpPuerto`, `Correo__PasswordApp` y `Correo__UrlWeb` en el entorno de la API. El móvil solo recibe la URL de su API. Al desviar un pedido a un punto, se puede elegir un JPEG o PNG de hasta 5 MB.

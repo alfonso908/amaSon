@@ -62,13 +62,13 @@ public sealed class ServicioDocumentos(AmasonContext bd, AlmacenAdjuntos almacen
         [".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".odt", ".ods", ".odp", ".txt", ".csv", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".zip"];
     private static readonly Regex NombreCarpeta = new(@"^[\p{L}\p{N} _\-().,]{1,60}$");
 
-    private sealed record Quien(int Id, int? Departamento, bool VeTodos);
+    private sealed record Quien(int Id, int? Departamento, bool VeTodos, bool Total);
 
     private async Task<Quien> QuienAsync(int yo, CancellationToken ct)
     {
         var departamento = await bd.Empleado.Where(e => e.IdUsuario == yo).Select(e => (int?)e.IdDepartamento).FirstOrDefaultAsync(ct);
         var total = await permisos.TieneAsync(yo, "documentos", NivelPermiso.Total, ct);
-        return new Quien(yo, departamento, total || departamento == Direccion);
+        return new Quien(yo, departamento, total || departamento == Direccion, total);
     }
 
     private IQueryable<Documento> Visibles(Quien q)
@@ -110,14 +110,14 @@ public sealed class ServicioDocumentos(AmasonContext bd, AlmacenAdjuntos almacen
         // shortcut: el orden por nombre y por tipo se hace con los 2000 más recientes de la carpeta; con más, ordenar en la base
         // Se ordena por la última modificación: cuándo se subió su última versión
         var lista = (await docs.OrderByDescending(d => d.DocumentoVersion.Max(v => (DateTime?)v.FechaSubida) ?? d.FechaSubida).ThenByDescending(d => d.IdDocumento).Take(2000)
-                .Select(d => new { d.IdDocumento, d.Nombre, d.Tipo, d.IdDepartamento, Dep = d.IdDepartamentoNavigation.Nombre,
+                .Select(d => new { d.IdDocumento, d.Nombre, d.Tipo, d.IdDepartamento, Propietario = d.DocumentoVersion.Where(v => v.Version == 1).Select(v => (int?)v.SubidoPor).FirstOrDefault() ?? d.SubidoPor, Dep = d.IdDepartamentoNavigation.Nombre,
                     Quien = d.SubidoPorNavigation.Nombre + " " + d.SubidoPorNavigation.Apellidos,
                     Fecha = d.DocumentoVersion.Max(v => (DateTime?)v.FechaSubida) ?? d.FechaSubida, d.Version, d.Eliminado, d.RutaFichero,
                     Niveles = d.DocumentoPermiso.Where(p => p.IdUsuario == q.Id || (p.IdDepartamento != null && p.IdDepartamento == q.Departamento)).Select(p => p.Nivel).ToList() })
                 .ToListAsync(ct))
             .Select(d => new DocumentoVista(d.IdDocumento, d.Nombre, d.Tipo, d.IdDepartamento, d.Dep, d.Quien, d.Fecha, d.Version, d.Eliminado,
                 CarpetaDe(d.RutaFichero, d.IdDepartamento), Extension(d.RutaFichero),
-                NivelesPermiso.Texto(NivelEn(q, d.IdDepartamento, d.Niveles))))
+                !q.Total && (d.Propietario != yo || d.IdDepartamento != q.Departamento) && (q.VeTodos || d.IdDepartamento == q.Departamento) ? "editar" : NivelesPermiso.Texto(NivelEn(q, d.IdDepartamento, d.Niveles))))
             .Where(d => texto is not null || f.Compartidos || d.Carpeta == carpeta);
         lista = f.Orden switch
         {
@@ -297,6 +297,10 @@ public sealed class ServicioDocumentos(AmasonContext bd, AlmacenAdjuntos almacen
         if (carpetas.Contains(nueva, StringComparer.OrdinalIgnoreCase)) throw new ExcepcionNegocio(409, "Ya hay una carpeta con ese nombre aquí.");
 
         var de = Ruta(dep, vieja) + "/";
+        if (!await permisos.TieneAsync(yo, "documentos", NivelPermiso.Total, ct)
+            && await bd.Documento.AnyAsync(d => d.RutaFichero.StartsWith(de)
+                && (d.DocumentoVersion.Where(v => v.Version == 1).Select(v => (int?)v.SubidoPor).FirstOrDefault() ?? d.SubidoPor) != yo, ct))
+            throw new ExcepcionNegocio(403, "La carpeta contiene documentos de otra persona.");
         var a = Ruta(dep, nueva) + "/";
         await almacen.MoverAsync(Ruta(dep, vieja), Ruta(dep, nueva), true, ct);
         try
@@ -340,7 +344,7 @@ public sealed class ServicioDocumentos(AmasonContext bd, AlmacenAdjuntos almacen
     public async Task MoverAsync(int yo, int id, PeticionMover p, CancellationToken ct = default)
     {
         var q = await QuienAsync(yo, ct);
-        var d = await DeAsync(yo, id, ct);
+        var d = await MioAsync(yo, id, ct);
         if (!q.VeTodos && d.IdDepartamento != q.Departamento) throw new ExcepcionNegocio(403, "Solo puedes mover documentos de tu departamento.");
         var destino = Carpeta(p.Carpeta);
         if (destino != "" && !(await CarpetasAsync(d.IdDepartamento, ct)).Contains(destino)) throw new ExcepcionNegocio(404, "Esa carpeta no existe.");
@@ -385,7 +389,7 @@ public sealed class ServicioDocumentos(AmasonContext bd, AlmacenAdjuntos almacen
     /// <summary>Se marca como eliminado; el fichero y su historial se quedan.</summary>
     public async Task EliminarAsync(int yo, int id, bool eliminar, CancellationToken ct = default)
     {
-        var d = await DeAsync(yo, id, ct, NivelPermiso.Total);
+        var d = await MioAsync(yo, id, ct);
         d.Eliminado = eliminar;
         await bd.SaveChangesAsync(ct);
     }
@@ -477,7 +481,13 @@ public sealed class ServicioDocumentos(AmasonContext bd, AlmacenAdjuntos almacen
     {
         var q = await QuienAsync(yo, ct);
         var d = await DeAsync(yo, id, ct);
-        return q.VeTodos || d.IdDepartamento == q.Departamento ? d : throw new ExcepcionNegocio(403, "Solo puede compartirlo el departamento que lleva el documento.");
+        // El trigger conserva al autor original en la versión 1 aunque cambie el último editor.
+        if (q.Total) return d;
+        var propietario = await bd.DocumentoVersion.Where(v => v.IdDocumento == id && v.Version == 1)
+            .Select(v => (int?)v.SubidoPor).FirstOrDefaultAsync(ct) ?? d.SubidoPor;
+        if (propietario != yo || d.IdDepartamento != q.Departamento)
+            throw new ExcepcionNegocio(403, "Esta operación requiere ser propietario o tener permiso total.");
+        return d;
     }
 
     private static string Extension(string ruta) => Path.GetExtension(ruta).TrimStart('.').ToLowerInvariant();

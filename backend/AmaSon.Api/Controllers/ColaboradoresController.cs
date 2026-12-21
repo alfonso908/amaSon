@@ -75,6 +75,15 @@ public sealed class AltaPuntosController(ServicioAltaPuntos altas) : ControllerB
     [Permiso("puntos", NivelPermiso.Leer)]
     public Task<List<PuntoAlta>> Listar([FromQuery] string? estado, CancellationToken ct) => altas.ListarAsync(estado, ct);
 
+    [HttpDelete("{id:int}")]
+    [Accion("baja_punto", "punto_colaborador")]
+    [Permiso("puntos", NivelPermiso.Total)]
+    public async Task<IActionResult> Baja(int id, CancellationToken ct)
+    {
+        await altas.BajaAsync(id, ct);
+        return NoContent();
+    }
+
     [HttpPost("{id:int}/aprobar")]
     [Accion("aprobar_punto", "punto_colaborador")]
     [Permiso("puntos", NivelPermiso.Editar)]

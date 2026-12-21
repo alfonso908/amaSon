@@ -391,12 +391,12 @@ function clave(f: File): string {
                   @if (masDe() === d.id) {
                   <div class="acciones mas">
                     <button type="button" class="boton" [attr.aria-expanded]="abierto() === d.id" (click)="verHistorial(d)">{{ 'oficina.documentos.historial' | t }}</button>
-                    @if (puede('editar') && esMio(d) && !d.eliminado) {
+                    @if (puede('editar') && d.nivel === 'total' && esMio(d) && !d.eliminado) {
                       <button type="button" class="boton" (click)="empezarNombre(d)">{{ 'oficina.documentos.carpeta.renombrar' | t }}</button>
                       <button type="button" class="boton" [attr.aria-expanded]="moviendo() === d.id" (click)="empezarMover(d)">{{ 'oficina.documentos.mover' | t }}</button>
                       <button type="button" class="boton" [attr.aria-expanded]="compartiendo() === d.id" (click)="verCompartido(d)">{{ 'oficina.documentos.compartir' | t }}</button>
                     }
-                    @if (puede('total') && d.nivel === 'total') {
+                    @if (puede('editar') && d.nivel === 'total') {
                       <button type="button" class="boton" [class.boton--peligro]="!d.eliminado" (click)="eliminar(d)">
                         {{ (d.eliminado ? 'oficina.documentos.recuperar' : 'oficina.documentos.eliminar') | t }}
                       </button>
@@ -1333,6 +1333,9 @@ interface RegistroCajaNegra {
           <option value="error">{{ 'estado.error' | t }}</option>
         </select>
       </div>
+      <div><label for="cn-usuario">{{ 'oficina.caja.usuario' | t }} (ID)</label><input id="cn-usuario" name="idUsuario" type="number" min="1" [(ngModel)]="filtro.idUsuario" /></div>
+      <div><label for="cn-accion">{{ 'oficina.caja.accion' | t }}</label><input id="cn-accion" name="accion" [(ngModel)]="filtro.accion" placeholder="iniciar_sesion" /></div>
+      <button type="button" class="boton" (click)="exportar()">{{ 'oficina.caja.csv' | t }}</button>
       <div><label for="cn-tabla">{{ 'oficina.caja.tabla' | t }}</label><input id="cn-tabla" name="tabla" [(ngModel)]="filtro.tabla" placeholder="documento" /></div>
       <button type="submit" class="boton boton--oscuro">{{ 'oficina.buscar' | t }}</button>
     </form>
@@ -1352,7 +1355,7 @@ interface RegistroCajaNegra {
             @for (r of datos()?.registros ?? []; track r.id) {
               <tr>
                 <td>{{ r.fecha | date: 'dd/MM/yyyy HH:mm:ss' }}</td>
-                <td>{{ r.usuario ?? ('oficina.sistema' | t) }}</td>
+                <td>{{ r.idUsuario }} {{ r.usuario ?? ('oficina.sistema' | t) }}</td>
                 <td>{{ r.accion.replaceAll('_', ' ') }}</td>
                 <td>{{ r.tabla }}@if (r.idAfectado !== null) { #{{ r.idAfectado }} }</td>
                 <td class="detalle">{{ r.detalle }}</td>
@@ -1369,13 +1372,21 @@ interface RegistroCajaNegra {
 })
 export class CajaNegra extends PantallaOficina<{ registros: RegistroCajaNegra[]; total: number }> {
   protected readonly errores = new Errores();
-  protected filtro = { desde: '', hasta: '', resultado: '', tabla: '' };
+  protected filtro = { desde: '', hasta: '', resultado: '', tabla: '', accion: '', idUsuario: '' };
   protected pagina = 1;
   private readonly tamano = 50;
 
   constructor() {
     super();
     this.cargar();
+  }
+
+  protected async exportar() {
+    if (!this.errores.comprobar(periodo(this.filtro.desde, this.filtro.hasta))) return;
+    const params = new URLSearchParams();
+    for (const [k,v] of Object.entries(this.filtro)) if (v) params.set(k, String(v));
+    try { await descargar(this.http, this.url() + '/csv?' + params, 'caja-negra.csv'); }
+    catch { this.error.set('No se pudo exportar la caja negra.'); }
   }
 
   protected url(): string {
@@ -1703,6 +1714,9 @@ interface DatosEmpleado {
             @if (puede('editar') && !esYo()) {
               <div class="acciones separado"><button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">{{ 'oficina.empleados.guardar_permisos' | t }}</button></div>
             }
+            @if (puede('total')) {
+              <button type="button" class="boton separado" [disabled]="ocupado()" (click)="crearRol()">Crear rol con los permisos guardados</button>
+            }
           </form>
         </section>
       }
@@ -1812,6 +1826,11 @@ export class EmpleadoFicha extends PantallaOficina<{ empleado: EmpleadoVista; pe
       confirmar: t('oficina.empleados.copiar_plantilla'),
     });
     if (si) await this.accion(() => firstValueFrom(this.http.post(`/api/empleados/${this.id()}/permisos/plantilla`, null)), t('oficina.empleados.permisos_ok'));
+  }
+
+  protected crearRol() {
+    const nombre = prompt('Nombre del nuevo rol para este departamento')?.trim();
+    if (nombre) void this.accion(() => firstValueFrom(this.http.post(this.url() + '/roles', {nombre})), 'Rol creado. Ya puedes seleccionarlo en el alta de empleados.');
   }
 
   protected guardarPermisos(): Promise<boolean> {

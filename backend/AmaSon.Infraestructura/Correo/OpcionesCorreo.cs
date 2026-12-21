@@ -4,6 +4,9 @@ public sealed class OpcionesCorreo
 {
     public string SmtpHost { get; set; } = "smtp.gmail.com";
     public int SmtpPuerto { get; set; } = 587;
+    public string? PopHost { get; set; }
+    public int PopPuerto { get; set; } = 995;
+    public bool LaboratorioLocal { get; set; }
     public string ImapHost { get; set; } = "imap.gmail.com";
     public int ImapPuerto { get; set; } = 993;
     /// <summary>

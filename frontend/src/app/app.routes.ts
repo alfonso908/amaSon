@@ -66,6 +66,7 @@ export const routes: Routes = [
         loadComponent: () => import('./paginas/area').then((m) => m.Area),
       })),
       { path: 'logistica', title: 'mapa_logistica.titulo', canActivate: [conPermiso('rutas')], loadComponent: () => import('./paginas/logistica/mapa-logistica').then((m) => m.MapaLogistica) },
+      { path: 'logistica/flota', title: 'flota.titulo', canActivate: [conPermiso('vehiculos')], loadComponent: () => import('./paginas/logistica/flota').then((m) => m.Flota) },
       { path: 'logistica/rutas', title: 'rutas.titulo', canActivate: [conPermiso('rutas')], loadComponent: () => import('./paginas/logistica/rutas-dia').then((m) => m.RutasDia) },
       { path: 'logistica/devoluciones', title: 'devoluciones.titulo', canActivate: [conPermiso('rutas')], loadComponent: () => import('./paginas/logistica/devoluciones').then((m) => m.Devoluciones) },
       { path: 'logistica/puntos', title: 'altas.titulo', canActivate: [conPermiso('puntos')], loadComponent: () => import('./paginas/colaboradores').then((m) => m.AltaPuntos) },

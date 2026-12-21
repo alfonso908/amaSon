@@ -37,7 +37,7 @@ public sealed record BorradorGuardado(int Id, List<DestinatarioComprobado> Desca
 
 /// <summary>
 /// El webmail de cada trabajador. Cada uno ve solo sus correos: los que ha escrito y los que ha recibido.
-/// Un correo es interno (entre cuentas amaSón, solo en la base de datos) o externo (sale por el buzón de empresa
+/// Un correo es interno (entre cuentas amaSón, con entrega confirmada por el buzón) o externo (sale por el buzón de empresa
 /// con la etiqueta de quien lo escribe), nunca las dos cosas. Lo de fuera se devuelve siempre como texto.
 /// </summary>
 public sealed class ServicioCorreo(
@@ -96,7 +96,7 @@ public sealed class ServicioCorreo(
     {
         await CuentaActivaAsync(yo, ct);
         var m = await Mensajes().FirstOrDefaultAsync(m => m.IdMensaje == id
-                    && (m.IdRemitente == yo || (!m.Borrador && m.MensajeDestinatario.Any(d => d.IdUsuario == yo))), ct)
+                    && (m.IdRemitente == yo || (!m.Borrador && m.MensajeDestinatario.Any(d => d.IdUsuario == yo && d.Carpeta != "pendiente"))), ct)
                 ?? throw new ExcepcionNegocio(404, "No se ha encontrado ese correo.");
         await bd.MensajeDestinatario.Where(d => d.IdMensaje == id && d.IdUsuario == yo && !d.Leido)
             .ExecuteUpdateAsync(d => d.SetProperty(x => x.Leido, true), ct);
@@ -147,7 +147,7 @@ public sealed class ServicioCorreo(
 
     /// <summary>Los correos enviados o recibidos de un trabajador (sin sus borradores).</summary>
     private IQueryable<Mensaje> Visibles(int yo) =>
-        Mensajes().Where(m => !m.Borrador && (m.IdRemitente == yo || m.MensajeDestinatario.Any(d => d.IdUsuario == yo)));
+        Mensajes().Where(m => !m.Borrador && (m.IdRemitente == yo || m.MensajeDestinatario.Any(d => d.IdUsuario == yo && d.Carpeta != "pendiente")));
 
     /// <summary>Correo retenido porque el remitente no está aprobado. Lo ve quien lo recibió, sin poder responder.</summary>
     public async Task<MensajeVista> LeerPendienteAsync(int yo, int id, CancellationToken ct = default)
@@ -173,7 +173,7 @@ public sealed class ServicioCorreo(
         if (!CarpetasRecibidos.Contains(carpeta) && carpeta != "enviados")
             throw new ExcepcionNegocio(400, "Solo se puede mover a Entrada, Enviados, Archivados o Papelera.");
         var recibido = carpeta == "enviados" ? 0 : await bd.MensajeDestinatario
-            .Where(d => d.IdMensaje == id && d.IdUsuario == yo && !d.IdMensajeNavigation.Borrador)
+            .Where(d => d.IdMensaje == id && d.IdUsuario == yo && d.Carpeta != "pendiente" && !d.IdMensajeNavigation.Borrador)
             .ExecuteUpdateAsync(d => d.SetProperty(x => x.Carpeta, carpeta), ct);
         var deEnviados = carpeta is "entrada" or "enviados" ? "enviados" : carpeta;
         var enviado = await bd.Mensaje.Where(m => m.IdMensaje == id && m.IdRemitente == yo && !m.Borrador)
@@ -186,7 +186,7 @@ public sealed class ServicioCorreo(
     {
         await CuentaActivaAsync(yo, ct);
         var cambiados = await bd.MensajeDestinatario
-            .Where(d => d.IdMensaje == id && d.IdUsuario == yo && !d.IdMensajeNavigation.Borrador)
+            .Where(d => d.IdMensaje == id && d.IdUsuario == yo && d.Carpeta != "pendiente" && !d.IdMensajeNavigation.Borrador)
             .ExecuteUpdateAsync(d => d.SetProperty(x => x.Leido, false), ct);
         if (cambiados == 0) throw new ExcepcionNegocio(404, "No se ha encontrado ese correo entre los que has recibido.");
     }
@@ -247,7 +247,7 @@ public sealed class ServicioCorreo(
     {
         var a = await bd.Adjunto.AsNoTracking().Include(x => x.IdMensajeNavigation).Include(x => x.IdMensajeRetenidoNavigation).FirstOrDefaultAsync(a => a.IdAdjunto == id && (
                     (a.IdMensajeNavigation != null && (a.IdMensajeNavigation.IdRemitente == yo
-                        || (!a.IdMensajeNavigation.Borrador && a.IdMensajeNavigation.MensajeDestinatario.Any(d => d.IdUsuario == yo))))
+                        || (!a.IdMensajeNavigation.Borrador && a.IdMensajeNavigation.MensajeDestinatario.Any(d => d.IdUsuario == yo && d.Carpeta != "pendiente"))))
                     || (!entregado && a.IdMensajeRetenidoNavigation != null && a.IdMensajeRetenidoNavigation.IdDestinatario == yo)), ct)
                 ?? throw new ExcepcionNegocio(404, "No se ha encontrado ese adjunto.");
         return (a.NombreFichero, await almacen.LeerAsync(a.RutaFichero, ct) ?? await RecuperarDeGmailAsync(a, ct));
@@ -285,7 +285,7 @@ public sealed class ServicioCorreo(
     }
 
     /// <summary>
-    /// Envía un correo nuevo o un borrador. El interno se entrega en la aplicación; el externo sale por SMTP desde el
+    /// Envía un correo nuevo o un borrador. Ambos salen por SMTP desde el
     /// buzón de empresa, con la dirección +etiqueta del remitente. Si Gmail falla, no sale a nadie y queda en borradores.
     /// </summary>
     public async Task<int> EnviarAsync(int yo, int? idBorrador, PeticionCorreo p, CancellationToken ct = default)
@@ -310,39 +310,42 @@ public sealed class ServicioCorreo(
             mensaje.Borrador = false;
             mensaje.Fecha = DateTime.Now;
             await RellenarAsync(yo, mensaje, p, comprobados, ct);
-            if (mensaje.Sentido == "saliente") mensaje.MessageId = $"<{Guid.NewGuid():N}@amason.local>";
+            if (mensaje.Sentido == "interno")
+                foreach (var d in mensaje.MensajeDestinatario) d.Carpeta = "pendiente";
+            mensaje.MessageId = $"<{Guid.NewGuid():N}@amason.local>";
             await bd.SaveChangesAsync(ct);
 
-            if (mensaje.Sentido == "saliente")
+            try
             {
-                try
-                {
-                    var (cuenta, password) = await buzon.ParaGmailAsync(ct);
-                    // El trigger pone direccion_envio: se lee de la base de datos
-                    var para = await bd.MensajeDestinatario.AsNoTracking().Where(d => d.IdMensaje == mensaje.IdMensaje)
-                        .Select(d => d.DireccionEnvio!).ToListAsync(ct);
-                    var original = mensaje.IdRespuestaA is { } r
-                        ? await bd.Mensaje.Where(x => x.IdMensaje == r).Select(x => x.MessageId).FirstOrDefaultAsync(ct) : null;
-                    var adjuntos = new List<AdjuntoSaliente>();
-                    foreach (var a in mensaje.Adjunto)
-                        adjuntos.Add(new AdjuntoSaliente(a.NombreFichero, await almacen.LeerAsync(a.RutaFichero, ct)
-                            ?? throw new ExcepcionNegocio(404, $"El adjunto {a.NombreFichero} ya no está en el servidor.")));
-                    await smtp.EnviarAsync(cuenta.Email, password, $"{yoUsuario.Nombre} {yoUsuario.Apellidos}".Trim(),
-                        new CorreoSaliente(mensaje.Asunto, mensaje.Cuerpo ?? "", para, null,
-                            adjuntos,
-                            mensaje.MessageId, original),
-                        BuzonEmpresa.DireccionExterna(cuenta.Email, yoUsuario.EtiquetaCorreo!), ct);
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    log.LogWarning(ex, "Gmail no ha aceptado el correo del usuario {Id}", yo);
-                    await transaccion.RollbackToSavepointAsync("envio", ct);
-                    bd.ChangeTracker.Clear();
-                    if (idBorrador is null) await GuardarBorradorAsync(yo, null, p, ct);
-                    if (propia) await transaccion.CommitAsync(ct);
-                    throw new ExcepcionNegocio(502, (ex is ExcepcionNegocio n ? n.Message : "Gmail no ha aceptado el envío.")
-                        + " No ha salido a nadie: lo tienes en Borradores para intentarlo más tarde.");
-                }
+                var (cuenta, password) = await buzon.ParaGmailAsync(ct);
+                // El trigger pone direccion_envio: se lee de la base de datos
+                var destinos = bd.MensajeDestinatario.AsNoTracking().Where(d => d.IdMensaje == mensaje.IdMensaje);
+                var para = mensaje.Sentido == "saliente"
+                    ? await destinos.Select(d => d.DireccionEnvio!).ToListAsync(ct)
+                    : (await destinos.Select(d => d.IdUsuarioNavigation!.EtiquetaCorreo).ToListAsync(ct))
+                        .Select(e => !string.IsNullOrWhiteSpace(e) ? BuzonEmpresa.DireccionExterna(cuenta.Email, e)
+                            : throw new ExcepcionNegocio(400, "El destinatario no tiene dirección interna.")).ToList();
+                var original = mensaje.IdRespuestaA is { } r
+                    ? await bd.Mensaje.Where(x => x.IdMensaje == r).Select(x => x.MessageId).FirstOrDefaultAsync(ct) : null;
+                var adjuntos = new List<AdjuntoSaliente>();
+                foreach (var a in mensaje.Adjunto)
+                    adjuntos.Add(new AdjuntoSaliente(a.NombreFichero, await almacen.LeerAsync(a.RutaFichero, ct)
+                        ?? throw new ExcepcionNegocio(404, $"El adjunto {a.NombreFichero} ya no está en el servidor.")));
+                await smtp.EnviarAsync(cuenta.Email, password, $"{yoUsuario.Nombre} {yoUsuario.Apellidos}".Trim(),
+                    new CorreoSaliente(mensaje.Asunto, mensaje.Cuerpo ?? "", para, null,
+                        adjuntos,
+                        mensaje.MessageId, original),
+                    BuzonEmpresa.DireccionExterna(cuenta.Email, yoUsuario.EtiquetaCorreo!), ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                log.LogWarning(ex, "Gmail no ha aceptado el correo del usuario {Id}", yo);
+                await transaccion.RollbackToSavepointAsync("envio", ct);
+                bd.ChangeTracker.Clear();
+                if (idBorrador is null) await GuardarBorradorAsync(yo, null, p, ct);
+                if (propia) await transaccion.CommitAsync(ct);
+                throw new ExcepcionNegocio(502, (ex is ExcepcionNegocio n ? n.Message : "Gmail no ha aceptado el envío.")
+                    + " No ha salido a nadie: lo tienes en Borradores para intentarlo más tarde.");
             }
             if (propia) await transaccion.CommitAsync(ct);
             return mensaje.IdMensaje;

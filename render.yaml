@@ -8,7 +8,7 @@ services:
     plan: free
     region: frankfurt
     dockerfilePath: ./app-dotnet/Dockerfile
-    dockerContext: ./app-dotnet
+    dockerContext: .
     healthCheckPath: /salud
     # Solo vuelve a desplegar si cambia algo de la API (no la web ni la app)
     buildFilter:
@@ -16,6 +16,8 @@ services:
         - app-dotnet/src/AmaSonApi/**
         - app-dotnet/src/AmaSon.Shared/**
         - app-dotnet/Dockerfile
+        - app-dotnet/Dockerfile.dockerignore
+        - backend/AmaSon.Infraestructura/Correo/**
     # Base de clase: la API usa ConnectionStrings__AmaSonLectura con TLS obligatorio.
     # Lo que puede hacer depende de los permisos de la cuenta MySQL.
     envVars:

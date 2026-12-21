@@ -137,7 +137,7 @@ public sealed class DocumentosController(ServicioDocumentos documentos) : Contro
     }
 
     [HttpPut("{id:int}/eliminado")]
-    [Permiso("documentos", NivelPermiso.Total)]
+    [Permiso("documentos", NivelPermiso.Editar)]
     [Accion("eliminar_documento", "documento")]
     public async Task<IActionResult> Eliminar(int id, PeticionEliminar p, CancellationToken ct)
     {
@@ -238,6 +238,11 @@ public sealed class EmpleadosController(ServicioEmpleados empleados) : Controlle
     [HttpGet]
     [Permiso("empleados")]
     public Task<List<EmpleadoVista>> Listar([FromQuery] string? buscar, CancellationToken ct) => empleados.ListarAsync(buscar, ct);
+
+    [HttpPost("{id:int}/roles")]
+    [Permiso("empleados", NivelPermiso.Total)]
+    [Accion("crear_rol", "rol")]
+    public Task<int> CrearRol(int id, NuevaPlantilla p, CancellationToken ct) => empleados.CrearPlantillaAsync(id, p, ct);
 
     [HttpGet("roles")]
     [Permiso("empleados")]

@@ -104,6 +104,7 @@ public class ApiTests(ApiAmason api) : IClassFixture<ApiAmason>
         Assert.Equal("Usuario o contraseña incorrectos.", problema!.Title);
         var registro = await api.Bd().RegistroActividad.Where(r => r.IdRegistro > antes).SingleAsync();
         Assert.Equal(("iniciar_sesion", "error"), (registro.Accion, registro.Resultado));
+        Assert.Contains("carlos", registro.Detalle);
         Assert.DoesNotContain("incorrecta", registro.Detalle);   // nunca se guarda la contraseña
     }
 

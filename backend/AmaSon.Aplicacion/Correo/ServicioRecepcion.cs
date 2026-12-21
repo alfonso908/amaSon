@@ -18,6 +18,9 @@ public sealed class ServicioRecepcion(
     AmasonContext bd, BuzonEmpresa buzon, ServicioDestinatarios destinatarios, LectorImap imap, AlmacenAdjuntos almacen,
     ILogger<ServicioRecepcion> log)
 {
+    // La revisión manual y el proceso periódico comparten buzón y cursor.
+    private static readonly SemaphoreSlim Revision = new(1, 1);
+
     public async Task<int> RevisarTodasAsync(CancellationToken ct = default)
     {
         try { return await RevisarAsync(ct); }
@@ -27,11 +30,21 @@ public sealed class ServicioRecepcion(
     /// <summary>Revisa el buzón de empresa. Devuelve cuántos correos nuevos han llegado.</summary>
     public async Task<int> RevisarAsync(CancellationToken ct = default)
     {
+        await Revision.WaitAsync(ct);
+        try { return await LeerBuzonAsync(ct); }
+        finally { Revision.Release(); }
+    }
+
+    private async Task<int> LeerBuzonAsync(CancellationToken ct)
+    {
         var (cuenta, password) = await buzon.ParaGmailAsync(ct);
         LecturaImap lectura;
         try
         {
-            lectura = await imap.LeerNuevosAsync(cuenta.Email, password, cuenta.UltimoUidImap, cuenta.UidValidityImap, ct);
+            HashSet<string>? conocidos = null;
+            if (imap.UsaPop)
+                conocidos = (await bd.Database.SqlQuery<string>($"SELECT uidl AS Value FROM correo_pop WHERE cuenta={cuenta.IdCuentaCorreo}").ToListAsync(ct)).ToHashSet();
+            lectura = await imap.LeerNuevosAsync(cuenta.Email, password, cuenta.UltimoUidImap, cuenta.UidValidityImap, ct, conocidos);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -42,7 +55,12 @@ public sealed class ServicioRecepcion(
         var correos = lectura.Correos;
         foreach (var correo in correos.OrderBy(c => c.Uid))
         {
-            try { await ImportarAsync(cuenta, correo, ct); }
+            try
+            {
+                await ImportarAsync(cuenta, correo, ct);
+                if (correo.Uidl is { } uidl)
+                    await bd.Database.ExecuteSqlInterpolatedAsync($"INSERT IGNORE INTO correo_pop(cuenta,uidl) VALUES ({cuenta.IdCuentaCorreo},{uidl})", ct);
+            }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 log.LogWarning(ex, "No se ha podido guardar el correo {Uid} de {Cuenta}", correo.Uid, cuenta.Email);
@@ -59,7 +77,30 @@ public sealed class ServicioRecepcion(
     public async Task ImportarAsync(CuentaCorreo cuenta, CorreoEntrante correo, CancellationToken ct = default)
     {
         var de = ServicioAutenticacion.CorreoBase(correo.DeEmail);
-        if (de is null || de == cuenta.EmailBase) return;   // lo que el propio buzón se manda no se reparte
+        if (de is null) return;
+        if (de == cuenta.EmailBase)
+        {
+            // Solo se confirma un envío ya autorizado. Nunca se crean destinatarios a partir del From.
+            if (correo.MessageId is null) return;
+            if (correo.MessageId.StartsWith("<incidencia-", StringComparison.Ordinal))
+            {
+                await RecibirJustificanteAsync(cuenta, correo, ct);
+                return;
+            }
+            var pendientes = await bd.MensajeDestinatario.Include(d => d.IdUsuarioNavigation)
+                .Where(d => d.Carpeta == "pendiente" && d.IdMensajeNavigation.Sentido == "interno"
+                    && d.IdMensajeNavigation.MessageId == correo.MessageId).ToListAsync(ct);
+            foreach (var d in pendientes)
+            {
+                if (d.IdUsuarioNavigation?.EtiquetaCorreo is not { } alias ||
+                    !(correo.Para ?? []).Contains(BuzonEmpresa.DireccionExterna(cuenta.Email, alias), StringComparer.OrdinalIgnoreCase)) continue;
+                d.Carpeta = "entrada";
+                bd.RegistroActividad.Add(new RegistroActividad { Accion = "recibir_correo", IdUsuario = d.IdUsuario,
+                    TablaAfectada = "mensaje", IdAfectado = d.IdMensaje, Fecha = DateTime.Now, Resultado = "correcto" });
+            }
+            await bd.SaveChangesAsync(ct);
+            return;
+        }
         // @amason.com no existe fuera de la aplicación: si llega por IMAP, el remitente es falso
         if (de.EndsWith("@amason.com", StringComparison.Ordinal))
         {
@@ -111,6 +152,8 @@ public sealed class ServicioRecepcion(
             entrante.MensajeDestinatario.Add(new MensajeDestinatario { IdUsuario = destinatario.Value });
             await GuardarAdjuntosAsync(correo, a => entrante.Adjunto.Add(a), ct);
             bd.Mensaje.Add(entrante);
+            bd.RegistroActividad.Add(new RegistroActividad { Accion = "recibir_correo", IdUsuario = destinatario,
+                TablaAfectada = "mensaje", Fecha = DateTime.Now, Resultado = "correcto" });
         }
         else
         {
@@ -127,6 +170,29 @@ public sealed class ServicioRecepcion(
             await GuardarAdjuntosAsync(correo, a => retenido.Adjunto.Add(a), ct);
             bd.MensajeRetenido.Add(retenido);
         }
+        await bd.SaveChangesAsync(ct);
+    }
+
+    private async Task RecibirJustificanteAsync(CuentaCorreo cuenta, CorreoEntrante correo, CancellationToken ct)
+    {
+        var partes = correo.MessageId!.Split('-');
+        if (partes.Length != 3 || !int.TryParse(partes[1], out var id)
+            || await bd.Mensaje.AnyAsync(m => m.MessageId == correo.MessageId, ct)) return;
+        var i = await bd.IncidenciaPaquete.FindAsync([id], ct);
+        if (i?.FotoUrl == null || i.IdUsuario == null || Justificante.Identificador(id, i.FotoUrl) != correo.MessageId) return;
+        var alias = BuzonEmpresa.Etiqueta(cuenta.Email, correo.Para?.FirstOrDefault() ?? "");
+        if (alias == null) return;
+        var flota = await bd.Empleado.Where(e => e.IdDepartamento == 3 && e.IdUsuarioNavigation.Activo == true
+            && e.IdUsuarioNavigation.EtiquetaCorreo == alias).Select(e => (int?)e.IdUsuario).SingleOrDefaultAsync(ct);
+        if (flota == null) return;
+        // Tanto el enlace como el remitente proceden del registro de reparto, nunca de texto externo.
+        var aviso = new Mensaje { Sentido = "interno", IdRemitente = i.IdUsuario, MessageId = correo.MessageId,
+            Asunto = $"Entrega fallida · Paquete {i.IdPaquete}", Cuerpo = $"Justificante /logistica/pruebas-entrega?incidencia={id}",
+            Fecha = correo.Fecha, CarpetaRemitente = "enviados" };
+        aviso.MensajeDestinatario.Add(new MensajeDestinatario { IdUsuario = flota });
+        bd.Mensaje.Add(aviso);
+        bd.RegistroActividad.Add(new RegistroActividad { Accion = "recibir_correo", IdUsuario = flota,
+            TablaAfectada = "incidencia_paquete", IdAfectado = id, Fecha = DateTime.Now, Resultado = "correcto" });
         await bd.SaveChangesAsync(ct);
     }
 

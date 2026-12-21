@@ -155,7 +155,7 @@ La web se queda siempre en la dirección con la que se ha entrado, también al v
 
 ## 4. Cuentas de correo (Gmail)
 
-Cada trabajador tiene una cuenta amaSón (`nombre@amason.com`). Con ella entra en la aplicación y se escribe con sus compañeros: ese correo interno se queda en la base de datos y no pasa por Gmail.
+Cada trabajador entra con su cuenta amaSón (`nombre@amason.com`). El correo interno sale por SMTP a la dirección con etiqueta del compañero. El destinatario queda pendiente hasta que POP3 o IMAP encuentra el mismo Message-ID y su etiqueta. Al revisar otra vez se conserva la carpeta del usuario y no se duplican mensajes ni adjuntos.
 
 El correo de fuera sale y entra por un único buzón de Gmail de la empresa (el activo de `cuenta_correo`, `amason.empresa@gmail.com` en los datos de prueba). Cada trabajador tiene en él su dirección con etiqueta, `amason.empresa+nombre@gmail.com`: es la que ven los de fuera y por la que la API sabe a quién va lo que llega.
 
@@ -166,9 +166,21 @@ El correo de fuera sale y entra por un único buzón de Gmail de la empresa (el 
 dotnet user-secrets set "Correo:PasswordApp" "LA_CONTRASEÑA_DE_APLICACION" --project backend/AmaSon.Api
 ```
 
-Sin ella, el correo interno funciona, pero no sale ni entra nada de fuera. El mismo buzón envía los correos de recuperar contraseña y los enlaces de pago.
+Sin la contraseña o sin buzón activo, el envío falla y se conserva el borrador. El mismo buzón envía los correos de recuperar contraseña y los enlaces de pago.
 
 La API revisa el correo nuevo del buzón cada `minutos_revision_imap` minutos (`configuracion`); la bandeja se actualiza sola cada 15 segundos con lo que haya llegado, y también se puede pedir al momento con "Revisar correo nuevo". Para no hacerlo en local, pon `Correo:RevisarImap` a `false`. Los adjuntos se guardan fuera del repositorio, en `Adjuntos:Carpeta` (por defecto, `%LOCALAPPDATA%\amason\adjuntos`).
+
+### Entorno de exposición
+
+La instalación limpia de Docker carga `database/exposicion.sql` y `database/imagenes_productos.sql` después del esquema v11 y las semillas. En un volumen local v11 anterior, con respaldo, aplica una sola vez `exposicion.sql` y actualiza `textos.sql` e `imagenes_productos.sql` antes de usar esta versión. MySQL 8.4 es el motor probado. No ejecutar estos cambios en la base compartida.
+
+La recepción usa IMAP por defecto. Para POP3 configura `Correo__PopHost` y `Correo__PopPuerto` (995 con TLS). POP3 conserva los mensajes y comprueba el UIDL en `correo_pop`. El estado leído y la papelera pertenecen a cada destinatario en amaSón. Solo para un servidor de pruebas en 127.0.0.1 se puede habilitar `Correo__LaboratorioLocal=true` y usar los puertos de GreenMail (3025 y 3110). Usa credenciales ficticias en ese entorno.
+
+En Logística → Flota se gestionan bases y vehículos. La base del vehículo identifica su adscripción. El planificador sigue calculando el recorrido desde el almacén central geolocalizado. La baja conserva el historial. En Altas de puntos de recogida, el código de servicio crece por punto bajo bloqueo de la fila de ese punto. Los contadores muestran paquetes depositados en el punto y cuántos de ellos recogió el destinatario. El origen del envío es una dirección, sin segundo identificador de punto.
+
+En Empleados se puede guardar la configuración de permisos de un trabajador como nueva plantilla de rol de su departamento. En Archivos, quien tiene edición gestiona los documentos propios. El autor de la primera versión conserva la propiedad. El nivel total permite gestionar también documentos ajenos. El borrado es lógico.
+
+Configura el mismo FTPS, el mismo correo y `Correo__UrlWeb` en ambas API para los justificantes. Una incidencia con foto JPEG o PNG de hasta 5 MB avisa al primer empleado activo de Logística con etiqueta de correo. El enlace se resuelve en Pruebas de entrega con permiso `paquetes`. Los fallos de SMTP no anulan la incidencia.
 
 ## 4a. Ficheros por FTP
 
@@ -346,7 +358,7 @@ Todos tienen la contraseña **`Amason2026!`** (solo para desarrollo). Se entra c
 | POST | `/api/lista-confianza/retenidos/{id}/descartar` | Permiso `lista_confianza` (editar) |
 | GET | `/api/correo/mensajes/{id}/hilo` | Permiso `correo` (leer): la conversación entera, solo los correos en los que participa |
 | PUT | `/api/correo/mensajes/{id}/carpeta` | Permiso `correo` (leer) |
-| POST | `/api/correo/revisar` | Permiso `correo` (leer): trae el correo nuevo por IMAP |
+| POST | `/api/correo/revisar` | Permiso `correo` (leer): trae el correo nuevo por POP3 o IMAP |
 | GET, POST | `/api/correo/destinatarios?q=`, `/api/correo/destinatarios/comprobar` | Permiso `correo` (editar) |
 | POST | `/api/correo/enviar` | Permiso `correo` (editar); fuera de la empresa solo a la lista de confianza. Con `respuestaA` queda en el hilo de ese correo |
 | POST, PUT, DELETE | `/api/correo/borradores`, `/api/correo/borradores/{id}`, `.../enviar`, `.../adjuntos` | Permiso `correo` (editar) |

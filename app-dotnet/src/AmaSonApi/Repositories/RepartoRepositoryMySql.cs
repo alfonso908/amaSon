@@ -1,12 +1,13 @@
 using AmaSon.Shared;
 using AmaSon.Shared.Dtos;
 using MySqlConnector;
+using AmaSon.Infraestructura.Correo;
 
 namespace AmaSonApi.Repositories;
 
 // El estado de un paquete no se puede cambiar a mano: se registra un evento en evento_seguimiento y
 // los triggers de la base comprueban que el cambio es posible y actualizan el paquete.
-internal sealed class RepartoRepositoryMySql(MySqlDataSource mysql) : IRepartoRepository
+internal sealed class RepartoRepositoryMySql(MySqlDataSource mysql, Justificante justificante, AlmacenAdjuntos almacen, IConfiguration config, ILogger<RepartoRepositoryMySql> log) : IRepartoRepository
 {
     // Una posición más antigua que esto ya no se enseña: el repartidor ha cerrado la app o no tiene cobertura.
     private const int MinutosPosicion = 10;
@@ -450,12 +451,19 @@ internal sealed class RepartoRepositoryMySql(MySqlDataSource mysql) : IRepartoRe
             punto = encontrado;
         }
 
+        if (peticion.Foto != null && string.IsNullOrWhiteSpace(config["Ftp:Servidor"]))
+            return ("No está configurado el FTP de justificantes.", false);
+        string? foto;
+        try { foto = await justificante.GuardarAsync(peticion.Foto, cancellationToken); }
+        catch (FormatException) { return ("Adjunta una foto JPEG o PNG de hasta 5 MB.", false); }
+        catch (IOException) { return ("No se pudo guardar la foto en el FTP.", false); }
+
         // direccion_destino no se toca: sigue siendo la del cliente. Con tipo_entrega = 'punto_recogida' manda la del punto.
         await using (var comando = new MySqlCommand("""
             UPDATE paquete SET tipo_entrega = 'punto_recogida', id_punto = @punto WHERE id_paquete = @paquete;
 
-            INSERT INTO incidencia_paquete (id_paquete, tipo, descripcion, latitud, longitud, id_usuario)
-            VALUES (@paquete, 'ausente', LEFT(CONCAT('Se lleva al punto de recogida ', @nombre), 255), @latitud, @longitud, @repartidor);
+            INSERT INTO incidencia_paquete (id_paquete, tipo, descripcion, latitud, longitud, id_usuario, foto_url)
+            VALUES (@paquete, 'ausente', LEFT(CONCAT('Se lleva al punto de recogida ', @nombre), 255), @latitud, @longitud, @repartidor, @foto);
 
             INSERT INTO alerta (id_usuario, tipo, mensaje, id_paquete)
             SELECT c.id_usuario, 'cambio_estado_paquete',
@@ -470,13 +478,39 @@ internal sealed class RepartoRepositoryMySql(MySqlDataSource mysql) : IRepartoRe
             comando.Parameters.AddWithValue("@paquete", idPaquete);
             comando.Parameters.AddWithValue("@punto", peticion.IdPunto);
             comando.Parameters.AddWithValue("@nombre", punto);
+            comando.Parameters.AddWithValue("@foto", foto);
             comando.Parameters.AddWithValue("@latitud", Math.Round((decimal)peticion.Lat, 6));
             comando.Parameters.AddWithValue("@longitud", Math.Round((decimal)peticion.Lon, 6));
             comando.Parameters.AddWithValue("@repartidor", idRepartidor);
-            await comando.ExecuteNonQueryAsync(cancellationToken);
+            try
+            {
+                await comando.ExecuteNonQueryAsync(cancellationToken);
+                await transaccion.CommitAsync(cancellationToken);
+            }
+            catch
+            {
+                if (foto != null) await almacen.BorrarAsync(foto, CancellationToken.None);
+                throw;
+            }
         }
-
-        await transaccion.CommitAsync(cancellationToken);
+        if (foto != null)
+        {
+            try
+            {
+                await using var aviso = new MySqlCommand("""
+                    SELECT i.id_incidencia_paquete, c.email, u.etiqueta_correo FROM incidencia_paquete i
+                    JOIN cuenta_correo c ON c.activa
+                    JOIN empleado e ON e.id_departamento = 3
+                    JOIN usuario u ON u.id_usuario = e.id_usuario AND u.activo
+                    WHERE i.foto_url = @foto AND u.etiqueta_correo IS NOT NULL ORDER BY u.id_usuario LIMIT 1
+                    """, conexion);
+                aviso.Parameters.AddWithValue("@foto", foto);
+                await using var datos = await aviso.ExecuteReaderAsync(cancellationToken);
+                if (!await datos.ReadAsync(cancellationToken)) throw new InvalidOperationException("Falta el buzón de Flota.");
+                await justificante.AvisarAsync(datos.GetString(1), datos.GetString(2), datos.GetInt32(0), idPaquete, foto, cancellationToken);
+            }
+            catch (Exception ex) { log.LogWarning(ex, "No se notificó a Flota la incidencia del paquete {Id}", idPaquete); }
+        }
         return (null, true);
     }
 

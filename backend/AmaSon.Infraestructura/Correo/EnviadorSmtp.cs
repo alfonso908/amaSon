@@ -47,9 +47,15 @@ public class EnviadorSmtp(IOptions<OpcionesCorreo> opciones)
         mensaje.Body = cuerpo.ToMessageBody();
 
         using var smtp = new SmtpClient();
-        await smtp.ConnectAsync(opciones.Value.SmtpHost, opciones.Value.SmtpPuerto, SecureSocketOptions.StartTls, ct);
+        var local = opciones.Value.LaboratorioLocal && opciones.Value.SmtpHost == "127.0.0.1";
+        await smtp.ConnectAsync(opciones.Value.SmtpHost, opciones.Value.SmtpPuerto,
+            local ? SecureSocketOptions.None : SecureSocketOptions.StartTls, ct);
         await smtp.AuthenticateAsync(cuenta, passwordApp, ct);
-        if (correo.Envio is null)
+        // GreenMail no agrupa los alias +etiqueta como Gmail. Conservamos To y agrupamos el sobre.
+        if (local && correo.Para.All(p => p.StartsWith(cuenta.Split('@')[0] + "+", StringComparison.OrdinalIgnoreCase)
+            && p.EndsWith("@" + cuenta.Split('@')[1], StringComparison.OrdinalIgnoreCase)))
+            await smtp.SendAsync(mensaje, de, [MailboxAddress.Parse(cuenta)], ct);
+        else if (correo.Envio is null)
             await smtp.SendAsync(mensaje, ct);
         else
             await smtp.SendAsync(mensaje, de, correo.Envio.Select(MailboxAddress.Parse), ct);

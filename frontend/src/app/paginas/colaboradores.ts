@@ -28,6 +28,13 @@ import { Solicitudes } from '../ui/solicitudes';
 
     <app-estado-vista [cargando]="cargando()" [error]="error()" (reintentar)="cargar()">
       @if (datos(); as d) {
+        <details>
+          <summary>Clave API de seguimiento</summary>
+          <p>Generar una clave invalida la anterior. Copia la nueva antes de salir de esta página.</p>
+          <button class="boton" (click)="credencial(true)">Generar clave</button>
+          <button class="boton" (click)="credencial(false)">Revocar clave</button>
+          @if (estadoClave()) { <p role="status" style="overflow-wrap:anywhere">{{ estadoClave() }}</p> }
+        </details>
         <section class="resumen" aria-labelledby="titulo-cobro">
           <h2 id="titulo-cobro">{{ 'empresa.cobro' | t }}</h2>
           @if (d.modalidad === 'acumulado' && d.proximoCobro) {
@@ -119,6 +126,20 @@ import { Solicitudes } from '../ui/solicitudes';
   `,
 })
 export class EmpresaFacturas {
+  protected estadoClave = signal('');
+  protected async credencial(generar: boolean) {
+    if (!confirm('¿Invalidar la clave actual de esta empresa?')) return;
+    this.estadoClave.set('');
+    const url = '/api/empresa/credencial';
+    try {
+      if (generar) this.estadoClave.set((await firstValueFrom(this.http.post<{clave:string}>(url, {}))).clave);
+      else {
+        await firstValueFrom(this.http.delete(url));
+        this.estadoClave.set('Clave revocada.');
+      }
+    } catch (e) { this.estadoClave.set(mensajeDeError(e)); }
+  }
+
   private readonly http = inject(HttpClient);
   protected readonly datos = signal<FacturasEmpresa | null>(null);
   protected readonly cargando = signal(true);
@@ -222,6 +243,17 @@ interface FichaPunto {
           <li class="punto" [attr.aria-labelledby]="'punto-' + p.id">
             <div class="punto__cabecera">
               <h2 [id]="'punto-' + p.id">{{ p.nombre }}</h2>
+              <p>{{ 'flota.servicios' | t }} · {{ p.servicios.length }} · Entregados {{ p.entregados }} · Recogidos {{ p.recogidos }}</p>
+              @for (s of p.servicios; track s.codigo) {
+                <p>#{{ s.codigo }} {{ s.nombre }}
+                  @if (puedeEditar()) { <button class="boton" (click)="servicio(p, s.codigo, s.nombre)">{{ 'admin.editar' | t }}</button> }
+                  @if (puedeBorrar()) { <button class="boton" (click)="quitar(p,s.codigo)">{{ 'flota.eliminar' | t }}</button> }
+                </p>
+              }
+              @if (puedeEditar() && p.activo) { <button class="boton" (click)="servicio(p)">Añadir servicio</button> }
+              @if (puedeBorrar() && p.estado === 'aprobada' && p.activo) {
+                <button class="boton" [disabled]="ocupado()" (click)="baja(p)">Dar de baja</button>
+              }
               <app-etiqueta-estado [estado]="p.estado" />
             </div>
             <dl class="datos">
@@ -362,6 +394,20 @@ export class AltaPuntos {
       confirmar: t('altas.aprobar'),
     });
     if (si) await this.accion(() => firstValueFrom(this.http.post<void>(`/api/logistica/puntos/${p.id}/aprobar`, { porcentajeComision: porcentaje })), t('altas.aprobado', { nombre: p.nombre }));
+  }
+
+  protected baja(p: PuntoAlta) {
+    if (confirm('¿Dar de baja ' + p.nombre + '?')) void this.accion(() => firstValueFrom(this.http.delete('/api/logistica/puntos/'+p.id)), 'Punto dado de baja.');
+  }
+  protected puedeBorrar = () => this.sesion.tienePermiso('puntos', 'total');
+  protected servicio(p: PuntoAlta, codigo?: number, anterior = '') {
+    const nombre = prompt('Nombre del servicio', anterior)?.trim();
+    if (!nombre) return;
+    const url = '/api/logistica/puntos/' + p.id + '/servicios';
+    void this.accion(() => firstValueFrom(codigo ? this.http.put(url+'/'+codigo,{nombre}) : this.http.post(url,{nombre})), 'Servicio guardado.');
+  }
+  protected quitar(p: PuntoAlta, codigo: number) {
+    if (confirm('¿Eliminar el servicio ' + codigo + '?')) void this.accion(() => firstValueFrom(this.http.delete('/api/logistica/puntos/'+p.id+'/servicios/'+codigo)), 'Servicio eliminado.');
   }
 
   protected editar(p: PuntoAlta): void {

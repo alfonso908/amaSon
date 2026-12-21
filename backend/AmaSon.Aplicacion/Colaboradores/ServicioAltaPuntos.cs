@@ -1,4 +1,5 @@
 using AmaSon.Aplicacion.Comun;
+using AmaSon.Dominio.Entidades;
 using AmaSon.Infraestructura.Datos;
 using AmaSon.Infraestructura.Geo;
 using Microsoft.EntityFrameworkCore;
@@ -8,7 +9,7 @@ namespace AmaSon.Aplicacion.Colaboradores;
 public sealed record PuntoAlta(
     int Id, string Nombre, string Cif, string Email, string? Telefono, string Direccion, string Ciudad, string CodigoPostal, string? Horario,
     bool Propio, decimal? PorcentajeComision, string Estado, bool Activo, DateTime FechaSolicitud, DateTime? FechaAprobacion, string? AprobadoPor,
-    bool EnMapa);
+    bool EnMapa, List<Servicio> Servicios, int Entregados, int Recogidos);
 
 public sealed record PeticionAprobarPunto(decimal? PorcentajeComision);
 
@@ -25,6 +26,17 @@ public sealed record RespuestaEditarPunto(bool EnMapa);
 /// </summary>
 public sealed class ServicioAltaPuntos(AmasonContext bd, GeocodificadorNominatim geo)
 {
+    public async Task BajaAsync(int id, CancellationToken ct)
+    {
+        var punto = await bd.PuntoColaborador.FindAsync([id], ct) ?? throw new ExcepcionNegocio(404, "Punto inexistente.");
+        if (await bd.Paquete.AnyAsync(p => p.IdPunto == id, ct) || await bd.Devolucion.AnyAsync(d => d.IdPunto == id, ct)
+            || await bd.Set<Servicio>().AnyAsync(s => s.IdPunto == id, ct))
+            throw new ExcepcionNegocio(409, "El punto tiene paquetes, devoluciones o servicios asociados.");
+        if (punto.Estado != "aprobada") throw new ExcepcionNegocio(409, "Solo se puede dar de baja un punto aprobado.");
+        punto.Activo = false;
+        await bd.SaveChangesAsync(ct);
+    }
+
     private static readonly string[] Estados = ["pendiente", "aprobada", "rechazada"];
 
     public async Task<List<PuntoAlta>> ListarAsync(string? estado, CancellationToken ct = default)
@@ -36,7 +48,10 @@ public sealed class ServicioAltaPuntos(AmasonContext bd, GeocodificadorNominatim
             .Select(p => new PuntoAlta(p.IdUsuario, p.NombreComercial, p.Cif, p.IdUsuarioNavigation.Email ?? "", p.Telefono, p.Direccion, p.Ciudad,
                 p.CodigoPostal, p.Horario, p.Propio, p.PorcentajeComision, p.Estado, p.Activo != false, p.FechaSolicitud, p.FechaAprobacion,
                 p.AprobadoPorNavigation != null ? p.AprobadoPorNavigation.IdUsuarioNavigation.Nombre + " " + p.AprobadoPorNavigation.IdUsuarioNavigation.Apellidos : null,
-                p.Latitud != null && p.Longitud != null))
+                p.Latitud != null && p.Longitud != null,
+                bd.Set<Servicio>().Where(s => s.IdPunto == p.IdUsuario).OrderBy(s => s.Codigo).ToList(),
+                bd.Paquete.Count(x => x.IdPunto == p.IdUsuario && (x.Estado == "en_punto_recogida" || x.EntregadoEn == "punto_recogida")),
+                bd.Paquete.Count(x => x.IdPunto == p.IdUsuario && x.Estado == "entregado" && x.EntregadoEn == "punto_recogida")))
             .ToListAsync(ct);
     }
 

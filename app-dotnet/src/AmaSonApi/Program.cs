@@ -1,4 +1,5 @@
 using System.Text;
+using AmaSon.Infraestructura.Correo;
 using AmaSonApi.Repositories;
 using AmaSonApi.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -36,6 +37,10 @@ if (string.IsNullOrWhiteSpace(conexion))
 // ---------- Servicios ----------
 
 builder.Services.AddControllers();
+builder.Services.Configure<OpcionesCorreo>(builder.Configuration.GetSection("Correo"));
+builder.Services.AddSingleton<AlmacenAdjuntos>();
+builder.Services.AddSingleton<EnviadorSmtp>();
+builder.Services.AddSingleton<Justificante>();
 builder.Services.AddMemoryCache();
 builder.Services.AddTransient<PlanificadorRutas>();
 builder.Services.AddSingleton<VigilanciaRutas>();

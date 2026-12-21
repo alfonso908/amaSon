@@ -279,9 +279,29 @@ public partial class EntregaPage : ContentPage
                 "\n\nEl paquete cambiará de destino y se avisará al cliente.", "Llevarlo allí", "Volver"))
                 return;
 
+            string? foto = null;
+            if (await DisplayAlertAsync("Justificante", "¿Adjuntar una foto de la entrega fallida?", "Elegir foto", "Sin foto"))
+            {
+                var fichero = await FilePicker.Default.PickAsync(new PickOptions { FileTypes = FilePickerFileType.Images });
+                if (fichero is null) return;
+                await using var entrada = await fichero.OpenReadAsync();
+                using var buffer = new MemoryStream();
+                var bloque = new byte[65536];
+                int n;
+                while ((n = await entrada.ReadAsync(bloque)) > 0)
+                {
+                    if (buffer.Length + n > 5242880)
+                    {
+                        MostrarError("Elige una imagen JPEG o PNG de hasta 5 MB.");
+                        return;
+                    }
+                    buffer.Write(bloque, 0, n);
+                }
+                foto = Convert.ToBase64String(buffer.ToArray());
+            }
             AusenteButton.Text = "Cambiando el destino…";
             if (await RutaRepartoClient.ClienteAusenteAsync(
-                new(_ruta.CodigoPedido, punto.Id, posicion.Latitud, posicion.Longitud)) is { } error)
+                new(_ruta.CodigoPedido, punto.Id, posicion.Latitud, posicion.Longitud, foto)) is { } error)
             {
                 MostrarError(error);
                 return;
@@ -289,6 +309,10 @@ public partial class EntregaPage : ContentPage
             Hecha = true;
             await DisplayAlertAsync("Destino cambiado", $"Lleva el paquete a {punto.Nombre}. El mapa te guiará hasta allí.", "Entendido");
             await Navigation.PopModalAsync();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PermissionException or FeatureNotSupportedException)
+        {
+            MostrarError("No se pudo leer el justificante. Comprueba los permisos.");
         }
         catch (Exception error) when (error is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
         {

@@ -32,6 +32,37 @@ public class OficinaTests(ApiAmason api) : IClassFixture<ApiAmason>
     private const int Laura = 2, Carlos = 3, Elena = 6;
 
     [FactBd]
+    public async Task El_rol_personalizado_conserva_los_permisos_guardados()
+    {
+        using var scope = api.Services.CreateScope();
+        var bd = scope.ServiceProvider.GetRequiredService<AmasonContext>();
+        await using var tx = await bd.Database.BeginTransactionAsync();
+        var empleados = scope.ServiceProvider.GetRequiredService<ServicioEmpleados>();
+        var id = await empleados.CrearPlantillaAsync(Carlos, new NuevaPlantilla("Ventas de prueba"));
+        Assert.Equal(await bd.UsuarioPermiso.CountAsync(p => p.IdUsuario == Carlos), await bd.RolPermiso.CountAsync(p => p.IdRol == id));
+        Assert.Contains(await empleados.RolesAsync(), r => r.Id == id && r.Nombre == "Ventas de prueba");
+        Assert.Equal(409, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => empleados.CrearPlantillaAsync(Carlos, new NuevaPlantilla("Ventas de prueba")))).Estado);
+    }
+
+    [FactBd]
+    public async Task Solo_propietario_o_total_gestiona_el_documento_del_departamento()
+    {
+        using var scope = api.Services.CreateScope();
+        var bd = scope.ServiceProvider.GetRequiredService<AmasonContext>();
+        await using var tx = await bd.Database.BeginTransactionAsync();
+        var docs = scope.ServiceProvider.GetRequiredService<ServicioDocumentos>();
+        var id = await docs.SubirAsync(Laura, "Ajeno", "otro", 3, new MemoryStream([65]), "a.txt", 1);
+        await docs.NuevaVersionAsync(Elena, id, new MemoryStream([66]), "b.txt", 1);
+        Assert.Equal(403, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => docs.RenombrarAsync(Elena, id, "otro"))).Estado);
+        Assert.Equal(403, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => docs.MoverAsync(Elena, id, new PeticionMover("")))).Estado);
+        Assert.Equal(403, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => docs.EliminarAsync(Elena, id, true))).Estado);
+        var propio = await docs.SubirAsync(Elena, "Propio", "otro", 3, new MemoryStream([65]), "a.txt", 1);
+        await docs.RenombrarAsync(Elena, propio, "mío");
+        await docs.EliminarAsync(Elena, propio, true);
+        Assert.True((await bd.Documento.FindAsync(propio))!.Eliminado);
+    }
+
+    [FactBd]
     public async Task Cada_uno_ve_los_documentos_de_su_departamento_y_cada_fichero_nuevo_es_una_version()
     {
         using var ambito = api.Services.CreateScope();
