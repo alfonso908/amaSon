@@ -89,6 +89,36 @@ public class ColaboradoresTests(ApiAmason api) : IClassFixture<ApiAmason>
     }
 
     [FactBd]
+    public async Task Logistica_corrige_los_datos_de_un_punto_y_su_cuenta_lleva_el_mismo_nombre()
+    {
+        using var ambito = api.Services.CreateScope();
+        var s = ambito.ServiceProvider;
+        var bd = s.GetRequiredService<AmasonContext>();
+        await using var transaccion = await bd.Database.BeginTransactionAsync();
+        var altas = s.GetRequiredService<ServicioAltaPuntos>();
+
+        var malCp = await Assert.ThrowsAsync<ExcepcionNegocio>(() => altas.EditarAsync(Estanco,
+            new PeticionEditarPunto("Estanco La Plaza", "600123456", "Plaza Mayor 1", "Madrid", "123", "L-V 9:00-14:00", 10)));
+        Assert.Equal(400, malCp.Estado);
+        await Assert.ThrowsAsync<ExcepcionNegocio>(() => altas.EditarAsync(Estanco,
+            new PeticionEditarPunto(" ", "600123456", "Plaza Mayor 1", "Madrid", "28012", "L-V 9:00-14:00", 10)));
+        await Assert.ThrowsAsync<ExcepcionNegocio>(() => altas.EditarAsync(999999,
+            new PeticionEditarPunto("Nadie", "600123456", "Plaza Mayor 1", "Madrid", "28012", "L-V 9:00-14:00", 10)));
+
+        await altas.EditarAsync(Estanco, new PeticionEditarPunto(" Estanco Plaza Mayor ", "600 123 456", "Plaza Mayor 1", "Madrid", "28012", "L-S 9:00-21:00", 8));
+        bd.ChangeTracker.Clear();
+
+        var punto = await bd.PuntoColaborador.AsNoTracking().Include(p => p.IdUsuarioNavigation).SingleAsync(p => p.IdUsuario == Estanco);
+        Assert.Equal("Estanco Plaza Mayor", punto.NombreComercial);
+        Assert.Equal("Plaza Mayor 1", punto.Direccion);
+        Assert.Equal("28012", punto.CodigoPostal);
+        Assert.Equal("L-S 9:00-21:00", punto.Horario);
+        Assert.Equal(8m, punto.PorcentajeComision);
+        Assert.Equal("Estanco Plaza Mayor", punto.IdUsuarioNavigation.Nombre);
+        Assert.Equal("600 123 456", punto.IdUsuarioNavigation.Telefono);
+    }
+
+    [FactBd]
     public async Task Cada_colaborador_entra_solo_en_lo_suyo()
     {
         var empresa = await api.ClienteDeAsync("pedidos@modasur.es");
@@ -109,6 +139,9 @@ public class ColaboradoresTests(ApiAmason api) : IClassFixture<ApiAmason>
         Assert.Equal(HttpStatusCode.Forbidden, (await carlos.GetAsync("/api/logistica/puntos")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await kiosco.GetAsync("/api/logistica/puntos")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await elena.GetAsync("/api/logistica/puntos?estado=pendiente")).StatusCode);
+        var editarAjeno = new PeticionEditarPunto("Kiosco", "600123456", "Calle Sol 1", "Madrid", "28012", "L-V 9:00-14:00", 10);
+        Assert.Equal(HttpStatusCode.Forbidden, (await carlos.PutAsJsonAsync($"/api/logistica/puntos/{Estanco}", editarAjeno)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await kiosco.PutAsJsonAsync($"/api/logistica/puntos/{Estanco}", editarAjeno)).StatusCode);
         // El kiosco no puede entregar un paquete que no es de su punto
         var ajeno = await kiosco.PostAsJsonAsync("/api/punto/entregar", new PeticionEntregaPunto("AMS000000007", "7312", "12345678Z", FirmaPng));
         Assert.Equal(HttpStatusCode.Conflict, ajeno.StatusCode);

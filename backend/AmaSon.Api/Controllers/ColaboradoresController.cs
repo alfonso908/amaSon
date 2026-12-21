@@ -79,6 +79,13 @@ public sealed class AltaPuntosController(ServicioAltaPuntos altas) : ControllerB
         return NoContent();
     }
 
+    /// <summary>Corrige los datos del punto (nombre, contacto, dirección, horario y comisión). Responde si queda en el mapa.</summary>
+    [HttpPut("{id:int}")]
+    [Accion("editar_punto", "punto_colaborador")]
+    [Permiso("puntos", NivelPermiso.Editar)]
+    public async Task<RespuestaEditarPunto> Editar(int id, PeticionEditarPunto p, CancellationToken ct) =>
+        new(await altas.EditarAsync(id, p, ct));
+
     [HttpPost("{id:int}/rechazar")]
     [Accion("rechazar_punto", "punto_colaborador")]
     [Permiso("puntos", NivelPermiso.Editar)]

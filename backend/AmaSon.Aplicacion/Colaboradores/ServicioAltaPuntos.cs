@@ -12,6 +12,13 @@ public sealed record PuntoAlta(
 
 public sealed record PeticionAprobarPunto(decimal? PorcentajeComision);
 
+/// <summary>Datos del punto que logística puede corregir. La comisión solo cuenta en los puntos aprobados que no son propios.</summary>
+public sealed record PeticionEditarPunto(
+    string NombreComercial, string? Telefono, string Direccion, string Ciudad, string CodigoPostal, string? Horario, decimal? PorcentajeComision);
+
+/// <summary>Si el punto queda en el mapa después de editarlo.</summary>
+public sealed record RespuestaEditarPunto(bool EnMapa);
+
 /// <summary>
 /// Logística aprueba o rechaza las solicitudes de los puntos de recogida. Al aprobar, el trigger valida su cuenta y lo
 /// propone a la lista de confianza; aquí además se sitúa en el mapa si todavía no tiene coordenadas.
@@ -52,6 +59,58 @@ public sealed class ServicioAltaPuntos(AmasonContext bd, GeocodificadorNominatim
             punto.Longitud = c?.Longitud;
         }
         await bd.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// Corrige los datos de un punto. Si cambia la dirección (o aún no estaba en el mapa) se vuelve a situar:
+    /// sin coordenadas no sale en el mapa público ni en las rutas. Devuelve si queda en el mapa.
+    /// </summary>
+    public async Task<bool> EditarAsync(int id, PeticionEditarPunto p, CancellationToken ct = default)
+    {
+        var punto = await bd.PuntoColaborador.Include(x => x.IdUsuarioNavigation).FirstOrDefaultAsync(x => x.IdUsuario == id, ct)
+            ?? throw new ExcepcionNegocio(404, "No existe ese punto.");
+        var nombre = Obligatorio(p.NombreComercial, "el nombre del local", 150);
+        var telefono = Validaciones.TelefonoLimpio(p.Telefono) ?? throw new ExcepcionNegocio(400, "Falta un teléfono de contacto.");
+        var horario = Obligatorio(p.Horario, "el horario de apertura", 100);
+        var direccion = Obligatorio(p.Direccion, "la dirección", 255);
+        var ciudad = Obligatorio(p.Ciudad, "la ciudad", 100);
+        if (!Validaciones.EsCodigoPostal(p.CodigoPostal))
+            throw new ExcepcionNegocio(400, "El código postal no es válido: son 5 cifras, por ejemplo 28013.");
+        var codigoPostal = p.CodigoPostal.Trim();
+        if (punto.Estado == "aprobada" && !punto.Propio)
+        {
+            if (p.PorcentajeComision is not (>= 0 and <= 100))
+                throw new ExcepcionNegocio(400, "Escribe la comisión del punto, entre 0 y 100 %.");
+            punto.PorcentajeComision = p.PorcentajeComision;
+        }
+
+        var otraDireccion = direccion != punto.Direccion || ciudad != punto.Ciudad || codigoPostal != punto.CodigoPostal;
+        punto.NombreComercial = nombre;
+        punto.Telefono = telefono;
+        punto.Horario = horario;
+        punto.Direccion = direccion;
+        punto.Ciudad = ciudad;
+        punto.CodigoPostal = codigoPostal;
+        // La cuenta del punto lleva el mismo nombre y teléfono que el local
+        punto.IdUsuarioNavigation.Nombre = nombre;
+        punto.IdUsuarioNavigation.Telefono = telefono;
+        if (otraDireccion || punto.Latitud is null || punto.Longitud is null)
+        {
+            // Si Nominatim no la encuentra, el punto se guarda igual, pero fuera del mapa hasta que se corrija
+            var c = await geo.BuscarAsync(direccion, codigoPostal, ciudad, ct);
+            punto.Latitud = c?.Latitud;
+            punto.Longitud = c?.Longitud;
+        }
+        await bd.SaveChangesAsync(ct);
+        return punto.Latitud is not null && punto.Longitud is not null;
+    }
+
+    private static string Obligatorio(string? valor, string que, int maximo)
+    {
+        var v = Validaciones.Limpio(valor) ?? throw new ExcepcionNegocio(400, $"Falta {que}.");
+        if (v.Length > maximo)
+            throw new ExcepcionNegocio(400, $"{char.ToUpper(que[0])}{que[1..]} no puede tener más de {maximo} caracteres.");
+        return v;
     }
 
     public async Task RechazarAsync(int id, CancellationToken ct = default)
