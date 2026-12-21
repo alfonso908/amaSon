@@ -80,6 +80,10 @@ public class FirmaRedsysTests
     [InlineData("4111111111111111", "13/29", "123", "MM/AA")]
     [InlineData("4111111111111111", "11/26", "123", "caducada")]
     [InlineData("4111111111111111", "12/26", "12", "CVV")]
+    [InlineData("4111111111111111", "12/29", "1234", "CVV")]
+    [InlineData("4111111111111111", "12/29", "1a3", "CVV")]
+    [InlineData("4111111111111111", "8/29", "123", "MM/AA")]
+    [InlineData("4111111111111111", "0829", "123", "MM/AA")]
     public void La_pasarela_simulada_comprueba_la_tarjeta(string tarjeta, string caducidad, string cvv, string? error)
     {
         var r = AmaSon.Api.Controllers.RedsysSimuladoController.ErrorTarjeta(tarjeta, caducidad, cvv, new DateTime(2026, 12, 16));
