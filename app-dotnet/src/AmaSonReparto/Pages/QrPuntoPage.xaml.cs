@@ -1,6 +1,5 @@
 using System.Net;
-using ZXing.Net.Maui;
-using ZXing.Net.Maui.Controls;
+using AmaSonReparto.Controles;
 
 namespace AmaSonReparto.Pages;
 
@@ -46,17 +45,7 @@ public partial class QrPuntoPage : ContentPage
                 : $"{punto.Direccion}, {punto.CodigoPostal}\n{punto.Horario}";
             CodigoLabel.Text = punto.CodigoQr;
 
-            // El QR, dibujado en verde de marca sobre blanco (se lee igual de bien que en negro)
-            ContenedorQr.Content = new BarcodeGeneratorView
-            {
-                Format = BarcodeFormat.QrCode,
-                Value = punto.CodigoQr,
-                ForegroundColor = Color.FromArgb("#0F3D2E"),
-                BackgroundColor = Colors.White,
-                BarcodeMargin = 0,
-                WidthRequest = 220,
-                HeightRequest = 220
-            };
+            ContenedorQr.Content = VistaQr.Crear(punto.CodigoQr);
         }
         catch (HttpRequestException error) when (!carga.IsCancellationRequested && error.StatusCode == HttpStatusCode.Unauthorized)
         {

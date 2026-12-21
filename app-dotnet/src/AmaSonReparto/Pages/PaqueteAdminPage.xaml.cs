@@ -1,8 +1,7 @@
 using System.Globalization;
 using System.Net;
+using AmaSonReparto.Controles;
 using AmaSon.Shared.Dtos;
-using ZXing.Net.Maui;
-using ZXing.Net.Maui.Controls;
 
 namespace AmaSonReparto.Pages;
 
@@ -83,7 +82,7 @@ public partial class PaqueteAdminPage : ContentPage
         EstadoPaquete.Texto = FilaPaquetePedido.TextoEstado(paquete.Estado);
 
         // El mismo QR que lleva la etiqueta (paquete.codigo_qr): el repartidor lo puede escanear desde esta pantalla
-        ContenedorQr.Content = Qr(paquete.CodigoQr);
+        ContenedorQr.Content = VistaQr.Crear(paquete.CodigoQr);
 
         // El del punto de recogida al que va (el mismo que tiene el punto en «Mi QR»)
         var tieneQrPunto = !string.IsNullOrWhiteSpace(paquete.CodigoPunto);
@@ -97,7 +96,7 @@ public partial class PaqueteAdminPage : ContentPage
         SinQrPunto.IsVisible = !tieneQrPunto;
         if (tieneQrPunto)
         {
-            ContenedorQrPunto.Content = Qr(paquete.CodigoPunto!);
+            ContenedorQrPunto.Content = VistaQr.Crear(paquete.CodigoPunto!);
         }
         Poner(Codigos,
             ("Id del paquete", paquete.IdPaquete.ToString(Espanol)),
@@ -142,17 +141,6 @@ public partial class PaqueteAdminPage : ContentPage
             .ToList());
         SinHistorialLabel.IsVisible = paquete.Eventos.Count == 0;
     }
-
-    private static BarcodeGeneratorView Qr(string codigo) => new()
-    {
-        Format = BarcodeFormat.QrCode,
-        Value = codigo,
-        ForegroundColor = Colors.Black,
-        BackgroundColor = Colors.White,
-        BarcodeMargin = 0,
-        WidthRequest = 220,
-        HeightRequest = 220
-    };
 
     // Solo los datos que tienen valor
     private static void Poner(BindableObject lista, params (string Nombre, string? Valor)[] datos) =>

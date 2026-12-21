@@ -52,13 +52,21 @@ public partial class PedidosAdminPage : ContentPage
 
     private async void OnEscanearClicked(object? sender, EventArgs e) =>
         await Navigation.PushModalAsync(new EscanerPage(
-            "Escanea la etiqueta o escribe el número que te dicte el repartidor (AMS000000011, o solo 11).", AbrirPaqueteAsync));
+            "Escanea el QR de un paquete o de un punto de recogida. También puedes escribir el código.", AbrirPorCodigoAsync));
 
-    // Abre el paquete con su QR y todos sus datos; desde ahí se llega a su pedido
-    private async Task<ResultadoEscaner> AbrirPaqueteAsync(string codigo)
+    private async Task<ResultadoEscaner> AbrirPorCodigoAsync(string codigo)
     {
         try
         {
+            if (CodigoPuntoRecogida.Parece(codigo))
+            {
+                var puntos = await AdminClient.ObtenerPuntosAsync(CancellationToken.None);
+                var punto = puntos.FirstOrDefault(p => CodigoPuntoRecogida.Es(codigo, p.CodigoQr));
+                return punto is null
+                    ? new("No se encontró el punto de recogida de ese QR.", Bien: false)
+                    : new($"Abriendo {punto.Nombre}…", AlCerrar: () => Navigation.PushAsync(new PuntoAdminPage(punto)));
+            }
+
             var paquete = await AdminClient.BuscarPaqueteAsync(codigo, CancellationToken.None);
             return new($"Abriendo {paquete.Numero}…",
                 AlCerrar: () => Navigation.PushAsync(new PaqueteAdminPage(paquete.IdPaquete, paquete)));

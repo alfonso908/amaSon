@@ -1,7 +1,6 @@
 using System.Globalization;
+using AmaSonReparto.Controles;
 using AmaSon.Shared.Dtos;
-using ZXing.Net.Maui;
-using ZXing.Net.Maui.Controls;
 
 namespace AmaSonReparto.Pages;
 
@@ -19,16 +18,7 @@ public partial class PuntoAdminPage : ContentPage
             : punto.Activo ? ("activo", "Activo") : ("baja", "De baja");
 
         // El mismo QR que el punto tiene en «Mi QR»
-        ContenedorQr.Content = new BarcodeGeneratorView
-        {
-            Format = BarcodeFormat.QrCode,
-            Value = punto.CodigoQr,
-            ForegroundColor = Color.FromArgb("#0F3D2E"),
-            BackgroundColor = Colors.White,
-            BarcodeMargin = 0,
-            WidthRequest = 220,
-            HeightRequest = 220
-        };
+        ContenedorQr.Content = VistaQr.Crear(punto.CodigoQr);
         CodigoLabel.Text = punto.CodigoQr;
 
         BindableLayout.SetItemsSource(Datos, new (string Nombre, string? Valor)[]

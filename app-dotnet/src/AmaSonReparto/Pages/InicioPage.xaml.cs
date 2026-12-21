@@ -229,6 +229,9 @@ public partial class InicioPage : ContentPage
 
     private static async Task<ResultadoEscaner> EscanearPaqueteAsync(string codigo)
     {
+        if (CodigoPuntoRecogida.Parece(codigo))
+            return new("Ese QR es de un punto de recogida. Abre la entrega del paquete para escanearlo en el segundo paso.", Bien: false);
+
         var (escaneo, error) = await RutaRepartoClient.EscanearAsync(codigo);
         if (escaneo is null) return new(error!, Bien: false);
         return escaneo.Accion switch
