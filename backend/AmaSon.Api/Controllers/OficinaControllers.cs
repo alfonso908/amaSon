@@ -257,6 +257,15 @@ public sealed class EmpleadosController(ServicioEmpleados empleados) : Controlle
         return StatusCode(201, new Creado(id));
     }
 
+    [HttpPut("{id:int}")]
+    [Permiso("empleados", NivelPermiso.Editar)]
+    [Accion("modificar_empleado", "usuario")]
+    public async Task<IActionResult> Editar(int id, DatosEmpleado p, CancellationToken ct)
+    {
+        await empleados.EditarAsync(id, p, ct);
+        return NoContent();
+    }
+
     [HttpPut("{id:int}/permisos")]
     [Permiso("empleados", NivelPermiso.Editar)]
     [Accion("cambiar_permisos", "usuario_permiso")]

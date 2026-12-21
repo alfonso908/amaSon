@@ -259,6 +259,31 @@ public class OficinaTests(ApiAmason api) : IClassFixture<ApiAmason>
     }
 
     [FactBd]
+    public async Task Se_corrigen_los_datos_de_un_empleado_sin_repetir_dni_ni_usuario()
+    {
+        using var ambito = api.Services.CreateScope();
+        var s = ambito.ServiceProvider;
+        var bd = s.GetRequiredService<AmasonContext>();
+        await using var transaccion = await bd.Database.BeginTransactionAsync();
+        var empleados = s.GetRequiredService<ServicioEmpleados>();
+
+        var dniRepetido = await Assert.ThrowsAsync<ExcepcionNegocio>(() =>
+            empleados.EditarAsync(3, new DatosEmpleado("Carlos", "Vidal Ortiz", "44444444A", null, null, "carlos")));
+        Assert.Equal(409, dniRepetido.Estado);
+        var usuarioRepetido = await Assert.ThrowsAsync<ExcepcionNegocio>(() =>
+            empleados.EditarAsync(3, new DatosEmpleado("Carlos", "Vidal Ortiz", "33333333P", null, null, "marta")));
+        Assert.Equal(409, usuarioRepetido.Estado);
+        await Assert.ThrowsAsync<ExcepcionNegocio>(() => empleados.EditarAsync(3, new DatosEmpleado(" ", null, null, null, null, null)));
+
+        await empleados.EditarAsync(3, new DatosEmpleado("Carlos", "Vidal Ortiz", "33333333P", "611 222 333", "Comercial senior", "carlos.vidal"));
+        bd.ChangeTracker.Clear();
+        var ficha = await empleados.FichaAsync(3);
+        Assert.Equal("611 222 333", ficha.Datos.Telefono);
+        Assert.Equal("Comercial senior", ficha.Empleado.Puesto);
+        Assert.Equal("carlos.vidal", ficha.Empleado.Usuario);
+    }
+
+    [FactBd]
     public async Task Un_empleado_nuevo_recibe_la_plantilla_de_su_rol_y_tiene_que_cambiar_la_contrasena_provisional()
     {
         using var ambito = api.Services.CreateScope();

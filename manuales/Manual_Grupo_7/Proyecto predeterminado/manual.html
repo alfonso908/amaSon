@@ -1,0 +1,1485 @@
+<!DOCTYPE html>
+<html lang="es" data-titulo-es="Manual de usuario · amaSón" data-titulo-en="User manual · amaSón">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Manual de usuario de amaSón: la web y la app de reparto explicadas paso a paso, con los capítulos de clientes, empresas, puntos de recogida, repartidores y oficina.">
+  <title>Manual de usuario · amaSón</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230F3D2E'/%3E%3Ctext x='16' y='23' font-family='Arial' font-size='20' font-weight='bold' fill='white' text-anchor='middle'%3ES%3C/text%3E%3C/svg%3E">
+  <script>
+    try {
+      if (localStorage.getItem("amason-idioma") === "en") {
+        document.documentElement.lang = "en";
+      }
+    } catch (error) { /* sin almacenamiento */ }
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:ital,wght@0,400;0,500;0,700;0,900;1,400&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/estilos.css">
+</head>
+<body>
+  <a class="saltar-enlace" href="#contenido" data-es="Saltar al contenido" data-en="Skip to content">Saltar al contenido</a>
+
+  <header class="cabecera">
+    <div class="contenedor cabecera__fila">
+      <a class="marca" href="index.html">
+        <span class="marca__icono" aria-hidden="true">S</span>
+        <span class="marca__nombre">amaSón</span>
+      </a>
+
+      <button class="btn btn--normal menu-boton" type="button" data-menu-boton aria-expanded="false" aria-controls="menu-principal">
+        <span data-es="Menú" data-en="Menu">Menú</span>
+      </button>
+
+      <nav class="cabecera__menu" id="menu-principal" aria-label="Principal" data-es-aria="Principal" data-en-aria="Main">
+        <a class="cabecera__enlace" href="index.html" data-es="Inicio" data-en="Home">Inicio</a>
+        <a class="cabecera__enlace" href="manual.html" aria-current="page" data-es="Manual" data-en="Manual">Manual</a>
+        <a class="cabecera__enlace" href="#preguntas-frecuentes" data-es="Preguntas frecuentes" data-en="FAQ">Preguntas frecuentes</a>
+        <a class="cabecera__enlace" href="#glosario" data-es="Glosario" data-en="Glossary">Glosario</a>
+      </nav>
+
+      <div class="idioma" role="group" aria-label="Idioma" data-es-aria="Idioma" data-en-aria="Language">
+        <button class="idioma__boton" type="button" data-idioma="es" aria-pressed="true" aria-label="ES, español" data-es-aria="ES, español" data-en-aria="ES, Spanish" title="Español">ES</button>
+        <button class="idioma__boton" type="button" data-idioma="en" aria-pressed="false" aria-label="EN, English" data-es-aria="EN, inglés" data-en-aria="EN, English" title="English">EN</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="progreso" aria-hidden="true"><div class="progreso__barra" data-progreso></div></div>
+
+  <main class="manual" id="contenido">
+    <div class="contenedor">
+      <div class="manual__portada">
+        <div>
+          <p class="miga">
+            <a href="index.html" data-es="Inicio" data-en="Home">Inicio</a>
+            <span aria-hidden="true">/</span>
+            <span data-es="Manual de usuario" data-en="User manual">Manual de usuario</span>
+          </p>
+          <h1 data-es="Manual de usuario" data-en="User manual">Manual de usuario</h1>
+          <p data-es="Web y aplicación móvil de reparto · Versión 1.0 · Diciembre de 2026" data-en="Website and delivery mobile app · Version 1.0 · December 2026">Web y aplicación móvil de reparto · Versión 1.0 · Diciembre de 2026</p>
+        </div>
+        <div class="botonera" style="margin: 0;">
+          <button class="btn btn--normal" type="button" onclick="window.print()" data-es="Imprimir manual" data-en="Print manual">Imprimir manual</button>
+          <a class="btn btn--normal" href="assets/pdf/manual-usuario.pdf" download data-es="PDF en español" data-en="PDF in Spanish">PDF en español</a>
+          <a class="btn btn--normal" href="assets/pdf/user-manual.pdf" download data-es="PDF en inglés" data-en="PDF in English">PDF en inglés</a>
+        </div>
+      </div>
+
+      <div class="manual__rejilla">
+        <!-- Índice lateral -->
+        <aside class="barra-lateral" aria-label="Índice del manual" data-es-aria="Índice del manual" data-en-aria="Manual contents">
+          <button class="btn btn--normal indice-toggle" type="button" data-indice-boton aria-expanded="false" aria-controls="indice-panel">
+            <span data-es="Índice del manual" data-en="Manual contents">Índice del manual</span>
+          </button>
+
+          <div class="indice-panel" id="indice-panel">
+            <div class="indice__buscador">
+              <label class="visualmente-oculto" for="buscador-indice" data-es="Buscar en el índice" data-en="Search the contents">Buscar en el índice</label>
+              <input class="campo campo--buscador" id="buscador-indice" type="search" data-buscador-indice placeholder="Buscar en el índice" data-es-placeholder="Buscar en el índice" data-en-placeholder="Search the contents">
+            </div>
+
+            <nav class="indice" aria-label="Capítulos del manual" data-es-aria="Capítulos del manual" data-en-aria="Manual chapters">
+              <p class="indice__titulo" data-es="Contenido" data-en="Contents">Contenido</p>
+
+              <ul class="indice__lista">
+                <li>
+                  <a class="indice__enlace indice__enlace--capitulo" href="#introduccion" data-es="1. Introducción" data-en="1. Introduction">1. Introducción</a>
+                  <ul class="indice__sublista">
+                    <li><a class="indice__enlace" href="#quien-va-dirigido" data-es="1.1. A quién va dirigido" data-en="1.1. Who this manual is for">1.1. A quién va dirigido</a></li>
+                    <li><a class="indice__enlace" href="#que-necesitas" data-es="1.2. Qué necesitas" data-en="1.2. What you need">1.2. Qué necesitas</a></li>
+                    <li><a class="indice__enlace" href="#convenciones" data-es="1.3. Convenciones" data-en="1.3. Conventions">1.3. Convenciones</a></li>
+                  </ul>
+                </li>
+
+                <li>
+                  <a class="indice__enlace indice__enlace--capitulo" href="#primeros-pasos" data-es="2. Primeros pasos" data-en="2. Getting started">2. Primeros pasos</a>
+                  <ul class="indice__sublista">
+                    <li><a class="indice__enlace" href="#crear-cuenta" data-es="2.1. Crear una cuenta" data-en="2.1. Creating an account">2.1. Crear una cuenta</a></li>
+                    <li><a class="indice__enlace" href="#iniciar-sesion" data-es="2.2. Iniciar sesión" data-en="2.2. Signing in">2.2. Iniciar sesión</a></li>
+                    <li><a class="indice__enlace" href="#olvidado-password" data-es="2.3. He olvidado mi contraseña" data-en="2.3. I forgot my password">2.3. He olvidado mi contraseña</a></li>
+                  </ul>
+                </li>
+
+                <li>
+                  <a class="indice__enlace indice__enlace--capitulo" href="#web-publica" data-es="3. La web pública" data-en="3. The public website">3. La web pública</a>
+                  <ul class="indice__sublista">
+                    <li><a class="indice__enlace" href="#portada" data-es="3.1. Portada" data-en="3.1. Home page">3.1. Portada</a></li>
+                    <li><a class="indice__enlace" href="#seguir-envio" data-es="3.2. Seguir un envío" data-en="3.2. Tracking a parcel">3.2. Seguir un envío</a></li>
+                    <li><a class="indice__enlace" href="#tienda" data-es="3.3. La tienda" data-en="3.3. The shop">3.3. La tienda</a></li>
+                    <li><a class="indice__enlace" href="#puntos-recogida-web" data-es="3.4. Puntos de recogida" data-en="3.4. Pickup points">3.4. Puntos de recogida</a></li>
+                  </ul>
+                </li>
+
+                <li>
+                  <a class="indice__enlace indice__enlace--capitulo" href="#clientes" data-es="4. Clientes" data-en="4. Customers">4. Clientes</a>
+                  <ul class="indice__sublista">
+                    <li><a class="indice__enlace" href="#mi-cuenta" data-es="4.1. Mi cuenta" data-en="4.1. My account">4.1. Mi cuenta</a></li>
+                    <li><a class="indice__enlace" href="#carrito" data-es="4.2. El carrito" data-en="4.2. The cart">4.2. El carrito</a></li>
+                    <li><a class="indice__enlace" href="#hacer-pedido" data-es="4.3. Hacer un pedido" data-en="4.3. Placing an order">4.3. Hacer un pedido</a></li>
+                    <li><a class="indice__enlace" href="#mis-pedidos" data-es="4.4. Mis pedidos" data-en="4.4. My orders">4.4. Mis pedidos</a></li>
+                    <li><a class="indice__enlace" href="#devolver" data-es="4.5. Devolver un producto" data-en="4.5. Returning a product">4.5. Devolver un producto</a></li>
+                    <li><a class="indice__enlace" href="#enviar-paquete" data-es="4.6. Enviar un paquete" data-en="4.6. Sending a parcel">4.6. Enviar un paquete</a></li>
+                    <li><a class="indice__enlace" href="#resenas" data-es="4.7. Reseñas" data-en="4.7. Reviews">4.7. Reseñas</a></li>
+                  </ul>
+                </li>
+
+                <li>
+                  <a class="indice__enlace indice__enlace--capitulo" href="#empresas" data-es="5. Empresas colaboradoras" data-en="5. Partner companies">5. Empresas colaboradoras</a>
+                  <ul class="indice__sublista">
+                    <li><a class="indice__enlace" href="#envios-empresa" data-es="5.1. Envíos de la empresa" data-en="5.1. The company's parcels">5.1. Envíos de la empresa</a></li>
+                    <li><a class="indice__enlace" href="#facturas-solicitudes" data-es="5.2. Facturas y solicitudes" data-en="5.2. Invoices and requests">5.2. Facturas y solicitudes</a></li>
+                    <li><a class="indice__enlace" href="#vender" data-es="5.3. Vender en amaSón" data-en="5.3. Selling on amaSón">5.3. Vender en amaSón</a></li>
+                  </ul>
+                </li>
+
+                <li>
+                  <a class="indice__enlace indice__enlace--capitulo" href="#puntos-recogida" data-es="6. Puntos de recogida" data-en="6. Pickup points">6. Puntos de recogida</a>
+                  <ul class="indice__sublista">
+                    <li><a class="indice__enlace" href="#punto-web" data-es="6.1. En la web" data-en="6.1. On the website">6.1. En la web</a></li>
+                    <li><a class="indice__enlace" href="#punto-app" data-es="6.2. En la app" data-en="6.2. In the app">6.2. En la app</a></li>
+                  </ul>
+                </li>
+
+                <li>
+                  <a class="indice__enlace indice__enlace--capitulo" href="#repartidores" data-es="7. Repartidores" data-en="7. Drivers">7. Repartidores</a>
+                  <ul class="indice__sublista">
+                    <li><a class="indice__enlace" href="#entrar-app" data-es="7.1. Entrar en la app" data-en="7.1. Signing in to the app">7.1. Entrar en la app</a></li>
+                    <li><a class="indice__enlace" href="#ruta-hoy" data-es="7.2. Inicio: tu ruta de hoy" data-en="7.2. Home: today's route">7.2. Inicio: tu ruta de hoy</a></li>
+                    <li><a class="indice__enlace" href="#mapa-navegacion" data-es="7.3. Mapa y navegación" data-en="7.3. Map and navigation">7.3. Mapa y navegación</a></li>
+                    <li><a class="indice__enlace" href="#entregar" data-es="7.4. Entregar un paquete" data-en="7.4. Delivering a parcel">7.4. Entregar un paquete</a></li>
+                    <li><a class="indice__enlace" href="#pedidos-repartidor" data-es="7.5. Pedidos" data-en="7.5. Orders">7.5. Pedidos</a></li>
+                    <li><a class="indice__enlace" href="#recogidas" data-es="7.6. Recogidas" data-en="7.6. Collections">7.6. Recogidas</a></li>
+                    <li><a class="indice__enlace" href="#ruta-web" data-es="7.7. La ruta en la web" data-en="7.7. The route on the website">7.7. La ruta en la web</a></li>
+                  </ul>
+                </li>
+
+                <li>
+                  <a class="indice__enlace indice__enlace--capitulo" href="#area-empleado" data-es="8. Área de empleado" data-en="8. Staff area">8. Área de empleado</a>
+                  <ul class="indice__sublista">
+                    <li><a class="indice__enlace" href="#organizacion" data-es="8.1. Cómo está organizada" data-en="8.1. How it is organised">8.1. Cómo está organizada</a></li>
+                    <li><a class="indice__enlace" href="#panel-dia" data-es="8.2. El panel del día" data-en="8.2. The daily panel">8.2. El panel del día</a></li>
+                    <li><a class="indice__enlace" href="#resumen-categoria" data-es="8.3. Resumen de cada categoría" data-en="8.3. Category overview">8.3. Resumen de cada categoría</a></li>
+                  </ul>
+                </li>
+
+                <li>
+                  <a class="indice__enlace indice__enlace--capitulo" href="#ventas-compras" data-es="9. Ventas, compras y contabilidad" data-en="9. Sales, purchasing and accounting">9. Ventas, compras y contabilidad</a>
+                  <ul class="indice__sublista">
+                    <li><a class="indice__enlace" href="#pedidos-oficina" data-es="9.1. Pedidos" data-en="9.1. Orders">9.1. Pedidos</a></li>
+                    <li><a class="indice__enlace" href="#clientes-empresas" data-es="9.2. Clientes y empresas" data-en="9.2. Customers and companies">9.2. Clientes y empresas</a></li>
+                    <li><a class="indice__enlace" href="#empresas-vendedoras" data-es="9.3. Empresas vendedoras" data-en="9.3. Selling companies">9.3. Empresas vendedoras</a></li>
+                    <li><a class="indice__enlace" href="#reclamaciones" data-es="9.4. Reclamaciones" data-en="9.4. Complaints">9.4. Reclamaciones</a></li>
+                    <li><a class="indice__enlace" href="#productos" data-es="9.5. Productos, categorías y proveedores" data-en="9.5. Products, categories and suppliers">9.5. Productos, categorías y proveedores</a></li>
+                    <li><a class="indice__enlace" href="#pedidos-proveedores" data-es="9.6. Pedidos a proveedores" data-en="9.6. Purchase orders to suppliers">9.6. Pedidos a proveedores</a></li>
+                    <li><a class="indice__enlace" href="#albaranes-facturas" data-es="9.7. Albaranes y facturas" data-en="9.7. Delivery notes and invoices">9.7. Albaranes y facturas</a></li>
+                    <li><a class="indice__enlace" href="#pagos-comisiones" data-es="9.8. Pagos y comisiones" data-en="9.8. Payments and commissions">9.8. Pagos y comisiones</a></li>
+                    <li><a class="indice__enlace" href="#informes" data-es="9.9. Informes" data-en="9.9. Reports">9.9. Informes</a></li>
+                  </ul>
+                </li>
+
+                <li>
+                  <a class="indice__enlace indice__enlace--capitulo" href="#logistica" data-es="10. Logística y administración" data-en="10. Logistics and administration">10. Logística y administración</a>
+                  <ul class="indice__sublista">
+                    <li><a class="indice__enlace" href="#mapa-logistica" data-es="10.1. Mapa de logística" data-en="10.1. Logistics map">10.1. Mapa de logística</a></li>
+                    <li><a class="indice__enlace" href="#rutas-dia" data-es="10.2. Rutas del día" data-en="10.2. Daily routes">10.2. Rutas del día</a></li>
+                    <li><a class="indice__enlace" href="#pruebas-entrega" data-es="10.3. Pruebas de entrega y altas" data-en="10.3. Proof of delivery and sign-ups">10.3. Pruebas de entrega y altas</a></li>
+                    <li><a class="indice__enlace" href="#trabajadores" data-es="10.4. Trabajadores y permisos" data-en="10.4. Staff and permissions">10.4. Trabajadores y permisos</a></li>
+                    <li><a class="indice__enlace" href="#solicitudes" data-es="10.5. Solicitudes" data-en="10.5. Requests">10.5. Solicitudes</a></li>
+                    <li><a class="indice__enlace" href="#lista-confianza" data-es="10.6. Lista de confianza" data-en="10.6. Trusted list">10.6. Lista de confianza</a></li>
+                    <li><a class="indice__enlace" href="#ajustes" data-es="10.7. Ajustes y caja negra" data-en="10.7. Settings and audit log">10.7. Ajustes y caja negra</a></li>
+                    <li><a class="indice__enlace" href="#archivos" data-es="10.8. Archivos" data-en="10.8. Files">10.8. Archivos</a></li>
+                    <li><a class="indice__enlace" href="#correo" data-es="10.9. Correo" data-en="10.9. Email">10.9. Correo</a></li>
+                  </ul>
+                </li>
+
+                <li>
+                  <a class="indice__enlace indice__enlace--capitulo" href="#app-administrador" data-es="11. App del administrador de reparto" data-en="11. Delivery manager app">11. App del administrador de reparto</a>
+                </li>
+
+                <li>
+                  <a class="indice__enlace indice__enlace--capitulo" href="#preguntas-frecuentes" data-es="12. Preguntas frecuentes" data-en="12. Frequently asked questions">12. Preguntas frecuentes</a>
+                </li>
+
+                <li>
+                  <a class="indice__enlace indice__enlace--capitulo" href="#glosario" data-es="13. Glosario" data-en="13. Glossary">13. Glosario</a>
+                  <ul class="indice__sublista">
+                    <li><a class="indice__enlace" href="#estados-paquete" data-es="13.1. Estados de un paquete" data-en="13.1. Parcel statuses">13.1. Estados de un paquete</a></li>
+                    <li><a class="indice__enlace" href="#estados-pedido" data-es="13.2. Estados de un pedido" data-en="13.2. Order statuses">13.2. Estados de un pedido</a></li>
+                    <li><a class="indice__enlace" href="#otros-terminos" data-es="13.3. Otros términos" data-en="13.3. Other terms">13.3. Otros términos</a></li>
+                  </ul>
+                </li>
+              </ul>
+
+              <p class="indice__sin-resultados" data-indice-vacio hidden data-es="No hay apartados que coincidan." data-en="No matching sections.">No hay apartados que coincidan.</p>
+            </nav>
+          </div>
+        </aside>
+
+        <!-- Contenido del manual -->
+        <div class="manual__contenido">
+
+          <!-- ============================ 1 ============================ -->
+          <section class="capitulo" id="introduccion" aria-labelledby="introduccion-titulo">
+            <span class="capitulo__numero" data-es="Capítulo 1" data-en="Chapter 1">Capítulo 1</span>
+            <h2 id="introduccion-titulo">
+              <span class="solo-es">Introducción</span>
+              <span class="solo-en">Introduction</span>
+            </h2>
+
+            <p data-es-html="amaSón es una empresa de paquetería que además tiene su propia tienda en línea. Este manual explica cómo usar sus dos herramientas: la <strong>web</strong>, que usan los clientes, las empresas, los puntos de recogida, los repartidores y los trabajadores de la oficina, y la <strong>aplicación móvil de reparto</strong>, pensada para cuando se trabaja fuera de la oficina." data-en-html="amaSón is a parcel delivery company that also runs its own online shop. This manual explains how to use its two tools: the <strong>website</strong>, used by customers, companies, pickup points, drivers and office staff, and the <strong>delivery mobile app</strong>, designed for working away from the office.">amaSón es una empresa de paquetería que además tiene su propia tienda en línea. Este manual explica cómo usar sus dos herramientas: la <strong>web</strong>, que usan los clientes, las empresas, los puntos de recogida, los repartidores y los trabajadores de la oficina, y la <strong>aplicación móvil de reparto</strong>, pensada para cuando se trabaja fuera de la oficina.</p>
+
+            <section class="subseccion" id="quien-va-dirigido">
+              <h3>
+                <span class="solo-es">1.1. A quién va dirigido</span>
+                <span class="solo-en">1.1. Who this manual is for</span>
+              </h3>
+              <p data-es="Cada persona ve solo lo que le corresponde según su tipo de cuenta. Busca en la tabla tu perfil y ve directamente a su capítulo." data-en="Each person only sees what their account type allows. Find your profile in the table and go straight to its chapter.">Cada persona ve solo lo que le corresponde según su tipo de cuenta. Busca en la tabla tu perfil y ve directamente a su capítulo.</p>
+
+              <div class="tabla-scroll">
+                <table class="tabla">
+                  <caption data-es="Perfiles de usuario del manual" data-en="User profiles in this manual">Perfiles de usuario del manual</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col" data-es="Perfil" data-en="Profile">Perfil</th>
+                      <th scope="col" data-es="Qué hace en amaSón" data-en="What they do in amaSón">Qué hace en amaSón</th>
+                      <th scope="col" data-es="Dónde" data-en="Where">Dónde</th>
+                      <th scope="col" data-es="Capítulo" data-en="Chapter">Capítulo</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td data-es="Visitante" data-en="Visitor">Visitante</td>
+                      <td data-es="Consulta la tienda, sigue un envío y busca puntos de recogida." data-en="Browses the shop, tracks a parcel and looks for pickup points.">Consulta la tienda, sigue un envío y busca puntos de recogida.</td>
+                      <td data-es="Web, sin cuenta" data-en="Website, no account">Web, sin cuenta</td>
+                      <td>3</td>
+                    </tr>
+                    <tr>
+                      <td data-es="Cliente particular" data-en="Individual customer">Cliente particular</td>
+                      <td data-es="Compra en la tienda, paga, sigue sus pedidos, devuelve y contrata envíos." data-en="Buys in the shop, pays, follows orders, returns items and books deliveries.">Compra en la tienda, paga, sigue sus pedidos, devuelve y contrata envíos.</td>
+                      <td data-es="Web" data-en="Website">Web</td>
+                      <td>4</td>
+                    </tr>
+                    <tr>
+                      <td data-es="Empresa colaboradora" data-en="Partner company">Empresa colaboradora</td>
+                      <td data-es="Ve los envíos que repartimos por ella, sus facturas y, si lo pide, vende en la tienda." data-en="Sees the parcels delivered for it, its invoices and, on request, sells in the shop.">Ve los envíos que repartimos por ella, sus facturas y, si lo pide, vende en la tienda.</td>
+                      <td data-es="Web" data-en="Website">Web</td>
+                      <td>5</td>
+                    </tr>
+                    <tr>
+                      <td data-es="Punto de recogida" data-en="Pickup point">Punto de recogida</td>
+                      <td data-es="Guarda paquetes, los entrega a sus destinatarios y recibe devoluciones." data-en="Keeps parcels, hands them to recipients and accepts returns.">Guarda paquetes, los entrega a sus destinatarios y recibe devoluciones.</td>
+                      <td data-es="Web y app" data-en="Website and app">Web y app</td>
+                      <td>6</td>
+                    </tr>
+                    <tr>
+                      <td data-es="Repartidor" data-en="Driver">Repartidor</td>
+                      <td data-es="Hace su ruta del día: carga, entrega, recoge y deja paquetes en los puntos." data-en="Runs the daily route: loads, delivers, collects and drops parcels at pickup points.">Hace su ruta del día: carga, entrega, recoge y deja paquetes en los puntos.</td>
+                      <td data-es="App y web" data-en="App and website">App y web</td>
+                      <td>7</td>
+                    </tr>
+                    <tr>
+                      <td data-es="Trabajador de la oficina" data-en="Office staff">Trabajador de la oficina</td>
+                      <td data-es="Gestiona pedidos, clientes, compras, facturación, logística y administración según sus permisos." data-en="Manages orders, customers, purchasing, billing, logistics and administration, depending on their permissions.">Gestiona pedidos, clientes, compras, facturación, logística y administración según sus permisos.</td>
+                      <td data-es="Web" data-en="Website">Web</td>
+                      <td data-es="8 a 10" data-en="8 to 10">8 a 10</td>
+                    </tr>
+                    <tr>
+                      <td data-es="Administrador de reparto" data-en="Delivery manager">Administrador de reparto</td>
+                      <td data-es="Sigue las rutas en directo y gestiona repartidores y puntos desde el móvil." data-en="Follows routes live and manages drivers and pickup points from the phone.">Sigue las rutas en directo y gestiona repartidores y puntos desde el móvil.</td>
+                      <td data-es="App" data-en="App">App</td>
+                      <td>11</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <section class="subseccion" id="que-necesitas">
+              <h3>
+                <span class="solo-es">1.2. Qué necesitas</span>
+                <span class="solo-en">1.2. What you need</span>
+              </h3>
+              <ul>
+                <li data-es-html="<strong>Para la web:</strong> un navegador actual (Chrome, Edge, Firefox o Safari) en el ordenador, la tableta o el móvil. La web se adapta al tamaño de la pantalla." data-en-html="<strong>For the website:</strong> an up-to-date browser (Chrome, Edge, Firefox or Safari) on a computer, tablet or phone. The website adapts to the screen size."><strong>Para la web:</strong> un navegador actual (Chrome, Edge, Firefox o Safari) en el ordenador, la tableta o el móvil. La web se adapta al tamaño de la pantalla.</li>
+                <li data-es-html="<strong>Para la app:</strong> un móvil Android 7.0 o posterior. La instala el responsable de reparto; si tienes dudas, pregúntale." data-en-html="<strong>For the app:</strong> an Android phone with Android 7.0 or later. The delivery manager installs it; ask them if you have any questions."><strong>Para la app:</strong> un móvil Android 7.0 o posterior. La instala el responsable de reparto; si tienes dudas, pregúntale.</li>
+                <li data-es-html="<strong>Una cuenta</strong>, salvo para consultar la tienda y seguir un envío. Los clientes, las empresas y los puntos de recogida se registran solos en la web; a los trabajadores y a los repartidores les da de alta la oficina." data-en-html="<strong>An account</strong>, except to browse the shop and track a parcel. Customers, companies and pickup points sign up on the website; staff and drivers are added by the office."><strong>Una cuenta</strong>, salvo para consultar la tienda y seguir un envío. Los clientes, las empresas y los puntos de recogida se registran solos en la web; a los trabajadores y a los repartidores les da de alta la oficina.</li>
+              </ul>
+            </section>
+
+            <section class="subseccion" id="convenciones">
+              <h3>
+                <span class="solo-es">1.3. Convenciones de este manual</span>
+                <span class="solo-en">1.3. Conventions used in this manual</span>
+              </h3>
+              <ul>
+                <li data-es="Los nombres de botones, pestañas y menús aparecen en negrita, tal como se ven en pantalla." data-en="Button, tab and menu names appear in bold, as they are shown on screen.">Los nombres de botones, pestañas y menús aparecen en negrita, tal como se ven en pantalla.</li>
+                <li data-es="Los números de seguimiento tienen la forma AMS000000001." data-en="Tracking numbers look like AMS000000001.">Los números de seguimiento tienen la forma AMS000000001.</li>
+                <li data-es="Las capturas son de la versión de pruebas, con datos inventados. En tu pantalla los datos serán otros." data-en="Screenshots come from the test version, with made-up data. Your screen will show other data.">Las capturas son de la versión de pruebas, con datos inventados. En tu pantalla los datos serán otros.</li>
+              </ul>
+              <div class="aviso">
+                <span class="aviso__titulo" data-es="Nota" data-en="Note">Nota</span>
+                <p data-es-html="La web está en español y en inglés. Cambia el idioma con los botones <strong>ES</strong> y <strong>EN</strong> de la parte de arriba: se recuerda para la próxima vez. La app de reparto solo está en español, así que en ella el manual da el nombre del botón en español y su significado." data-en-html="The website is in Spanish and English. Switch the language with the <strong>ES</strong> and <strong>EN</strong> buttons at the top: your choice is remembered next time. The delivery app is only in Spanish, so for the app this manual gives the Spanish button name followed by its meaning.">La web está en español y en inglés. Cambia el idioma con los botones <strong>ES</strong> y <strong>EN</strong> de la parte de arriba: se recuerda para la próxima vez. La app de reparto solo está en español, así que en ella el manual da el nombre del botón en español y su significado.</p>
+              </div>
+            </section>
+          </section>
+
+          <!-- ============================ 2 ============================ -->
+          <section class="capitulo" id="primeros-pasos" aria-labelledby="primeros-pasos-titulo">
+            <span class="capitulo__numero" data-es="Capítulo 2" data-en="Chapter 2">Capítulo 2</span>
+            <h2 id="primeros-pasos-titulo">
+              <span class="solo-es">Primeros pasos</span>
+              <span class="solo-en">Getting started</span>
+            </h2>
+
+            <section class="subseccion" id="crear-cuenta">
+              <h3>
+                <span class="solo-es">2.1. Crear una cuenta</span>
+                <span class="solo-en">2.1. Creating an account</span>
+              </h3>
+              <p data-es-html="Desde <strong>Mi cuenta</strong> › <strong>Crear una cuenta</strong>, elige el tipo de cuenta que necesitas:" data-en-html="From <strong>My account</strong> › <strong>Create an account</strong>, choose the type of account you need:"><strong>Mi cuenta</strong> › <strong>Crear una cuenta</strong>: elige el tipo de cuenta que necesitas.</p>
+              <ul>
+                <li data-es-html="<strong>Particular:</strong> para comprar en la tienda y seguir tus pedidos. Te pide nombre, apellidos, DNI o NIE, correo, dirección y una contraseña." data-en-html="<strong>Individual:</strong> to buy in the shop and follow your orders. It asks for your first name, surname, ID number (DNI or NIE), email, address and a password."><strong>Particular:</strong> para comprar en la tienda y seguir tus pedidos. Te pide nombre, apellidos, DNI o NIE, correo, dirección y una contraseña.</li>
+                <li data-es-html="<strong>Empresa:</strong> para comprar como empresa y, si ya trabajas con amaSón, ver los paquetes que repartimos por ti. Te pide la razón social y el CIF." data-en-html="<strong>Company:</strong> to buy as a company and, if you already work with amaSón, see the parcels we deliver for you. It asks for the company name and tax ID (CIF)."><strong>Empresa:</strong> para comprar como empresa y, si ya trabajas con amaSón, ver los paquetes que repartimos por ti. Te pide la razón social y el CIF.</li>
+                <li data-es-html="<strong>Punto de recogida:</strong> para tiendas o kioscos que quieren guardar paquetes y cobrar una comisión. La solicitud queda pendiente hasta que logística la aprueba." data-en-html="<strong>Pickup point:</strong> for shops or kiosks that want to keep parcels and earn a commission. The application stays pending until logistics approves it."><strong>Punto de recogida:</strong> para tiendas o kioscos que quieren guardar paquetes y cobrar una comisión. La solicitud queda pendiente hasta que logística la aprueba.</li>
+              </ul>
+
+              <figure class="figura">
+                <img src="assets/img/web-formulario.svg" alt="Formulario de creación de cuenta con los tipos Particular, Empresa y Punto de recogida y sus campos" data-es-alt="Formulario de creación de cuenta con los tipos Particular, Empresa y Punto de recogida y sus campos" data-en-alt="Account creation form with the Individual, Company and Pickup point options and their fields">
+                <figcaption>
+                  <span class="solo-es">Figura 1. Crear una cuenta</span>
+                  <span class="solo-en">Figure 1. Creating an account</span>
+                </figcaption>
+              </figure>
+
+              <p data-es="Cada campo se comprueba al enviar: si algo falta o no es válido (por ejemplo, la letra del DNI o un código postal que no existe), el aviso aparece justo debajo del campo y el cursor va al primero que hay que corregir. La contraseña debe tener al menos 8 caracteres, con letras y números." data-en="Every field is checked when you submit: if something is missing or invalid (for example, the letter of the ID number or a postcode that does not exist), the warning appears right below the field and the cursor moves to the first one to fix. The password must have at least 8 characters, with letters and numbers.">Cada campo se comprueba al enviar: si algo falta o no es válido, el aviso aparece justo debajo del campo y el cursor va al primero que hay que corregir. La contraseña debe tener al menos 8 caracteres, con letras y números.</p>
+
+              <div class="aviso aviso--importante">
+                <span class="aviso__titulo" data-es="Importante" data-en="Important">Importante</span>
+                <p data-es="Para registrarte tienes que aceptar la política de privacidad. Puedes leerla antes en el enlace del formulario o en el pie de cualquier página." data-en="To sign up you must accept the privacy policy. You can read it first through the link in the form or in the footer of any page.">Para registrarte tienes que aceptar la política de privacidad. Puedes leerla antes en el enlace del formulario o en el pie de cualquier página.</p>
+              </div>
+            </section>
+
+            <section class="subseccion" id="iniciar-sesion">
+              <h3>
+                <span class="solo-es">2.2. Iniciar sesión</span>
+                <span class="solo-en">2.2. Signing in</span>
+              </h3>
+              <p data-es-html="Pulsa <strong>Mi cuenta</strong> y escribe tu correo (los trabajadores también pueden usar su nombre de usuario) y tu contraseña. Al entrar, la web te lleva a tu área según el tipo de cuenta: los clientes, a <strong>Mi cuenta</strong>; los puntos, a su panel; los repartidores, a su ruta; y los trabajadores, al panel del día." data-en-html="Click <strong>My account</strong> and enter your email (staff can also use their username) and your password. Once signed in, the website takes you to your area depending on your account type: customers to <strong>My account</strong>, pickup points to their panel, drivers to their route and staff to the daily panel.">Pulsa <strong>Mi cuenta</strong> y escribe tu correo (los trabajadores también pueden usar su nombre de usuario) y tu contraseña. Al entrar, la web te lleva a tu área según el tipo de cuenta.</p>
+
+              <ul>
+                <li data-es="Tras varios intentos fallidos seguidos, la cuenta se bloquea unos minutos por seguridad." data-en="After several failed attempts in a row, the account is locked for a few minutes for security.">Tras varios intentos fallidos seguidos, la cuenta se bloquea unos minutos por seguridad.</li>
+                <li data-es-html="Si la oficina te ha dado una <strong>contraseña provisional</strong>, al entrar tendrás que elegir una tuya." data-en-html="If the office has given you a <strong>temporary password</strong>, you will have to choose your own when you sign in.">Si la oficina te ha dado una <strong>contraseña provisional</strong>, al entrar tendrás que elegir una tuya.</li>
+                <li data-es-html="La sesión se mantiene abierta en ese navegador. Para salir, pulsa <strong>Cerrar sesión</strong>." data-en-html="You stay signed in on that browser. To leave, click <strong>Sign out</strong>.">La sesión se mantiene abierta en ese navegador. Para salir, pulsa <strong>Cerrar sesión</strong>.</li>
+              </ul>
+            </section>
+
+            <section class="subseccion" id="olvidado-password">
+              <h3>
+                <span class="solo-es">2.3. He olvidado mi contraseña</span>
+                <span class="solo-en">2.3. I forgot my password</span>
+              </h3>
+              <ol class="pasos">
+                <li data-es-html="En la pantalla de inicio de sesión, pulsa <strong>He olvidado mi contraseña</strong>." data-en-html="On the sign-in screen, click <strong>I forgot my password</strong>.">En la pantalla de inicio de sesión, pulsa <strong>He olvidado mi contraseña</strong>.</li>
+                <li data-es-html="Escribe el correo de tu cuenta y pulsa <strong>Enviar</strong>." data-en-html="Enter the email of your account and click <strong>Send</strong>.">Escribe el correo de tu cuenta y pulsa <strong>Enviar</strong>.</li>
+                <li data-es="Abre el enlace que te llega por correo (vale durante 30 minutos) y elige una contraseña nueva." data-en="Open the link you receive by email (it is valid for 30 minutes) and choose a new password.">Abre el enlace que te llega por correo (vale durante 30 minutos) y elige una contraseña nueva.</li>
+              </ol>
+
+              <div class="aviso">
+                <span class="aviso__titulo" data-es="Nota" data-en="Note">Nota</span>
+                <p data-es="Esta opción es para clientes, empresas y puntos de recogida. Si eres trabajador, pide una contraseña provisional a quien gestiona las cuentas en la oficina." data-en="This option is for customers, companies and pickup points. If you are a member of staff, ask whoever manages accounts at the office for a temporary password.">Esta opción es para clientes, empresas y puntos de recogida. Si eres trabajador, pide una contraseña provisional a quien gestiona las cuentas en la oficina.</p>
+              </div>
+            </section>
+          </section>
+
+          <!-- ============================ 3 ============================ -->
+          <section class="capitulo" id="web-publica" aria-labelledby="web-publica-titulo">
+            <span class="capitulo__numero" data-es="Capítulo 3" data-en="Chapter 3">Capítulo 3</span>
+            <h2 id="web-publica-titulo">
+              <span class="solo-es">La web pública</span>
+              <span class="solo-en">The public website</span>
+            </h2>
+
+            <p data-es-html="Estas páginas se pueden usar sin cuenta. El menú de arriba lleva a <strong>Inicio</strong>, <strong>Productos</strong>, <strong>Seguimiento</strong>, <strong>Puntos de recogida</strong>, <strong>Contacto</strong> y <strong>Sobre nosotros</strong>; en el pie están también <strong>Enviar un paquete</strong>, <strong>Quiero ser punto de recogida</strong>, la <strong>Política de privacidad</strong> y los <strong>Términos y condiciones</strong>." data-en-html="These pages can be used without an account. The top menu leads to <strong>Home</strong>, <strong>Products</strong>, <strong>Tracking</strong>, <strong>Pickup points</strong>, <strong>Contact</strong> and <strong>About us</strong>; the footer also has <strong>Send a parcel</strong>, <strong>Become a pickup point</strong>, the <strong>Privacy policy</strong> and the <strong>Terms and conditions</strong>.">Estas páginas se pueden usar sin cuenta. El menú de arriba lleva a Inicio, Productos, Seguimiento, Puntos de recogida, Contacto y Sobre nosotros; en el pie están también Enviar un paquete, Quiero ser punto de recogida, la Política de privacidad y los Términos y condiciones.</p>
+
+            <section class="subseccion" id="portada">
+              <h3>
+                <span class="solo-es">3.1. Portada</span>
+                <span class="solo-en">3.1. Home page</span>
+              </h3>
+              <p data-es="Arriba está lo que más se busca: el seguimiento de un envío. Debajo, los productos más vendidos de la tienda." data-en="At the top is what people look for most: tracking a parcel. Below are the shop's best-selling products.">Arriba está lo que más se busca: el seguimiento de un envío. Debajo, los productos más vendidos de la tienda.</p>
+
+              <figure class="figura">
+                <img src="assets/img/web-portada.svg" alt="Portada de la web de amaSón con el buscador de envíos y los productos más vendidos" data-es-alt="Portada de la web de amaSón con el buscador de envíos y los productos más vendidos" data-en-alt="amaSón home page with the parcel tracker and the best-selling products">
+                <figcaption>
+                  <span class="solo-es">Figura 2. Portada de amaSón</span>
+                  <span class="solo-en">Figure 2. amaSón home page</span>
+                </figcaption>
+              </figure>
+            </section>
+
+            <section class="subseccion" id="seguir-envio">
+              <h3>
+                <span class="solo-es">3.2. Seguir un envío</span>
+                <span class="solo-en">3.2. Tracking a parcel</span>
+              </h3>
+              <ol class="pasos">
+                <li data-es-html="Escribe el número de seguimiento (por ejemplo, AMS000000004) en la portada o en <strong>Seguimiento</strong> y pulsa <strong>Seguir envío</strong>. También puedes escanear con la cámara el código QR de la etiqueta." data-en-html="Enter the tracking number (for example, AMS000000004) on the home page or in <strong>Tracking</strong> and click <strong>Track parcel</strong>. You can also scan the QR code on the label with the camera.">Escribe el número de seguimiento (por ejemplo, AMS000000004) en la portada o en <strong>Seguimiento</strong> y pulsa <strong>Seguir envío</strong>. También puedes escanear con la cámara el código QR de la etiqueta.</li>
+                <li data-es="Verás en qué fase está (en preparación, enviado, en reparto, en el punto de recogida o entregado), la fecha prevista y el historial de cambios." data-en="You will see its stage (being prepared, shipped, out for delivery, at the pickup point or delivered), the expected date and the history of changes.">Verás en qué fase está (en preparación, enviado, en reparto, en el punto de recogida o entregado), la fecha prevista y el historial de cambios.</li>
+              </ol>
+
+              <figure class="figura">
+                <img src="assets/img/web-seguimiento.svg" alt="Pantalla de seguimiento con el estado del envío, la fecha prevista de entrega y el historial" data-es-alt="Pantalla de seguimiento con el estado del envío, la fecha prevista de entrega y el historial" data-en-alt="Tracking screen with the parcel status, the expected delivery date and the history">
+                <figcaption>
+                  <span class="solo-es">Figura 3. Seguimiento de un envío</span>
+                  <span class="solo-en">Figure 3. Tracking a parcel</span>
+                </figcaption>
+              </figure>
+
+              <div class="aviso">
+                <span class="aviso__titulo" data-es="Nota" data-en="Note">Nota</span>
+                <p data-es-html="Sin iniciar sesión solo se ve la ciudad. Si el envío es tuyo y has iniciado sesión, ves además la ubicación exacta (la de la furgoneta si está en reparto) y el <strong>código de recogida</strong> de 4 cifras, que te pedirán al entregártelo." data-en-html="Without signing in you only see the city. If the parcel is yours and you are signed in, you also see its exact location (the van's, if it is out for delivery) and the 4-digit <strong>collection code</strong> you will be asked for when it is handed to you.">Sin iniciar sesión solo se ve la ciudad. Si el envío es tuyo y has iniciado sesión, ves además la ubicación exacta (la de la furgoneta si está en reparto) y el <strong>código de recogida</strong> de 4 cifras, que te pedirán al entregártelo.</p>
+              </div>
+            </section>
+
+            <section class="subseccion" id="tienda">
+              <h3>
+                <span class="solo-es">3.3. La tienda</span>
+                <span class="solo-en">3.3. The shop</span>
+              </h3>
+              <p data-es-html="En <strong>Productos</strong> puedes buscar por nombre, filtrar por categoría, precio y valoración, ver solo lo disponible y ordenar por precio, valoración o lo más vendido. Los precios llevan el IVA incluido." data-en-html="In <strong>Products</strong> you can search by name, filter by category, price and rating, show only items in stock and sort by price, rating or best sellers. Prices include VAT.">En <strong>Productos</strong> puedes buscar por nombre, filtrar por categoría, precio y valoración, ver solo lo disponible y ordenar por precio, valoración o lo más vendido. Los precios llevan el IVA incluido.</p>
+
+              <figure class="figura">
+                <img src="assets/img/web-tienda.svg" alt="Listado de productos de la tienda con los filtros por categoría, precio y valoración" data-es-alt="Listado de productos de la tienda con los filtros por categoría, precio y valoración" data-en-alt="Shop product list with filters by category, price and rating">
+                <figcaption>
+                  <span class="solo-es">Figura 4. Listado de productos</span>
+                  <span class="solo-en">Figure 4. Product list</span>
+                </figcaption>
+              </figure>
+
+              <p data-es-html="Al abrir un producto ves sus fotos, el precio, si quedan pocas unidades, sus características, lo que cuesta recibirlo y las reseñas de otros clientes. Si lo vende una empresa colaboradora, aparece <strong>Vendido por</strong> y su nombre. Elige la cantidad y pulsa <strong>Añadir al carrito</strong>." data-en-html="When you open a product you see its photos, the price, whether only a few units are left, its features, the delivery cost and other customers' reviews. If it is sold by a partner company, <strong>Sold by</strong> and its name appear. Choose the quantity and click <strong>Add to cart</strong>.">Al abrir un producto ves sus fotos, el precio, si quedan pocas unidades, sus características, lo que cuesta recibirlo y las reseñas de otros clientes. Si lo vende una empresa colaboradora, aparece «Vendido por» y su nombre. Elige la cantidad y pulsa <strong>Añadir al carrito</strong>.</p>
+
+              <div class="aviso">
+                <span class="aviso__titulo" data-es="Consejo" data-en="Tip">Consejo</span>
+                <p data-es="Puedes llenar el carrito sin haber iniciado sesión. Cuando entres en tu cuenta, lo que tenías se suma a tu carrito." data-en="You can fill your cart without signing in. When you sign in, what you had is added to your cart.">Puedes llenar el carrito sin haber iniciado sesión. Cuando entres en tu cuenta, lo que tenías se suma a tu carrito.</p>
+              </div>
+            </section>
+
+            <section class="subseccion" id="puntos-recogida-web">
+              <h3>
+                <span class="solo-es">3.4. Puntos de recogida</span>
+                <span class="solo-en">3.4. Pickup points</span>
+              </h3>
+              <p data-es-html="Muestra en un mapa los puntos de recogida activos con su dirección y su horario. Busca por ciudad o código postal, o pulsa <strong>Cerca de mí</strong> para que el navegador use tu ubicación." data-en-html="It shows the active pickup points on a map, with their address and opening hours. Search by city or postcode, or click <strong>Near me</strong> so the browser uses your location.">Muestra en un mapa los puntos de recogida activos con su dirección y su horario. Busca por ciudad o código postal, o pulsa <strong>Cerca de mí</strong> para que el navegador use tu ubicación.</p>
+
+              <figure class="figura">
+                <img src="assets/img/mapa.svg" alt="Mapa con puntos de recogida y su listado de direcciones y horarios" data-es-alt="Mapa con puntos de recogida y su listado de direcciones y horarios" data-en-alt="Map with pickup points and their list of addresses and opening hours">
+                <figcaption>
+                  <span class="solo-es">Figura 5. Buscador de puntos de recogida</span>
+                  <span class="solo-en">Figure 5. Pickup point finder</span>
+                </figcaption>
+              </figure>
+            </section>
+          </section>
+
+          <!-- ============================ 4 ============================ -->
+          <section class="capitulo" id="clientes" aria-labelledby="clientes-titulo">
+            <span class="capitulo__numero" data-es="Capítulo 4" data-en="Chapter 4">Capítulo 4</span>
+            <h2 id="clientes-titulo">
+              <span class="solo-es">Clientes</span>
+              <span class="solo-en">Customers</span>
+            </h2>
+
+            <section class="subseccion" id="mi-cuenta">
+              <h3>
+                <span class="solo-es">4.1. Mi cuenta</span>
+                <span class="solo-en">4.1. My account</span>
+              </h3>
+              <p data-es-html="Es tu página de inicio. Desde aquí vas a <strong>Mis pedidos</strong>, a la tienda y a <strong>Enviar un paquete</strong>. Debajo aparecen tus envíos con su estado y tus datos de perfil." data-en-html="This is your home page. From here you go to <strong>My orders</strong>, the shop and <strong>Send a parcel</strong>. Below it you see your parcels with their status and your profile details.">Es tu página de inicio. Desde aquí vas a <strong>Mis pedidos</strong>, a la tienda y a <strong>Enviar un paquete</strong>. Debajo aparecen tus envíos con su estado y tus datos de perfil.</p>
+
+              <figure class="figura">
+                <img src="assets/img/web-cuenta.svg" alt="Página Mi cuenta de un cliente con sus envíos, estados y datos de perfil" data-es-alt="Página Mi cuenta de un cliente con sus envíos, estados y datos de perfil" data-en-alt="Customer's My account page with their parcels, statuses and profile details">
+                <figcaption>
+                  <span class="solo-es">Figura 6. Mi cuenta de un cliente</span>
+                  <span class="solo-en">Figure 6. A customer's account page</span>
+                </figcaption>
+              </figure>
+            </section>
+
+            <section class="subseccion" id="carrito">
+              <h3>
+                <span class="solo-es">4.2. El carrito</span>
+                <span class="solo-en">4.2. The cart</span>
+              </h3>
+              <p data-es-html="En el carrito cambias las cantidades, quitas productos y marcas cuáles quieres comprar ahora: los que no marques se quedan guardados para más adelante. Elige si lo quieres <strong>a domicilio</strong> o <strong>en un punto de recogida</strong>: el coste de envío cambia según la opción. Si algo se ha agotado o quedan menos unidades de las que pides, el carrito te avisa antes de pagar." data-en-html="In the cart you change quantities, remove products and tick which ones you want to buy now: the ones you do not tick are saved for later. Choose whether you want it <strong>delivered home</strong> or <strong>at a pickup point</strong>: the delivery cost depends on the option. If something has sold out or there are fewer units left than you want, the cart warns you before you pay.">En el carrito cambias las cantidades, quitas productos y marcas cuáles quieres comprar ahora: los que no marques se quedan guardados para más adelante. Elige si lo quieres a domicilio o en un punto de recogida: el coste de envío cambia según la opción. Si algo se ha agotado o quedan menos unidades de las que pides, el carrito te avisa antes de pagar.</p>
+
+              <figure class="figura">
+                <img src="assets/img/web-carrito.svg" alt="Carrito con tres productos, sus cantidades y el resumen de importes antes de tramitar el pedido" data-es-alt="Carrito con tres productos, sus cantidades y el resumen de importes antes de tramitar el pedido" data-en-alt="Cart with three products, their quantities and the order summary before checkout">
+                <figcaption>
+                  <span class="solo-es">Figura 7. Carrito</span>
+                  <span class="solo-en">Figure 7. Cart</span>
+                </figcaption>
+              </figure>
+            </section>
+
+            <section class="subseccion" id="hacer-pedido">
+              <h3>
+                <span class="solo-es">4.3. Hacer un pedido</span>
+                <span class="solo-en">4.3. Placing an order</span>
+              </h3>
+              <ol class="pasos">
+                <li data-es-html="Pulsa <strong>Tramitar pedido</strong> en el carrito." data-en-html="Click <strong>Go to checkout</strong> in the cart.">Pulsa <strong>Tramitar pedido</strong> en el carrito.</li>
+                <li data-es-html="<strong>Entrega:</strong> elige una de tus direcciones, escribe otra (y, si quieres, guárdala) o elige un punto de recogida en el mapa." data-en-html="<strong>Delivery:</strong> choose one of your addresses, enter another one (and save it if you like) or choose a pickup point on the map."><strong>Entrega:</strong> elige una de tus direcciones, escribe otra (y, si quieres, guárdala) o elige un punto de recogida en el mapa.</li>
+                <li data-es-html="<strong>Destinatario:</strong> el nombre y el teléfono de quien lo recibe." data-en-html="<strong>Recipient:</strong> the name and phone number of the person receiving it."><strong>Destinatario:</strong> el nombre y el teléfono de quien lo recibe.</li>
+                <li data-es-html="<strong>Pago:</strong> elige la forma de pago (ver la tabla)." data-en-html="<strong>Payment:</strong> choose the payment method (see the table)."><strong>Pago:</strong> elige la forma de pago (ver la tabla).</li>
+                <li data-es-html="Revisa el resumen y pulsa <strong>Confirmar y pagar</strong> o <strong>Confirmar pedido</strong>." data-en-html="Check the summary and click <strong>Place order and pay</strong> or <strong>Place order</strong>.">Revisa el resumen y pulsa <strong>Confirmar y pagar</strong> o <strong>Confirmar pedido</strong>.</li>
+              </ol>
+
+              <div class="tabla-scroll">
+                <table class="tabla">
+                  <caption data-es="Formas de pago disponibles" data-en="Available payment methods">Formas de pago disponibles</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col" data-es="Forma de pago" data-en="Payment method">Forma de pago</th>
+                      <th scope="col" data-es="Cómo funciona" data-en="How it works">Cómo funciona</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td data-es="Tarjeta" data-en="Card">Tarjeta</td>
+                      <td data-es="Pagas todo ahora en la página segura del banco." data-en="You pay everything now on the bank's secure page.">Pagas todo ahora en la página segura del banco.</td>
+                    </tr>
+                    <tr>
+                      <td data-es="Efectivo" data-en="Cash">Efectivo</td>
+                      <td data-es="Pagas al recibirlo." data-en="You pay on delivery.">Pagas al recibirlo.</td>
+                    </tr>
+                    <tr>
+                      <td data-es="A plazos *" data-en="Instalments *">A plazos *</td>
+                      <td data-es="En 2, 3 o 6 pagos mensuales con tarjeta; el primero, ahora." data-en="2, 3 or 6 monthly card payments; the first one now.">En 2, 3 o 6 pagos mensuales con tarjeta; el primero, ahora.</td>
+                    </tr>
+                    <tr>
+                      <td data-es="En una fecha *" data-en="On a date *">En una fecha *</td>
+                      <td data-es="Pagas todo por transferencia el día que elijas, como mucho dentro de 30 días." data-en="You pay everything by bank transfer on the day you choose, within 30 days at most.">Pagas todo por transferencia el día que elijas, como mucho dentro de 30 días.</td>
+                    </tr>
+                    <tr>
+                      <td data-es="Fraccionado *" data-en="Split *">Fraccionado *</td>
+                      <td data-es="La mitad ahora con tarjeta y la otra mitad en efectivo al recibirlo." data-en="Half now by card and the other half in cash on delivery.">La mitad ahora con tarjeta y la otra mitad en efectivo al recibirlo.</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <p data-es="* Formas de pago especiales: solo aparecen si la oficina las ha autorizado para tu cuenta." data-en="* Special payment methods: they only appear if the office has authorised them for your account.">* Formas de pago especiales: solo aparecen si la oficina las ha autorizado para tu cuenta.</p>
+
+              <div class="aviso">
+                <span class="aviso__titulo" data-es="Nota" data-en="Note">Nota</span>
+                <p data-es-html="Después de pagar vuelves a amaSón con el resultado. Si el banco no acepta el pago, el pedido se queda guardado y puedes volver a intentarlo desde <strong>Mis pedidos</strong>." data-en-html="After paying you return to amaSón with the result. If the bank declines the payment, the order is kept and you can try again from <strong>My orders</strong>.">Después de pagar vuelves a amaSón con el resultado. Si el banco no acepta el pago, el pedido se queda guardado y puedes volver a intentarlo desde <strong>Mis pedidos</strong>.</p>
+              </div>
+            </section>
+
+            <section class="subseccion" id="mis-pedidos">
+              <h3>
+                <span class="solo-es">4.4. Mis pedidos</span>
+                <span class="solo-en">4.4. My orders</span>
+              </h3>
+              <p data-es="A la izquierda está la lista de tus pedidos con su estado y el de su pago. Al abrir uno ves los productos, los importes, los pagos y el envío: el número de seguimiento, la entrega prevista y el código de recogida." data-en="On the left is the list of your orders with their status and payment status. When you open one you see the products, the amounts, the payments and the delivery: the tracking number, the expected delivery and the collection code.">A la izquierda está la lista de tus pedidos con su estado y el de su pago. Al abrir uno ves los productos, los importes, los pagos y el envío: el número de seguimiento, la entrega prevista y el código de recogida.</p>
+
+              <figure class="figura">
+                <img src="assets/img/web-pedido.svg" alt="Detalle de un pedido con sus productos, importes, envío y devolución" data-es-alt="Detalle de un pedido con sus productos, importes, envío y devolución" data-en-alt="Order details with its products, amounts, delivery and return">
+                <figcaption>
+                  <span class="solo-es">Figura 8. Detalle de un pedido</span>
+                  <span class="solo-en">Figure 8. Order details</span>
+                </figcaption>
+              </figure>
+
+              <ul>
+                <li data-es-html="<strong>Pagar con tarjeta:</strong> si queda un pago con tarjeta pendiente (por ejemplo, el siguiente plazo)." data-en-html="<strong>Pay by card:</strong> if a card payment is still pending (for example, the next instalment)."><strong>Pagar con tarjeta:</strong> si queda un pago con tarjeta pendiente (por ejemplo, el siguiente plazo).</li>
+                <li data-es-html="<strong>Cancelar pedido:</strong> mientras no se haya empezado a preparar. Lo que hayas pagado con tarjeta se te devuelve." data-en-html="<strong>Cancel the order:</strong> as long as preparation has not started. Whatever you paid by card is refunded."><strong>Cancelar pedido:</strong> mientras no se haya empezado a preparar. Lo que hayas pagado con tarjeta se te devuelve.</li>
+                <li data-es-html="<strong>Ver el código QR:</strong> es la etiqueta del paquete. Acompaña al pedido de principio a fin y sirve también para la devolución." data-en-html="<strong>Show the QR code:</strong> this is the parcel label. It goes with the order from start to finish and is also used for returns."><strong>Ver el código QR:</strong> es la etiqueta del paquete. Acompaña al pedido de principio a fin y sirve también para la devolución.</li>
+              </ul>
+            </section>
+
+            <section class="subseccion" id="devolver">
+              <h3>
+                <span class="solo-es">4.5. Devolver un producto</span>
+                <span class="solo-en">4.5. Returning a product</span>
+              </h3>
+              <p data-es="Cuando un paquete está entregado, en su pedido aparece la opción de devolverlo, por el mismo camino por el que lo recibiste:" data-en="Once a parcel has been delivered, its order shows the option to return it, the same way you received it:">Cuando un paquete está entregado, en su pedido aparece la opción de devolverlo, por el mismo camino por el que lo recibiste:</p>
+              <ul>
+                <li data-es-html="<strong>Si lo recibiste en casa:</strong> pulsa <strong>Devolver este paquete</strong>, escribe el motivo y confirma. Un repartidor pasará a recogerlo por la misma dirección." data-en-html="<strong>If you received it at home:</strong> click <strong>Return this parcel</strong>, enter the reason and confirm. A driver will collect it from the same address."><strong>Si lo recibiste en casa:</strong> pulsa <strong>Devolver este paquete</strong>, escribe el motivo y confirma. Un repartidor pasará a recogerlo por la misma dirección.</li>
+                <li data-es-html="<strong>Si lo recogiste en un punto:</strong> llévalo a cualquier punto de recogida con su código QR. El punto lo registra y un repartidor lo recoge allí." data-en-html="<strong>If you collected it at a pickup point:</strong> take it to any pickup point with its QR code. The point registers it and a driver collects it there."><strong>Si lo recogiste en un punto:</strong> llévalo a cualquier punto de recogida con su código QR. El punto lo registra y un repartidor lo recoge allí.</li>
+              </ul>
+            </section>
+
+            <section class="subseccion" id="enviar-paquete">
+              <h3>
+                <span class="solo-es">4.6. Enviar un paquete</span>
+                <span class="solo-en">4.6. Sending a parcel</span>
+              </h3>
+              <p data-es-html="Puedes contratar el envío de una carta, un regalo o cualquier otra cosa a otra persona. Entra en <strong>Mi cuenta</strong> › <strong>Enviar un paquete</strong>." data-en-html="You can book the delivery of a letter, a gift or anything else to another person. Go to <strong>My account</strong> › <strong>Send a parcel</strong>.">Puedes contratar el envío de una carta, un regalo o cualquier otra cosa a otra persona. Entra en <strong>Mi cuenta</strong> › <strong>Enviar un paquete</strong>.</p>
+              <ol class="pasos">
+                <li data-es-html="<strong>Qué envías:</strong> carta, regalo u otro, su tamaño y su peso. El precio de cada tamaño sale de las tarifas de amaSón." data-en-html="<strong>What you are sending:</strong> letter, gift or other, its size and its weight. The price of each size comes from amaSón's rates."><strong>Qué envías:</strong> carta, regalo u otro, su tamaño y su peso. El precio de cada tamaño sale de las tarifas de amaSón.</li>
+                <li data-es-html="<strong>Quién lo envía:</strong> tu nombre, teléfono y dirección (puedes usar una de tus direcciones guardadas)." data-en-html="<strong>Who is sending it:</strong> your name, phone number and address (you can use one of your saved addresses)."><strong>Quién lo envía:</strong> tu nombre, teléfono y dirección (puedes usar una de tus direcciones guardadas).</li>
+                <li data-es-html="<strong>Quién lo recibe:</strong> su nombre, teléfono y dirección y, si quieres, su correo para que le avisemos de cada cambio." data-en-html="<strong>Who receives it:</strong> their name, phone number and address and, optionally, their email so we can notify them of every change."><strong>Quién lo recibe:</strong> su nombre, teléfono y dirección y, si quieres, su correo para que le avisemos de cada cambio.</li>
+                <li data-es-html="<strong>Cómo nos lo das:</strong> <strong>Pasad a recogerlo</strong> (eliges el día, de mañana a dentro de 14 días, y la franja: de 9:00 a 14:00 o de 15:00 a 20:00) o <strong>Lo llevo yo al almacén</strong>." data-en-html="<strong>How you hand it over:</strong> <strong>Collect it from me</strong> (choose the day, from tomorrow up to 14 days ahead, and the time slot: 9:00 to 14:00 or 15:00 to 20:00) or <strong>I will bring it to the warehouse</strong>."><strong>Cómo nos lo das:</strong> <strong>Pasad a recogerlo</strong> (eliges el día, de mañana a dentro de 14 días, y la franja: de 9:00 a 14:00 o de 15:00 a 20:00) o <strong>Lo llevo yo al almacén</strong>.</li>
+                <li data-es-html="Revisa el resumen y pulsa <strong>Pagar y contratar</strong>. Se paga con tarjeta." data-en-html="Check the summary and click <strong>Pay and book</strong>. Payment is by card.">Revisa el resumen y pulsa <strong>Pagar y contratar</strong>. Se paga con tarjeta.</li>
+              </ol>
+
+              <p data-es-html="Al volver del pago verás el número de seguimiento. En <strong>Mis pedidos</strong>, el envío muestra cuándo pasaremos a recogerlo, la etiqueta con su QR (imprímela y pégala en el paquete) y el código de entrega: dáselo a quien lo recibe, porque el repartidor se lo pedirá." data-en-html="When you return from the payment you will see the tracking number. In <strong>My orders</strong>, the parcel shows when we will collect it, the label with its QR code (print it and stick it on the parcel) and the delivery code: give it to the recipient, because the driver will ask for it.">Al volver del pago verás el número de seguimiento. En Mis pedidos, el envío muestra cuándo pasaremos a recogerlo, la etiqueta con su QR y el código de entrega: dáselo a quien lo recibe, porque el repartidor se lo pedirá.</p>
+
+              <div class="aviso aviso--importante">
+                <span class="aviso__titulo" data-es="Importante" data-en="Important">Importante</span>
+                <p data-es="El envío no se pone en marcha hasta que está pagado. Antes de pagarlo puedes cancelarlo tú; ya pagado, escribe a amaSón y la oficina lo cancelará y te devolverá el dinero." data-en="The parcel does not get moving until it is paid. Before paying you can cancel it yourself; once paid, write to amaSón and the office will cancel it and refund you.">El envío no se pone en marcha hasta que está pagado. Antes de pagarlo puedes cancelarlo tú; ya pagado, escribe a amaSón y la oficina lo cancelará y te devolverá el dinero.</p>
+              </div>
+            </section>
+
+            <section class="subseccion" id="resenas">
+              <h3>
+                <span class="solo-es">4.7. Reseñas</span>
+                <span class="solo-en">4.7. Reviews</span>
+              </h3>
+              <p data-es-html="Cuando hayas recibido un producto, en su ficha aparece <strong>Tu reseña</strong>: elige de 1 a 5 estrellas y, si quieres, escribe un comentario. Puedes cambiarla cuando quieras. Las reseñas muestran solo tu nombre y la inicial de tu apellido." data-en-html="Once you have received a product, its page shows <strong>Your review</strong>: choose from 1 to 5 stars and, if you like, write a comment. You can change it at any time. Reviews only show your first name and the initial of your surname.">Cuando hayas recibido un producto, en su ficha aparece <strong>Tu reseña</strong>: elige de 1 a 5 estrellas y, si quieres, escribe un comentario. Puedes cambiarla cuando quieras. Las reseñas muestran solo tu nombre y la inicial de tu apellido.</p>
+            </section>
+          </section>
+
+          <!-- ============================ 5 ============================ -->
+          <section class="capitulo" id="empresas" aria-labelledby="empresas-titulo">
+            <span class="capitulo__numero" data-es="Capítulo 5" data-en="Chapter 5">Capítulo 5</span>
+            <h2 id="empresas-titulo">
+              <span class="solo-es">Empresas colaboradoras</span>
+              <span class="solo-en">Partner companies</span>
+            </h2>
+
+            <p data-es-html="Una empresa usa la web como un cliente (compra, paga y sigue sus pedidos) y tiene además tres cosas propias, que salen como botones en <strong>Mi cuenta</strong>." data-en-html="A company uses the website like a customer (it buys, pays and follows its orders) and also has three features of its own, shown as buttons in <strong>My account</strong>.">Una empresa usa la web como un cliente (compra, paga y sigue sus pedidos) y tiene además tres cosas propias, que salen como botones en <strong>Mi cuenta</strong>.</p>
+
+            <section class="subseccion" id="envios-empresa">
+              <h3>
+                <span class="solo-es">5.1. Envíos de la empresa</span>
+                <span class="solo-en">5.1. The company's parcels</span>
+              </h3>
+              <p data-es-html="<strong>Mi cuenta</strong> muestra todos los paquetes que amaSón reparte por tu empresa, vengan o no de un pedido. Búscalos por número o destinatario y fíltralos por estado. Al abrir uno ves su seguimiento con la ubicación exacta." data-en-html="<strong>My account</strong> shows every parcel amaSón delivers for your company, whether or not it comes from an order. Search them by number or recipient and filter them by status. When you open one you see its tracking with the exact location."><strong>Mi cuenta</strong> muestra todos los paquetes que amaSón reparte por tu empresa, vengan o no de un pedido. Búscalos por número o destinatario y fíltralos por estado. Al abrir uno ves su seguimiento con la ubicación exacta.</p>
+
+              <div class="aviso">
+                <span class="aviso__titulo" data-es="Nota" data-en="Note">Nota</span>
+                <p data-es="Al registrarte, la cuenta no se une sola a tu empresa: la oficina comprueba antes que la cuenta es tuya. Hasta entonces puedes comprar con normalidad." data-en="When you sign up, the account is not linked to your company automatically: the office first checks that the account is yours. Until then you can buy as usual.">Al registrarte, la cuenta no se une sola a tu empresa: la oficina comprueba antes que la cuenta es tuya. Hasta entonces puedes comprar con normalidad.</p>
+              </div>
+            </section>
+
+            <section class="subseccion" id="facturas-solicitudes">
+              <h3>
+                <span class="solo-es">5.2. Facturas y solicitudes</span>
+                <span class="solo-en">5.2. Invoices and requests</span>
+              </h3>
+              <p data-es-html="En <strong>Facturas y solicitudes</strong> ves tus facturas, lo que llevas pagado de cada una y, si tienes cobro acumulado, la fecha del próximo cobro. Desde aquí también escribes a la oficina: por ejemplo, para pedir un presupuesto o un cambio de datos. Las respuestas aparecen en la misma página." data-en-html="In <strong>Invoices and requests</strong> you see your invoices, how much you have paid of each one and, if you are on monthly billing, the date of the next charge. From here you can also write to the office: for example, to ask for a quote or a change of details. Replies appear on the same page.">En <strong>Facturas y solicitudes</strong> ves tus facturas, lo que llevas pagado de cada una y, si tienes cobro acumulado, la fecha del próximo cobro. Desde aquí también escribes a la oficina: por ejemplo, para pedir un presupuesto o un cambio de datos. Las respuestas aparecen en la misma página.</p>
+            </section>
+
+            <section class="subseccion" id="vender">
+              <h3>
+                <span class="solo-es">5.3. Vender en amaSón</span>
+                <span class="solo-en">5.3. Selling on amaSón</span>
+              </h3>
+              <p data-es="Tu empresa puede vender sus productos en la tienda de amaSón: nosotros cobramos al cliente y lo repartimos." data-en="Your company can sell its products in the amaSón shop: we charge the customer and deliver the order.">Tu empresa puede vender sus productos en la tienda de amaSón: nosotros cobramos al cliente y lo repartimos.</p>
+
+              <h4 data-es="Pedir el alta" data-en="Applying">Pedir el alta</h4>
+              <ol class="pasos">
+                <li data-es-html="Entra en <strong>Mi cuenta</strong> › <strong>Vender en amaSón</strong>." data-en-html="Go to <strong>My account</strong> › <strong>Sell on amaSón</strong>.">Entra en <strong>Mi cuenta</strong> › <strong>Vender en amaSón</strong>.</li>
+                <li data-es="Cuenta qué quieres vender y escribe la dirección de tu almacén: ahí recogeremos lo que no guardes en amaSón." data-en="Tell us what you want to sell and enter your warehouse address: that is where we will collect whatever you do not store with amaSón.">Cuenta qué quieres vender y escribe la dirección de tu almacén: ahí recogeremos lo que no guardes en amaSón.</li>
+                <li data-es-html="Pulsa <strong>Enviar la solicitud</strong>. La oficina la revisa; si la rechaza, verás el motivo y podrás corregirla y enviarla otra vez." data-en-html="Click <strong>Send the application</strong>. The office reviews it; if it is rejected, you will see the reason and you can correct it and send it again.">Pulsa <strong>Enviar la solicitud</strong>. La oficina la revisa; si la rechaza, verás el motivo y podrás corregirla y enviarla otra vez.</li>
+              </ol>
+
+              <h4 data-es="Publicar y gestionar productos" data-en="Publishing and managing products">Publicar y gestionar productos</h4>
+              <p data-es-html="Cuando la solicitud está aprobada, la misma página muestra dos pestañas: <strong>Mis productos</strong> y <strong>Pedidos</strong>." data-en-html="Once the application is approved, the same page shows two tabs: <strong>My products</strong> and <strong>Orders</strong>.">Cuando la solicitud está aprobada, la misma página muestra dos pestañas: <strong>Mis productos</strong> y <strong>Pedidos</strong>.</p>
+              <ul>
+                <li data-es-html="<strong>Publicar un producto:</strong> nombre, descripción, precio sin IVA (la web te enseña cuánto pagará el cliente), IVA, unidades, peso, categoría y hasta 6 fotos JPG, PNG o WebP de 5 MB como mucho." data-en-html="<strong>Publishing a product:</strong> name, description, price without VAT (the website shows what the customer will pay), VAT, units, weight, category and up to 6 JPG, PNG or WebP photos of 5 MB at most."><strong>Publicar un producto:</strong> nombre, descripción, precio sin IVA (la web te enseña cuánto pagará el cliente), IVA, unidades, peso, categoría y hasta 6 fotos JPG, PNG o WebP de 5 MB como mucho.</li>
+                <li data-es-html="<strong>Dónde está el producto:</strong> <strong>En un almacén de amaSón</strong> (nos lo traes y sale con el resto del pedido) o <strong>En mi almacén</strong> (un repartidor pasa a recogerlo)." data-en-html="<strong>Where the product is:</strong> <strong>In an amaSón warehouse</strong> (you bring it to us and it ships with the rest of the order) or <strong>In my warehouse</strong> (a driver comes to collect it)."><strong>Dónde está el producto:</strong> En un almacén de amaSón (nos lo traes y sale con el resto del pedido) o En mi almacén (un repartidor pasa a recogerlo).</li>
+                <li data-es-html="<strong>Editar:</strong> al cambiar las unidades solo se aplica la diferencia, así no se pisa lo que se haya vendido mientras editabas." data-en-html="<strong>Editing:</strong> when you change the units only the difference is applied, so sales made while you were editing are not overwritten."><strong>Editar:</strong> al cambiar las unidades solo se aplica la diferencia, así no se pisa lo que se haya vendido mientras editabas.</li>
+                <li data-es-html="<strong>Retirar de la tienda:</strong> nadie podrá comprarlo, pero los pedidos ya hechos siguen adelante. Puedes volver a publicarlo cuando quieras." data-en-html="<strong>Take off the shop:</strong> nobody can buy it, but orders already placed go ahead. You can publish it again whenever you want."><strong>Retirar de la tienda:</strong> nadie podrá comprarlo, pero los pedidos ya hechos siguen adelante. Puedes volver a publicarlo cuando quieras.</li>
+              </ul>
+
+              <h4 data-es="Pedidos de tus productos" data-en="Orders for your products">Pedidos de tus productos</h4>
+              <p data-es-html="La pestaña <strong>Pedidos</strong> muestra qué se ha vendido, el importe sin IVA y el estado de su envío. De lo que sale de tu almacén aparece el botón <strong>Imprimir etiqueta</strong>: pégala en el paquete para que el repartidor la escanee al recogerlo." data-en-html="The <strong>Orders</strong> tab shows what has been sold, the amount without VAT and the status of its delivery. For items that leave from your warehouse there is a <strong>Print label</strong> button: stick the label on the parcel so the driver can scan it when collecting it.">La pestaña <strong>Pedidos</strong> muestra qué se ha vendido, el importe sin IVA y el estado de su envío. De lo que sale de tu almacén aparece el botón <strong>Imprimir etiqueta</strong>: pégala en el paquete para que el repartidor la escanee al recogerlo.</p>
+            </section>
+          </section>
+
+          <!-- ============================ 6 ============================ -->
+          <section class="capitulo" id="puntos-recogida" aria-labelledby="puntos-recogida-titulo">
+            <span class="capitulo__numero" data-es="Capítulo 6" data-en="Chapter 6">Capítulo 6</span>
+            <h2 id="puntos-recogida-titulo">
+              <span class="solo-es">Puntos de recogida</span>
+              <span class="solo-en">Pickup points</span>
+            </h2>
+
+            <p data-es="Un punto de recogida es una tienda o un kiosco que guarda los paquetes hasta que el destinatario pasa a por ellos. Puede trabajar desde la web o desde la app." data-en="A pickup point is a shop or kiosk that keeps parcels until the recipient comes to collect them. It can work from the website or from the app.">Un punto de recogida es una tienda o un kiosco que guarda los paquetes hasta que el destinatario pasa a por ellos. Puede trabajar desde la web o desde la app.</p>
+
+            <section class="subseccion" id="punto-web">
+              <h3>
+                <span class="solo-es">6.1. En la web</span>
+                <span class="solo-en">6.1. On the website</span>
+              </h3>
+              <p data-es="Al entrar, el punto ve su panel con todo lo que necesita en una sola página." data-en="After signing in, the pickup point sees its panel with everything it needs on a single page.">Al entrar, el punto ve su panel con todo lo que necesita en una sola página.</p>
+
+              <figure class="figura">
+                <img src="assets/img/panel-punto.svg" alt="Panel del punto de recogida con las acciones de entregar un paquete, recibir una devolución y los paquetes en espera" data-es-alt="Panel del punto de recogida con las acciones de entregar un paquete, recibir una devolución y los paquetes en espera" data-en-alt="Pickup point panel with the actions to hand over a parcel, accept a return and the waiting parcels">
+                <figcaption>
+                  <span class="solo-es">Figura 9. Panel del punto de recogida</span>
+                  <span class="solo-en">Figure 9. Pickup point panel</span>
+                </figcaption>
+              </figure>
+
+              <h4 data-es="Entregar un paquete" data-en="Handing over a parcel">Entregar un paquete</h4>
+              <ol class="pasos">
+                <li data-es-html="Escanea el QR del paquete con la cámara o escribe su número y pulsa <strong>Continuar</strong>." data-en-html="Scan the parcel's QR code with the camera or enter its number and click <strong>Continue</strong>.">Escanea el QR del paquete con la cámara o escribe su número y pulsa <strong>Continuar</strong>.</li>
+                <li data-es-html="Pide al cliente su <strong>código de recogida</strong> de 4 cifras y su <strong>DNI o NIE</strong>." data-en-html="Ask the customer for their 4-digit <strong>collection code</strong> and their <strong>ID number (DNI or NIE)</strong>.">Pide al cliente su <strong>código de recogida</strong> de 4 cifras y su <strong>DNI o NIE</strong>.</li>
+                <li data-es-html="Que firme en el recuadro (con el dedo o el ratón) y pulsa <strong>Confirmar la entrega</strong>." data-en-html="Have them sign in the box (with a finger or the mouse) and click <strong>Confirm delivery</strong>.">Que firme en el recuadro (con el dedo o el ratón) y pulsa <strong>Confirmar la entrega</strong>.</li>
+              </ol>
+
+              <h4 data-es="Recibir una devolución" data-en="Accepting a return">Recibir una devolución</h4>
+              <p data-es-html="Cuando un cliente te trae un paquete que quiere devolver, escribe su número de seguimiento y el motivo y pulsa <strong>Recibir la devolución</strong>. Imprime la etiqueta y pégala en el paquete: un repartidor pasará a recogerlo." data-en-html="When a customer brings you a parcel they want to return, enter its tracking number and the reason and click <strong>Receive the return</strong>. Print the label and stick it on the parcel: a driver will come to collect it.">Cuando un cliente te trae un paquete que quiere devolver, escribe su número de seguimiento y el motivo y pulsa <strong>Recibir la devolución</strong>. Imprime la etiqueta y pégala en el paquete: un repartidor pasará a recogerlo.</p>
+
+              <h4 data-es="Paquetes en espera, devoluciones y comisiones" data-en="Waiting parcels, returns and commissions">Paquetes en espera, devoluciones y comisiones</h4>
+              <ul>
+                <li data-es-html="<strong>Paquetes en espera:</strong> lo que tienes en el punto y cuántos días lleva. Si pasa del plazo, se marca en otro color." data-en-html="<strong>Waiting parcels:</strong> what you have at the point and how many days it has been there. If it goes over the time limit, it is shown in another colour."><strong>Paquetes en espera:</strong> lo que tienes en el punto y cuántos días lleva. Si pasa del plazo, se marca en otro color.</li>
+                <li data-es-html="<strong>Devoluciones recibidas:</strong> con su estado y el botón para volver a imprimir la etiqueta." data-en-html="<strong>Returns received:</strong> with their status and the button to print the label again."><strong>Devoluciones recibidas:</strong> con su estado y el botón para volver a imprimir la etiqueta.</li>
+                <li data-es-html="<strong>Comisiones:</strong> lo que amaSón te debe por cada entrega y cada devolución, y lo ya pagado." data-en-html="<strong>Commissions:</strong> what amaSón owes you for each delivery and each return, and what has already been paid."><strong>Comisiones:</strong> lo que amaSón te debe por cada entrega y cada devolución, y lo ya pagado.</li>
+                <li data-es-html="<strong>Escribir a la oficina:</strong> para contar un problema o pedir un cambio de datos." data-en-html="<strong>Writing to the office:</strong> to report a problem or ask for a change of details."><strong>Escribir a la oficina:</strong> para contar un problema o pedir un cambio de datos.</li>
+              </ul>
+            </section>
+
+            <section class="subseccion" id="punto-app">
+              <h3>
+                <span class="solo-es">6.2. En la app</span>
+                <span class="solo-en">6.2. In the app</span>
+              </h3>
+              <p data-es="El punto entra con el mismo correo y la misma contraseña. La app tiene tres pestañas:" data-en="The pickup point signs in with the same email and password. The app has three tabs:">El punto entra con el mismo correo y la misma contraseña. La app tiene tres pestañas:</p>
+
+              <figure class="figura">
+                <img src="assets/img/app-movil.svg" alt="Aplicación móvil de amaSón con la ruta del repartidor, el progreso y el escaneo de paquetes" data-es-alt="Aplicación móvil de amaSón con la ruta del repartidor, el progreso y el escaneo de paquetes" data-en-alt="amaSón mobile app with the driver's route, progress and parcel scanning">
+                <figcaption>
+                  <span class="solo-es">Figura 10. La app de amaSón</span>
+                  <span class="solo-en">Figure 10. The amaSón app</span>
+                </figcaption>
+              </figure>
+
+              <ul>
+                <li data-es-html="<strong>Paquetes:</strong> los envíos <strong>En camino</strong> a tu punto y los que ya están <strong>En el punto</strong>, con lo que lleva cada uno esperando. <strong>Escanear paquete</strong> abre el estado de uno al leer su etiqueta." data-en-html="<strong>Parcels:</strong> parcels <strong>On their way</strong> to your point and those already <strong>At the point</strong>, with how long each has been waiting. <strong>Scan parcel</strong> shows the status of one by reading its label."><strong>Paquetes:</strong> los envíos En camino a tu punto y los que ya están En el punto, con lo que lleva cada uno esperando. <strong>Escanear paquete</strong> abre el estado de uno al leer su etiqueta.</li>
+                <li data-es-html="<strong>Mi QR:</strong> el código de tu punto. Cuando el repartidor te deje un paquete, enséñale este QR: él escanea primero el del paquete y después este, y así queda registrado que está en tu punto." data-en-html="<strong>My QR:</strong> your point's code. When a driver drops off a parcel, show them this QR: they scan the parcel's QR first and then this one, which records that it is at your point."><strong>Mi QR:</strong> el código de tu punto. Cuando el repartidor te deje un paquete, enséñale este QR: él escanea primero el del paquete y después este, y así queda registrado que está en tu punto.</li>
+                <li data-es-html="<strong>Mi cuenta:</strong> tus datos y el botón para cerrar sesión." data-en-html="<strong>My account:</strong> your details and the button to sign out."><strong>Mi cuenta:</strong> tus datos y el botón para cerrar sesión.</li>
+              </ul>
+            </section>
+          </section>
+
+          <!-- ============================ 7 ============================ -->
+          <section class="capitulo" id="repartidores" aria-labelledby="repartidores-titulo">
+            <span class="capitulo__numero" data-es="Capítulo 7" data-en="Chapter 7">Capítulo 7</span>
+            <h2 id="repartidores-titulo">
+              <span class="solo-es">Repartidores</span>
+              <span class="solo-en">Drivers</span>
+            </h2>
+
+            <p data-es-html="El repartidor trabaja sobre todo con la <strong>app</strong>, que le guía por el mapa. La <strong>web</strong> tiene la misma ruta del día por si no tiene el móvil a mano." data-en-html="Drivers work mainly with the <strong>app</strong>, which guides them on the map. The <strong>website</strong> has the same daily route in case the phone is not at hand.">El repartidor trabaja sobre todo con la <strong>app</strong>, que le guía por el mapa. La <strong>web</strong> tiene la misma ruta del día por si no tiene el móvil a mano.</p>
+
+            <section class="subseccion" id="entrar-app">
+              <h3>
+                <span class="solo-es">7.1. Entrar en la app</span>
+                <span class="solo-en">7.1. Signing in to the app</span>
+              </h3>
+              <p data-es-html="Abre amaSón en el móvil y entra con tu correo @amason.com y tu contraseña. La app te lleva a tu barra según el tipo de cuenta: la de repartidor tiene <strong>Inicio</strong>, <strong>Mapa</strong>, <strong>Pedidos</strong> y <strong>Mi cuenta</strong>." data-en-html="Open amaSón on the phone and sign in with your @amason.com email and your password. The app shows a tab bar that depends on your account type: the driver's has <strong>Inicio</strong> (Home), <strong>Mapa</strong> (Map), <strong>Pedidos</strong> (Orders) and <strong>Mi cuenta</strong> (My account).">Abre amaSón en el móvil y entra con tu correo @amason.com y tu contraseña. La app te lleva a tu barra según el tipo de cuenta: la de repartidor tiene <strong>Inicio</strong>, <strong>Mapa</strong>, <strong>Pedidos</strong> y <strong>Mi cuenta</strong>.</p>
+
+              <figure class="figura">
+                <img src="assets/img/app-movil.svg" alt="Inicio de sesión en la app y pantalla de la ruta del día del repartidor" data-es-alt="Inicio de sesión en la app y pantalla de la ruta del día del repartidor" data-en-alt="App sign-in and the driver's daily route screen">
+                <figcaption>
+                  <span class="solo-es">Figura 11. La app del repartidor</span>
+                  <span class="solo-en">Figure 11. The driver's app</span>
+                </figcaption>
+              </figure>
+            </section>
+
+            <section class="subseccion" id="ruta-hoy">
+              <h3>
+                <span class="solo-es">7.2. Inicio: tu ruta de hoy</span>
+                <span class="solo-en">7.2. Home: today's route</span>
+              </h3>
+              <ul>
+                <li data-es-html="Muestra tu ruta del día, el vehículo y el progreso: <strong>Pendientes</strong>, <strong>Entregados</strong>, <strong>Cancelados</strong>, <strong>Recogidas</strong> y <strong>Devoluciones</strong>. Pulsa cualquiera para ver su lista." data-en-html="Shows your route for the day, the vehicle and the progress: <strong>Pendientes</strong> (pending), <strong>Entregados</strong> (delivered), <strong>Cancelados</strong> (cancelled), <strong>Recogidas</strong> (collections) and <strong>Devoluciones</strong> (returns). Tap any of them to see its list.">Muestra tu ruta del día, el vehículo y el progreso: Pendientes, Entregados, Cancelados, Recogidas y Devoluciones. Pulsa cualquiera para ver su lista.</li>
+                <li data-es="Si tienes una ruta atrasada de otro día, sale primero y se avisa." data-en="If you have an overdue route from another day, it appears first with a warning.">Si tienes una ruta atrasada de otro día, sale primero y se avisa.</li>
+                <li data-es-html="<strong>Escanear paquete:</strong> al cargar la furgoneta, escanea cada paquete. Durante la ruta, escanear un paquete abre su entrega y escanear una devolución la da por recogida." data-en-html="<strong>Escanear paquete</strong> (Scan parcel): when loading the van, scan each parcel. During the route, scanning a parcel opens its delivery and scanning a return marks it as collected."><strong>Escanear paquete:</strong> al cargar la furgoneta, escanea cada paquete. Durante la ruta, escanear un paquete abre su entrega y escanear una devolución la da por recogida.</li>
+                <li data-es="Los avisos de la oficina (por ejemplo, un pedido cancelado que no debes entregar) aparecen arriba hasta que los cierras." data-en="Messages from the office (for example, a cancelled order you must not deliver) appear at the top until you close them.">Los avisos de la oficina (por ejemplo, un pedido cancelado que no debes entregar) aparecen arriba hasta que los cierras.</li>
+              </ul>
+            </section>
+
+            <section class="subseccion" id="mapa-navegacion">
+              <h3>
+                <span class="solo-es">7.3. Mapa y navegación</span>
+                <span class="solo-en">7.3. Map and navigation</span>
+              </h3>
+              <p data-es-html="El <strong>Mapa</strong> te guía calle a calle hasta la siguiente parada con el GPS del móvil: distancia, siguiente giro y número de parada." data-en-html="The <strong>Mapa</strong> (Map) guides you street by street to the next stop using the phone's GPS: distance, next turn and stop number.">El <strong>Mapa</strong> te guía calle a calle hasta la siguiente parada con el GPS del móvil: distancia, siguiente giro y número de parada.</p>
+              <ul>
+                <li data-es-html="<strong>Navegar:</strong> abre la dirección en la aplicación de mapas del móvil si lo prefieres." data-en-html="<strong>Navegar</strong> (Navigate): opens the address in the phone's maps app if you prefer."><strong>Navegar:</strong> abre la dirección en la aplicación de mapas del móvil si lo prefieres.</li>
+                <li data-es-html="<strong>Centrar</strong> vuelve a tu posición y <strong>Solo mapa</strong> oculta los paneles para ver más calle." data-en-html="<strong>Centrar</strong> (Centre) returns to your position and <strong>Solo mapa</strong> (Map only) hides the panels so you can see more of the street."><strong>Centrar</strong> vuelve a tu posición y <strong>Solo mapa</strong> oculta los paneles para ver más calle.</li>
+                <li data-es-html="<strong>Verificar entrega:</strong> al llegar, abre la entrega de esa parada." data-en-html="<strong>Verificar entrega</strong> (Check delivery): when you arrive, opens the delivery for that stop."><strong>Verificar entrega:</strong> al llegar, abre la entrega de esa parada.</li>
+                <li data-es-html="En <strong>Mi cuenta</strong> › <strong>Aspecto del mapa</strong> eliges día, noche o automático (se oscurece de 20:00 a 07:00)." data-en-html="In <strong>Mi cuenta</strong> › <strong>Aspecto del mapa</strong> (Map appearance) you choose day, night or automatic (it darkens from 20:00 to 07:00).">En <strong>Mi cuenta</strong> › <strong>Aspecto del mapa</strong> eliges día, noche o automático (se oscurece de 20:00 a 07:00).</li>
+              </ul>
+
+              <div class="aviso aviso--importante">
+                <span class="aviso__titulo" data-es="Importante" data-en="Important">Importante</span>
+                <p data-es="Activa el GPS y da permiso de ubicación a la app. Sin señal, la guía se pausa y se recupera sola al volver la cobertura." data-en="Turn on GPS and give the app location permission. Without a signal, guidance pauses and resumes by itself when coverage returns.">Activa el GPS y da permiso de ubicación a la app. Sin señal, la guía se pausa y se recupera sola al volver la cobertura.</p>
+              </div>
+            </section>
+
+            <section class="subseccion" id="entregar">
+              <h3>
+                <span class="solo-es">7.4. Entregar un paquete</span>
+                <span class="solo-en">7.4. Delivering a parcel</span>
+              </h3>
+              <ol class="pasos">
+                <li data-es="En la parada, escanea el QR del paquete (la app comprueba que es el de ese pedido)." data-en="At the stop, scan the parcel's QR code (the app checks it belongs to that order).">En la parada, escanea el QR del paquete (la app comprueba que es el de ese pedido).</li>
+                <li data-es-html="Que el destinatario firme en el recuadro. Si se equivoca, pulsa <strong>Borrar firma</strong>." data-en-html="Have the recipient sign in the box. If they make a mistake, tap <strong>Borrar firma</strong> (Clear signature).">Que el destinatario firme en el recuadro. Si se equivoca, pulsa <strong>Borrar firma</strong>.</li>
+                <li data-es-html="Pulsa <strong>Confirmar entrega</strong>." data-en-html="Tap <strong>Confirmar entrega</strong> (Confirm delivery).">Pulsa <strong>Confirmar entrega</strong>.</li>
+              </ol>
+              <p data-es-html="Si nadie abre, pulsa <strong>El cliente no está</strong>: la app busca el punto de recogida más cercano y te guía hasta allí para dejarlo. El destinatario recibe el aviso de dónde recogerlo." data-en-html="If nobody answers, tap <strong>El cliente no está</strong> (Customer not in): the app finds the nearest pickup point and guides you there to drop it off. The recipient is notified where to collect it.">Si nadie abre, pulsa <strong>El cliente no está</strong>: la app busca el punto de recogida más cercano y te guía hasta allí para dejarlo. El destinatario recibe el aviso de dónde recogerlo.</p>
+            </section>
+
+            <section class="subseccion" id="pedidos-repartidor">
+              <h3>
+                <span class="solo-es">7.5. Pedidos</span>
+                <span class="solo-en">7.5. Orders</span>
+              </h3>
+              <p data-es-html="Lista de las entregas y recogidas de tu ruta, con buscador por dirección, código postal o código. Pulsa una para abrirla o <strong>Ver en el mapa</strong> para ir a ella." data-en-html="List of the deliveries and collections on your route, with a search by address, postcode or code. Tap one to open it or <strong>Ver en el mapa</strong> (View on map) to go to it.">Lista de las entregas y recogidas de tu ruta, con buscador por dirección, código postal o código. Pulsa una para abrirla o <strong>Ver en el mapa</strong> para ir a ella.</p>
+            </section>
+
+            <section class="subseccion" id="recogidas">
+              <h3>
+                <span class="solo-es">7.6. Recogidas</span>
+                <span class="solo-en">7.6. Collections</span>
+              </h3>
+              <p data-es="Algunas paradas no son para entregar sino para recoger:" data-en="Some stops are not for delivering but for collecting:">Algunas paradas no son para entregar sino para recoger:</p>
+              <ul>
+                <li data-es-html="<strong>Devoluciones:</strong> un cliente devuelve un paquete desde su casa o lo ha dejado en un punto." data-en-html="<strong>Returns:</strong> a customer returns a parcel from home or has left it at a pickup point."><strong>Devoluciones:</strong> un cliente devuelve un paquete desde su casa o lo ha dejado en un punto.</li>
+                <li data-es-html="<strong>Recoger un paquete:</strong> de una empresa que vende en amaSón (en su almacén) o de un cliente que ha contratado la recogida a domicilio. Estas paradas llevan su franja horaria y siempre van antes de la entrega de ese mismo paquete. Para recogerlo, escanea su etiqueta." data-en-html="<strong>Collecting a parcel:</strong> from a company that sells on amaSón (at its warehouse) or from a customer who booked a home collection. These stops have their time slot and always come before the delivery of that same parcel. To collect it, scan its label."><strong>Recoger un paquete:</strong> de una empresa que vende en amaSón (en su almacén) o de un cliente que ha contratado la recogida a domicilio. Estas paradas llevan su franja horaria y siempre van antes de la entrega de ese mismo paquete. Para recogerlo, escanea su etiqueta.</li>
+              </ul>
+            </section>
+
+            <section class="subseccion" id="ruta-web">
+              <h3>
+                <span class="solo-es">7.7. La ruta en la web</span>
+                <span class="solo-en">7.7. The route on the website</span>
+              </h3>
+              <p data-es-html="En la web, <strong>Mi ruta de hoy</strong> tiene los mismos pasos: <strong>Empezar la ruta</strong> (solo cuando logística la ha revisado), escanear para cargar, entregar con el código del destinatario, su DNI y su firma, avisar de que <strong>No se ha podido entregar</strong>, dejar en un punto, recoger devoluciones y <strong>Terminar la ruta</strong> al volver al almacén. También tiene el formulario para escribir a la oficina." data-en-html="On the website, <strong>My route today</strong> has the same steps: <strong>Start the route</strong> (only once logistics has reviewed it), scan to load, deliver with the recipient's code, ID number and signature, report that it <strong>Could not deliver</strong>, drop off at a pickup point, collect returns and <strong>Finish the route</strong> when back at the warehouse. It also has the form to write to the office.">En la web, <strong>Mi ruta de hoy</strong> tiene los mismos pasos: <strong>Empezar la ruta</strong> (solo cuando logística la ha revisado), escanear para cargar, entregar con el código del destinatario, su DNI y su firma, avisar de que <strong>No se ha podido entregar</strong>, dejar en un punto, recoger devoluciones y <strong>Terminar la ruta</strong> al volver al almacén. También tiene el formulario para escribir a la oficina.</p>
+
+              <figure class="figura">
+                <img src="assets/img/app-movil.svg" alt="Mi ruta de hoy en la web, vista desde el móvil, con el aviso de un paquete cancelado y el escaneo de paquetes" data-es-alt="Mi ruta de hoy en la web, vista desde el móvil, con el aviso de un paquete cancelado y el escaneo de paquetes" data-en-alt="My route today on the website, seen from a phone, with a cancelled parcel notice and parcel scanning">
+                <figcaption>
+                  <span class="solo-es">Figura 12. Mi ruta de hoy en la web, desde el móvil</span>
+                  <span class="solo-en">Figure 12. My route today on the website, from a phone</span>
+                </figcaption>
+              </figure>
+
+              <div class="aviso">
+                <span class="aviso__titulo" data-es="Nota" data-en="Note">Nota</span>
+                <p data-es="Lo que no se ha podido recoger vuelve a quedar sin ruta al terminar, para que logística lo planifique otro día." data-en="Whatever could not be collected goes back to having no route when you finish, so logistics can plan it for another day.">Lo que no se ha podido recoger vuelve a quedar sin ruta al terminar, para que logística lo planifique otro día.</p>
+              </div>
+            </section>
+          </section>
+
+          <!-- ============================ 8 ============================ -->
+          <section class="capitulo" id="area-empleado" aria-labelledby="area-empleado-titulo">
+            <span class="capitulo__numero" data-es="Capítulo 8" data-en="Chapter 8">Capítulo 8</span>
+            <h2 id="area-empleado-titulo">
+              <span class="solo-es">Área de empleado</span>
+              <span class="solo-en">Staff area</span>
+            </h2>
+
+            <p data-es-html="Los trabajadores de la oficina entran por la misma pantalla que todos y llegan a su área. Lo que ve cada uno depende de sus <strong>permisos</strong>: si no tienes permiso para una sección, no aparece en tu menú." data-en-html="Office staff sign in on the same screen as everyone else and reach their area. What each person sees depends on their <strong>permissions</strong>: if you do not have permission for a section, it does not appear in your menu.">Los trabajadores de la oficina entran por la misma pantalla que todos y llegan a su área. Lo que ve cada uno depende de sus <strong>permisos</strong>: si no tienes permiso para una sección, no aparece en tu menú.</p>
+
+            <section class="subseccion" id="organizacion">
+              <h3>
+                <span class="solo-es">8.1. Cómo está organizada</span>
+                <span class="solo-en">8.1. How it is organised</span>
+              </h3>
+              <ul>
+                <li data-es-html="<strong>Barra de arriba:</strong> buscador general, alertas, correo, archivos, idioma, tu nombre con tu departamento y <strong>Cerrar sesión</strong>." data-en-html="<strong>Top bar:</strong> general search, alerts, email, files, language, your name with your department and <strong>Sign out</strong>."><strong>Barra de arriba:</strong> buscador general, alertas, correo, archivos, idioma, tu nombre con tu departamento y <strong>Cerrar sesión</strong>.</li>
+                <li data-es-html="<strong>Categorías:</strong> Inicio, Ventas, Compras, Contabilidad, Logística y Administración. Cada una tiene a la izquierda el menú de sus secciones." data-en-html="<strong>Categories:</strong> Home, Sales, Purchasing, Accounting, Logistics and Administration. Each one has the menu of its sections on the left."><strong>Categorías:</strong> Inicio, Ventas, Compras, Contabilidad, Logística y Administración. Cada una tiene a la izquierda el menú de sus secciones.</li>
+                <li data-es-html="<strong>Permisos:</strong> cada sección tiene tres niveles: <strong>leer</strong> (solo consultar), <strong>editar</strong> (crear y cambiar) y <strong>total</strong> (también acciones delicadas, como desactivar cuentas o eliminar documentos)." data-en-html="<strong>Permissions:</strong> each section has three levels: <strong>read</strong> (view only), <strong>edit</strong> (create and change) and <strong>full</strong> (also sensitive actions, such as deactivating accounts or deleting documents)."><strong>Permisos:</strong> cada sección tiene tres niveles: leer (solo consultar), editar (crear y cambiar) y total (también acciones delicadas, como desactivar cuentas o eliminar documentos).</li>
+              </ul>
+            </section>
+
+            <section class="subseccion" id="panel-dia">
+              <h3>
+                <span class="solo-es">8.2. El panel del día</span>
+                <span class="solo-en">8.2. The daily panel</span>
+              </h3>
+              <p data-es="Es la primera pantalla. Muestra las tareas del día de tus secciones (pedidos por revisar, facturas vencidas, productos con poco stock, reclamaciones abiertas...); pulsa una para ir a esa lista. Debajo están tus áreas y tus alertas sin leer." data-en="This is the first screen. It shows the tasks of the day for your sections (orders to review, overdue invoices, low-stock products, open complaints...); click one to go to that list. Below are your areas and your unread alerts.">Es la primera pantalla. Muestra las tareas del día de tus secciones (pedidos por revisar, facturas vencidas, productos con poco stock, reclamaciones abiertas...); pulsa una para ir a esa lista. Debajo están tus áreas y tus alertas sin leer.</p>
+
+              <figure class="figura">
+                <img src="assets/img/panel-empleado.svg" alt="Panel del día del área de empleado con las tareas pendientes y el menú de secciones" data-es-alt="Panel del día del área de empleado con las tareas pendientes y el menú de secciones" data-en-alt="Staff area daily panel with pending tasks and the section menu">
+                <figcaption>
+                  <span class="solo-es">Figura 13. Panel del día</span>
+                  <span class="solo-en">Figure 13. Daily panel</span>
+                </figcaption>
+              </figure>
+
+              <p data-es="El buscador encuentra clientes, pedidos, paquetes, facturas y productos por nombre, DNI, número de pedido o de seguimiento, siempre dentro de lo que te dejan ver tus permisos." data-en="The search finds customers, orders, parcels, invoices and products by name, ID number, order number or tracking number, always within what your permissions let you see.">El buscador encuentra clientes, pedidos, paquetes, facturas y productos por nombre, DNI, número de pedido o de seguimiento, siempre dentro de lo que te dejan ver tus permisos.</p>
+            </section>
+
+            <section class="subseccion" id="resumen-categoria">
+              <h3>
+                <span class="solo-es">8.3. Resumen de cada categoría</span>
+                <span class="solo-en">8.3. Category overview</span>
+              </h3>
+              <p data-es="Al pulsar una categoría ves sus secciones con una breve explicación de cada una y los avisos que tiene pendientes." data-en="When you click a category you see its sections with a short explanation of each one and any pending warnings.">Al pulsar una categoría ves sus secciones con una breve explicación de cada una y los avisos que tiene pendientes.</p>
+              <div class="detalle">
+                <details>
+                  <summary data-es="Las seis categorías de un vistazo" data-en="The six categories at a glance">Las seis categorías de un vistazo</summary>
+                  <ul>
+                    <li data-es-html="<strong>Inicio:</strong> el panel del día, tus áreas y las alertas." data-en-html="<strong>Home:</strong> the daily panel, your areas and alerts."><strong>Inicio:</strong> el panel del día, tus áreas y las alertas.</li>
+                    <li data-es-html="<strong>Ventas:</strong> pedidos, clientes, empresas, empresas vendedoras y reclamaciones." data-en-html="<strong>Sales:</strong> orders, customers, companies, selling companies and complaints."><strong>Ventas:</strong> pedidos, clientes, empresas, empresas vendedoras y reclamaciones.</li>
+                    <li data-es-html="<strong>Compras:</strong> productos, categorías, proveedores y pedidos a proveedores." data-en-html="<strong>Purchasing:</strong> products, categories, suppliers and purchase orders."><strong>Compras:</strong> productos, categorías, proveedores y pedidos a proveedores.</li>
+                    <li data-es-html="<strong>Contabilidad:</strong> albaranes, facturas, pagos, comisiones e informes." data-en-html="<strong>Accounting:</strong> delivery notes, invoices, payments, commissions and reports."><strong>Contabilidad:</strong> albaranes, facturas, pagos, comisiones e informes.</li>
+                    <li data-es-html="<strong>Logística:</strong> mapa, rutas del día, pruebas de entrega y altas de puntos." data-en-html="<strong>Logistics:</strong> map, daily routes, proof of delivery and pickup point sign-ups."><strong>Logística:</strong> mapa, rutas del día, pruebas de entrega y altas de puntos.</li>
+                    <li data-es-html="<strong>Administración:</strong> trabajadores, solicitudes, lista de confianza, ajustes y caja negra." data-en-html="<strong>Administration:</strong> staff, requests, trusted list, settings and audit log."><strong>Administración:</strong> trabajadores, solicitudes, lista de confianza, ajustes y caja negra.</li>
+                  </ul>
+                </details>
+              </div>
+            </section>
+          </section>
+
+          <!-- ============================ 9 ============================ -->
+          <section class="capitulo" id="ventas-compras" aria-labelledby="ventas-compras-titulo">
+            <span class="capitulo__numero" data-es="Capítulo 9" data-en="Chapter 9">Capítulo 9</span>
+            <h2 id="ventas-compras-titulo">
+              <span class="solo-es">Ventas, compras y contabilidad</span>
+              <span class="solo-en">Sales, purchasing and accounting</span>
+            </h2>
+
+            <section class="subseccion" id="pedidos-oficina">
+              <h3>
+                <span class="solo-es">9.1. Pedidos</span>
+                <span class="solo-en">9.1. Orders</span>
+              </h3>
+              <p data-es="Lista de todos los pedidos de la tienda y por teléfono, con filtros por estado y canal y búsqueda por número, cliente o DNI." data-en="List of all orders from the shop and by phone, with filters by status and channel and a search by number, customer or ID number.">Lista de todos los pedidos de la tienda y por teléfono, con filtros por estado y canal y búsqueda por número, cliente o DNI.</p>
+
+              <figure class="figura">
+                <img src="assets/img/tabla-oficina.svg" alt="Lista de pedidos del área de empleado con filtros por estado y canal" data-es-alt="Lista de pedidos del área de empleado con filtros por estado y canal" data-en-alt="Staff area order list with filters by status and channel">
+                <figcaption>
+                  <span class="solo-es">Figura 14. Lista de pedidos</span>
+                  <span class="solo-en">Figure 14. Order list</span>
+                </figcaption>
+              </figure>
+
+              <h4 data-es="Ficha de un pedido" data-en="Order details">Ficha de un pedido</h4>
+              <ul>
+                <li data-es-html="<strong>Confirmar pedido:</strong> después de revisarlo. En ese momento sale el stock. Si aún no está cobrado, la web te lo advierte." data-en-html="<strong>Confirm the order:</strong> after reviewing it. Stock is taken out at that moment. If it has not been paid yet, the website warns you."><strong>Confirmar pedido:</strong> después de revisarlo. En ese momento sale el stock. Si aún no está cobrado, la web te lo advierte.</li>
+                <li data-es-html="<strong>Cancelar pedido:</strong> si está pendiente o en curso. El stock vuelve y lo cobrado con tarjeta se devuelve." data-en-html="<strong>Cancel the order:</strong> if it is pending or in progress. The stock goes back and anything paid by card is refunded."><strong>Cancelar pedido:</strong> si está pendiente o en curso. El stock vuelve y lo cobrado con tarjeta se devuelve.</li>
+                <li data-es-html="<strong>Enviar enlace de pago:</strong> manda al cliente un correo para que pague con tarjeta desde su cuenta." data-en-html="<strong>Send payment link:</strong> sends the customer an email so they can pay by card from their account."><strong>Enviar enlace de pago:</strong> manda al cliente un correo para que pague con tarjeta desde su cuenta.</li>
+                <li data-es-html="<strong>Hacer el albarán:</strong> con el pedido confirmado, con observaciones si hace falta." data-en-html="<strong>Make the delivery note:</strong> once the order is confirmed, with remarks if needed."><strong>Hacer el albarán:</strong> con el pedido confirmado, con observaciones si hace falta.</li>
+                <li data-es-html="<strong>Imprimir etiqueta:</strong> la etiqueta del paquete con su código QR." data-en-html="<strong>Print label:</strong> the parcel label with its QR code."><strong>Imprimir etiqueta:</strong> la etiqueta del paquete con su código QR.</li>
+                <li data-es-html="<strong>Pagos:</strong> lo cobrado y lo pendiente de cada plazo." data-en-html="<strong>Payments:</strong> what has been paid and what is pending for each instalment."><strong>Pagos:</strong> lo cobrado y lo pendiente de cada plazo.</li>
+              </ul>
+
+              <h4 data-es="Pedido por teléfono" data-en="Phone order">Pedido por teléfono</h4>
+              <ol class="pasos">
+                <li data-es-html="En <strong>Pedidos</strong> pulsa <strong>Pedido por teléfono</strong>." data-en-html="In <strong>Orders</strong> click <strong>Phone order</strong>.">En <strong>Pedidos</strong> pulsa <strong>Pedido por teléfono</strong>.</li>
+                <li data-es="Busca y elige al cliente; después busca los productos y ajusta las cantidades." data-en="Search for and choose the customer; then search for the products and adjust the quantities.">Busca y elige al cliente; después busca los productos y ajusta las cantidades.</li>
+                <li data-es="Elige la entrega (domicilio o punto) y la forma de pago, entre las que tenga autorizadas el cliente." data-en="Choose the delivery (home or pickup point) and the payment method, among those authorised for the customer.">Elige la entrega (domicilio o punto) y la forma de pago, entre las que tenga autorizadas el cliente.</li>
+                <li data-es-html="Pulsa <strong>Guardar el pedido</strong>. Lo que se paga con tarjeta queda pendiente: envía al cliente el enlace de pago." data-en-html="Click <strong>Save the order</strong>. Anything paid by card stays pending: send the customer the payment link.">Pulsa <strong>Guardar el pedido</strong>. Lo que se paga con tarjeta queda pendiente: envía al cliente el enlace de pago.</li>
+              </ol>
+            </section>
+
+            <section class="subseccion" id="clientes-empresas">
+              <h3>
+                <span class="solo-es">9.2. Clientes y empresas</span>
+                <span class="solo-en">9.2. Customers and companies</span>
+              </h3>
+              <p data-es-html="En <strong>Clientes</strong> das de alta, cambias y das de baja clientes. Además de sus datos, aquí se decide su <strong>modalidad de pago</strong> (inmediato o cobro acumulado un día del mes) y si es un <strong>cliente especial</strong>, con formas de pago especiales (a plazos, en una fecha o fraccionado). <strong>Empresas</strong> funciona igual para las empresas colaboradoras." data-en-html="In <strong>Customers</strong> you add, change and deactivate customers. Besides their details, this is where you set their <strong>payment terms</strong> (immediate, or monthly billing on a fixed day) and whether they are a <strong>special customer</strong>, with special payment methods (instalments, on a date or split). <strong>Companies</strong> works the same way for partner companies.">En <strong>Clientes</strong> das de alta, cambias y das de baja clientes. Además de sus datos, aquí se decide su modalidad de pago (inmediato o cobro acumulado un día del mes) y si es un cliente especial, con formas de pago especiales. <strong>Empresas</strong> funciona igual para las empresas colaboradoras.</p>
+            </section>
+
+            <section class="subseccion" id="empresas-vendedoras">
+              <h3>
+                <span class="solo-es">9.3. Empresas vendedoras</span>
+                <span class="solo-en">9.3. Selling companies</span>
+              </h3>
+              <p data-es-html="Aquí llegan las solicitudes de las empresas que quieren vender en la tienda. Lee qué quieren vender y la dirección de su almacén y pulsa <strong>Aprobar</strong> o <strong>Rechazar</strong> (con un motivo que la empresa verá)." data-en-html="Applications from companies that want to sell in the shop arrive here. Read what they want to sell and their warehouse address and click <strong>Approve</strong> or <strong>Reject</strong> (with a reason the company will see).">Aquí llegan las solicitudes de las empresas que quieren vender en la tienda. Lee qué quieren vender y la dirección de su almacén y pulsa <strong>Aprobar</strong> o <strong>Rechazar</strong> (con un motivo que la empresa verá).</p>
+
+              <div class="aviso aviso--importante">
+                <span class="aviso__titulo" data-es="Importante" data-en="Important">Importante</span>
+                <p data-es="Si ya repartíamos paquetes de una empresa con ese CIF, la pantalla avisa: al aprobarla, esa cuenta verá todos sus envíos. Comprueba antes que la cuenta es suya. Para que una empresa deje de vender, dale de baja en Empresas." data-en="If we were already delivering parcels for a company with that tax ID, the screen warns you: once approved, that account will see all its parcels. Check first that the account belongs to the company. To stop a company from selling, deactivate it in Companies.">Si ya repartíamos paquetes de una empresa con ese CIF, la pantalla avisa: al aprobarla, esa cuenta verá todos sus envíos. Comprueba antes que la cuenta es suya. Para que una empresa deje de vender, dale de baja en Empresas.</p>
+              </div>
+            </section>
+
+            <section class="subseccion" id="reclamaciones">
+              <h3>
+                <span class="solo-es">9.4. Reclamaciones</span>
+                <span class="solo-en">9.4. Complaints</span>
+              </h3>
+              <ol class="pasos">
+                <li data-es-html="Busca al cliente que reclama por nombre, DNI o CIF, correo o teléfono, y pulsa <strong>Elegir</strong>." data-en-html="Search for the customer making the complaint by name, ID number or tax ID, email or phone, and click <strong>Choose</strong>.">Busca al cliente que reclama por nombre, DNI o CIF, correo o teléfono, y pulsa <strong>Elegir</strong>.</li>
+                <li data-es="Indica por dónde ha llegado (teléfono, correo, web o en persona), el motivo, la prioridad y el departamento que la resuelve." data-en="Indicate how it came in (phone, email, website or in person), the reason, the priority and the department that will handle it.">Indica por dónde ha llegado (teléfono, correo, web o en persona), el motivo, la prioridad y el departamento que la resuelve.</li>
+                <li data-es="Si es sobre un pedido o un paquete concreto, elígelo." data-en="If it is about a specific order or parcel, choose it.">Si es sobre un pedido o un paquete concreto, elígelo.</li>
+                <li data-es-html="Escribe el asunto y lo que reclama y pulsa <strong>Registrar reclamación</strong>." data-en-html="Write the subject and the complaint and click <strong>Register complaint</strong>.">Escribe el asunto y lo que reclama y pulsa <strong>Registrar reclamación</strong>.</li>
+              </ol>
+              <p data-es="Cada reclamación recibe un número (por ejemplo, REC-2026-0001) y un documento con sus datos que se guarda en los archivos de ese departamento." data-en="Each complaint gets a number (for example, REC-2026-0001) and a document with its details that is saved in that department's files.">Cada reclamación recibe un número (por ejemplo, REC-2026-0001) y un documento con sus datos que se guarda en los archivos de ese departamento.</p>
+            </section>
+
+            <section class="subseccion" id="productos">
+              <h3>
+                <span class="solo-es">9.5. Productos, categorías y proveedores</span>
+                <span class="solo-en">9.5. Products, categories and suppliers</span>
+              </h3>
+              <p data-es-html="En <strong>Compras</strong> › <strong>Productos</strong> está el catálogo de amaSón: referencia, precio, IVA, stock y stock mínimo (por debajo, sale el aviso de pocas unidades). La ficha de cada producto tiene sus movimientos de stock y permite registrar una <strong>entrada</strong> de unidades o un <strong>ajuste</strong> tras un recuento." data-en-html="In <strong>Purchasing</strong> › <strong>Products</strong> is amaSón's catalogue: reference, price, VAT, stock and minimum stock (below it, the low-stock warning appears). Each product's page has its stock movements and lets you record an <strong>incoming delivery</strong> of units or an <strong>adjustment</strong> after a stock count.">En <strong>Compras</strong> › <strong>Productos</strong> está el catálogo de amaSón: referencia, precio, IVA, stock y stock mínimo (por debajo, sale el aviso de pocas unidades). La ficha de cada producto tiene sus movimientos de stock y permite registrar una entrada de unidades o un ajuste tras un recuento.</p>
+            </section>
+
+            <section class="subseccion" id="pedidos-proveedores">
+              <h3>
+                <span class="solo-es">9.6. Pedidos a proveedores</span>
+                <span class="solo-en">9.6. Purchase orders to suppliers</span>
+              </h3>
+              <ol class="pasos">
+                <li data-es-html="Pulsa <strong>Nueva compra</strong> y elige el proveedor. Los productos con poco stock salen primero." data-en-html="Click <strong>New purchase</strong> and choose the supplier. Low-stock products are listed first.">Pulsa <strong>Nueva compra</strong> y elige el proveedor. Los productos con poco stock salen primero.</li>
+                <li data-es="Añade productos con su cantidad y su precio de compra sin IVA, y la fecha prevista si la sabes." data-en="Add products with their quantity and purchase price without VAT, and the expected date if you know it.">Añade productos con su cantidad y su precio de compra sin IVA, y la fecha prevista si la sabes.</li>
+                <li data-es-html="La compra nace en <strong>borrador</strong>. Márcala <strong>enviada</strong> cuando se la pidas al proveedor y <strong>recibida</strong> cuando llegue: en ese momento entra el stock." data-en-html="The purchase starts as a <strong>draft</strong>. Mark it as <strong>sent</strong> when you order it from the supplier and <strong>received</strong> when it arrives: the stock comes in at that moment.">La compra nace en <strong>borrador</strong>. Márcala <strong>enviada</strong> cuando se la pidas al proveedor y <strong>recibida</strong> cuando llegue: en ese momento entra el stock.</li>
+              </ol>
+            </section>
+
+            <section class="subseccion" id="albaranes-facturas">
+              <h3>
+                <span class="solo-es">9.7. Albaranes y facturas</span>
+                <span class="solo-en">9.7. Delivery notes and invoices</span>
+              </h3>
+              <p data-es-html="Cuando un pedido con albarán está entregado, aparece en <strong>Albaranes por facturar</strong>. Desde su albarán se crea la factura con un clic. Las facturas se pueden filtrar por estado (pendiente, vencida, pagada o anulada)." data-en-html="When an order with a delivery note is delivered, it appears in <strong>Delivery notes to invoice</strong>. From its delivery note, the invoice is created with one click. Invoices can be filtered by status (pending, overdue, paid or void).">Cuando un pedido con albarán está entregado, aparece en <strong>Albaranes por facturar</strong>. Desde su albarán se crea la factura con un clic. Las facturas se pueden filtrar por estado (pendiente, vencida, pagada o anulada).</p>
+
+              <figure class="figura">
+                <img src="assets/img/web-factura.svg" alt="Ficha de una factura con el cliente, los importes, lo cobrado y lo que falta por cobrar" data-es-alt="Ficha de una factura con el cliente, los importes, lo cobrado y lo que falta por cobrar" data-en-alt="Invoice details with the customer, the amounts, what has been paid and what is still pending">
+                <figcaption>
+                  <span class="solo-es">Figura 15. Ficha de una factura</span>
+                  <span class="solo-en">Figure 15. Invoice details</span>
+                </figcaption>
+              </figure>
+
+              <ul>
+                <li data-es-html="<strong>Descargar el PDF:</strong> la factura con los datos de amaSón y del cliente. Si falta algún dato obligatorio o los importes no cuadran, la web te dice qué hay que arreglar." data-en-html="<strong>Download the PDF:</strong> the invoice with amaSón's and the customer's details. If a required detail is missing or the amounts do not add up, the website tells you what to fix."><strong>Descargar el PDF:</strong> la factura con los datos de amaSón y del cliente. Si falta algún dato obligatorio o los importes no cuadran, la web te dice qué hay que arreglar.</li>
+                <li data-es-html="<strong>Registrar un pago:</strong> lo cobrado en la oficina (efectivo, transferencia o datáfono). Cuando se cobra todo, la factura pasa a <strong>pagada</strong>." data-en-html="<strong>Record a payment:</strong> money received at the office (cash, bank transfer or card terminal). Once everything is paid, the invoice becomes <strong>paid</strong>."><strong>Registrar un pago:</strong> lo cobrado en la oficina (efectivo, transferencia o datáfono). Cuando se cobra todo, la factura pasa a pagada.</li>
+                <li data-es-html="<strong>Anular:</strong> solo facturas sin cobrar. Una pagada no se anula: el dinero se devuelve con un reembolso." data-en-html="<strong>Void:</strong> only unpaid invoices. A paid invoice cannot be voided: the money is returned with a refund."><strong>Anular:</strong> solo facturas sin cobrar. Una pagada no se anula: el dinero se devuelve con un reembolso.</li>
+                <li data-es-html="<strong>Factura manual:</strong> para cobrar algo que no se ha pedido en la tienda. Busca al cliente y escribe los conceptos (el buscador propone productos, envíos y conceptos ya facturados)." data-en-html="<strong>Manual invoice:</strong> to charge for something that was not ordered in the shop. Search for the customer and enter the items (the search suggests products, parcels and items already invoiced)."><strong>Factura manual:</strong> para cobrar algo que no se ha pedido en la tienda. Busca al cliente y escribe los conceptos (el buscador propone productos, envíos y conceptos ya facturados).</li>
+              </ul>
+            </section>
+
+            <section class="subseccion" id="pagos-comisiones">
+              <h3>
+                <span class="solo-es">9.8. Pagos y comisiones</span>
+                <span class="solo-en">9.8. Payments and commissions</span>
+              </h3>
+              <p data-es-html="<strong>Pagos</strong> reúne todos los cobros: de la tienda, de facturas y de devoluciones. Lo que se cobra en mano se marca aquí como cobrado. <strong>Comisiones</strong> muestra lo que se debe a cada punto de recogida por sus entregas y devoluciones, y permite marcarlas como pagadas." data-en-html="<strong>Payments</strong> gathers every payment: from the shop, from invoices and from refunds. Payments received in person are marked as paid here. <strong>Commissions</strong> shows what is owed to each pickup point for its deliveries and returns, and lets you mark them as paid."><strong>Pagos</strong> reúne todos los cobros: de la tienda, de facturas y de devoluciones. Lo que se cobra en mano se marca aquí como cobrado. <strong>Comisiones</strong> muestra lo que se debe a cada punto de recogida por sus entregas y devoluciones, y permite marcarlas como pagadas.</p>
+            </section>
+
+            <section class="subseccion" id="informes">
+              <h3>
+                <span class="solo-es">9.9. Informes</span>
+                <span class="solo-en">9.9. Reports</span>
+              </h3>
+              <ol class="pasos">
+                <li data-es-html="Elige el tipo: <strong>Historial de pedidos</strong> (todos, también los cancelados) o <strong>Historial de ventas</strong> (lo vendido de cada producto)." data-en-html="Choose the type: <strong>Order history</strong> (all orders, including cancelled ones) or <strong>Sales history</strong> (what has been sold of each product).">Elige el tipo: <strong>Historial de pedidos</strong> (todos, también los cancelados) o <strong>Historial de ventas</strong> (lo vendido de cada producto).</li>
+                <li data-es="Elige las fechas: como mucho un año y sin días futuros." data-en="Choose the dates: one year at most and no future days.">Elige las fechas: como mucho un año y sin días futuros.</li>
+                <li data-es-html="Pulsa <strong>Generar y guardar</strong>. El informe queda guardado y se puede abrir o descargar en CSV (se abre bien en Excel)." data-en-html="Click <strong>Generate and save</strong>. The report is saved and can be opened or downloaded as CSV (it opens well in Excel).">Pulsa <strong>Generar y guardar</strong>. El informe queda guardado y se puede abrir o descargar en CSV (se abre bien en Excel).</li>
+              </ol>
+            </section>
+          </section>
+
+          <!-- ============================ 10 ============================ -->
+          <section class="capitulo" id="logistica" aria-labelledby="logistica-titulo">
+            <span class="capitulo__numero" data-es="Capítulo 10" data-en="Chapter 10">Capítulo 10</span>
+            <h2 id="logistica-titulo">
+              <span class="solo-es">Logística y administración</span>
+              <span class="solo-en">Logistics and administration</span>
+            </h2>
+
+            <section class="subseccion" id="mapa-logistica">
+              <h3>
+                <span class="solo-es">10.1. Mapa de logística</span>
+                <span class="solo-en">10.1. Logistics map</span>
+              </h3>
+              <p data-es="Muestra en el mapa las rutas del día, dónde está cada furgoneta y cuántos paquetes le quedan. Si una furgoneta se sale de su recorrido más de lo permitido, logística recibe una alerta. Desde aquí se puede dar salida a una ruta planificada y poner en marcha el simulador de furgonetas para las demostraciones." data-en="It shows the day's routes on the map, where each van is and how many parcels it has left. If a van strays from its route more than allowed, logistics receives an alert. From here you can start a planned route and launch the van simulator for demonstrations.">Muestra en el mapa las rutas del día, dónde está cada furgoneta y cuántos paquetes le quedan. Si una furgoneta se sale de su recorrido más de lo permitido, logística recibe una alerta. Desde aquí se puede dar salida a una ruta planificada y poner en marcha el simulador de furgonetas para las demostraciones.</p>
+
+              <figure class="figura">
+                <img src="assets/img/mapa.svg" alt="Mapa de logística con las rutas del día, las furgonetas y los paquetes pendientes" data-es-alt="Mapa de logística con las rutas del día, las furgonetas y los paquetes pendientes" data-en-alt="Logistics map with the day's routes, the vans and the pending parcels">
+                <figcaption>
+                  <span class="solo-es">Figura 16. Mapa de logística</span>
+                  <span class="solo-en">Figure 16. Logistics map</span>
+                </figcaption>
+              </figure>
+            </section>
+
+            <section class="subseccion" id="rutas-dia">
+              <h3>
+                <span class="solo-es">10.2. Rutas del día</span>
+                <span class="solo-en">10.2. Daily routes</span>
+              </h3>
+              <p data-es-html="Tiene tres pestañas: <strong>Rutas</strong>, <strong>Sin ruta</strong> y <strong>Repartidores y vehículos</strong>." data-en-html="It has three tabs: <strong>Routes</strong>, <strong>Without a route</strong> and <strong>Drivers and vehicles</strong>.">Tiene tres pestañas: <strong>Rutas</strong>, <strong>Sin ruta</strong> y <strong>Repartidores y vehículos</strong>.</p>
+              <ol class="pasos">
+                <li data-es-html="Elige el día y pulsa <strong>Proponer rutas</strong>: la web reparte lo que no tiene ruta entre los repartidores y vehículos libres, por zonas y sin pasar de la carga de cada vehículo." data-en-html="Choose the day and click <strong>Propose routes</strong>: the website spreads the parcels without a route among the free drivers and vehicles, by area and without exceeding each vehicle's capacity.">Elige el día y pulsa <strong>Proponer rutas</strong>: la web reparte lo que no tiene ruta entre los repartidores y vehículos libres, por zonas y sin pasar de la carga de cada vehículo.</li>
+                <li data-es="Revisa cada ruta: puedes cambiar el repartidor o el vehículo, quitar paradas o añadir las que quedaron sin ruta." data-en="Check each route: you can change the driver or the vehicle, remove stops or add the ones left without a route.">Revisa cada ruta: puedes cambiar el repartidor o el vehículo, quitar paradas o añadir las que quedaron sin ruta.</li>
+                <li data-es-html="Pulsa <strong>Dar por revisada</strong>. El repartidor no puede salir con una ruta sin revisar." data-en-html="Click <strong>Mark as reviewed</strong>. A driver cannot set off with a route that has not been reviewed.">Pulsa <strong>Dar por revisada</strong>. El repartidor no puede salir con una ruta sin revisar.</li>
+              </ol>
+              <ul>
+                <li data-es-html="<strong>Sin ruta</strong> muestra qué hay que hacer con cada paquete: entregar, recoger una devolución o pasar a recogerlo antes (con su fecha y franja), y los que trae el cliente al almacén." data-en-html="<strong>Without a route</strong> shows what has to be done with each parcel: deliver it, collect a return or collect it first (with its date and time slot), and the ones the customer brings to the warehouse."><strong>Sin ruta</strong> muestra qué hay que hacer con cada paquete: entregar, recoger una devolución o pasar a recogerlo antes (con su fecha y franja), y los que trae el cliente al almacén.</li>
+                <li data-es-html="En <strong>Repartidores y vehículos</strong> se cambia la disponibilidad de los repartidores (disponible, baja o vacaciones) y se mete o se saca un vehículo del taller." data-en-html="In <strong>Drivers and vehicles</strong> you change the drivers' availability (available, on leave or on holiday) and put a vehicle into or take it out of the workshop.">En <strong>Repartidores y vehículos</strong> se cambia la disponibilidad de los repartidores (disponible, baja o vacaciones) y se mete o se saca un vehículo del taller.</li>
+              </ul>
+            </section>
+
+            <section class="subseccion" id="pruebas-entrega">
+              <h3>
+                <span class="solo-es">10.3. Pruebas de entrega y altas de puntos</span>
+                <span class="solo-en">10.3. Proof of delivery and pickup point sign-ups</span>
+              </h3>
+              <p data-es-html="<strong>Pruebas de entrega</strong> busca un paquete por su número y muestra quién lo recogió, cuándo, dónde, su DNI, su firma y todos sus cambios de estado. <strong>Altas de puntos de recogida</strong> lista las solicitudes de los puntos: al aprobar uno se indica su comisión y queda activo en el mapa." data-en-html="<strong>Proof of delivery</strong> looks up a parcel by its number and shows who collected it, when, where, their ID number, their signature and all its status changes. <strong>Pickup point sign-ups</strong> lists the applications from pickup points: when you approve one you set its commission and it becomes active on the map."><strong>Pruebas de entrega</strong> busca un paquete por su número y muestra quién lo recogió, cuándo, dónde, su DNI, su firma y todos sus cambios de estado. <strong>Altas de puntos de recogida</strong> lista las solicitudes de los puntos: al aprobar uno se indica su comisión y queda activo en el mapa.</p>
+            </section>
+
+            <section class="subseccion" id="trabajadores">
+              <h3>
+                <span class="solo-es">10.4. Trabajadores y permisos</span>
+                <span class="solo-en">10.4. Staff and permissions</span>
+              </h3>
+              <ol class="pasos">
+                <li data-es-html="En <strong>Trabajadores</strong>, abre <strong>Dar de alta a un trabajador</strong>." data-en-html="In <strong>Staff</strong>, open <strong>Add a staff member</strong>.">En <strong>Trabajadores</strong>, abre <strong>Dar de alta a un trabajador</strong>.</li>
+                <li data-es-html="Escribe su nombre, su cuenta (será nombre@amason.com), su rol y una contraseña provisional. Deja marcada la opción de copiar los permisos de su rol." data-en-html="Enter their name, their account (it will be name@amason.com), their role and a temporary password. Leave the option to copy their role's permissions ticked.">Escribe su nombre, su cuenta (será nombre@amason.com), su rol y una contraseña provisional. Deja marcada la opción de copiar los permisos de su rol.</li>
+                <li data-es-html="Pulsa <strong>Dar de alta</strong>. Al entrar por primera vez tendrá que cambiar la contraseña." data-en-html="Click <strong>Add staff member</strong>. The first time they sign in they will have to change the password.">Pulsa <strong>Dar de alta</strong>. Al entrar por primera vez tendrá que cambiar la contraseña.</li>
+              </ol>
+              <p data-es-html="En la ficha de cada trabajador puedes ajustar sus permisos uno a uno, copiar la plantilla de su rol, ponerle una contraseña provisional, desbloquear su cuenta o desactivarla. <strong>Nadie puede cambiar sus propios permisos.</strong>" data-en-html="On each staff member's page you can adjust their permissions one by one, copy their role's template, give them a temporary password, unlock their account or deactivate it. <strong>Nobody can change their own permissions.</strong>">En la ficha de cada trabajador puedes ajustar sus permisos uno a uno, copiar la plantilla de su rol, ponerle una contraseña provisional, desbloquear su cuenta o desactivarla. Nadie puede cambiar sus propios permisos.</p>
+            </section>
+
+            <section class="subseccion" id="solicitudes">
+              <h3>
+                <span class="solo-es">10.5. Solicitudes</span>
+                <span class="solo-en">10.5. Requests</span>
+              </h3>
+              <p data-es-html="Aquí llegan los mensajes de repartidores, puntos y empresas (incidencias, cambios de datos, presupuestos). Márcalos <strong>en curso</strong> mientras los atiendes y escribe la respuesta: quien la envió recibe un aviso." data-en-html="Messages from drivers, pickup points and companies (incidents, changes of details, quotes) arrive here. Mark them <strong>in progress</strong> while you handle them and write the reply: the sender gets a notification.">Aquí llegan los mensajes de repartidores, puntos y empresas (incidencias, cambios de datos, presupuestos). Márcalos en curso mientras los atiendes y escribe la respuesta: quien la envió recibe un aviso.</p>
+            </section>
+
+            <section class="subseccion" id="lista-confianza">
+              <h3>
+                <span class="solo-es">10.6. Lista de confianza</span>
+                <span class="solo-en">10.6. Trusted list</span>
+              </h3>
+              <p data-es="Son las direcciones de correo de fuera de la empresa con las que se puede escribir. Lo que llega de un correo pendiente se queda retenido hasta que se aprueba. Al aprobar un contacto se le puede dar de alta a la vez como cliente o como trabajador con un rol." data-en="These are the email addresses outside the company you are allowed to write to. Anything that arrives from a pending address is held until it is approved. When you approve a contact you can also add them as a customer or as a member of staff with a role.">Son las direcciones de correo de fuera de la empresa con las que se puede escribir. Lo que llega de un correo pendiente se queda retenido hasta que se aprueba. Al aprobar un contacto se le puede dar de alta a la vez como cliente o como trabajador con un rol.</p>
+            </section>
+
+            <section class="subseccion" id="ajustes">
+              <h3>
+                <span class="solo-es">10.7. Ajustes y caja negra</span>
+                <span class="solo-en">10.7. Settings and audit log</span>
+              </h3>
+              <ul>
+                <li data-es-html="<strong>Ajustes:</strong> las tarifas de envío (peso máximo y precio de cada tamaño) y los valores generales de la aplicación, como los costes de envío, el IVA, los días de entrega, la hora de salida del reparto o el coste de la recogida a domicilio. Cada valor se comprueba según su tipo." data-en-html="<strong>Settings:</strong> the shipping rates (maximum weight and price of each size) and the general values of the application, such as delivery costs, VAT, delivery days, the time deliveries set off or the cost of a home collection. Each value is checked according to its type."><strong>Ajustes:</strong> las tarifas de envío (peso máximo y precio de cada tamaño) y los valores generales de la aplicación, como los costes de envío, el IVA, los días de entrega, la hora de salida del reparto o el coste de la recogida a domicilio. Cada valor se comprueba según su tipo.</li>
+                <li data-es-html="<strong>Caja negra:</strong> el registro de todo lo que se hace en la aplicación, con fecha, usuario, acción y resultado. Se puede filtrar por fechas, resultado y tabla, pero nadie puede cambiarlo ni borrarlo." data-en-html="<strong>Audit log:</strong> the record of everything done in the application, with date, user, action and result. It can be filtered by dates, result and table, but nobody can change or delete it."><strong>Caja negra:</strong> el registro de todo lo que se hace en la aplicación, con fecha, usuario, acción y resultado. Se puede filtrar por fechas, resultado y tabla, pero nadie puede cambiarlo ni borrarlo.</li>
+              </ul>
+            </section>
+
+            <section class="subseccion" id="archivos">
+              <h3>
+                <span class="solo-es">10.8. Archivos</span>
+                <span class="solo-en">10.8. Files</span>
+              </h3>
+              <p data-es="El icono de carpeta abre los archivos de tu departamento, organizados en carpetas como en una unidad compartida. Dirección y quien tiene el permiso total ven los de todos los departamentos." data-en="The folder icon opens your department's files, organised in folders like a shared drive. Management and anyone with full permission can see every department's files.">El icono de carpeta abre los archivos de tu departamento, organizados en carpetas como en una unidad compartida. Dirección y quien tiene el permiso total ven los de todos los departamentos.</p>
+              <ul>
+                <li data-es-html="<strong>Subir:</strong> elige o arrastra varios archivos a la vez, cada uno con su nombre y su tipo. Valen PDF, documentos de Office u OpenOffice, texto, CSV, imágenes y ZIP de hasta 10 MB. Se comprueba que el contenido sea lo que dice su extensión." data-en-html="<strong>Upload:</strong> choose or drag several files at once, each with its name and type. PDF, Office or OpenOffice documents, text, CSV, images and ZIP files of up to 10 MB are allowed. The content is checked to match its extension."><strong>Subir:</strong> elige o arrastra varios archivos a la vez, cada uno con su nombre y su tipo. Valen PDF, documentos de Office u OpenOffice, texto, CSV, imágenes y ZIP de hasta 10 MB. Se comprueba que el contenido sea lo que dice su extensión.</li>
+                <li data-es-html="<strong>Versiones:</strong> subir un fichero nuevo a un documento crea una versión; el historial guarda las anteriores." data-en-html="<strong>Versions:</strong> uploading a new file to a document creates a version; the history keeps the previous ones."><strong>Versiones:</strong> subir un fichero nuevo a un documento crea una versión; el historial guarda las anteriores.</li>
+                <li data-es-html="<strong>Carpetas:</strong> crear, renombrar, mover documentos y borrar carpetas vacías." data-en-html="<strong>Folders:</strong> create, rename, move documents and delete empty folders."><strong>Carpetas:</strong> crear, renombrar, mover documentos y borrar carpetas vacías.</li>
+              </ul>
+            </section>
+
+            <section class="subseccion" id="correo">
+              <h3>
+                <span class="solo-es">10.9. Correo</span>
+                <span class="solo-en">10.9. Email</span>
+              </h3>
+              <p data-es-html="El correo de la empresa está dentro de la web, con sus carpetas <strong>Entrada</strong>, <strong>Enviados</strong>, <strong>Borradores</strong>, <strong>Archivados</strong> y <strong>Papelera</strong>." data-en-html="The company email is built into the website, with its <strong>Inbox</strong>, <strong>Sent</strong>, <strong>Drafts</strong>, <strong>Archived</strong> and <strong>Bin</strong> folders.">El correo de la empresa está dentro de la web, con sus carpetas <strong>Entrada</strong>, <strong>Enviados</strong>, <strong>Borradores</strong>, <strong>Archivados</strong> y <strong>Papelera</strong>.</p>
+              <ul>
+                <li data-es-html="<strong>A compañeros:</strong> escribe su nombre o su cuenta @amason.com." data-en-html="<strong>To colleagues:</strong> type their name or their @amason.com account."><strong>A compañeros:</strong> escribe su nombre o su cuenta @amason.com.</li>
+                <li data-es-html="<strong>A personas de fuera:</strong> solo a contactos aprobados de la lista de confianza. Si necesitas uno nuevo, pídelo desde <strong>Pedir un contacto</strong> explicando por qué. Antes de enviar fuera, la web te recuerda a quién y qué adjuntos salen." data-en-html="<strong>To people outside the company:</strong> only to approved contacts on the trusted list. If you need a new one, request it from <strong>Request a contact</strong> explaining why. Before sending outside, the website reminds you who it goes to and which attachments are included."><strong>A personas de fuera:</strong> solo a contactos aprobados de la lista de confianza. Si necesitas uno nuevo, pídelo desde <strong>Pedir un contacto</strong> explicando por qué. Antes de enviar fuera, la web te recuerda a quién y qué adjuntos salen.</li>
+                <li data-es-html="<strong>Adjuntos:</strong> hasta 10 MB cada uno y 20 MB por correo. No se pueden enviar programas." data-en-html="<strong>Attachments:</strong> up to 10 MB each and 20 MB per email. Programs cannot be sent."><strong>Adjuntos:</strong> hasta 10 MB cada uno y 20 MB por correo. No se pueden enviar programas.</li>
+              </ul>
+            </section>
+          </section>
+
+          <!-- ============================ 11 ============================ -->
+          <section class="capitulo" id="app-administrador" aria-labelledby="app-administrador-titulo">
+            <span class="capitulo__numero" data-es="Capítulo 11" data-en="Chapter 11">Capítulo 11</span>
+            <h2 id="app-administrador-titulo">
+              <span class="solo-es">App del administrador de reparto</span>
+              <span class="solo-en">Delivery manager app</span>
+            </h2>
+
+            <p data-es="Quien gestiona el reparto puede seguirlo desde el móvil. Al entrar con una cuenta de administrador, la app muestra otra barra con cinco pestañas." data-en="Whoever manages deliveries can follow them from the phone. When signing in with a manager account, the app shows a different tab bar with five tabs.">Quien gestiona el reparto puede seguirlo desde el móvil. Al entrar con una cuenta de administrador, la app muestra otra barra con cinco pestañas.</p>
+
+            <div class="tabla-scroll">
+              <table class="tabla">
+                <caption data-es="Pestañas de la app del administrador de reparto" data-en="Tabs in the delivery manager app">Pestañas de la app del administrador de reparto</caption>
+                <thead>
+                  <tr>
+                    <th scope="col" data-es="Pestaña" data-en="Tab">Pestaña</th>
+                    <th scope="col" data-es="Para qué sirve" data-en="What it is for">Para qué sirve</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td data-es="Rutas" data-en="Routes">Rutas</td>
+                    <td data-es="Mapa con todas las rutas del día elegido, las furgonetas en directo, las que se han desviado y las entregas hechas. Pulsa una ruta para acercarla o una entrega para ver sus datos." data-en="Map with all the routes of the chosen day, the vans live, those that have strayed and the deliveries made. Tap a route to zoom in on it or a delivery to see its details.">Mapa con todas las rutas del día elegido, las furgonetas en directo, las que se han desviado y las entregas hechas. Pulsa una ruta para acercarla o una entrega para ver sus datos.</td>
+                  </tr>
+                  <tr>
+                    <td data-es="Repartidores" data-en="Drivers">Repartidores</td>
+                    <td data-es="Tu equipo: activos, con ruta y de baja. Nuevo da de alta a un repartidor con su correo y su contraseña; también se puede reactivar a uno de baja." data-en="Your team: active, with a route and on leave. New adds a driver with their email and password; a driver on leave can also be reactivated.">Tu equipo: activos, con ruta y de baja. Nuevo da de alta a un repartidor con su correo y su contraseña; también se puede reactivar a uno de baja.</td>
+                  </tr>
+                  <tr>
+                    <td data-es="Pedidos" data-en="Orders">Pedidos</td>
+                    <td data-es="Todos los pedidos, filtrados por estado y con buscador. Escanear abre el pedido de un paquete al leer su etiqueta." data-en="All orders, filtered by status and with a search. Scan opens a parcel's order by reading its label.">Todos los pedidos, filtrados por estado y con buscador. Escanear abre el pedido de un paquete al leer su etiqueta.</td>
+                  </tr>
+                  <tr>
+                    <td data-es="Puntos" data-en="Points">Puntos</td>
+                    <td data-es="Los puntos de recogida. Nuevo da de alta un punto con su dirección, horario y el acceso a la app." data-en="The pickup points. New adds a point with its address, opening hours and access to the app.">Los puntos de recogida. Nuevo da de alta un punto con su dirección, horario y el acceso a la app.</td>
+                  </tr>
+                  <tr>
+                    <td data-es="Mi cuenta" data-en="My account">Mi cuenta</td>
+                    <td data-es="Tus datos, tus permisos, el aspecto del mapa y Cerrar sesión." data-en="Your details, your permissions, the map appearance and Sign out.">Tus datos, tus permisos, el aspecto del mapa y Cerrar sesión.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- ============================ 12 ============================ -->
+          <section class="capitulo" id="preguntas-frecuentes" aria-labelledby="preguntas-titulo">
+            <span class="capitulo__numero" data-es="Capítulo 12" data-en="Chapter 12">Capítulo 12</span>
+            <h2 id="preguntas-titulo">
+              <span class="solo-es">Preguntas frecuentes</span>
+              <span class="solo-en">Frequently asked questions</span>
+            </h2>
+
+            <details class="detalle">
+              <summary data-es="No me llega el correo para recuperar la contraseña." data-en="I am not getting the email to reset my password.">No me llega el correo para recuperar la contraseña.</summary>
+              <p data-es="Revisa la carpeta de correo no deseado y comprueba que escribes el correo de tu cuenta. El enlace caduca a los 30 minutos: si ha pasado más tiempo, pide otro." data-en="Check your spam folder and make sure you are entering your account's email. The link expires after 30 minutes: if more time has passed, request another one.">Revisa la carpeta de correo no deseado y comprueba que escribes el correo de tu cuenta. El enlace caduca a los 30 minutos: si ha pasado más tiempo, pide otro.</p>
+            </details>
+
+            <details class="detalle">
+              <summary data-es="Mi cuenta está bloqueada." data-en="My account is locked.">Mi cuenta está bloqueada.</summary>
+              <p data-es="Se bloquea unos minutos tras varios intentos fallidos. Espera y vuelve a intentarlo. Si eres trabajador y sigue bloqueada, pide a la oficina que la desbloquee." data-en="It is locked for a few minutes after several failed attempts. Wait and try again. If you are a member of staff and it is still locked, ask the office to unlock it.">Se bloquea unos minutos tras varios intentos fallidos. Espera y vuelve a intentarlo. Si eres trabajador y sigue bloqueada, pide a la oficina que la desbloquee.</p>
+            </details>
+
+            <details class="detalle">
+              <summary data-es="El pago con tarjeta ha fallado." data-en="The card payment failed.">El pago con tarjeta ha fallado.</summary>
+              <p data-es-html="El pedido no se pierde. Entra en <strong>Mis pedidos</strong>, ábrelo y pulsa <strong>Pagar con tarjeta</strong> para volver a intentarlo." data-en-html="The order is not lost. Go to <strong>My orders</strong>, open it and click <strong>Pay by card</strong> to try again.">El pedido no se pierde. Entra en <strong>Mis pedidos</strong>, ábrelo y pulsa <strong>Pagar con tarjeta</strong> para volver a intentarlo.</p>
+            </details>
+
+            <details class="detalle">
+              <summary data-es="No encuentro el código para recoger mi paquete." data-en="I cannot find the code to collect my parcel.">No encuentro el código para recoger mi paquete.</summary>
+              <p data-es="Está en Mis pedidos, en el envío del pedido, y en el seguimiento cuando has iniciado sesión. Si el paquete lo ha contratado otra persona, pídeselo a ella." data-en="It is in My orders, in the order's delivery details, and in the tracking page when you are signed in. If someone else booked the parcel, ask them for it.">Está en Mis pedidos, en el envío del pedido, y en el seguimiento cuando has iniciado sesión. Si el paquete lo ha contratado otra persona, pídeselo a ella.</p>
+            </details>
+
+            <details class="detalle">
+              <summary data-es="No veo una sección del área de empleado." data-en="I cannot see a section of the staff area.">No veo una sección del área de empleado.</summary>
+              <p data-es="No tienes el permiso de esa sección. Pídelo a quien gestiona los trabajadores; al volver a entrar ya la verás." data-en="You do not have permission for that section. Ask whoever manages staff for it; you will see it the next time you sign in.">No tienes el permiso de esa sección. Pídelo a quien gestiona los trabajadores; al volver a entrar ya la verás.</p>
+            </details>
+
+            <details class="detalle">
+              <summary data-es="La app no encuentra mi ubicación." data-en="The app cannot find my location.">La app no encuentra mi ubicación.</summary>
+              <p data-es="Activa el GPS y da permiso de ubicación a amaSón en los ajustes del móvil. En interiores la señal tarda más en llegar." data-en="Turn on GPS and give amaSón location permission in the phone's settings. Indoors the signal takes longer to arrive.">Activa el GPS y da permiso de ubicación a amaSón en los ajustes del móvil. En interiores la señal tarda más en llegar.</p>
+            </details>
+
+            <details class="detalle">
+              <summary data-es="El escáner no lee el QR." data-en="The scanner does not read the QR code.">El escáner no lee el QR.</summary>
+              <p data-es="Acerca o aleja el móvil, enciende la linterna con Encender la linterna si hay poca luz o escribe el número de seguimiento a mano." data-en="Move the phone closer or further away, turn on the flashlight with Turn on the flashlight if the light is poor, or type the tracking number by hand.">Acerca o aleja el móvil, enciende la linterna con Encender la linterna si hay poca luz o escribe el número de seguimiento a mano.</p>
+            </details>
+          </section>
+
+          <!-- ============================ 13 ============================ -->
+          <section class="capitulo" id="glosario" aria-labelledby="glosario-titulo">
+            <span class="capitulo__numero" data-es="Capítulo 13" data-en="Chapter 13">Capítulo 13</span>
+            <h2 id="glosario-titulo">
+              <span class="solo-es">Glosario</span>
+              <span class="solo-en">Glossary</span>
+            </h2>
+
+            <section class="subseccion" id="estados-paquete">
+              <h3>
+                <span class="solo-es">13.1. Estados de un paquete</span>
+                <span class="solo-en">13.1. Parcel statuses</span>
+              </h3>
+              <div class="tabla-scroll">
+                <table class="tabla">
+                  <thead>
+                    <tr>
+                      <th scope="col" data-es="Estado" data-en="Status">Estado</th>
+                      <th scope="col" data-es="Qué significa" data-en="What it means">Qué significa</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><span class="estado estado--curso" data-es="En preparación" data-en="Being prepared">En preparación</span></td>
+                      <td data-es="Está en el almacén (o en el del vendedor o en casa de quien lo envía) y todavía no ha salido." data-en="It is at the warehouse (or at the seller's warehouse or the sender's home) and has not left yet.">Está en el almacén (o en el del vendedor o en casa de quien lo envía) y todavía no ha salido.</td>
+                    </tr>
+                    <tr>
+                      <td><span class="estado estado--curso" data-es="Enviado" data-en="Shipped">Enviado</span></td>
+                      <td data-es="Se ha cargado en la furgoneta." data-en="It has been loaded into the van.">Se ha cargado en la furgoneta.</td>
+                    </tr>
+                    <tr>
+                      <td><span class="estado estado--curso" data-es="En reparto" data-en="Out for delivery">En reparto</span></td>
+                      <td data-es="La furgoneta ha salido y va de camino." data-en="The van has set off and is on its way.">La furgoneta ha salido y va de camino.</td>
+                    </tr>
+                    <tr>
+                      <td><span class="estado" data-es="En el punto de recogida" data-en="At the pickup point">En el punto de recogida</span></td>
+                      <td data-es="Está esperando en el punto: el destinatario puede ir a por él." data-en="It is waiting at the point: the recipient can go and collect it.">Está esperando en el punto: el destinatario puede ir a por él.</td>
+                    </tr>
+                    <tr>
+                      <td><span class="estado estado--ok" data-es="Entregado" data-en="Delivered">Entregado</span></td>
+                      <td data-es="Lo ha recibido el destinatario, con su DNI y su firma." data-en="The recipient has received it, with their ID number and signature.">Lo ha recibido el destinatario, con su DNI y su firma.</td>
+                    </tr>
+                    <tr>
+                      <td><span class="estado estado--aviso" data-es="Cancelado" data-en="Cancelled">Cancelado</span></td>
+                      <td data-es="El pedido se ha cancelado y no se entrega." data-en="The order has been cancelled and will not be delivered.">El pedido se ha cancelado y no se entrega.</td>
+                    </tr>
+                    <tr>
+                      <td><span class="estado estado--aviso" data-es="Devuelto" data-en="Returned">Devuelto</span></td>
+                      <td data-es="Ha vuelto al almacén por una devolución." data-en="It has gone back to the warehouse because of a return.">Ha vuelto al almacén por una devolución.</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <section class="subseccion" id="estados-pedido">
+              <h3>
+                <span class="solo-es">13.2. Estados de un pedido</span>
+                <span class="solo-en">13.2. Order statuses</span>
+              </h3>
+              <div class="tabla-scroll">
+                <table class="tabla">
+                  <thead>
+                    <tr>
+                      <th scope="col" data-es="Estado" data-en="Status">Estado</th>
+                      <th scope="col" data-es="Qué significa" data-en="What it means">Qué significa</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><span class="estado" data-es="Pendiente" data-en="Pending">Pendiente</span></td>
+                      <td data-es="Hecho, a falta de que la oficina lo revise (o de pagarse, si es un envío contratado)." data-en="Placed, waiting for the office to review it (or to be paid, if it is a booked parcel).">Hecho, a falta de que la oficina lo revise (o de pagarse, si es un envío contratado).</td>
+                    </tr>
+                    <tr>
+                      <td><span class="estado estado--curso" data-es="En curso" data-en="In progress">En curso</span></td>
+                      <td data-es="Confirmado: se está preparando o ya está en camino." data-en="Confirmed: it is being prepared or is already on its way.">Confirmado: se está preparando o ya está en camino.</td>
+                    </tr>
+                    <tr>
+                      <td><span class="estado estado--ok" data-es="Entregado" data-en="Delivered">Entregado</span></td>
+                      <td data-es="Todos sus paquetes se han entregado." data-en="All its parcels have been delivered.">Todos sus paquetes se han entregado.</td>
+                    </tr>
+                    <tr>
+                      <td><span class="estado estado--aviso" data-es="Cancelado" data-en="Cancelled">Cancelado</span></td>
+                      <td data-es="Lo ha cancelado el cliente o la oficina." data-en="Cancelled by the customer or by the office.">Lo ha cancelado el cliente o la oficina.</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <section class="subseccion" id="otros-terminos">
+              <h3>
+                <span class="solo-es">13.3. Otros términos</span>
+                <span class="solo-en">13.3. Other terms</span>
+              </h3>
+              <div class="tabla-scroll">
+                <table class="tabla">
+                  <thead>
+                    <tr>
+                      <th scope="col" data-es="Término" data-en="Term">Término</th>
+                      <th scope="col" data-es="Significado" data-en="Meaning">Significado</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td data-es="Albarán" data-en="Delivery note">Albarán</td>
+                      <td data-es="Documento con lo que se ha enviado de un pedido. Es el paso previo a la factura." data-en="Document listing what was shipped for an order. It is the step before the invoice.">Documento con lo que se ha enviado de un pedido. Es el paso previo a la factura.</td>
+                    </tr>
+                    <tr>
+                      <td data-es="Código de recogida" data-en="Collection code">Código de recogida</td>
+                      <td data-es="Las 4 cifras que pide el repartidor o el punto para entregar un paquete." data-en="The 4 digits the driver or the pickup point asks for to hand over a parcel.">Las 4 cifras que pide el repartidor o el punto para entregar un paquete.</td>
+                    </tr>
+                    <tr>
+                      <td data-es="Código QR" data-en="QR code">Código QR</td>
+                      <td data-es="La etiqueta del paquete. Se escanea en cada paso, de la carga a la entrega y la devolución." data-en="The parcel label. It is scanned at every step, from loading to delivery and returns.">La etiqueta del paquete. Se escanea en cada paso, de la carga a la entrega y la devolución.</td>
+                    </tr>
+                    <tr>
+                      <td data-es="Cobro acumulado" data-en="Monthly billing">Cobro acumulado</td>
+                      <td data-es="Modalidad de pago en la que las facturas pendientes se cobran juntas un día fijo del mes." data-en="Payment terms in which pending invoices are charged together on a fixed day of the month.">Modalidad de pago en la que las facturas pendientes se cobran juntas un día fijo del mes.</td>
+                    </tr>
+                    <tr>
+                      <td data-es="Lista de confianza" data-en="Trusted list">Lista de confianza</td>
+                      <td data-es="Contactos de fuera de la empresa con los que se puede intercambiar correo." data-en="Contacts outside the company with whom email can be exchanged.">Contactos de fuera de la empresa con los que se puede intercambiar correo.</td>
+                    </tr>
+                    <tr>
+                      <td data-es="Número de seguimiento" data-en="Tracking number">Número de seguimiento</td>
+                      <td data-es="El identificador de un envío, con la forma AMS seguido de 9 cifras." data-en="The identifier of a parcel: AMS followed by 9 digits.">El identificador de un envío, con la forma AMS seguido de 9 cifras.</td>
+                    </tr>
+                    <tr>
+                      <td data-es="Punto de recogida" data-en="Pickup point">Punto de recogida</td>
+                      <td data-es="Tienda o kiosco colaborador que guarda los paquetes hasta que el destinatario pasa a por ellos." data-en="Partner shop or kiosk that keeps parcels until the recipient comes to collect them.">Tienda o kiosco colaborador que guarda los paquetes hasta que el destinatario pasa a por ellos.</td>
+                    </tr>
+                    <tr>
+                      <td data-es="Vendedor" data-en="Seller">Vendedor</td>
+                      <td data-es="Empresa colaboradora aprobada para vender sus productos en la tienda de amaSón." data-en="Partner company approved to sell its products in the amaSón shop.">Empresa colaboradora aprobada para vender sus productos en la tienda de amaSón.</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </section>
+
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="pie">
+    <div class="contenedor">
+      <div class="pie__rejilla">
+        <div>
+          <a class="pie__marca" href="index.html">
+            <span class="marca__icono" aria-hidden="true">S</span>
+            <span>amaSón</span>
+          </a>
+          <p data-es="Paquetería y tienda. Manual de usuario de la web y de la aplicación móvil de reparto." data-en="Parcel delivery and shop. User manual for the website and the delivery mobile app.">Paquetería y tienda. Manual de usuario de la web y de la aplicación móvil de reparto.</p>
+        </div>
+
+        <div>
+          <h2 data-es="Manual" data-en="Manual">Manual</h2>
+          <ul class="pie__lista">
+            <li><a href="index.html" data-es="Inicio" data-en="Home">Inicio</a></li>
+            <li><a href="manual.html" data-es="Manual completo" data-en="Full manual">Manual completo</a></li>
+            <li><a href="#preguntas-frecuentes" data-es="Preguntas frecuentes" data-en="FAQ">Preguntas frecuentes</a></li>
+            <li><a href="#glosario" data-es="Glosario" data-en="Glossary">Glosario</a></li>
+          </ul>
+        </div>
+
+        <div>
+          <h2 data-es="Capítulos" data-en="Chapters">Capítulos</h2>
+          <ul class="pie__lista">
+            <li><a href="#clientes" data-es="Clientes" data-en="Customers">Clientes</a></li>
+            <li><a href="#empresas" data-es="Empresas colaboradoras" data-en="Partner companies">Empresas colaboradoras</a></li>
+            <li><a href="#repartidores" data-es="Repartidores" data-en="Drivers">Repartidores</a></li>
+            <li><a href="#area-empleado" data-es="Área de empleado" data-en="Staff area">Área de empleado</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="pie__base">
+        <span>© <span data-anio>2026</span> amaSón</span>
+        <span data-es="Proyecto intermodular · 2.º DAM · Versión 1.0" data-en="Intermodular project · 2nd year DAM · Version 1.0">Proyecto intermodular · 2.º DAM · Versión 1.0</span>
+      </div>
+    </div>
+  </footer>
+
+  <button class="volver-arriba" type="button" data-volver-arriba aria-label="Volver arriba" data-es-aria="Volver arriba" data-en-aria="Back to top" title="Volver arriba">
+    <span aria-hidden="true">↑</span>
+  </button>
+
+  <script src="assets/js/app.js" defer></script>
+</body>
+</html>

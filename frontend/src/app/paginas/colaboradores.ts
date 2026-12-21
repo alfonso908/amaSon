@@ -8,7 +8,7 @@ import { mensajeDeError } from '../core/errores';
 import { FacturasEmpresa, PuntoAlta } from '../core/modelos';
 import { SesionServicio } from '../core/sesion';
 import { T, t } from '../core/textos';
-import { iban, numero, obligatorio, revisar } from '../core/validar';
+import { codigoPostal, iban, maximo, numero, obligatorio, revisar, telefono } from '../core/validar';
 import { CampoError, Errores } from '../ui/error-campo';
 import { Aviso } from '../ui/aviso';
 import { Confirmacion } from '../ui/confirmacion';
@@ -180,7 +180,18 @@ export class EmpresaFacturas {
   }
 }
 
-/** Logística aprueba o rechaza las solicitudes de los puntos de recogida. La API comprueba el permiso de puntos. */
+/** Datos de un punto que logística puede corregir desde su ficha. */
+interface FichaPunto {
+  nombre: string;
+  telefono: string;
+  direccion: string;
+  ciudad: string;
+  codigoPostal: string;
+  horario: string;
+  comision: string;
+}
+
+/** Logística aprueba, rechaza y corrige los puntos de recogida. La API comprueba el permiso de puntos. */
 @Component({
   selector: 'app-alta-puntos',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -225,7 +236,49 @@ export class EmpresaFacturas {
                 <dt>{{ 'altas.mapa' | t }}</dt><dd>{{ (p.enMapa ? 'altas.mapa.si' : 'altas.mapa.no') | t }}</dd>
               }
             </dl>
-            @if (puedeEditar() && p.estado !== 'aprobada') {
+            @if (editando() === p.id) {
+              <form class="edicion" (ngSubmit)="guardar(p)" [attr.aria-label]="('admin.editar' | t) + ' ' + p.nombre">
+                <div class="campo campo--ancho">
+                  <label [for]="'nombre-' + p.id">{{ 'registro.nombre_comercio' | t }}</label>
+                  <input [id]="'nombre-' + p.id" name="nombre" [(ngModel)]="ficha.nombre" maxlength="150" autocomplete="organization" [campoError]="'nombre'" [errores]="errores" />
+                </div>
+                <div class="campo campo--ancho">
+                  <label [for]="'direccion-' + p.id">{{ 'altas.direccion' | t }}</label>
+                  <input [id]="'direccion-' + p.id" name="direccion" [(ngModel)]="ficha.direccion" maxlength="255" autocomplete="street-address" [campoError]="'direccion'" [errores]="errores" />
+                </div>
+                <div class="campo">
+                  <label [for]="'cp-' + p.id">{{ 'campo.codigo_postal' | t }}</label>
+                  <input [id]="'cp-' + p.id" name="codigoPostal" [(ngModel)]="ficha.codigoPostal" inputmode="numeric" maxlength="5" autocomplete="postal-code" [campoError]="'codigoPostal'" [errores]="errores" />
+                </div>
+                <div class="campo">
+                  <label [for]="'ciudad-' + p.id">{{ 'campo.ciudad' | t }}</label>
+                  <input [id]="'ciudad-' + p.id" name="ciudad" [(ngModel)]="ficha.ciudad" maxlength="100" autocomplete="address-level2" [campoError]="'ciudad'" [errores]="errores" />
+                </div>
+                <div class="campo">
+                  <label [for]="'telefono-' + p.id">{{ 'admin.campo.telefono' | t }}</label>
+                  <input [id]="'telefono-' + p.id" name="telefono" type="tel" [(ngModel)]="ficha.telefono" maxlength="20" autocomplete="tel" [campoError]="'telefono'" [errores]="errores" />
+                </div>
+                <div class="campo">
+                  <label [for]="'horario-' + p.id">{{ 'registro.horario' | t }}</label>
+                  <input [id]="'horario-' + p.id" name="horario" [(ngModel)]="ficha.horario" maxlength="100" [placeholder]="'registro.horario.ayuda' | t" [campoError]="'horario'" [errores]="errores" />
+                </div>
+                @if (p.estado === 'aprobada' && !p.propio) {
+                  <div class="campo">
+                    <label [for]="'comision-editar-' + p.id">{{ 'altas.comision' | t }} (%)</label>
+                    <input [id]="'comision-editar-' + p.id" name="comision" type="number" min="0" max="100" step="0.5" [(ngModel)]="ficha.comision" [campoError]="'comisionEditar'" [errores]="errores" />
+                  </div>
+                }
+                <div class="edicion__botones">
+                  <button type="submit" class="boton boton--oscuro" [disabled]="ocupado()">{{ 'admin.guardar' | t }}</button>
+                  <button type="button" class="boton" [disabled]="ocupado()" (click)="cancelarEdicion()">{{ 'oficina.documentos.cancelar' | t }}</button>
+                </div>
+              </form>
+            } @else if (puedeEditar()) {
+              <div class="acciones">
+                <button type="button" class="boton" [disabled]="ocupado()" (click)="editar(p)">{{ 'admin.editar' | t }}<span class="solo-lectores"> {{ p.nombre }}</span></button>
+              </div>
+            }
+            @if (puedeEditar() && p.estado !== 'aprobada' && editando() !== p.id) {
               <form class="acciones" (ngSubmit)="aprobar(p, comision.value)">
                 <div class="campo" [hidden]="p.propio">
                   <label [for]="'comision-' + p.id">{{ 'altas.comision' | t }} (%)</label>
@@ -257,6 +310,10 @@ export class EmpresaFacturas {
     .datos dd { margin: 0; }
     .acciones { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: end; }
     .acciones .campo { width: 9rem; }
+    .edicion { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 0.75rem; align-items: end; padding-top: 0.75rem; border-top: 1px solid var(--borde); }
+    .edicion input { width: 100%; }
+    .campo--ancho { grid-column: 1 / -1; }
+    .edicion__botones { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.75rem; }
   `,
 })
 export class AltaPuntos {
@@ -273,6 +330,8 @@ export class AltaPuntos {
   protected readonly errorAccion = signal<string | null>(null);
   protected readonly hecho = signal<string | null>(null);
   protected readonly puedeEditar = () => this.sesion.tienePermiso('puntos', 'editar');
+  protected readonly editando = signal<number | null>(null);
+  protected ficha: FichaPunto = { nombre: '', telefono: '', direccion: '', ciudad: '', codigoPostal: '', horario: '', comision: '' };
 
   constructor() {
     this.cargar();
@@ -303,6 +362,55 @@ export class AltaPuntos {
       confirmar: t('altas.aprobar'),
     });
     if (si) await this.accion(() => firstValueFrom(this.http.post<void>(`/api/logistica/puntos/${p.id}/aprobar`, { porcentajeComision: porcentaje })), t('altas.aprobado', { nombre: p.nombre }));
+  }
+
+  protected editar(p: PuntoAlta): void {
+    this.errores.limpiar();
+    this.ficha = {
+      nombre: p.nombre,
+      telefono: p.telefono ?? '',
+      direccion: p.direccion,
+      ciudad: p.ciudad,
+      codigoPostal: p.codigoPostal,
+      horario: p.horario ?? '',
+      comision: String(p.porcentajeComision ?? 0),
+    };
+    this.editando.set(p.id);
+  }
+
+  protected cancelarEdicion(): void {
+    this.errores.limpiar();
+    this.editando.set(null);
+  }
+
+  /** Guarda los cambios. Si la dirección nueva no se encuentra en el mapa, se guarda igual y se avisa. */
+  protected async guardar(p: PuntoAlta): Promise<void> {
+    const f = this.ficha;
+    const conComision = p.estado === 'aprobada' && !p.propio;
+    const bien = this.errores.comprobar({
+      nombre: revisar(f.nombre, obligatorio, maximo(150)),
+      direccion: revisar(f.direccion, obligatorio, maximo(255)),
+      codigoPostal: revisar(f.codigoPostal, obligatorio, codigoPostal),
+      ciudad: revisar(f.ciudad, obligatorio, maximo(100)),
+      telefono: revisar(f.telefono, obligatorio, telefono),
+      horario: revisar(f.horario, obligatorio, maximo(100)),
+      comisionEditar: conComision ? revisar(f.comision, obligatorio, numero({ min: 0, max: 100, decimales: 2 })) : null,
+    });
+    if (!bien) return;
+    const cuerpo = {
+      nombreComercial: f.nombre.trim(),
+      telefono: f.telefono.trim(),
+      direccion: f.direccion.trim(),
+      ciudad: f.ciudad.trim(),
+      codigoPostal: f.codigoPostal.trim(),
+      horario: f.horario.trim(),
+      porcentajeComision: conComision ? Number(f.comision) : null,
+    };
+    await this.accion(async () => {
+      const r = await firstValueFrom(this.http.put<{ enMapa: boolean }>(`/api/logistica/puntos/${p.id}`, cuerpo));
+      this.editando.set(null);
+      if (!r.enMapa) this.errorAccion.set(`${cuerpo.nombreComercial} · ${t('altas.mapa')}: ${t('altas.mapa.no')}`);
+    }, t('admin.guardado', { nombre: cuerpo.nombreComercial }));
   }
 
   protected async rechazar(p: PuntoAlta): Promise<void> {

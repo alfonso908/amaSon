@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="es" data-titulo-es="amaSón · Manual de usuario" data-titulo-en="amaSón · User manual">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Manual de usuario de amaSón: la web y la aplicación móvil de reparto. Guía de la tienda, los envíos, los puntos de recogida, los repartidores y el área de empleado.">
+  <title>amaSón · Manual de usuario</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230F3D2E'/%3E%3Ctext x='16' y='23' font-family='Arial' font-size='20' font-weight='bold' fill='white' text-anchor='middle'%3ES%3C/text%3E%3C/svg%3E">
+  <script>
+    try {
+      if (localStorage.getItem("amason-idioma") === "en") {
+        document.documentElement.lang = "en";
+      }
+    } catch (error) { /* sin almacenamiento */ }
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:ital,wght@0,400;0,500;0,700;0,900;1,400&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/estilos.css">
+</head>
+<body>
+  <a class="saltar-enlace" href="#contenido" data-es="Saltar al contenido" data-en="Skip to content">Saltar al contenido</a>
+
+  <header class="cabecera">
+    <div class="contenedor cabecera__fila">
+      <a class="marca" href="index.html">
+        <span class="marca__icono" aria-hidden="true">S</span>
+        <span class="marca__nombre">amaSón</span>
+      </a>
+
+      <button class="btn btn--normal menu-boton" type="button" data-menu-boton aria-expanded="false" aria-controls="menu-principal">
+        <span data-es="Menú" data-en="Menu">Menú</span>
+      </button>
+
+      <nav class="cabecera__menu" id="menu-principal" aria-label="Principal" data-es-aria="Principal" data-en-aria="Main">
+        <a class="cabecera__enlace" href="index.html" aria-current="page" data-es="Inicio" data-en="Home">Inicio</a>
+        <a class="cabecera__enlace" href="manual.html" data-es="Manual" data-en="Manual">Manual</a>
+        <a class="cabecera__enlace" href="manual.html#preguntas-frecuentes" data-es="Preguntas frecuentes" data-en="FAQ">Preguntas frecuentes</a>
+        <a class="cabecera__enlace" href="manual.html#glosario" data-es="Glosario" data-en="Glossary">Glosario</a>
+      </nav>
+
+      <div class="idioma" role="group" aria-label="Idioma" data-es-aria="Idioma" data-en-aria="Language">
+        <button class="idioma__boton" type="button" data-idioma="es" aria-pressed="true" aria-label="ES, español" data-es-aria="ES, español" data-en-aria="ES, Spanish" title="Español">ES</button>
+        <button class="idioma__boton" type="button" data-idioma="en" aria-pressed="false" aria-label="EN, English" data-es-aria="EN, inglés" data-en-aria="EN, English" title="English">EN</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="contenido">
+    <!-- Portada -->
+    <section class="hero">
+      <div class="contenedor hero__rejilla">
+        <div>
+          <span class="hero__etiqueta">
+            <span class="hero__punto" aria-hidden="true"></span>
+            <span data-es="Manual de usuario · Versión 1.0" data-en="User manual · Version 1.0">Manual de usuario · Versión 1.0</span>
+          </span>
+
+          <h1 data-es="Manual de usuario" data-en="User manual">Manual de usuario</h1>
+          <p class="hero__subtitulo" data-es="Web y aplicación móvil de reparto" data-en="Website and delivery mobile app">Web y aplicación móvil de reparto</p>
+          <div class="hero__regla" aria-hidden="true"></div>
+          <p data-es="Todo lo que necesitas para comprar, seguir tus envíos, trabajar en un punto de recogida, repartir o gestionar la oficina de amaSón." data-en="Everything you need to shop, track your parcels, work at a pickup point, deliver, or manage the amaSón office.">Todo lo que necesitas para comprar, seguir tus envíos, trabajar en un punto de recogida, repartir o gestionar la oficina de amaSón.</p>
+
+          <div class="hero__acciones">
+            <a class="btn btn--principal" href="manual.html">
+              <span data-es="Abrir el manual" data-en="Open the manual">Abrir el manual</span>
+              <span aria-hidden="true">→</span>
+            </a>
+            <a class="btn btn--normal" href="manual.html#preguntas-frecuentes" data-es="Ver preguntas frecuentes" data-en="See the FAQ">Ver preguntas frecuentes</a>
+          </div>
+
+          <div class="hero__meta">
+            <span data-es="Diciembre de 2026" data-en="December 2026">Diciembre de 2026</span>
+            <span data-es="Proyecto intermodular · 2.º DAM" data-en="Intermodular project · 2nd year DAM">Proyecto intermodular · 2.º DAM</span>
+            <span data-es="Disponible en ES y EN" data-en="Available in ES and EN">Disponible en ES y EN</span>
+          </div>
+        </div>
+
+        <div class="hero__portada">
+          <div class="portada-mini" aria-hidden="true">
+            <div class="portada-mini__marca">
+              <span class="portada-mini__icono">S</span>
+              <span>amaSón</span>
+            </div>
+            <p data-es="Paquetería y tienda" data-en="Parcel delivery and shop">Paquetería y tienda</p>
+            <div class="portada-mini__regla"></div>
+            <h2 data-es="Manual de usuario" data-en="User manual">Manual de usuario</h2>
+            <p data-es="Web y aplicación móvil de reparto" data-en="Website and delivery mobile app">Web y aplicación móvil de reparto</p>
+            <div class="portada-mini__pie">
+              <p data-es="Versión 1.0 · Diciembre de 2026" data-en="Version 1.0 · December 2026">Versión 1.0 · Diciembre de 2026</p>
+              <p data-es="Proyecto intermodular · 2.º DAM" data-en="Intermodular project · 2nd year DAM">Proyecto intermodular · 2.º DAM</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Qué encontrarás -->
+    <section class="seccion">
+      <div class="contenedor">
+        <div class="seccion__cabecera">
+          <div>
+            <h2 data-es="¿Qué encontrarás?" data-en="What will you find?">¿Qué encontrarás?</h2>
+            <p data-es="El manual está organizado por perfiles: cada persona ve lo que su tipo de cuenta le permite." data-en="The manual is organised by profile: each person sees what their account type allows.">El manual está organizado por perfiles: cada persona ve lo que su tipo de cuenta le permite.</p>
+          </div>
+          <a class="btn btn--normal" href="manual.html" data-es="Ver el índice completo" data-en="See the full contents">Ver el índice completo</a>
+        </div>
+
+        <div class="rejilla rejilla--3">
+          <article class="tarjeta">
+            <span class="tarjeta__icono" aria-hidden="true">01</span>
+            <h3 data-es="La web pública" data-en="The public website">La web pública</h3>
+            <p data-es="Consulta la tienda, sigue un envío y busca puntos de recogida. No hace falta cuenta." data-en="Browse the shop, track a parcel and find pickup points. No account needed.">Consulta la tienda, sigue un envío y busca puntos de recogida. No hace falta cuenta.</p>
+            <a class="tarjeta__enlace" href="manual.html#web-publica" data-es="Capítulo 3 →" data-en="Chapter 3 →">Capítulo 3 →</a>
+          </article>
+
+          <article class="tarjeta">
+            <span class="tarjeta__icono" aria-hidden="true">02</span>
+            <h3 data-es="Tu cuenta" data-en="Your account">Tu cuenta</h3>
+            <p data-es="Compra, paga, sigue tus pedidos, devuelve productos y contrata envíos como cliente o empresa." data-en="Shop, pay, track your orders, return products and book deliveries as a customer or a company.">Compra, paga, sigue tus pedidos, devuelve productos y contrata envíos como cliente o empresa.</p>
+            <a class="tarjeta__enlace" href="manual.html#clientes" data-es="Capítulos 4 y 5 →" data-en="Chapters 4 and 5 →">Capítulos 4 y 5 →</a>
+          </article>
+
+          <article class="tarjeta">
+            <span class="tarjeta__icono" aria-hidden="true">03</span>
+            <h3 data-es="Trabajo y oficina" data-en="Work and office">Trabajo y oficina</h3>
+            <p data-es="Los puntos de recogida, los repartidores y el personal de oficina tienen sus propios capítulos." data-en="Pickup points, drivers and office staff have their own chapters.">Los puntos de recogida, los repartidores y el personal de oficina tienen sus propios capítulos.</p>
+            <a class="tarjeta__enlace" href="manual.html#area-empleado" data-es="Capítulos 6 a 11 →" data-en="Chapters 6 to 11 →">Capítulos 6 a 11 →</a>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Perfiles -->
+    <section class="seccion seccion--clara">
+      <div class="contenedor">
+        <div class="seccion__cabecera">
+          <div>
+            <h2 data-es="Busca tu perfil" data-en="Find your profile">Busca tu perfil</h2>
+            <p data-es="Cada persona solo ve lo que su tipo de cuenta permite. Entra en el capítulo que te corresponde." data-en="Each person only sees what their account type allows. Jump to the chapter that matches you.">Cada persona solo ve lo que su tipo de cuenta permite. Entra en el capítulo que te corresponde.</p>
+          </div>
+        </div>
+
+        <div class="rejilla rejilla--3">
+          <a class="perfil" href="manual.html#quien-va-dirigido">
+            <strong data-es="Visitante" data-en="Visitor">Visitante</strong>
+            <span data-es="Consulta la tienda, sigue un envío y busca puntos de recogida." data-en="Browses the shop, tracks a parcel and finds pickup points.">Consulta la tienda, sigue un envío y busca puntos de recogida.</span>
+            <span class="perfil__capitulo" data-es="Capítulo 3 · Web sin cuenta" data-en="Chapter 3 · Website, no account">Capítulo 3 · Web sin cuenta</span>
+          </a>
+
+          <a class="perfil" href="manual.html#clientes">
+            <strong data-es="Cliente particular" data-en="Individual customer">Cliente particular</strong>
+            <span data-es="Compra, paga, sigue sus pedidos, devuelve y contrata envíos." data-en="Buys, pays, follows orders, returns items and books deliveries.">Compra, paga, sigue sus pedidos, devuelve y contrata envíos.</span>
+            <span class="perfil__capitulo" data-es="Capítulo 4 · Web" data-en="Chapter 4 · Website">Capítulo 4 · Web</span>
+          </a>
+
+          <a class="perfil" href="manual.html#empresas">
+            <strong data-es="Empresa colaboradora" data-en="Partner company">Empresa colaboradora</strong>
+            <span data-es="Ve sus envíos y facturas y, si lo pide, vende en la tienda." data-en="Sees its parcels and invoices and, on request, sells in the shop.">Ve sus envíos y facturas y, si lo pide, vende en la tienda.</span>
+            <span class="perfil__capitulo" data-es="Capítulo 5 · Web" data-en="Chapter 5 · Website">Capítulo 5 · Web</span>
+          </a>
+
+          <a class="perfil" href="manual.html#puntos-recogida">
+            <strong data-es="Punto de recogida" data-en="Pickup point">Punto de recogida</strong>
+            <span data-es="Guarda paquetes, los entrega y recibe devoluciones." data-en="Keeps parcels, hands them over and accepts returns.">Guarda paquetes, los entrega y recibe devoluciones.</span>
+            <span class="perfil__capitulo" data-es="Capítulo 6 · Web y app" data-en="Chapter 6 · Website and app">Capítulo 6 · Web y app</span>
+          </a>
+
+          <a class="perfil" href="manual.html#repartidores">
+            <strong data-es="Repartidor" data-en="Driver">Repartidor</strong>
+            <span data-es="Hace su ruta: carga, entrega, recoge y deja paquetes." data-en="Runs the route: loads, delivers, collects and drops parcels.">Hace su ruta: carga, entrega, recoge y deja paquetes.</span>
+            <span class="perfil__capitulo" data-es="Capítulo 7 · App y web" data-en="Chapter 7 · App and website">Capítulo 7 · App y web</span>
+          </a>
+
+          <a class="perfil" href="manual.html#area-empleado">
+            <strong data-es="Trabajador de oficina" data-en="Office staff">Trabajador de oficina</strong>
+            <span data-es="Gestiona pedidos, clientes, compras, facturación, logística y administración." data-en="Manages orders, customers, purchasing, billing, logistics and administration.">Gestiona pedidos, clientes, compras, facturación, logística y administración.</span>
+            <span class="perfil__capitulo" data-es="Capítulos 8 a 10 · Web" data-en="Chapters 8 to 10 · Website">Capítulos 8 a 10 · Web</span>
+          </a>
+
+          <a class="perfil" href="manual.html#app-administrador">
+            <strong data-es="Administrador de reparto" data-en="Delivery manager">Administrador de reparto</strong>
+            <span data-es="Sigue las rutas en directo y gestiona repartidores y puntos desde el móvil." data-en="Follows routes live and manages drivers and points from the phone.">Sigue las rutas en directo y gestiona repartidores y puntos desde el móvil.</span>
+            <span class="perfil__capitulo" data-es="Capítulo 11 · App" data-en="Chapter 11 · App">Capítulo 11 · App</span>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Antes de empezar -->
+    <section class="seccion">
+      <div class="contenedor">
+        <div class="rejilla rejilla--2">
+          <article class="tarjeta">
+            <h2 data-es="Qué necesitas" data-en="What you need">Qué necesitas</h2>
+            <ul>
+              <li data-es="Para la web: un navegador actual (Chrome, Edge, Firefox o Safari) en el ordenador, la tableta o el móvil. La web se adapta al tamaño de la pantalla." data-en="For the website: an up-to-date browser (Chrome, Edge, Firefox or Safari) on a computer, tablet or phone. The website adapts to the screen size.">Para la web: un navegador actual (Chrome, Edge, Firefox o Safari) en el ordenador, la tableta o el móvil. La web se adapta al tamaño de la pantalla.</li>
+              <li data-es="Para la app: un móvil Android 7.0 o posterior. La instala el responsable de reparto." data-en="For the app: an Android phone with Android 7.0 or later. The delivery manager installs it.">Para la app: un móvil Android 7.0 o posterior. La instala el responsable de reparto.</li>
+              <li data-es="Una cuenta, salvo para consultar la tienda y seguir un envío. Clientes, empresas y puntos se registran solos en la web; a trabajadores y repartidores les da de alta la oficina." data-en="An account, except to browse the shop and track a parcel. Customers, companies and pickup points sign up on the website; staff and drivers are added by the office.">Una cuenta, salvo para consultar la tienda y seguir un envío. Clientes, empresas y puntos se registran solos en la web; a trabajadores y repartidores les da de alta la oficina.</li>
+            </ul>
+          </article>
+
+          <article class="tarjeta">
+            <h2 data-es="Convenciones" data-en="Conventions">Convenciones</h2>
+            <ul>
+              <li data-es="Los nombres de botones, pestañas y menús van en negrita, tal como se ven en pantalla." data-en="Button, tab and menu names appear in bold, as they are shown on screen.">Los nombres de botones, pestañas y menús van en negrita, tal como se ven en pantalla.</li>
+              <li data-es="Los números de seguimiento tienen la forma AMS000000001." data-en="Tracking numbers look like AMS000000001.">Los números de seguimiento tienen la forma AMS000000001.</li>
+              <li data-es="Las capturas son de la versión de pruebas, con datos inventados. En tu pantalla los datos serán otros." data-en="Screenshots come from the test version, with made-up data. Your screen will show other data.">Las capturas son de la versión de pruebas, con datos inventados. En tu pantalla los datos serán otros.</li>
+            </ul>
+            <div class="aviso">
+              <span class="aviso__titulo" data-es="Nota" data-en="Note">Nota</span>
+              <p data-es="La web está en español y en inglés. Cambia el idioma con los botones ES y EN de la cabecera: se recuerda para la próxima vez." data-en="The website is in Spanish and English. Switch the language with the ES and EN buttons in the header: your choice is remembered next time.">La web está en español y en inglés. Cambia el idioma con los botones ES y EN de la cabecera: se recuerda para la próxima vez.</p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- CTA -->
+    <section class="seccion">
+      <div class="contenedor">
+        <div class="tarjeta" style="background: var(--verde-oscuro); border-color: var(--verde-oscuro); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px;">
+          <div>
+            <h2 style="color: var(--blanco); margin-bottom: 4px;" data-es="¿Listo para empezar?" data-en="Ready to start?">¿Listo para empezar?</h2>
+            <p style="color: #D8E3DC; margin-bottom: 0;" data-es="Abre el manual completo: 13 capítulos, del primer registro al área de empleado." data-en="Open the full manual: 13 chapters, from your first sign-up to the staff area.">Abre el manual completo: 13 capítulos, del primer registro al área de empleado.</p>
+          </div>
+          <a class="btn btn--principal" href="manual.html" data-es="Leer el manual" data-en="Read the manual">Leer el manual</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="pie">
+    <div class="contenedor">
+      <div class="pie__rejilla">
+        <div>
+          <a class="pie__marca" href="index.html">
+            <span class="marca__icono" aria-hidden="true">S</span>
+            <span>amaSón</span>
+          </a>
+          <p data-es="Paquetería y tienda. Manual de usuario de la web y de la aplicación móvil de reparto." data-en="Parcel delivery and shop. User manual for the website and the delivery mobile app.">Paquetería y tienda. Manual de usuario de la web y de la aplicación móvil de reparto.</p>
+        </div>
+
+        <div>
+          <h2 data-es="Manual" data-en="Manual">Manual</h2>
+          <ul class="pie__lista">
+            <li><a href="index.html" data-es="Inicio" data-en="Home">Inicio</a></li>
+            <li><a href="manual.html" data-es="Manual completo" data-en="Full manual">Manual completo</a></li>
+            <li><a href="manual.html#preguntas-frecuentes" data-es="Preguntas frecuentes" data-en="FAQ">Preguntas frecuentes</a></li>
+            <li><a href="manual.html#glosario" data-es="Glosario" data-en="Glossary">Glosario</a></li>
+          </ul>
+        </div>
+
+        <div>
+          <h2 data-es="Capítulos" data-en="Chapters">Capítulos</h2>
+          <ul class="pie__lista">
+            <li><a href="manual.html#clientes" data-es="Clientes" data-en="Customers">Clientes</a></li>
+            <li><a href="manual.html#empresas" data-es="Empresas colaboradoras" data-en="Partner companies">Empresas colaboradoras</a></li>
+            <li><a href="manual.html#repartidores" data-es="Repartidores" data-en="Drivers">Repartidores</a></li>
+            <li><a href="manual.html#area-empleado" data-es="Área de empleado" data-en="Staff area">Área de empleado</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="pie__base">
+        <span>© <span data-anio>2026</span> amaSón</span>
+        <span data-es="Proyecto intermodular · 2.º DAM · Versión 1.0" data-en="Intermodular project · 2nd year DAM · Version 1.0">Proyecto intermodular · 2.º DAM · Versión 1.0</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="assets/js/app.js" defer></script>
+</body>
+</html>

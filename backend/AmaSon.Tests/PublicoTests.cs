@@ -5,7 +5,10 @@ using AmaSon.Aplicacion.Comun;
 using AmaSon.Aplicacion.Publico;
 using AmaSon.Aplicacion.Registro;
 using AmaSon.Aplicacion.Seguimiento;
+using AmaSon.Infraestructura.Datos;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace AmaSon.Tests;
 
@@ -36,6 +39,47 @@ public class ValidacionesTests
 
 public class PublicoTests(ApiAmason api) : IClassFixture<ApiAmason>
 {
+    [FactBd]
+    public async Task El_cliente_corrige_sus_datos_y_su_direccion_principal()
+    {
+        using var ambito = api.Services.CreateScope();
+        var s = ambito.ServiceProvider;
+        var bd = s.GetRequiredService<AmasonContext>();
+        await using var transaccion = await bd.Database.BeginTransactionAsync();
+        var misDatos = s.GetRequiredService<ServicioMisDatos>();
+        const int Lucia = 11;
+
+        var antes = await misDatos.LeerAsync(Lucia);
+        Assert.Equal("particular", antes.Tipo);
+        Assert.Equal("12345678Z", antes.NifCif);
+        var sinApellidos = await Assert.ThrowsAsync<ExcepcionNegocio>(() =>
+            misDatos.GuardarAsync(Lucia, new PeticionMisDatos("Lucía", " ", null, "Calle Larios 3", "Málaga", "29005")));
+        Assert.Equal(400, sinApellidos.Estado);
+        await Assert.ThrowsAsync<ExcepcionNegocio>(() =>
+            misDatos.GuardarAsync(Lucia, new PeticionMisDatos("Lucía", "Fernández Gil", null, "Calle Larios 3", "Málaga", "999")));
+        await Assert.ThrowsAsync<ExcepcionNegocio>(() => misDatos.LeerAsync(3));   // Carlos es trabajador, no cliente
+
+        await misDatos.GuardarAsync(Lucia, new PeticionMisDatos("Lucía", "Fernández Gil", "600 999 888", "Calle Larios 3", "Málaga", "29005"));
+        bd.ChangeTracker.Clear();
+        var cliente = await bd.Cliente.AsNoTracking().Include(c => c.DireccionNavigation).Include(c => c.IdUsuarioNavigation).SingleAsync(c => c.IdUsuario == Lucia);
+        Assert.Equal("Lucía Fernández Gil", cliente.Nombre);
+        Assert.Equal("Calle Larios 3", cliente.Direccion);
+        Assert.Equal("29005", cliente.CodigoPostal);
+        Assert.Equal("600 999 888", cliente.IdUsuarioNavigation!.Telefono);
+        Assert.Contains(cliente.DireccionNavigation, d => d.Principal && d.Direccion1 == "Calle Larios 3" && d.Ciudad == "Málaga");
+    }
+
+    [FactBd]
+    public async Task Mis_datos_solo_con_sesion_y_solo_los_de_un_cliente()
+    {
+        Assert.Equal(HttpStatusCode.Unauthorized, (await api.CreateClient().GetAsync("/api/cuenta/datos")).StatusCode);
+        var carlos = await api.ClienteDeAsync("carlos");
+        Assert.Equal(HttpStatusCode.NotFound, (await carlos.GetAsync("/api/cuenta/datos")).StatusCode);
+        var david = await api.ClienteDeAsync("david.romero@hotmail.com");
+        var datos = await david.GetFromJsonAsync<MisDatos>("/api/cuenta/datos");
+        Assert.Equal("23456789D", datos!.NifCif);
+    }
+
     [FactBd]
     public async Task Sin_sesion_solo_se_ve_la_ciudad()
     {

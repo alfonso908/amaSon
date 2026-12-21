@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450" font-family="Arial, Helvetica, sans-serif" role="img" aria-labelledby="t-form">
+  <title id="t-form">Formulario para crear una cuenta en amaSón</title>
+  <rect width="800" height="450" fill="#F3F6EF"/>
+  <rect x="20" y="20" width="760" height="410" rx="12" fill="#FFFFFF" stroke="#E2E8DE"/>
+  <line x1="20" y1="56" x2="780" y2="56" stroke="#E2E8DE"/>
+  <circle cx="40" cy="38" r="4" fill="#FF9A76"/>
+  <circle cx="54" cy="38" r="4" fill="#C8F04B"/>
+  <circle cx="68" cy="38" r="4" fill="#0F3D2E"/>
+  <rect x="90" y="30" width="300" height="16" rx="8" fill="#F3F6EF"/>
+
+  <rect x="40" y="68" width="22" height="22" rx="5" fill="#0F3D2E"/>
+  <text x="51" y="84" font-size="14" font-weight="bold" fill="#FFFFFF" text-anchor="middle">S</text>
+  <text x="70" y="85" font-size="16" font-weight="bold" fill="#0F3D2E">amaSón</text>
+  <g font-size="9" fill="#16241D">
+    <text x="230" y="83">Inicio</text>
+    <text x="266" y="83">Productos</text>
+    <text x="318" y="83">Seguimiento</text>
+    <text x="380" y="83">Puntos de recogida</text>
+    <text x="460" y="83">Contacto</text>
+    <text x="502" y="83">Sobre nosotros</text>
+  </g>
+  <rect x="600" y="72" width="46" height="16" rx="4" fill="#FFFFFF" stroke="#E2E8DE"/>
+  <text x="623" y="83" font-size="8" fill="#5A6B62" text-anchor="middle">Carrito</text>
+  <rect x="652" y="72" width="50" height="16" rx="4" fill="#FFFFFF" stroke="#E2E8DE"/>
+  <text x="677" y="83" font-size="8" fill="#5A6B62" text-anchor="middle">Mi cuenta</text>
+  <rect x="708" y="72" width="20" height="16" rx="4" fill="#C8F04B"/>
+  <text x="718" y="83" font-size="8" fill="#0F3D2E" text-anchor="middle">ES</text>
+  <rect x="730" y="72" width="20" height="16" rx="4" fill="#FFFFFF" stroke="#E2E8DE"/>
+  <text x="740" y="83" font-size="8" fill="#5A6B62" text-anchor="middle">EN</text>
+
+  <text x="400" y="118" font-size="18" font-weight="bold" fill="#0F3D2E" text-anchor="middle">Crear una cuenta</text>
+  <text x="400" y="134" font-size="8" fill="#5A6B62" text-anchor="middle">¿Qué tipo de cuenta necesitas?</text>
+
+  <rect x="196" y="144" width="128" height="44" rx="6" fill="#F3F6EF" stroke="#0F3D2E"/>
+  <circle cx="210" cy="158" r="5" fill="#0F3D2E"/>
+  <circle cx="210" cy="158" r="2" fill="#FFFFFF"/>
+  <text x="222" y="161" font-size="8" font-weight="bold" fill="#0F3D2E">Particular</text>
+  <text x="208" y="174" font-size="6" fill="#5A6B62">Compra en la tienda y</text>
+  <text x="208" y="182" font-size="6" fill="#5A6B62">sigue tus pedidos.</text>
+
+  <rect x="336" y="144" width="128" height="44" rx="6" fill="#FFFFFF" stroke="#E2E8DE"/>
+  <circle cx="350" cy="158" r="5" fill="#FFFFFF" stroke="#5A6B62"/>
+  <text x="362" y="161" font-size="8" font-weight="bold" fill="#16241D">Empresa</text>
+  <text x="348" y="174" font-size="6" fill="#5A6B62">Compra como empresa y</text>
+  <text x="348" y="182" font-size="6" fill="#5A6B62">consulta tus paquetes.</text>
+
+  <rect x="476" y="144" width="128" height="44" rx="6" fill="#FFFFFF" stroke="#E2E8DE"/>
+  <circle cx="490" cy="158" r="5" fill="#FFFFFF" stroke="#5A6B62"/>
+  <text x="502" y="161" font-size="8" font-weight="bold" fill="#16241D">Punto de recogida</text>
+  <text x="488" y="174" font-size="6" fill="#5A6B62">Tu tienda guarda paquetes</text>
+  <text x="488" y="182" font-size="6" fill="#5A6B62">y cobra comisión.</text>
+
+  <g font-size="7" fill="#5A6B62">
+    <text x="196" y="208">Nombre</text>
+    <text x="398" y="208">Apellidos</text>
+    <text x="196" y="240">DNI o NIE</text>
+    <text x="398" y="240">Teléfono (opcional)</text>
+    <text x="196" y="272">Correo</text>
+    <text x="196" y="304">Dirección</text>
+    <text x="196" y="316">Será tu dirección de envío principal.</text>
+    <text x="196" y="348">Ciudad</text>
+    <text x="398" y="348">Código postal</text>
+    <text x="572" y="348">Provincia (opcional)</text>
+  </g>
+  <g fill="#FFFFFF" stroke="#E2E8DE">
+    <rect x="196" y="212" width="192" height="20" rx="4"/>
+    <rect x="398" y="212" width="206" height="20" rx="4"/>
+    <rect x="196" y="244" width="192" height="20" rx="4"/>
+    <rect x="398" y="244" width="206" height="20" rx="4"/>
+    <rect x="196" y="276" width="408" height="20" rx="4"/>
+    <rect x="196" y="320" width="408" height="20" rx="4"/>
+    <rect x="196" y="352" width="192" height="20" rx="4"/>
+    <rect x="398" y="352" width="110" height="20" rx="4"/>
+    <rect x="572" y="352" width="132" height="20" rx="4"/>
+  </g>
+  <rect x="196" y="390" width="408" height="26" rx="4" fill="#C8F04B"/>
+  <text x="400" y="407" font-size="8" font-weight="bold" fill="#0F3D2E" text-anchor="middle">Crear cuenta</text>
+</svg>
