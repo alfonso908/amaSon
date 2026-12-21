@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450" font-family="Arial, Helvetica, sans-serif" role="img" aria-labelledby="t-mapa">
+  <title id="t-mapa">Mapa con la ruta de una furgoneta y la lista de rutas del día</title>
+  <rect width="800" height="450" fill="#F3F6EF"/>
+  <rect x="20" y="20" width="760" height="410" rx="12" fill="#FFFFFF" stroke="#E2E8DE"/>
+  <line x1="20" y1="56" x2="780" y2="56" stroke="#E2E8DE"/>
+  <circle cx="40" cy="38" r="4" fill="#FF9A76"/>
+  <circle cx="54" cy="38" r="4" fill="#C8F04B"/>
+  <circle cx="68" cy="38" r="4" fill="#0F3D2E"/>
+  <rect x="90" y="30" width="300" height="16" rx="8" fill="#F3F6EF"/>
+
+  <rect x="20" y="56" width="760" height="36" fill="#0F3D2E"/>
+  <rect x="40" y="64" width="18" height="18" rx="4" fill="#FFFFFF"/>
+  <text x="49" y="77" font-size="11" font-weight="bold" fill="#0F3D2E" text-anchor="middle">S</text>
+  <text x="64" y="78" font-size="13" font-weight="bold" fill="#FFFFFF">amaSón</text>
+  <g font-size="8" fill="#FFFFFF">
+    <text x="140" y="78">Inicio</text>
+    <text x="180" y="78">Ventas</text>
+    <text x="222" y="78">Compras</text>
+    <text x="270" y="78">Contabilidad</text>
+    <text x="338" y="78" font-weight="bold">Logística</text>
+    <text x="398" y="78">Administración</text>
+  </g>
+  <rect x="706" y="66" width="18" height="16" rx="4" fill="#C8F04B"/>
+  <text x="715" y="77" font-size="7" font-weight="bold" fill="#0F3D2E" text-anchor="middle">ES</text>
+  <rect x="728" y="66" width="18" height="16" rx="4" fill="#FFFFFF"/>
+  <text x="737" y="77" font-size="7" fill="#0F3D2E" text-anchor="middle">EN</text>
+
+  <rect x="20" y="92" width="160" height="338" fill="#FFFFFF"/>
+  <text x="40" y="116" font-size="9" font-weight="bold" fill="#0F3D2E">LOGÍSTICA</text>
+  <g font-size="8" fill="#5A6B62">
+    <rect x="32" y="126" width="136" height="20" rx="4" fill="#0F3D2E"/>
+    <text x="42" y="139" fill="#FFFFFF" font-weight="bold">Mapa de logística</text>
+    <text x="42" y="164">Rutas del día</text>
+    <text x="42" y="184">Pruebas de entrega</text>
+    <text x="42" y="204">Altas de puntos</text>
+  </g>
+
+  <text x="196" y="118" font-size="15" font-weight="bold" fill="#0F3D2E">Mapa de logística</text>
+  <text x="600" y="112" font-size="7" fill="#5A6B62">Día</text>
+  <rect x="620" y="104" width="94" height="20" rx="4" fill="#FFFFFF" stroke="#E2E8DE"/>
+  <text x="628" y="118" font-size="8" fill="#16241D">18/12/2026</text>
+
+  <rect x="196" y="130" width="520" height="240" rx="8" fill="#EFEBE1" stroke="#E2E8DE"/>
+  <g stroke="#FFFFFF" stroke-width="7" opacity=".9">
+    <path d="M220 330 L420 180 L680 210"/>
+    <path d="M260 150 L380 280 L660 330"/>
+    <path d="M210 240 L520 250"/>
+    <path d="M470 140 L470 360"/>
+  </g>
+  <g stroke="#E7DCC8" stroke-width="2">
+    <path d="M240 360 L450 210"/>
+    <path d="M300 140 L320 350"/>
+    <path d="M560 140 L540 360"/>
+  </g>
+  <path d="M248 300 C 320 250, 360 330, 430 280 S 520 210, 596 246" fill="none" stroke="#0F3D2E" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="248" cy="300" r="9" fill="#C8F04B" stroke="#0F3D2E" stroke-width="3"/>
+  <circle cx="596" cy="246" r="9" fill="#0F3D2E" stroke="#FFFFFF" stroke-width="3"/>
+  <rect x="414" y="266" width="36" height="24" rx="4" fill="#C8F04B" stroke="#0F3D2E"/>
+  <text x="432" y="282" font-size="9" font-weight="bold" fill="#0F3D2E" text-anchor="middle">1234</text>
+
+  <rect x="520" y="140" width="184" height="44" rx="6" fill="#FFFFFF" stroke="#E2E8DE"/>
+  <circle cx="534" cy="154" r="4" fill="#0F3D2E"/>
+  <text x="544" y="157" font-size="7.5" font-weight="bold" fill="#16241D">Pedro Marín Gallego</text>
+  <text x="534" y="170" font-size="6" fill="#5A6B62">Ruta 1 · 1234LMN · Atrasada</text>
+  <rect x="664" y="146" width="30" height="12" rx="6" fill="#F4F9DF" stroke="#D5E39B"/>
+  <text x="679" y="155" font-size="5" fill="#0F3D2E" text-anchor="middle">En curso</text>
+
+  <rect x="520" y="192" width="184" height="44" rx="6" fill="#FFFFFF" stroke="#E2E8DE"/>
+  <circle cx="534" cy="206" r="4" fill="#0F3D2E"/>
+  <text x="544" y="209" font-size="7.5" font-weight="bold" fill="#16241D">Luis Pascual Moreno</text>
+  <text x="534" y="222" font-size="6" fill="#5A6B62">Ruta 2 · 2345MNP · Planificada</text>
+  <rect x="664" y="198" width="30" height="12" rx="6" fill="#FFFFFF" stroke="#E2E8DE"/>
+  <text x="679" y="207" font-size="5" fill="#5A6B62" text-anchor="middle">Sin salir</text>
+
+  <rect x="520" y="244" width="100" height="20" rx="4" fill="#0F3D2E"/>
+  <text x="570" y="257" font-size="6.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">Iniciar ruta</text>
+
+  <text x="196" y="392" font-size="7" fill="#5A6B62">Rutas: 2 (terminadas: 0, atrasadas: 2) · Paquetes pendientes: 3 · Entregados: 0</text>
+</svg>
