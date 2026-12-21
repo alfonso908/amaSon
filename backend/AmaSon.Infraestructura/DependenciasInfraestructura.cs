@@ -53,7 +53,8 @@ public static class DependenciasInfraestructura
         });
         servicios.AddHttpClient<TrazadoCalles>(c =>
         {
-            c.BaseAddress = new Uri((config["OpenRouteService:Url"] ?? "https://api.heigit.org/").TrimEnd('/') + "/");
+            var url = new Uri((config["OpenRouteService:Url"] ?? "https://api.heigit.org/").TrimEnd('/') + "/");
+            c.BaseAddress = url.Host == "api.openrouteservice.org" ? new Uri("https://api.heigit.org/") : url;
             c.Timeout = TimeSpan.FromSeconds(8);
         });
         return servicios;

@@ -4,6 +4,27 @@ import { TestBed } from '@angular/core/testing';
 import { MapaLogistica } from './mapa-logistica';
 
 describe('Seguimiento de furgonetas', () => {
+  it('conserva la huella seleccionada si el itinerario por calles no está disponible', () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const http = TestBed.inject(HttpTestingController);
+    const mapa = TestBed.runInInjectionContext(() => new MapaLogistica());
+    const fecha = new Date().toLocaleDateString('sv-SE');
+    const ruta = {
+      id: 1, fecha, estado: 'en_curso', paradas: [], recorridoPrevisto: [],
+      recorrido: [{ latitud: 40, longitud: -3 }, { latitud: 40.1, longitud: -3.1 }],
+    };
+    http.expectOne(r => r.url === '/api/logistica/mapa').flush({ fecha, rutas: [ruta] });
+    http.expectOne('/api/logistica/simulador').flush({ activo: false });
+
+    expect(mapa['lineas']()).toEqual([]);
+    mapa['elegida'].set(ruta.id);
+    expect(mapa['rutasSinTrazado']()).toBeTrue();
+    expect(mapa['lineas']()).toEqual([
+      { puntos: [[40, -3], [40.1, -3.1]], color: '#16241d', huella: true, grupo: ruta.id },
+    ]);
+    http.verify();
+  });
+
   for (const simulada of [true, false]) {
     it(`consulta cada 500 ms sin solapar peticiones ni actualizar otro día (simulada=${simulada})`, () => {
       jasmine.clock().install();
@@ -14,7 +35,7 @@ describe('Seguimiento de furgonetas', () => {
         const http = TestBed.inject(HttpTestingController);
         const mapa = TestBed.runInInjectionContext(() => new MapaLogistica());
         const fecha = new Date().toLocaleDateString('sv-SE');
-        const ruta = { id: 1, estado: 'en_curso', fecha, paradas: [], recorrido: [] };
+        const ruta = { id: 1, estado: 'en_curso', fecha, paradas: [], recorrido: [], recorridoPrevisto: [] };
         http.expectOne(r => r.url === '/api/logistica/mapa').flush({ fecha, rutas: [ruta] });
         http.expectOne('/api/logistica/simulador').flush({ activo: simulada });
         const url = '/api/logistica/mapa/posiciones';

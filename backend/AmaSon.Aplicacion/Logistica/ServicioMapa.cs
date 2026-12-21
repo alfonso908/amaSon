@@ -114,7 +114,10 @@ public sealed class ServicioMapa(AmasonContext bd, ServicioPosiciones posiciones
         // Todas salen del almacén: es el primer punto del recorrido
         var almacen = lista.Select(r => r.RecorridoPrevisto.FirstOrDefault()).FirstOrDefault(p => p is not null);
         // La línea de cada ruta, por las calles (como en la app del repartidor)
-        lista = [.. await Task.WhenAll(lista.Select(async r => r with { RecorridoPrevisto = await calles.PorCallesAsync(r.RecorridoPrevisto, ct) }))];
+        lista = [.. await Task.WhenAll(lista.Select(async r => r with
+        {
+            RecorridoPrevisto = await calles.TrazarAsync(r.RecorridoPrevisto, ct) ?? []
+        }))];
 
         var vehiculos = await bd.Vehiculo.AsNoTracking().OrderBy(v => v.IdVehiculo)
             .Select(v => new VehiculoMapa(v.IdVehiculo, v.Matricula, v.Tipo, v.Estado, v.CapacidadKg)).ToListAsync(ct);

@@ -12,7 +12,7 @@ import { EstadoVista } from '../../ui/estado-vista';
 import { EtiquetaEstado } from '../../ui/etiqueta-estado';
 import { Ficha, Linea, Mapa, Marcador } from '../../ui/mapa';
 import { coloresDeRutas, rumboDe } from '../../ui/mapa-iconos';
-import { T, t } from '../../core/textos';
+import { T, t, TextosServicio } from '../../core/textos';
 
 const enTexto = (d: Date) => d.toLocaleDateString('sv-SE');   // AAAA-MM-DD en hora local
 const hoy = () => enTexto(new Date());
@@ -21,6 +21,11 @@ const diaYHora = (f: string) => `${diaCorto(f)}, ${f.slice(11, 16)}`;
 const diaCorto = (f: string) => f.slice(0, 10).split('-').reverse().join('/');
 
 const PENDIENTES = ['en_preparacion', 'enviado', 'en_reparto'];
+
+const TEXTOS_TRAZADO = {
+  es: { previsto: 'Itinerario previsto', huella: 'Posiciones registradas', sinTrazado: 'Trazado por calles no disponible' },
+  en: { previsto: 'Planned route', huella: 'Recorded positions', sinTrazado: 'Street route unavailable' },
+};
 
 /** Lo que se calcula de cada ruta para enseñarla: como en la app móvil. */
 interface RutaVista extends RutaMapa {
@@ -97,6 +102,11 @@ interface RutaVista extends RutaMapa {
           <div class="panel__mapa">
             <app-mapa suave [versionBase]="versionBase()" [marcadores]="marcadores()" [lineas]="lineas()" [foco]="elegida()" (elegir)="elegirDesdeMapa($event)"
                       (elegirGrupo)="elegida.set(+$event)" [etiqueta]="'mapa_logistica.mapa' | t" />
+            <div class="leyenda pequeno">
+              @if (lineas().some(esPrevista)) { <span class="leyenda__prevista">{{ textosTrazado().previsto }}</span> }
+              @if (lineas().some(esHuella)) { <span class="leyenda__huella">{{ textosTrazado().huella }}</span> }
+              @if (rutasSinTrazado()) { <span>{{ textosTrazado().sinTrazado }}</span> }
+            </div>
             <div class="panel__botones">
               @if (elegida() !== null) {
                 <button type="button" class="boton" (click)="elegida.set(null)">{{ 'mapa_logistica.ver_todas' | t }}</button>
@@ -240,6 +250,13 @@ interface RutaVista extends RutaMapa {
     .panel--solo .panel__mapa { --alto-mapa: max(22rem, calc(100vh - 10rem)); }
     .panel__botones { position: absolute; left: 0.75rem; bottom: 1.75rem; z-index: 1; display: flex; flex-wrap: wrap; gap: 0.5rem; }
     .panel__botones .boton { background: var(--blanco); border-color: var(--verde-oscuro); color: var(--verde-oscuro); }
+    .leyenda { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; padding: 0.375rem 0.125rem 0; }
+    .leyenda:empty { display: none; }
+    .leyenda__prevista::before, .leyenda__huella::before {
+      content: ''; display: inline-block; vertical-align: middle; width: 1.5rem; margin-inline-end: 0.375rem;
+    }
+    .leyenda__prevista::before { border-top: 3px solid var(--verde-medio); }
+    .leyenda__huella::before { border-top: 3px dotted #16241d; }
     .rutas { display: grid; gap: 0.75rem; }
     .vacio { padding: 1.5rem; border: 1px dashed #b8c4b5; border-radius: var(--radio-panel); text-align: center; margin: 0; }
 
@@ -280,7 +297,9 @@ export class MapaLogistica {
   private readonly http = inject(HttpClient);
   private readonly sesion = inject(SesionServicio);
   private readonly confirmacion = inject(Confirmacion);
+  private readonly idioma = inject(TextosServicio).idioma;
 
+  protected readonly textosTrazado = computed(() => TEXTOS_TRAZADO[this.idioma()]);
   protected readonly versionBase = signal(0);
   protected readonly fecha = signal(hoy());
   protected readonly datos = signal<DatosMapa | null>(null);
@@ -331,13 +350,19 @@ export class MapaLogistica {
 
   protected readonly lineas = computed<Linea[]>(() =>
     [...this.rutas()].reverse().flatMap((r) => {
-      const lineas: Linea[] = [{ puntos: r.recorridoPrevisto, color: r.color, discontinua: r.terminada, grupo: r.id }];
-      // Por donde ha ido de verdad, solo de la elegida: con todas a la vez no se entiende
-      if (r.id === this.elegida())
+      const lineas: Linea[] = [];
+      if (r.recorridoPrevisto.length >= 2)
+        lineas.push({ puntos: r.recorridoPrevisto, color: r.color, discontinua: r.terminada, grupo: r.id });
+      // Une las posiciones reales o simuladas de la ruta elegida.
+      if (r.id === this.elegida() && r.recorrido.length >= 2)
         lineas.push({ puntos: r.recorrido.map((p): [number, number] => [p.latitud, p.longitud]), color: '#16241d', huella: true, grupo: r.id });
       return lineas;
     }),
   );
+  protected readonly esPrevista = (l: Linea) => !l.huella;
+  protected readonly esHuella = (l: Linea) => l.huella;
+  protected readonly rutasSinTrazado = computed(() =>
+    this.rutas().some(r => (this.elegida() === null || r.id === this.elegida()) && r.recorridoPrevisto.length < 2));
 
   protected readonly marcadores = computed<Marcador[]>(() => {
     const d = this.datos();

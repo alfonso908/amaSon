@@ -70,8 +70,10 @@ if (!builder.Environment.IsEnvironment("Testing"))
 if (!builder.Environment.IsEnvironment("Testing") && ArchivoEnv.Valor(builder.Environment.ContentRootPath, "WEB_URL") is { Length: > 0 } urlWeb)
     builder.Configuration["Correo:UrlWeb"] = urlWeb;
 
-// La clave de las rutas por calles (OpenRouteService), la misma que usa la app móvil
-if (!arranqueRemoto && !builder.Environment.IsEnvironment("Testing") && ArchivoEnv.Valor(builder.Environment.ContentRootPath, "ORS_CLAVE") is { } ors)
+// OpenRouteService se configura aparte de la conexión a MySQL, también en el arranque remoto.
+if (!builder.Environment.IsEnvironment("Testing")
+    && string.IsNullOrWhiteSpace(builder.Configuration["OpenRouteService:ApiKey"])
+    && ArchivoEnv.Valor(builder.Environment.ContentRootPath, "ORS_CLAVE") is { Length: > 0 } ors)
     builder.Configuration["OpenRouteService:ApiKey"] = ors;
 
 builder.Services.AddAplicacion(builder.Configuration);
