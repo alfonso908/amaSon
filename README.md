@@ -116,6 +116,20 @@ npx ng serve
 
 La web queda en `http://localhost:4200` y pasa las llamadas a `/api` a la API (ver `frontend/proxy.conf.json`). Las pruebas de Angular se ejecutan con `npx ng test --watch=false --browsers=ChromeHeadless`.
 
+## 3c. Abrir la web en el móvil y en el portátil
+
+`iniciar-web-red.bat` (doble clic) arranca la API y la web por HTTPS abierta a la red (`ng serve --host 0.0.0.0 --ssl`), y muestra la dirección que hay que abrir: `https://IP-DE-ESTE-PC:4200`. Ábrela con esa misma dirección en el móvil y en el portátil, no con `localhost`: la sesión se guarda por dirección y el pago con tarjeta vuelve a ella. El .bat arranca la API con la vuelta del pago (`Redsys:UrlVuelta`) y los enlaces de los correos apuntando a esa IP. Angular necesita Node 22.22 o más nuevo: el .bat usa el de `C:\Program Files\nodejs` si está instalado.
+
+HTTPS hace falta para la cámara del móvil (escáner de QR). El certificado lo crea Angular para pruebas, así que el navegador avisa de que no es seguro: pulsa Avanzado › Continuar.
+
+La primera vez, abre el puerto 4200 en el firewall de Windows (pide permiso de administrador):
+
+```powershell
+Start-Process powershell -Verb RunAs -ArgumentList '-NoProfile -Command New-NetFirewallRule -DisplayName ''amaSon web 4200'' -Direction Inbound -Protocol TCP -LocalPort 4200 -Action Allow -Profile Any; pause'
+```
+
+La IP puede cambiar al reconectar la wifi: si cambia, vuelve a abrir el .bat. Muchas wifis de centros (la del instituto también) no dejan que los dispositivos se vean entre sí. En ese caso, enciende en el portátil la zona wifi de Windows (Configuración › Red e Internet › Zona con cobertura inalámbrica móvil), conecta el móvil a esa red y abre el .bat: detecta la zona wifi y da la dirección `https://192.168.137.1:4200`. Otra opción es compartir datos desde un móvil y conectar a esa red el portátil y el otro móvil.
+
 ## 4. Cuentas de correo (Gmail)
 
 Cada trabajador tiene una cuenta amaSón (`nombre@amason.com`). Con ella entra en la aplicación y se escribe con sus compañeros: ese correo interno se queda en la base de datos y no pasa por Gmail.
