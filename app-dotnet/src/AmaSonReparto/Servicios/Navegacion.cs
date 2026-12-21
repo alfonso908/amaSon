@@ -118,13 +118,17 @@ public class Navegacion
     {
         var puntos = _ruta.Puntos;
         var mejor = (Tramo: 0, Recorrido: 0.0, Distancia: double.MaxValue, Lat: lat, Lon: lon);
+        if (puntos.Count < 2) return mejor;
+
         var mejorPuntos = double.MaxValue; // Cuanto menos, mejor candidato
-        var (px, py) = AMetros(lat, lon, lat);
+        // Todos los segmentos se proyectan con la misma latitud de referencia en esta lectura.
+        var cosLatitud = Math.Cos(lat * Math.PI / 180);
+        var (px, py) = AMetros(lat, lon, cosLatitud);
+        var (ax, ay) = AMetros(puntos[0][0], puntos[0][1], cosLatitud);
 
         for (var i = 0; i < puntos.Count - 1; i++)
         {
-            var (ax, ay) = AMetros(puntos[i][0], puntos[i][1], lat);
-            var (bx, by) = AMetros(puntos[i + 1][0], puntos[i + 1][1], lat);
+            var (bx, by) = AMetros(puntos[i + 1][0], puntos[i + 1][1], cosLatitud);
             var dx = bx - ax;
             var dy = by - ay;
             var largo2 = dx * dx + dy * dy;
@@ -133,7 +137,12 @@ public class Navegacion
             var t = largo2 > 0 ? Math.Clamp(((px - ax) * dx + (py - ay) * dy) / largo2, 0, 1) : 0;
             var cx = ax + t * dx;
             var cy = ay + t * dy;
-            var distancia = Math.Sqrt((px - cx) * (px - cx) + (py - cy) * (py - cy));
+            var distancia2 = (px - cx) * (px - cx) + (py - cy) * (py - cy);
+            (ax, ay) = (bx, by);
+            // Las penalizaciones solo suman. Un tramo más lejos que la mejor puntuación no puede ganar.
+            if (distancia2 > mejorPuntos * mejorPuntos) continue;
+
+            var distancia = Math.Sqrt(distancia2);
             var recorrido = _acumulado[i] + t * (_acumulado[i + 1] - _acumulado[i]);
 
             // Puntuación: la distancia, más penalizaciones si no encaja con cómo se está moviendo
@@ -171,8 +180,9 @@ public class Navegacion
     // Rumbo de a hacia b, en grados: 0 = norte, 90 = este, 180 = sur, 270 = oeste.
     private static double Rumbo(double[] a, double[] b)
     {
-        var (ax, ay) = AMetros(a[0], a[1], a[0]);
-        var (bx, by) = AMetros(b[0], b[1], a[0]);
+        var cosLatitud = Math.Cos(a[0] * Math.PI / 180);
+        var (ax, ay) = AMetros(a[0], a[1], cosLatitud);
+        var (bx, by) = AMetros(b[0], b[1], cosLatitud);
         return (Math.Atan2(bx - ax, by - ay) * 180 / Math.PI + 360) % 360;
     }
 
@@ -184,8 +194,8 @@ public class Navegacion
     }
 
     // Pasa (lat, lon) a metros en un plano, suficiente para distancias de una ciudad.
-    private static (double X, double Y) AMetros(double lat, double lon, double latReferencia) =>
-        (lon * 111320 * Math.Cos(latReferencia * Math.PI / 180), lat * 110540);
+    private static (double X, double Y) AMetros(double lat, double lon, double cosLatitudReferencia) =>
+        (lon * 111320 * cosLatitudReferencia, lat * 110540);
 
     public static string? Portal(string direccion)
     {
