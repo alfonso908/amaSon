@@ -205,7 +205,7 @@ const dentroDe = (dias: number) => {
     .buscar-punto { display: flex; gap: 0.5rem; }
     .puntos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; }
     .puntos__mapa { min-height: 20rem; }
-    .puntos__lista { max-height: 24rem; overflow: auto; align-content: start; }
+    .puntos__lista { max-height: 24rem; overflow: auto; align-content: start; grid-auto-rows: max-content; }
     .aviso { color: var(--error); font-weight: 500; margin: 0; }
     .resumen { display: grid; gap: 1rem; padding: 1.25rem; background: var(--verde-claro); border-radius: var(--radio-panel); position: sticky; top: 1rem; }
     .resumen h2 { margin: 0; font-size: var(--t-l); }
