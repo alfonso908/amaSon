@@ -1,0 +1,80 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>API de logística · Envíos</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 'Red Hat Display',system-ui,sans-serif;background:#F3F6EF;color:#16241D}
+header{background:#0F3D2E;color:#fff;padding:1rem 1.5rem}h1{margin:0;font-size:1.5rem}header p{margin:.25rem 0 0}
+main{display:grid;grid-template-columns:20rem 1fr;gap:1.25rem;padding:1.25rem 1.5rem;align-items:start}@media(max-width:52rem){main{grid-template-columns:1fr}}
+h2{font-size:1.125rem;margin:0 0 .625rem}h3{font-size:1rem;margin:1rem 0 .5rem}p{margin:0 0 .5rem}.g{color:#5A6B62}
+button,input,select{font:inherit;min-height:44px;border-radius:8px;padding:.5rem .875rem;border:1px solid #0F3D2E;background:#fff;color:#0F3D2E}
+button{font-weight:700;cursor:pointer;text-align:left}button:disabled{opacity:.5;cursor:default}:focus-visible{outline:3px solid #2F7A57;outline-offset:2px}
+#lista{display:grid;gap:.5rem}#lista button{font-weight:400;width:100%;border-color:#E2E8DE;color:#16241D}#lista button[aria-pressed=true]{border:2px solid #0F3D2E;background:#fff}
+#lista b{display:block}.panel{background:#fff;border:1px solid #E2E8DE;border-radius:8px;padding:1rem 1.25rem;margin-bottom:1rem}
+.fun{display:grid;grid-template-columns:repeat(auto-fill,minmax(17rem,1fr));gap:.5rem}.fun button span{display:block;font:13px Consolas,monospace;color:#5A6B62;overflow-wrap:anywhere}
+.fun .toca{background:#C8F04B}.fun .toca span{color:#16241D}
+.datos{display:flex;flex-wrap:wrap;gap:.75rem;margin:.75rem 0}.datos label{display:grid;font-weight:600}.datos input{width:9rem}
+ol{margin:0;padding-left:1.25rem}.bien{color:#2F7A57;font-weight:700}.mal{color:#A3361A;font-weight:700}
+details{border-top:1px solid #E2E8DE;padding:.5rem 0}summary{cursor:pointer}code{font:14px Consolas,monospace;overflow-wrap:anywhere}
+pre{margin:.5rem 0 0;font:13px/1.45 Consolas,monospace;background:#F3F6EF;border-radius:4px;padding:.625rem;max-height:18rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+</style></head><body>
+<header><h1>Envíos de los clientes</h1><p>Cada botón es una función de la API. En verde, la que toca ahora.</p></header>
+<main><section><h2>Envíos que han llegado</h2><div id="lista"></div><p class="g" id="vacio" style="margin-top:.5rem">Todavía no hay ninguno. Aparecerán aquí solos cuando un cliente contrate y pague un envío.</p></section>
+<section><div class="panel" id="ficha"><p class="g" style="margin:0">Elige un envío de la lista.</p></div><div class="panel"><h2>Llamadas a la API</h2><div id="reg"><p class="g" style="margin:0">Aquí verás lo que se manda y lo que contesta.</p></div></div></section></main>
+<script>
+const $=s=>document.querySelector(s),e=(t,x='',c='')=>Object.assign(document.createElement(t),{textContent:x,className:c});
+const PUNTOS={16:'kiosco.sol@gmail.com',17:'estanco.plaza@gmail.com',18:'papeleria.rio@gmail.com'},REP={7:'pedro.reparto',8:'luis.reparto',9:'ana.reparto'};
+const EST={en_preparacion:'En preparación',enviado:'Cargado',en_reparto:'En reparto',en_punto_recogida:'En el punto de recogida',entregado:'Entregado',cancelado:'Cancelado',devuelto:'Devuelto'};
+const guarda={lee(){try{return JSON.parse(localStorage.vistos||'[]')}catch{return[]}},pon(v){try{localStorage.vistos=JSON.stringify(v.slice(-30))}catch{}}};
+const tok={};let sel=null,S=null,ocupado=false,estados={};
+async function pide(m,u,quien,b){
+ const una=async()=>{if(quien&&!tok[quien])tok[quien]=(await (await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({usuario:quien,password:'Amason2026!'})})).json()).tokenAcceso;
+  return fetch(u,{method:m,headers:{'x-consola':'1',...(quien?{Authorization:'Bearer '+tok[quien]}:{}),...(b?{'Content-Type':'application/json'}:{})},body:b&&JSON.stringify(b)})};
+ let r=await una();if(r.status===401&&quien){delete tok[quien];r=await una()}
+ const x=await r.text();let d=null;try{d=JSON.parse(x)}catch{}return{ok:r.ok,s:r.status,d}}
+async function llama(nombre,m,u,quien,b){const t=performance.now(),r=await pide(m,u,quien,b);
+ const d=e('details'),s=e('summary');d.open=true;s.append(e('span',r.s+' ',r.ok?'bien':'mal'),nombre+' ',e('code',m+' '+u),` ${Math.round(performance.now()-t)} ms`);d.append(s);
+ const firma=b?.firma?{...b,firma:'(imagen de la firma)'}:b;
+ if(quien)d.append(e('p','Con la cuenta: '+quien,'g'));if(b){d.append(e('p','Se manda:','g'),e('pre',JSON.stringify(firma,null,2)))}
+ d.append(e('p','Contesta:','g'),e('pre',r.d?JSON.stringify(r.d,null,2):'Hecho, sin contenido'));
+ if(!$('#reg details'))$('#reg').textContent='';[...document.querySelectorAll('#reg details')].forEach(x=>x.open=false);$('#reg').prepend(d);return r}
+const fecha=n=>{const d=new Date();d.setDate(d.getDate()+n);return d.toLocaleDateString('sv-SE')};
+const ruta=(p,n)=>p.rutas.find(r=>r.paradas.some(x=>x.numero===n));
+async function lista(){const [hoy,luego]=await Promise.all([pide('GET','/api/logistica/planificacion?fecha='+fecha(0),'elena'),pide('GET','/api/logistica/planificacion?fecha='+fecha(15),'elena')]);
+ if(!hoy.ok||!luego.ok)return;
+ const v=guarda.lee(),m=new Map();for(const x of [...luego.d.sinRuta,...hoy.d.rutas.flatMap(r=>r.paradas)])if(x.tipo!=='devolucion')m.set(x.numero,x);
+ for(const [n,x] of m){const y=v.find(a=>a.n===n);if(!y)v.push({n,a:x.destinatario,d:x.direccion});if(x.tipo==='paquete')estados[n]=x.estado}
+ guarda.pon(v);const c=$('#lista'),orden=v.slice().sort((a,b)=>b.n.localeCompare(a.n)),foco=document.activeElement?.dataset?.n;
+ c.replaceChildren(...orden.map(x=>{const b=e('button');b.dataset.n=x.n;b.setAttribute('aria-pressed',x.n===sel);b.append(e('b',x.n),`Para ${x.a}`,document.createElement('br'),e('span',EST[estados[x.n]]||'','g'));b.onclick=()=>elige(x.n);return b}));
+ if(foco)c.querySelector(`[data-n="${foco}"]`)?.focus();$('#vacio').hidden=v.length>0;return{hoy:hoy.d,luego:luego.d}}
+async function elige(n){const nuevo=n!==sel;sel=n;await refresca(nuevo)}
+async function refresca(nuevo){const p=await lista();if(!sel||!p)return;const q=await pide('GET','/api/seguimiento/'+sel,'elena');if(!q.ok)return;
+ estados[sel]=q.d.estado;const r=ruta(p.hoy,sel),pend=p.luego.sinRuta.find(x=>x.numero===sel),par=r?.paradas.find(x=>x.numero===sel&&x.tipo==='paquete');
+ const n={seg:q.d,r,pend,par,id:par?.id??pend?.id,rec:r?.paradas.some(x=>x.numero===sel&&x.tipo==='recogida'),libres:p.hoy.repartidores.some(x=>x.disponibilidad==='disponible'&&!x.ausente&&!x.idRuta)};
+ const huella=JSON.stringify([sel,q.d.estado,q.d.eventos.length,r?.id,r?.estado,r?.revisadaPor,pend?.fechaRecogida]);const igual=S?.huella===huella;S={...n,huella};if(!igual||nuevo)pinta()}
+function toca(){const {seg:g,r,pend}=S;if(g.estado==='en_punto_recogida')return'punto';if(g.estado==='entregado')return r?.estado==='en_curso'?'terminar':'';if(['cancelado','devuelto'].includes(g.estado))return'';
+ if(!r)return pend?.fechaRecogida>fecha(0)?'adelantar':'ruta';if(r.estado==='planificada')return!r.revisadaPor?'revisar':g.estado==='en_preparacion'&&!S.rec?'cargar':'salir';
+ if(g.estado!=='en_reparto')return'cargar';return g.tipoEntrega==='domicilio'?'entregar':'dejar'}
+function pinta(){const {seg:g,r,pend}=S,f=$('#ficha'),t=toca(),rep=r&&REP[r.idRepartidor],id=r?.id??'{ruta}',pid=S.id??'{paquete}';const codigo=$('#cod')?.value||'',dni=$('#dni')?.value||'12345678Z';
+ const F=[
+ ...(t==='adelantar'?[['adelantar','Adelantar la recogida a hoy','(no es de la API: cambia la fecha en la simulación)',()=>llama('Adelantar la recogida','POST','/adelantar/'+sel)]]:[]),
+ ['ruta','Meter en una ruta','POST /api/logistica/rutas/proponer',async()=>{if(!S.libres)await llama('Dejar libres a quienes ya terminaron su ruta','POST','/liberar');return llama('Meter en una ruta','POST','/api/logistica/rutas/proponer','elena')}],
+ ['revisar','Dar la ruta por revisada',`POST /api/logistica/rutas/${id}/revisar`,()=>llama('Revisar la ruta','POST',`/api/logistica/rutas/${id}/revisar`,'elena')],
+ ['cargar',S.rec?'Recoger en casa del cliente':'Cargar en la furgoneta','POST /api/reparto/escanear',()=>llama('Escanear el paquete','POST','/api/reparto/escanear',rep,{codigo:sel})],
+ ['salir','Salir a repartir',`POST /api/reparto/rutas/${id}/empezar`,()=>llama('Salir a repartir','POST',`/api/reparto/rutas/${id}/empezar`,rep)],
+ g.tipoEntrega==='domicilio'?['entregar','Entregar al destinatario',`POST /api/reparto/paquetes/${pid}/entregar`,()=>llama('Entregar','POST',`/api/reparto/paquetes/${pid}/entregar`,rep,{codigo:$('#cod').value.trim(),dni:$('#dni').value.trim(),firma:firma()})]
+  :['dejar','Dejar en el punto de recogida','POST /api/reparto/escanear',()=>llama('Dejar en el punto','POST','/api/reparto/escanear',rep,{codigo:sel})],
+ ...(g.punto?[['punto','Entregar en el punto','POST /api/punto/entregar',()=>llama('Entregar en el punto','POST','/api/punto/entregar',PUNTOS[g.punto.id],{codigo:sel,codigoRecogida:$('#cod').value.trim(),dni:$('#dni').value.trim(),firma:firma()})]]:[]),
+ ['terminar','Terminar la ruta',`POST /api/reparto/rutas/${id}/terminar`,()=>llama('Terminar la ruta','POST',`/api/reparto/rutas/${id}/terminar`,rep)]];
+ const O=[['Mover las furgonetas (simulador)','POST /api/logistica/simulador',()=>llama('Encender el simulador','POST','/api/logistica/simulador','elena',{activo:true})],
+ ['Ver dónde está la furgoneta','GET /api/logistica/mapa/posiciones',()=>llama('Ver posiciones','GET','/api/logistica/mapa/posiciones','elena')],
+ ['Desviar la furgoneta',`POST /api/logistica/simulador/rutas/${id}/desvio`,()=>llama('Simular un desvío','POST',`/api/logistica/simulador/rutas/${id}/desvio`,'elena')],
+ ['No había nadie en casa',`POST /api/reparto/paquetes/${pid}/incidencia`,()=>llama('Incidencia: ausente','POST',`/api/reparto/paquetes/${pid}/incidencia`,rep,{tipo:'ausente',descripcion:'No abre nadie'})],
+ ['Ver el seguimiento','GET /api/seguimiento/'+sel,()=>llama('Ver el seguimiento','GET','/api/seguimiento/'+sel,'elena')]];
+ const boton=(clave,n,u,h,x)=>{const b=e('button',n,clave&&clave===t?'toca':'');b.append(e('span',u));b.disabled=x;b.onclick=async()=>{if(ocupado)return;ocupado=true;document.querySelectorAll('.fun button').forEach(z=>z.disabled=true);try{await h()}finally{ocupado=false;S.huella='';await refresca(true)}};return b};
+ const a=e('div','','fun'),o=e('div','','fun');a.append(...F.map(([c,n,u,h])=>boton(c,n,u,h,c!==t)));const calle=r?.estado==='en_curso';o.append(...O.map(([n,u,h],i)=>boton('',n,u,h,(i===2||i===3)&&!calle||i===3&&g.estado!=='en_reparto')));
+ const h=e('h2',sel),dd=e('div','','datos');for(const [l,i,v] of [['Código del cliente','cod',codigo],['DNI de quien recibe','dni',dni]]){const x=e('label',l),z=e('input');z.id=i;z.value=v;z.autocomplete='off';x.append(z);dd.append(x)}
+ const ol=e('ol');g.eventos.forEach(x=>ol.append(e('li',`${EST[x.estado]||x.estado}, ${new Date(x.fecha).toLocaleTimeString('es-ES')}`)));
+ f.replaceChildren(h,e('p',`${EST[g.estado]||g.estado}. Para ${g.nombreDestinatario}, ${g.punto?g.punto.nombre:g.direccionDestino}.`),
+  e('p',r?`Ruta ${r.id} de ${r.repartidor}, furgoneta ${r.matricula} (${r.estado==='en_curso'?'en la calle':r.estado==='planificada'?'preparada':'terminada'}).`:pend?.origen?`Hay que recogerlo en ${pend.origen}${pend.fechaRecogida?', el '+pend.fechaRecogida.split('-').reverse().join('/'):''}.`:g.estado==='en_preparacion'?'Todavía no tiene ruta.':'','g'),
+  e('h3','Llevarlo hasta la entrega'),a,...(['entregar','punto'].includes(t)?[dd,e('p','El código de 4 cifras lo ve el cliente en su seguimiento, con su sesión abierta.','g')]:[]),e('h3','Otras funciones'),o,e('h3','Lo que ve el cliente'),ol)}
+function firma(){const c=document.createElement('canvas');c.width=200;c.height=80;const x=c.getContext('2d');x.lineWidth=3;x.moveTo(10,50);x.bezierCurveTo(60,0,90,90,190,30);x.stroke();return c.toDataURL('image/png')}
+lista();setInterval(()=>{if(!ocupado&&!document.hidden)refresca()},4000);
+</script></body></html>

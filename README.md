@@ -406,6 +406,16 @@ La API guarda dos muestras por segundo con el simulador de fondo habilitado. El 
 
 Los datos de prueba tienen las rutas del 11/12/2026: para verlas moverse otro día, cambia la fecha de la ruta 1 a hoy.
 
+## Simular envíos con la API
+
+`iniciar-simulacion.bat` (doble clic) abre una web para que un cliente contrate un envío y una consola para llevarlo hasta la entrega, con un botón por cada función de la API. Necesita el MySQL de docker en marcha y las dependencias de la web instaladas.
+
+1. El cliente entra en `http://localhost:4300/enviar` (o con la IP de este PC desde otro equipo de la red), contrata el envío y lo paga con la tarjeta de prueba.
+2. En `http://localhost:5071` aparece solo, con su número de seguimiento. En verde sale la función que toca, y debajo lo que se manda a la API y lo que contesta. La consola solo se abre desde este PC.
+3. Para entregarlo hace falta el código de 4 cifras, que ve el cliente en su seguimiento con la sesión abierta.
+
+Usa una copia de la base local, `amason_simulacion`, que se hace la primera vez. No lee los datos `BD_` del `.env` ni manda correos. `iniciar-simulacion.bat --limpiar` borra la copia y la vuelve a hacer. La consola cambia dos cosas sin pasar por la API: adelanta a hoy una recogida y deja libres a los repartidores que ya han terminado, para no esperar al día siguiente.
+
 ## Recibos a las empresas
 
 1. En **Ajustes**, rellena `sepa_iban` (la cuenta de amaSón) y `sepa_identificador` (el identificador de acreedor, que da el banco).
