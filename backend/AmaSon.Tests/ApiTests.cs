@@ -46,6 +46,8 @@ public sealed class ApiAmason : WebApplicationFactory<Program>
             ["Correo:RevisarImap"] = "false",
             ["Correo:PasswordApp"] = "clave-de-prueba",   // Gmail no se toca: el enviador es falso
             ["Limites:SesionPorMinuto"] = "1000",
+            ["Limites:ConsultaPorMinuto"] = "1000",
+            ["Limites:CodigoPorMinuto"] = "1000",
             ["Redsys:CodigoComercio"] = "999008881",
             ["Redsys:Clave"] = TiendaTests.ClavePrueba,
             ["Adjuntos:Carpeta"] = Path.Combine(Path.GetTempPath(), "amason-pruebas")

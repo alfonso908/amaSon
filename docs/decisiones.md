@@ -481,11 +481,12 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **415 antes que 403 en las subidas.** En los endpoints de subir fichero (`multipart/form-data`), el framework rechaza el tipo de contenido antes de mirar el permiso, así que una petición vacía da 415. Con un fichero real sí se exige el permiso (da 403). El test lo acepta.
 - **Ataques OWASP, resultado.** El control de acceso aguanta: pedidos, documentos, correo, puntos y productos de otro usuario dan 404/403; la inyección SQL no entra (todo parametrizado); los JWT alterados, con alg «none» o el de refresco como acceso se rechazan; el bloqueo por intentos y el límite por IP frenan la fuerza bruta; login y recuperación responden con el mismo mensaje exista o no la cuenta; el CSV de la caja negra ya escapa las fórmulas; las subidas comprueban el contenido real del fichero y las rutas de carpeta no permiten salirse («..»).
 - **Corregido (OWASP A05).** Faltaban las cabeceras de seguridad. `CabecerasSeguridad` las añade a todas las respuestas: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` y una CSP que solo permite lo que usa la pasarela de pago simulada (su estilo y script en línea y su formulario al mismo origen). `CabecerasSeguridadTests` lo comprueba.
-- **Pendiente de corregir, encontrado en los ataques.**
-  - Un mismo token de renovación usado varias veces a la vez abre varias sesiones (12 de 12 en la prueba): se comprueba y se revoca en dos pasos.
-  - Una cuenta desactivada pierde lo que va por permiso, pero lo que solo pide haber entrado (`/api/auth/yo`, por ejemplo) sigue respondiendo hasta que caduca el token, 15 minutos como mucho.
-  - El seguimiento público no tiene límite de peticiones y sus números son correlativos: se pueden recorrer. Sin sesión solo enseña estado, fechas, ciudad y punto de recogida.
-  - El inicio de sesión tarda algo más cuando la cuenta existe.
-  - Sin probar: si el nombre de un cliente o de un punto puede meter HTML en los globos del mapa (`bindTooltip`).
-  - Sin credenciales de REDSYS se usa la pasarela simulada también en producción: hay que configurarlas antes de publicar.
-- **Pendiente (defensa en profundidad, bajo riesgo).** Sin HSTS ni redirección a HTTPS (lo pone el proxy de delante); `refresh`/`salir` sin límite por IP (el de refresco va firmado, no se adivina); la respuesta de REDSYS no vuelve a comparar el importe con el pedido (la firma del comercio ya cubre el importe enviado).
+- **Encontrado en los ataques y corregido (22/12).** Cada uno tiene su prueba en `AtaquesTests` o en la web.
+  - Un token de renovación usado varias veces a la vez abría varias sesiones. Ahora se gasta en una sola orden y solo entra una. En la web, si otra pestaña se adelanta, se sigue con la sesión que ha guardado ella.
+  - El token de acceso lleva el sello de la contraseña y se comprueba en cada petición: al desactivar la cuenta o cambiar la contraseña deja de valer en el momento. Cuesta una consulta más por petición.
+  - Seguimiento público, renovar y salir: 60 peticiones por minuto. Códigos de recogida (entregar y reembolsar): 10 por minuto, porque solo tienen 4 cifras. El límite es de cada usuario o, sin sesión, de cada IP.
+  - Un acceso fallido y pedir una contraseña nueva tardan siempre 0,6 segundos como poco, y el correo sale aparte: el tiempo ya no dice si la cuenta existe.
+  - El nombre de un cliente o de un punto podía meter HTML en los globos del mapa. Ahora se pone como texto.
+  - En producción la API no arranca sin las credenciales de REDSYS, para no dar por pagado lo que no se cobra.
+- **Lo que se deja así.** El aviso de cuenta bloqueada y el de correo ya registrado sí dicen que la cuenta existe: sin ellos el usuario no sabría qué le pasa.
+- **Pendiente (defensa en profundidad, bajo riesgo).** Sin HSTS ni redirección a HTTPS (lo pone el proxy de delante); las páginas de la web tienen que llevar sus propias cabeceras de seguridad en el servidor que las publique (las de `CabecerasSeguridad` son de la API); la respuesta de REDSYS no vuelve a comparar el importe con el pedido (la firma del comercio ya cubre el importe enviado).

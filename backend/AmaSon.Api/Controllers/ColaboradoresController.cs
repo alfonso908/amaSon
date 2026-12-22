@@ -4,6 +4,7 @@ using AmaSon.Aplicacion.Colaboradores;
 using AmaSon.Aplicacion.Permisos;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace AmaSon.Api.Controllers;
 
@@ -19,6 +20,7 @@ public sealed class PuntoController(ServicioPunto punto) : ControllerBase
     public Task<ResumenPunto> Resumen(CancellationToken ct) => punto.ResumenAsync(Yo, ct);
 
     [HttpPost("entregar")]
+    [EnableRateLimiting(LimitesPeticiones.Codigo)]
     [Accion("entregar_en_punto", "paquete")]
     [RequestSizeLimit(1024 * 1024)]
     public async Task<IActionResult> Entregar(PeticionEntregaPunto p, CancellationToken ct) =>
@@ -31,6 +33,7 @@ public sealed class PuntoController(ServicioPunto punto) : ControllerBase
 
     /// <summary>El dinero en efectivo de una devolución: primero cuánto es y, con "pagar", queda entregado.</summary>
     [HttpPost("reembolsos")]
+    [EnableRateLimiting(LimitesPeticiones.Codigo)]
     [Accion("entregar_reembolso", "devolucion")]
     public Task<ReembolsoPunto> Reembolso(PeticionReembolsoPunto p, CancellationToken ct) => punto.ReembolsarAsync(Yo, p, ct);
 }

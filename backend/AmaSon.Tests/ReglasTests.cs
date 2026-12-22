@@ -68,7 +68,7 @@ public class ServicioTokensTests
     [Fact]
     public async Task Un_token_de_acceso_no_sirve_como_refresh_ni_para_recuperar()
     {
-        var acceso = Tokens.CrearAcceso(7, "Pedro", "repartidor").Token;
+        var acceso = Tokens.CrearAcceso(7, "Pedro", "repartidor", "hash-1").Token;
 
         Assert.Null(await Tokens.ValidarAsync(acceso, PropositoToken.Refresh));
         Assert.Null(await Tokens.ValidarAsync(acceso, PropositoToken.Recuperacion));

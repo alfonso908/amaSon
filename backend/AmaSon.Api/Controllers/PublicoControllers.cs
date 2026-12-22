@@ -50,6 +50,7 @@ public sealed class SeguimientoController(ServicioSeguimiento seguimiento) : Con
     /// <summary>Sin sesión solo se ve la ciudad; el acceso lo decide la API según quién pregunta.</summary>
     [HttpGet("{numero}")]
     [AllowAnonymous]
+    [EnableRateLimiting(LimitesPeticiones.Consulta)]
     public Task<SeguimientoVista> Consultar(string numero, CancellationToken ct) =>
         seguimiento.ConsultarAsync(numero, User.IdUsuario(), ct);
 

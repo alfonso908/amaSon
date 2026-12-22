@@ -253,6 +253,10 @@ Guárdalas en otro ordenador y fuera de Git: llevan datos personales.
 
 Los intentos de entrar se limitan a 10 por minuto y dirección IP. En una oficina todos salen con la misma, así que si a primera hora aparece "Demasiados intentos", súbelo con `Limites:SesionPorMinuto`.
 
+También hay límite en el seguimiento público (`Limites:ConsultaPorMinuto`, 60) y en los códigos de recogida (`Limites:CodigoPorMinuto`, 10). Con la web detrás de un proxy, tiene que estar en el mismo equipo que la API y añadir `X-Forwarded-For`; si no, todos cuentan como una sola IP.
+
+En producción (`ASPNETCORE_ENVIRONMENT=Production`) la API no arranca sin `Redsys:CodigoComercio` y `Redsys:Clave`.
+
 Para el FTP con un programa (FileZilla Client): `localhost`, puerto 2121, "Requiere FTP explícito sobre TLS", usuario `FTP_USUARIO` y contraseña `FTP_PASSWORD`.
 
 ## 4b. Actualizar una base de datos que ya existe

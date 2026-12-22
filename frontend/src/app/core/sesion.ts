@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { Observable, finalize, firstValueFrom, map, shareReplay, tap } from 'rxjs';
+import { Observable, catchError, defer, finalize, firstValueFrom, map, of, shareReplay, switchMap, tap, throwError, timer } from 'rxjs';
 import { Nivel, Perfil, Sesion } from './modelos';
 import { CodigoIdioma, IDIOMAS, TextosServicio } from './textos';
 
@@ -40,11 +40,29 @@ export class SesionServicio {
     return s.perfil;
   }
 
-  /** Pide un token nuevo con el de refresco. Si hay varias peticiones a la vez, solo se hace una. */
+  /**
+   * Pide un token nuevo con el de refresco. Si hay varias peticiones a la vez, solo se hace una. Cada token de refresco vale
+   * una vez y las pestañas lo comparten: si otra se ha adelantado, se sigue con la sesión que ha guardado ella.
+   */
   refrescar(): Observable<string> {
     const refresh = this.sesion()?.tokenRefresh;
     if (!refresh) throw new Error('Sin sesión');
-    this.refrescando ??= this.http.post<Sesion>('/api/auth/refresh', { tokenRefresh: refresh }).pipe(
+    const deOtraPestana = () => {
+      const s = leerGuardada();
+      return s && s.tokenRefresh !== refresh && s.perfil.id === this.perfil()?.id ? s : null;
+    };
+    this.refrescando ??= defer(() =>
+      this.http.post<Sesion>('/api/auth/refresh', { tokenRefresh: deOtraPestana()?.tokenRefresh ?? refresh }),
+    ).pipe(
+      catchError((e: unknown) =>
+        // La otra pestaña puede estar recibiendo ahora la suya
+        timer(500).pipe(
+          switchMap(() => {
+            const s = deOtraPestana();
+            return s ? of(s) : throwError(() => e);
+          }),
+        ),
+      ),
       tap((s) => this.guardar(s)),
       map((s) => s.tokenAcceso),
       finalize(() => (this.refrescando = undefined)),

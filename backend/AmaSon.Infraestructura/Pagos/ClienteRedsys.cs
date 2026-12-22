@@ -46,6 +46,13 @@ public class ClienteRedsys(IOptions<OpcionesRedsys> opciones, HttpClient http)
 
     /// <summary>Sin código de comercio o sin clave se paga en la pasarela simulada de la propia API.</summary>
     public bool Simulado => string.IsNullOrWhiteSpace(O.Clave) || string.IsNullOrWhiteSpace(O.CodigoComercio);
+
+    public void ComprobarConfiguracion(bool produccion)
+    {
+        if (produccion && Simulado)
+            throw new InvalidOperationException("En producción hacen falta Redsys:CodigoComercio y Redsys:Clave (variables de entorno): sin ellos nadie pagaría de verdad.");
+    }
+
     private string Clave => Simulado ? ClaveSimulada : O.Clave;
     private string Comercio => Simulado ? "000000000" : O.CodigoComercio;
 

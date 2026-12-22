@@ -5,6 +5,7 @@ using AmaSon.Aplicacion.Permisos;
 using AmaSon.Aplicacion.Solicitudes;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace AmaSon.Api.Controllers;
 
@@ -35,6 +36,7 @@ public sealed class RepartoController(ServicioReparto reparto) : ControllerBase
     public Task<ResultadoEscaneo> Escanear(PeticionEscaneo p, CancellationToken ct) => reparto.EscanearAsync(p, Yo, ct);
 
     [HttpPost("paquetes/{id:int}/entregar")]
+    [EnableRateLimiting(LimitesPeticiones.Codigo)]
     [Accion("entregar_paquete", "paquete")]
     [Permiso("reparto", NivelPermiso.Editar)]
     [RequestSizeLimit(1024 * 1024)]

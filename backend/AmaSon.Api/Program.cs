@@ -6,6 +6,7 @@ using AmaSon.Aplicacion.Autenticacion;
 using AmaSon.Infraestructura.Datos;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using MySqlConnector;
@@ -88,6 +89,15 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
     {
         o.MapInboundClaims = false;
         o.TokenValidationParameters = tokens.Parametros(PropositoToken.Acceso);
+        o.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async c =>
+            {
+                var auth = c.HttpContext.RequestServices.GetRequiredService<ServicioAutenticacion>();
+                if (c.Principal?.IdUsuario() is not { } id || !await auth.SigueValiendoAsync(id, c.Principal.FindFirst("sello")?.Value, c.HttpContext.RequestAborted))
+                    c.Fail("La cuenta está desactivada o ha cambiado su contraseña.");
+            }
+        };
     });
 builder.Services.AddAuthorization();
 builder.Services.AddSingleton<IAuthorizationPolicyProvider, ProveedorPoliticasPermiso>();
@@ -109,16 +119,21 @@ if (!arranqueRemoto && args is ["subir-ficheros-ftp"])
 
 // Falla al arrancar, y no en el primer login, si falta el secreto de JWT
 app.Services.GetRequiredService<IOptions<OpcionesJwt>>().Value.ClaveFirma();
+// Igual con los cobros: en producción, sin las credenciales de REDSYS, la pasarela de pruebas daría por pagado todo sin cobrar nada
+using (var ambito = app.Services.CreateScope())
+    ambito.ServiceProvider.GetRequiredService<AmaSon.Infraestructura.Pagos.ClienteRedsys>().ComprobarConfiguracion(app.Environment.IsProduction());
 // Deja abierta una conexión con el FTP para que la primera pantalla de archivos no espere a conectarse
 _ = app.Services.GetRequiredService<AmaSon.Infraestructura.Correo.AlmacenAdjuntos>().CalentarAsync();
 
+// Detrás del proxy de la web, la IP de quien pide viene en X-Forwarded-For. Solo se cree si el proxy está en este mismo equipo
+app.UseForwardedHeaders(new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor });
 app.UseMiddleware<CabecerasSeguridad>();
 app.UseMiddleware<CajaNegraMiddleware>();
 app.UseMiddleware<ErroresMiddleware>();
 app.UseRouting();
 app.UseCors();
-app.UseRateLimiter();
 app.UseAuthentication();
+app.UseRateLimiter();   // después de saber quién es: el límite de quien ha entrado es suyo, no de su IP
 app.UseAuthorization();
 app.MapControllers();
 // Para ver en el navegador que la API está encendida; todo lo demás va en /api

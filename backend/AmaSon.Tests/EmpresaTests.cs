@@ -76,7 +76,7 @@ public sealed class ApiEnMemoria : WebApplicationFactory<Program>
     public HttpClient ClienteDe(int idUsuario)
     {
         var cliente = CreateClient();
-        var token = Services.GetRequiredService<ServicioTokens>().CrearAcceso(idUsuario, "Prueba", "cliente");
+        var token = Services.GetRequiredService<ServicioTokens>().CrearAcceso(idUsuario, "Prueba", "cliente", "x");
         cliente.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token.Token);
         return cliente;
     }

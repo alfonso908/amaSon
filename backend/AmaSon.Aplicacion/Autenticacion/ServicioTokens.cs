@@ -32,7 +32,7 @@ public sealed record TokenValidado(int IdUsuario, string? Sello);
 
 /// <summary>
 /// Tokens firmados sin guardar en la base de datos (no hay tabla para ellos).
-/// Refresh y recuperación llevan un sello del password_hash: si cambia la contraseña, dejan de valer.
+/// Todos llevan un sello del password_hash: si cambia la contraseña, dejan de valer.
 /// Cada propósito tiene su audiencia, así que un refresh no sirve como token de acceso.
 /// </summary>
 public sealed class ServicioTokens(IOptions<OpcionesJwt> opciones)
@@ -47,12 +47,13 @@ public sealed class ServicioTokens(IOptions<OpcionesJwt> opciones)
         _ => O.Audiencia + "-recuperacion"
     };
 
-    public TokenEmitido CrearAcceso(int idUsuario, string nombre, string rol) =>
+    public TokenEmitido CrearAcceso(int idUsuario, string nombre, string rol, string passwordHash) =>
         Crear(PropositoToken.Acceso, TimeSpan.FromMinutes(O.MinutosAcceso), new()
         {
             ["sub"] = idUsuario.ToString(),
             ["name"] = nombre,
-            ["role"] = rol
+            ["role"] = rol,
+            ["sello"] = Sello(passwordHash)
         });
 
     public TokenEmitido CrearRefresh(int idUsuario, string passwordHash) =>

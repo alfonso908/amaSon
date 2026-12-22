@@ -224,6 +224,24 @@ describe('Interceptor', () => {
     expect(TestBed.inject(SesionServicio).conSesion()).toBeFalse();
     expect(localStorage.getItem('amason.sesion')).toBeNull();
   });
+
+  it('si otra pestaña ya ha gastado el token, sigue con la sesión que ha guardado ella', async () => {
+    configurar(perfil());
+    const http = TestBed.inject(HttpClient);
+    const control = TestBed.inject(HttpTestingController);
+
+    const respuesta = firstValueFrom(http.get<string>('/api/algo'));
+    control.expectOne('/api/algo').flush(null, { status: 401, statusText: 'Unauthorized' });
+    const refresco = control.expectOne('/api/auth/refresh');
+    localStorage.setItem('amason.sesion', JSON.stringify({ ...sesion(perfil()), tokenAcceso: 'acceso-3', tokenRefresh: 'refresco-3' }));
+    refresco.flush(null, { status: 401, statusText: 'Unauthorized' });
+    await new Promise((r) => setTimeout(r, 600));
+
+    const segunda = control.expectOne('/api/algo');
+    expect(segunda.request.headers.get('Authorization')).toBe('Bearer acceso-3');
+    segunda.flush('hecho');
+    expect(await respuesta).toBe('hecho');
+  });
 });
 
 describe('BarraFases', () => {

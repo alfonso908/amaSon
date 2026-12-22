@@ -5,6 +5,7 @@ using AmaSon.Dominio.Entidades;
 using AmaSon.Infraestructura.Datos;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace AmaSon.Aplicacion.Autenticacion;
@@ -28,7 +29,7 @@ public sealed class ServicioAutenticacion(
     ServicioTokens tokens,
     ServicioPermisos permisos,
     ServicioCajaNegra cajaNegra,
-    CorreoSistema correoSistema,
+    IServiceScopeFactory scopes,
     AmaSon.Infraestructura.Correo.DireccionWeb web,
     ILogger<ServicioAutenticacion> log)
 {
@@ -37,8 +38,28 @@ public sealed class ServicioAutenticacion(
     // Hash de una contraseña cualquiera: se comprueba aunque el usuario no exista, para que el tiempo de respuesta no lo delate
     private static readonly string HashFicticio = new PasswordHasher<Usuario>().HashPassword(new Usuario(), Guid.NewGuid().ToString());
 
+    /// <summary>Lo que tarda como poco un acceso fallido o pedir una contraseña nueva: si no, el tiempo delata qué cuentas existen.</summary>
+    private static readonly TimeSpan TiempoMinimo = TimeSpan.FromMilliseconds(600);
+
     /// <summary>Entra con email o con nombre de usuario y la contraseña de la aplicación.</summary>
     public async Task<RespuestaSesion> IniciarSesionAsync(PeticionLogin p, CancellationToken ct = default)
+    {
+        var inicio = TimeProvider.System.GetTimestamp();
+        try
+        {
+            return await ComprobarYEntrarAsync(p, ct);
+        }
+        catch (ExcepcionNegocio)
+        {
+            await EsperarAsync(inicio, ct);
+            throw;
+        }
+    }
+
+    private static Task EsperarAsync(long inicio, CancellationToken ct) =>
+        TiempoMinimo - TimeProvider.System.GetElapsedTime(inicio) is { Ticks: > 0 } falta ? Task.Delay(falta, ct) : Task.CompletedTask;
+
+    private async Task<RespuestaSesion> ComprobarYEntrarAsync(PeticionLogin p, CancellationToken ct)
     {
         var texto = p.Usuario?.Trim() ?? "";
         if (texto.Length == 0 || string.IsNullOrEmpty(p.Password))
@@ -95,7 +116,10 @@ public sealed class ServicioAutenticacion(
         var u = guardado is null ? null : await bd.Usuario.Include(x => x.IdRolNavigation).FirstOrDefaultAsync(x => x.IdUsuario == validado!.IdUsuario, ct);
         if (u is null || u.Activo == false || validado!.Sello != ServicioTokens.Sello(u.PasswordHash))
             throw new ExcepcionNegocio(401, "La sesión ha caducado. Vuelve a iniciar sesión.");
-        guardado!.Revocado = true;
+        // Se gasta en una sola orden: si llega varias veces a la vez, solo entra una
+        if (await bd.TokenUsuario.Where(t => t.IdTokenUsuario == guardado!.IdTokenUsuario && !t.Revocado)
+                .ExecuteUpdateAsync(t => t.SetProperty(x => x.Revocado, true), ct) == 0)
+            throw new ExcepcionNegocio(401, "La sesión ha caducado. Vuelve a iniciar sesión.");
         return await SesionAsync(u, ct);
     }
 
@@ -110,6 +134,11 @@ public sealed class ServicioAutenticacion(
         await sesion.ExecuteUpdateAsync(t => t.SetProperty(x => x.Revocado, true), ct);
         return id;
     }
+
+    /// <summary>Un token de acceso deja de valer en cuanto se desactiva la cuenta o cambia la contraseña, sin esperar a que caduque.</summary>
+    public async Task<bool> SigueValiendoAsync(int idUsuario, string? sello, CancellationToken ct = default) =>
+        await bd.Usuario.Where(u => u.IdUsuario == idUsuario && u.Activo != false).Select(u => u.PasswordHash).FirstOrDefaultAsync(ct) is { } hash
+        && sello == ServicioTokens.Sello(hash);
 
     public async Task<PerfilUsuario> PerfilAsync(int idUsuario, CancellationToken ct = default)
     {
@@ -128,19 +157,32 @@ public sealed class ServicioAutenticacion(
         if (emailBase is null)
             throw new ExcepcionNegocio(400, "Escribe un correo válido.");
 
+        var inicio = TimeProvider.System.GetTimestamp();
         var u = await bd.Usuario.FirstOrDefaultAsync(x => x.EmailBase == emailBase && x.Activo != false, ct);
-        if (u is null || await bd.Empleado.AnyAsync(e => e.IdUsuario == u.IdUsuario, ct))
-            return;
+        if (u is not null && !await bd.Empleado.AnyAsync(e => e.IdUsuario == u.IdUsuario, ct))
+            await PrepararRecuperacionAsync(u, ct);
+        await EsperarAsync(inicio, ct);
+    }
+
+    private async Task PrepararRecuperacionAsync(Usuario u, CancellationToken ct)
+    {
 
         var token = tokens.CrearRecuperacion(u.IdUsuario, u.PasswordHash);
         await GuardarTokenAsync(u.IdUsuario, "recuperacion_password", token, ct);
         var enlace = $"{web.Restablecer}?token={Uri.EscapeDataString(token.Token)}";
+        // El correo sale aparte, sin que la respuesta lo espere: lo que tarda el servidor de correo también delataría la cuenta
+        _ = Task.Run(() => EnviarRecuperacionAsync(u, enlace), CancellationToken.None);
+    }
+
+    private async Task EnviarRecuperacionAsync(Usuario u, string enlace)
+    {
         try
         {
-            await correoSistema.EnviarAsync(u.Email!,
+            using var scope = scopes.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<CorreoSistema>().EnviarAsync(u.Email!,
                 "Cambia tu contraseña de amaSón",
                 $"Hola, {u.Nombre}:\n\nPara elegir una contraseña nueva, abre este enlace (caduca en 30 minutos):\n\n{enlace}\n\n" +
-                "Si no lo has pedido tú, ignora este correo: tu contraseña no cambia.\n\namaSón", ct);
+                "Si no lo has pedido tú, ignora este correo: tu contraseña no cambia.\n\namaSón", CancellationToken.None);
         }
         catch (Exception ex)
         {
@@ -197,7 +239,7 @@ public sealed class ServicioAutenticacion(
 
     private async Task<RespuestaSesion> SesionAsync(Usuario u, CancellationToken ct)
     {
-        var acceso = tokens.CrearAcceso(u.IdUsuario, u.Nombre, u.IdRolNavigation.Nombre);
+        var acceso = tokens.CrearAcceso(u.IdUsuario, u.Nombre, u.IdRolNavigation.Nombre, u.PasswordHash);
         var refresh = tokens.CrearRefresh(u.IdUsuario, u.PasswordHash);
         await GuardarTokenAsync(u.IdUsuario, "refresco", refresh, ct);
         return new RespuestaSesion(acceso.Token, acceso.Expira, refresh.Token, await PerfilAsync(u, ct));
