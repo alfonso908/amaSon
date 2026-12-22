@@ -500,14 +500,14 @@ public sealed class ServicioRutas(AmasonContext bd, GeocodificadorNominatim geo,
     private static DateOnly Hoy => DateOnly.FromDateTime(DateTime.Now);
 
     /// <summary>
-    /// Lo que se puede repartir ese día. Un envío contratado entra cuando está pagado; si lleva recogida, desde su día
+    /// Lo que se puede repartir ese día. Una compra entra cuando se confirma y un envío, cuando está pagado; si lleva recogida, desde su día
     /// (y los siguientes, si no se llegó a pasar a por él). También lo que volvió al almacén sin entregar al terminar su ruta
     /// o se quitó de una ruta que aún no había salido.
     /// </summary>
     private IQueryable<Paquete> PaquetesSinRuta(DateOnly fecha) =>
         bd.Paquete.Where(p => (p.IdRuta != null && p.IdRutaNavigation!.Estado == "finalizada" && (p.Estado == "enviado" || p.Estado == "en_reparto"))
             || p.IdRuta == null && (p.Estado == "enviado" || p.Estado == "en_reparto" || (p.Estado == "en_preparacion"
-            && (p.FechaRecogida == null || p.FechaRecogida <= fecha) && (p.Contenido == null || p.IdPedidoNavigation!.Estado == "en_curso"))));
+            && (p.FechaRecogida == null || p.FechaRecogida <= fecha) && (p.IdPedido == null || p.IdPedidoNavigation!.Estado == "en_curso"))));
 
     /// <summary>De un día anterior y con algo por entregar o recoger.</summary>
     private IQueryable<Ruta> RutasAtrasadas() => bd.Ruta.Where(r => r.Fecha < Hoy && r.Estado != "finalizada"

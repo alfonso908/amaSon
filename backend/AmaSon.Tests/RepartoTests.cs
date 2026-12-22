@@ -16,6 +16,30 @@ public class RepartoTests(ApiAmason api) : IClassFixture<ApiAmason>
     private static DateOnly Hoy => DateOnly.FromDateTime(DateTime.Now);
 
     [FactBd]
+    public async Task Una_compra_sin_confirmar_no_se_reparte()
+    {
+        using var ambito = api.Services.CreateScope();
+        var s = ambito.ServiceProvider;
+        var bd = s.GetRequiredService<AmasonContext>();
+        await using var transaccion = await bd.Database.BeginTransactionAsync();
+        var rutas = s.GetRequiredService<ServicioRutas>();
+        var manana = Hoy.AddDays(1);
+        async Task<Planificacion> Plan() { bd.ChangeTracker.Clear(); return await rutas.PlanificacionAsync(manana); }
+        var compra = await bd.Paquete.AsNoTracking().FirstAsync(p => p.Estado == "en_preparacion" && p.IdRuta == null && p.Contenido == null && p.IdPedido != null);
+        Task Pedido(string estado) => bd.Pedido.Where(p => p.IdPedido == compra.IdPedido).ExecuteUpdateAsync(p => p.SetProperty(x => x.Estado, estado));
+
+        await Pedido("pendiente");
+        Assert.DoesNotContain((await Plan()).SinRuta, p => p.Id == compra.IdPaquete);
+        await rutas.ProponerAsync(manana);
+        var ruta = (await Plan()).Rutas[0];
+        Assert.DoesNotContain((await Plan()).Rutas.SelectMany(r => r.Paradas), p => p.Numero == compra.NumeroSeguimiento);
+        Assert.Equal(409, (await Assert.ThrowsAsync<ExcepcionNegocio>(() => rutas.AnadirParadaAsync(ruta.Id, new(TipoParada.Paquete, compra.IdPaquete)))).Estado);
+
+        await Pedido("en_curso");
+        Assert.Contains((await Plan()).SinRuta, p => p.Id == compra.IdPaquete);
+    }
+
+    [FactBd]
     public async Task Lo_cercano_va_a_la_ruta_que_ya_pasa_por_alli_y_lo_que_volvio_sin_entregar_sale_primero()
     {
         using var ambito = api.Services.CreateScope();
