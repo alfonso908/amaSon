@@ -416,6 +416,8 @@ Los datos de prueba tienen las rutas del 11/12/2026: para verlas moverse otro d�
 
 Usa una copia de la base local, `amason_simulacion`, que se hace la primera vez. No lee los datos `BD_` del `.env` ni manda correos. `iniciar-simulacion.bat --limpiar` borra la copia y la vuelve a hacer. La consola cambia dos cosas sin pasar por la API: adelanta a hoy una recogida y deja libres a los repartidores que ya han terminado, para no esperar al día siguiente.
 
+Para mover los pedidos de la web normal, `iniciar-consola.bat` abre la misma consola en `http://localhost:5072`, unida a la API del puerto 5065 y a su base de datos. **Cambia los datos de verdad.** Pide entrar con una cuenta de rutas y pedidos y, al repartir, con la del repartidor de la ruta; no guarda las contraseñas. No tiene los dos cambios de fecha: cada repartidor hace una ruta al día.
+
 ## Recibos a las empresas
 
 1. En **Ajustes**, rellena `sepa_iban` (la cuenta de amaSón) y `sepa_identificador` (el identificador de acreedor, que da el banco).

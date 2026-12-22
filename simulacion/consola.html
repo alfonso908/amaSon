@@ -14,64 +14,92 @@ button{font-weight:700;cursor:pointer;text-align:left}button:disabled{opacity:.5
 ol{margin:0;padding-left:1.25rem}.bien{color:#2F7A57;font-weight:700}.mal{color:#A3361A;font-weight:700}
 details{border-top:1px solid #E2E8DE;padding:.5rem 0}summary{cursor:pointer}code{font:14px Consolas,monospace;overflow-wrap:anywhere}
 pre{margin:.5rem 0 0;font:13px/1.45 Consolas,monospace;background:#F3F6EF;border-radius:4px;padding:.625rem;max-height:18rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+#real{background:#FF9A76;color:#16241D;font-weight:700;padding:.5rem .75rem;border-radius:4px;margin-top:.5rem}#real[hidden]{display:none}
+dialog{border:1px solid #E2E8DE;border-radius:8px;padding:1.25rem;max-width:26rem;color:#16241D}dialog::backdrop{background:#16241D99}dialog label{display:grid;font-weight:600;margin-bottom:.75rem}dialog .bot{display:flex;gap:.5rem}
 </style></head><body>
-<header><h1>Mover un envío</h1><p>Cada botón es una función de la API. En verde, la que toca ahora.</p></header>
+<header><h1>Mover un envío</h1><p>Cada botón es una función de la API. En verde, la que toca ahora.</p><p id="real" hidden>Datos de verdad: lo que hagas aquí cambia la misma base de datos que usa la web.</p></header>
 <main><form class="panel" id="buscar"><label for="num">Número de seguimiento</label><div><input id="num" autocomplete="off" spellcheck="false" placeholder="AMS000000001" maxlength="20" required autofocus><button class="toca">Buscar</button></div><p id="aviso" role="alert"></p></form>
 <div class="panel" id="ficha"><p class="g" style="margin:0">Escribe el número que le ha salido al cliente al pagar el envío.</p></div><div class="panel"><h2>Llamadas a la API</h2><div id="reg"><p class="g" style="margin:0">Aquí verás lo que se manda y lo que contesta.</p></div></div></main>
+<dialog id="entrar"><form method="dialog"><h2 id="quien"></h2><p class="g">La contraseña se manda a la API para entrar y no se guarda.</p><label>Correo o usuario<input id="usu" autocomplete="username"></label><label>Contraseña<input id="cla" type="password" autocomplete="current-password"></label><p class="mal" id="malo" role="alert"></p><div class="bot"><button value="si" style="background:#C8F04B">Entrar</button><button value="no" formnovalidate>Cancelar</button></div></form></dialog>
 <script>
 const $=s=>document.querySelector(s),e=(t,x='',c='')=>Object.assign(document.createElement(t),{textContent:x,className:c});
 const PUNTOS={16:'kiosco.sol@gmail.com',17:'estanco.plaza@gmail.com',18:'papeleria.rio@gmail.com'},REP={7:'pedro.reparto',8:'luis.reparto',9:'ana.reparto'};
 const EST={en_preparacion:'En preparación',enviado:'Cargado',en_reparto:'En reparto',en_punto_recogida:'En el punto de recogida',entregado:'Entregado',cancelado:'Cancelado',devuelto:'Devuelto'};
-const tok={};let sel=null,S=null,ocupado=false;
-async function pide(m,u,quien,b){
- const una=async()=>{if(quien&&!tok[quien])tok[quien]=(await (await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({usuario:quien,password:'Amason2026!'})})).json()).tokenAcceso;
-  return fetch(u,{method:m,headers:{'x-consola':'1',...(quien?{Authorization:'Bearer '+tok[quien]}:{}),...(b?{'Content-Type':'application/json'}:{})},body:b&&JSON.stringify(b)})};
- let r=await una();if(r.status===401&&quien){delete tok[quien];r=await una()}
+let sel=null,S=null,ocupado=false,NORMAL=false;
+// Quién hace cada cosa: "oficina" (rutas y pedidos), "rep:7" (el repartidor de la ruta) y "punto:16" (el punto de recogida)
+const sesion={},entrando={};
+const PRUEBA=k=>k==='oficina'?'laura':k.startsWith('rep:')?REP[k.slice(4)]:PUNTOS[k.slice(6)];
+const NOMBRE=k=>k==='oficina'?'Entra con una cuenta de rutas y pedidos (administración)':k.startsWith('rep:')?'Entra como el repartidor '+(S?.r?.repartidor||''):'Entra como el punto '+(S?.seg.punto?.nombre||'');
+const post=async(u,b)=>{const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});return{ok:r.ok,d:await r.json().catch(()=>({}))}};
+async function abre(k){
+ if(!NORMAL){const r=await post('/api/auth/login',{usuario:PRUEBA(k),password:'Amason2026!'});if(!r.ok)throw Error(r.d.title||'No se ha podido entrar');return r.d}
+ const d=$('#entrar');$('#quien').textContent=NOMBRE(k);$('#usu').value='';$('#malo').textContent='';
+ for(;;){$('#cla').value='';if(!d.open)d.showModal();
+  const si=await new Promise(r=>{d.querySelector('form').onsubmit=ev=>{ev.preventDefault();r(ev.submitter?.value!=='no')};d.oncancel=()=>r(false)});
+  if(!si){d.close();throw Error('Hace falta entrar para seguir.')}
+  $('#malo').textContent='';
+  const r=await post('/api/auth/login',{usuario:$('#usu').value.trim(),password:$('#cla').value});$('#cla').value='';
+  if(!r.ok)$('#malo').textContent=r.d.title||'No se ha podido entrar.';
+  else if(!r.d.tokenAcceso)$('#malo').textContent='Esa cuenta tiene que cambiar antes su contraseña en la web.';
+  else if(k!=='oficina'&&r.d.perfil.id!==+k.split(':')[1])$('#malo').textContent='Esa cuenta es de otra persona.';
+  else{d.close();return r.d}}}
+// Una sola entrada o renovación a la vez por cuenta: cada token de renovación vale una vez
+const con=(k,callado)=>entrando[k]??=(async()=>{const v=sesion[k];delete sesion[k];
+ if(v){const r=await post('/api/auth/refresh',{tokenRefresh:v.tokenRefresh});if(r.ok)return sesion[k]=r.d}
+ if(callado&&NORMAL)throw Error('La sesión ha caducado: pulsa Buscar para entrar otra vez.');return sesion[k]=await abre(k)})().finally(()=>delete entrando[k]);
+async function pide(m,u,quien,b,callado){
+ const una=()=>fetch(u,{method:m,headers:{'x-consola':'1',...(quien?{Authorization:'Bearer '+sesion[quien].tokenAcceso}:{}),...(b?{'Content-Type':'application/json'}:{})},body:b&&JSON.stringify(b)});
+ if(quien&&!sesion[quien])await con(quien,callado);
+ const usado=quien&&sesion[quien]?.tokenAcceso;let r=await una();
+ if(r.status===401&&quien){if(sesion[quien]?.tokenAcceso===usado||!sesion[quien])await con(quien,callado);r=await una()}
  const x=await r.text();let d=null;try{d=JSON.parse(x)}catch{}return{ok:r.ok,s:r.status,d}}
 async function llama(nombre,m,u,quien,b){const t=performance.now(),r=await pide(m,u,quien,b);
  const d=e('details'),s=e('summary');d.open=true;s.append(e('span',r.s+' ',r.ok?'bien':'mal'),nombre+' ',e('code',m+' '+u),` ${Math.round(performance.now()-t)} ms`);d.append(s);
  const firma=b?.firma?{...b,firma:'(imagen de la firma)'}:b;
- if(quien)d.append(e('p','Con la cuenta: '+quien,'g'));if(b){d.append(e('p','Se manda:','g'),e('pre',JSON.stringify(firma,null,2)))}
+ if(quien)d.append(e('p','Con la cuenta: '+(sesion[quien]?.perfil.email||quien),'g'));if(b){d.append(e('p','Se manda:','g'),e('pre',JSON.stringify(firma,null,2)))}
  d.append(e('p','Contesta:','g'),e('pre',r.d?JSON.stringify(r.d,null,2):'Hecho, sin contenido'));
  if(!$('#reg details'))$('#reg').textContent='';[...document.querySelectorAll('#reg details')].forEach(x=>x.open=false);$('#reg').prepend(d);return r}
 const fecha=n=>{const d=new Date();d.setDate(d.getDate()+n);return d.toLocaleDateString('sv-SE')};
 const ruta=(p,n)=>p.rutas.find(r=>r.paradas.some(x=>x.numero===n));
-async function planes(){const [hoy,luego]=await Promise.all([0,15].map(n=>pide('GET','/api/logistica/planificacion?fecha='+fecha(n),'elena')));return hoy.ok&&luego.ok?{hoy:hoy.d,luego:luego.d}:null}
+async function planes(callado){const [hoy,luego]=await Promise.all([0,15].map(n=>pide('GET','/api/logistica/planificacion?fecha='+fecha(n),'oficina',null,callado)));if(!hoy.ok||!luego.ok)throw Error((hoy.ok?luego:hoy).d?.title||'La API no responde.');return{hoy:hoy.d,luego:luego.d}}
 $('#buscar').onsubmit=async ev=>{ev.preventDefault();const v=$('#num').value.trim().toUpperCase(),n=/^\d{1,9}$/.test(v)?'AMS'+v.padStart(9,'0'):v;$('#aviso').textContent='';
- const q=await pide('GET','/api/seguimiento/'+encodeURIComponent(n),'elena');
- if(!q.ok){$('#aviso').textContent=q.d?.title||'La API no responde.';return}
- sel=$('#num').value=q.d.numeroSeguimiento;await refresca(true)};
-async function refresca(nuevo){if(!sel)return;const n=sel,[p,q]=await Promise.all([planes(),pide('GET','/api/seguimiento/'+n,'elena')]);if(!p||!q.ok||n!==sel)return;
- const r=ruta(p.hoy,n),pend=p.luego.sinRuta.find(x=>x.numero===n),par=r?.paradas.find(x=>x.numero===n&&x.tipo==='paquete');
- const huella=JSON.stringify([n,q.d.estado,q.d.eventos.length,r?.id,r?.estado,r?.revisadaPor,pend?.id,pend?.fechaRecogida]),igual=S?.huella===huella;
- S={seg:q.d,r,pend,par,huella,id:par?.id??pend?.id,rec:r?.paradas.some(x=>x.numero===n&&x.tipo==='recogida'),libres:p.hoy.repartidores.some(x=>x.disponibilidad==='disponible'&&!x.ausente&&!x.idRuta)};
+ try{const q=await pide('GET','/api/seguimiento/'+encodeURIComponent(n),'oficina');if(!q.ok)throw Error(q.d?.title||'La API no responde.');
+  sel=$('#num').value=q.d.numeroSeguimiento;await refresca(true)}catch(x){$('#aviso').textContent=x.message}};
+async function refresca(nuevo){if(!sel)return;const n=sel,callado=!nuevo,[p,q,b]=await Promise.all([planes(callado),pide('GET','/api/seguimiento/'+n,'oficina',null,callado),pide('GET','/api/admin/buscar?q='+n,'oficina',null,callado)]);if(!q.ok||n!==sel)return;
+ const idp=b.ok&&b.d.find(x=>x.tipo==='paquete'&&x.titulo===n)?.id,ped=idp?await pide('GET','/api/admin/pedidos/'+idp,'oficina',null,callado):null;if(n!==sel)return;
+ const r=ruta(p.hoy,n),pend=p.luego.sinRuta.find(x=>x.numero===n),par=r?.paradas.find(x=>x.numero===n&&x.tipo==='paquete'),pd=ped?.ok?ped.d:null;
+ const huella=JSON.stringify([n,q.d.estado,q.d.eventos.length,r?.id,r?.estado,r?.revisadaPor,pend?.id,pend?.fechaRecogida,pd?.resumen.estado,pd?.resumen.estadoPago]),igual=S?.huella===huella;
+ S={seg:q.d,r,pend,par,huella,ped:pd,otros:p.hoy.sinRuta.filter(x=>x.numero!==n).length,id:par?.id??pend?.id,rec:r?.paradas.some(x=>x.numero===n&&x.tipo==='recogida'),libres:p.hoy.repartidores.some(x=>x.disponibilidad==='disponible'&&!x.ausente&&!x.idRuta)};
  if(!igual||nuevo)pinta()}
+const sinPagar=()=>S.ped?.resumen.formaPago==='tarjeta'&&S.ped.resumen.estado==='pendiente'&&!S.ped.pagos.some(x=>x.estado==='pagado');
 function toca(){const {seg:g,r,pend}=S;if(g.estado==='en_punto_recogida')return'punto';if(g.estado==='entregado')return r?.estado==='en_curso'?'terminar':'';if(['cancelado','devuelto'].includes(g.estado))return'';
- if(!r&&!pend)return'';if(!r)return pend.fechaRecogida>fecha(0)?'adelantar':'ruta';if(r.estado==='planificada')return!r.revisadaPor?'revisar':g.estado==='en_preparacion'&&!S.rec?'cargar':'salir';
+ if(!r&&S.ped?.puedeConfirmar&&!sinPagar())return S.ped.lineas.length?'confirmar':'';if(!r&&(!pend||sinPagar()))return'';if(!r)return pend.fechaRecogida>fecha(0)?NORMAL?'':'adelantar':'ruta';if(r.estado==='planificada')return!r.revisadaPor?'revisar':g.estado==='en_preparacion'&&!S.rec?'cargar':'salir';
  if(g.estado!=='en_reparto')return'cargar';return g.tipoEntrega==='domicilio'?'entregar':'dejar'}
-function pinta(){const {seg:g,r,pend}=S,f=$('#ficha'),t=toca(),rep=r&&REP[r.idRepartidor],id=r?.id??'{ruta}',pid=S.id??'{paquete}';const codigo=$('#cod')?.value||'',dni=$('#dni')?.value||'12345678Z';
+function pinta(){const {seg:g,r,pend}=S,f=$('#ficha'),t=toca(),rep=r&&'rep:'+r.idRepartidor,id=r?.id??'{ruta}',pid=S.id??'{paquete}';const codigo=$('#cod')?.value||'',dni=$('#dni')?.value||'12345678Z';
  const F=[
  ...(t==='adelantar'?[['adelantar','Adelantar la recogida a hoy','(no es de la API: cambia la fecha en la simulación)',()=>llama('Adelantar la recogida','POST','/adelantar/'+sel)]]:[]),
- ['ruta','Meter en una ruta','POST /api/logistica/rutas/proponer',async()=>{if(!S.libres)await llama('Dejar libres a quienes ya terminaron su ruta','POST','/liberar');return llama('Meter en una ruta','POST','/api/logistica/rutas/proponer','elena')}],
- ['revisar','Dar la ruta por revisada',`POST /api/logistica/rutas/${id}/revisar`,()=>llama('Revisar la ruta','POST',`/api/logistica/rutas/${id}/revisar`,'elena')],
+ ...(S.ped?.lineas.length?[['confirmar','Confirmar el pedido',`POST /api/admin/pedidos/${S.ped.resumen.id}/confirmar`,()=>llama('Confirmar el pedido','POST',`/api/admin/pedidos/${S.ped.resumen.id}/confirmar`,'oficina')]]:[]),
+ ['ruta','Meter en una ruta','POST /api/logistica/rutas/proponer',async()=>{if(NORMAL&&S.otros&&!confirm(`Hay ${S.otros} paquetes más sin ruta. La API los reparte todos a la vez, no solo este. ¿Seguir?`))return;if(!NORMAL&&!S.libres)await llama('Dejar libres a quienes ya terminaron su ruta','POST','/liberar');return llama('Meter en una ruta','POST','/api/logistica/rutas/proponer','oficina')}],
+ ['revisar','Dar la ruta por revisada',`POST /api/logistica/rutas/${id}/revisar`,()=>llama('Revisar la ruta','POST',`/api/logistica/rutas/${id}/revisar`,'oficina')],
  ['cargar',S.rec?'Recoger en casa del cliente':'Cargar en la furgoneta','POST /api/reparto/escanear',()=>llama('Escanear el paquete','POST','/api/reparto/escanear',rep,{codigo:sel})],
  ['salir','Salir a repartir',`POST /api/reparto/rutas/${id}/empezar`,()=>llama('Salir a repartir','POST',`/api/reparto/rutas/${id}/empezar`,rep)],
  g.tipoEntrega==='domicilio'?['entregar','Entregar al destinatario',`POST /api/reparto/paquetes/${pid}/entregar`,()=>llama('Entregar','POST',`/api/reparto/paquetes/${pid}/entregar`,rep,{codigo:$('#cod').value.trim(),dni:$('#dni').value.trim(),firma:firma()})]
   :['dejar','Dejar en el punto de recogida','POST /api/reparto/escanear',()=>llama('Dejar en el punto','POST','/api/reparto/escanear',rep,{codigo:sel})],
- ...(g.punto?[['punto','Entregar en el punto','POST /api/punto/entregar',()=>llama('Entregar en el punto','POST','/api/punto/entregar',PUNTOS[g.punto.id],{codigo:sel,codigoRecogida:$('#cod').value.trim(),dni:$('#dni').value.trim(),firma:firma()})]]:[]),
+ ...(g.punto?[['punto','Entregar en el punto','POST /api/punto/entregar',()=>llama('Entregar en el punto','POST','/api/punto/entregar','punto:'+g.punto.id,{codigo:sel,codigoRecogida:$('#cod').value.trim(),dni:$('#dni').value.trim(),firma:firma()})]]:[]),
  ['terminar','Terminar la ruta',`POST /api/reparto/rutas/${id}/terminar`,()=>llama('Terminar la ruta','POST',`/api/reparto/rutas/${id}/terminar`,rep)]];
- const O=[['Mover las furgonetas (simulador)','POST /api/logistica/simulador',()=>llama('Encender el simulador','POST','/api/logistica/simulador','elena',{activo:true})],
- ['Ver dónde está la furgoneta','GET /api/logistica/mapa/posiciones',()=>llama('Ver posiciones','GET','/api/logistica/mapa/posiciones','elena')],
- ['Desviar la furgoneta',`POST /api/logistica/simulador/rutas/${id}/desvio`,()=>llama('Simular un desvío','POST',`/api/logistica/simulador/rutas/${id}/desvio`,'elena')],
+ const O=[['Mover las furgonetas (simulador)','POST /api/logistica/simulador',()=>llama('Encender el simulador','POST','/api/logistica/simulador','oficina',{activo:true})],
+ ['Ver dónde está la furgoneta','GET /api/logistica/mapa/posiciones',()=>llama('Ver posiciones','GET','/api/logistica/mapa/posiciones','oficina')],
+ ['Desviar la furgoneta',`POST /api/logistica/simulador/rutas/${id}/desvio`,()=>llama('Simular un desvío','POST',`/api/logistica/simulador/rutas/${id}/desvio`,'oficina')],
  ['No había nadie en casa',`POST /api/reparto/paquetes/${pid}/incidencia`,()=>llama('Incidencia: ausente','POST',`/api/reparto/paquetes/${pid}/incidencia`,rep,{tipo:'ausente',descripcion:'No abre nadie'})],
- ['Ver el seguimiento','GET /api/seguimiento/'+sel,()=>llama('Ver el seguimiento','GET','/api/seguimiento/'+sel,'elena')]];
- const boton=(clave,n,u,h,x)=>{const b=e('button',n,clave&&clave===t?'toca':'');b.append(e('span',u));b.disabled=x;b.onclick=async()=>{if(ocupado)return;ocupado=true;document.querySelectorAll('.fun button').forEach(z=>z.disabled=true);try{await h()}finally{ocupado=false;S.huella='';await refresca(true)}};return b};
+ ['Ver el seguimiento','GET /api/seguimiento/'+sel,()=>llama('Ver el seguimiento','GET','/api/seguimiento/'+sel,'oficina')]];
+ const boton=(clave,n,u,h,x)=>{const b=e('button',n,clave&&clave===t?'toca':'');b.append(e('span',u));b.disabled=x;b.onclick=async()=>{if(ocupado)return;ocupado=true;document.querySelectorAll('.fun button').forEach(z=>z.disabled=true);$('#aviso').textContent='';try{await h()}catch(x){$('#aviso').textContent=x.message}finally{ocupado=false;S.huella='';await refresca(true).catch(x=>{$('#aviso').textContent=x.message})}};return b};
  const a=e('div','','fun'),o=e('div','','fun');a.append(...F.map(([c,n,u,h])=>boton(c,n,u,h,c!==t)));const calle=r?.estado==='en_curso';o.append(...O.map(([n,u,h],i)=>boton('',n,u,h,(i===2||i===3)&&!calle||i===3&&g.estado!=='en_reparto')));
  const h=e('h2',sel),dd=e('div','','datos');for(const [l,i,v] of [['Código del cliente','cod',codigo],['DNI de quien recibe','dni',dni]]){const x=e('label',l),z=e('input');z.id=i;z.value=v;z.autocomplete='off';x.append(z);dd.append(x)}
  const ol=e('ol');g.eventos.forEach(x=>ol.append(e('li',`${EST[x.estado]||x.estado}, ${new Date(x.fecha).toLocaleTimeString('es-ES')}`)));
  f.replaceChildren(h,e('p',`${EST[g.estado]||g.estado}. Para ${g.nombreDestinatario}, ${g.punto?g.punto.nombre:g.direccionDestino}.`),
-  e('p',r?`Ruta ${r.id} de ${r.repartidor}, furgoneta ${r.matricula} (${r.estado==='en_curso'?'en la calle':r.estado==='planificada'?'preparada':'terminada'}).`:pend?.origen?`Hay que recogerlo en ${pend.origen}${pend.fechaRecogida?', el '+pend.fechaRecogida.split('-').reverse().join('/'):''}.`:g.estado==='en_preparacion'?pend?'Todavía no tiene ruta.':'Todavía no se puede mover: falta que el cliente lo pague o que se confirme el pedido.':'','g'),
+  e('p',r?`Ruta ${r.id} de ${r.repartidor}, furgoneta ${r.matricula} (${r.estado==='en_curso'?'en la calle':r.estado==='planificada'?'preparada':'terminada'}).`:sinPagar()?'El cliente todavía no lo ha pagado: no se puede mover.':S.ped?.puedeConfirmar?'Compra de la tienda: hay que confirmarla antes de repartirla.':pend?.origen?`Hay que recogerlo en ${pend.origen}${pend.fechaRecogida?', el '+pend.fechaRecogida.split('-').reverse().join('/'):''}.`:g.estado==='en_preparacion'?pend?'Todavía no tiene ruta.':'Todavía no se puede mover: no está listo para repartir.':'','g'),
   e('h3','Llevarlo hasta la entrega'),a,...(['entregar','punto'].includes(t)?[dd,e('p','El código de 4 cifras lo ve el cliente en su seguimiento, con su sesión abierta.','g')]:[]),e('h3','Otras funciones'),o,e('h3','Lo que ve el cliente'),ol)}
 function firma(){const c=document.createElement('canvas');c.width=200;c.height=80;const x=c.getContext('2d');x.lineWidth=3;x.moveTo(10,50);x.bezierCurveTo(60,0,90,90,190,30);x.stroke();return c.toDataURL('image/png')}
-setInterval(()=>{if(!ocupado&&!document.hidden)refresca()},4000);
+fetch('/modo').then(r=>r.json()).then(d=>{NORMAL=d.normal;$('#real').hidden=!NORMAL});
+setInterval(()=>{if(!ocupado&&!document.hidden&&!$('#entrar').open)refresca().catch(x=>{$('#aviso').textContent=x.message})},4000);
 </script></body></html>
