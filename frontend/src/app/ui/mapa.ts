@@ -185,7 +185,7 @@ export class Mapa implements OnDestroy {
         title: m.titulo, alt: m.titulo, keyboard: true, opacity: apagada ? 0.35 : 1,
         zIndexOffset: MEDIDAS[tipo].capa + (foco !== null && m.grupo === foco ? 100 : 0),
       }).on('click', () => (m.ficha ? this.abrirFicha(m) : this.elegir.emit(m.id)));
-      if (!m.ficha) marca.bindTooltip(m.titulo);
+      if (!m.ficha) marca.bindTooltip(Object.assign(document.createElement('span'), { textContent: m.titulo }));   // un texto suelto, Leaflet lo toma por HTML
       if (m.origenGps) {
         this.moviles.set(m.id, { origen: m.origenGps, marca });
         const anterior = anteriores.get(m.id);
