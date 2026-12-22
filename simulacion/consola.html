@@ -73,7 +73,7 @@ async function refresca(nuevo){if(!sel)return;const n=sel,callado=!nuevo,[p,q,b]
  if(!igual||nuevo)pinta()}
 const sinPagar=()=>S.ped?.resumen.formaPago==='tarjeta'&&S.ped.resumen.estado==='pendiente'&&!S.ped.pagos.some(x=>x.estado==='pagado');
 function toca(){const {seg:g,r,pend}=S;if(g.estado==='en_punto_recogida')return'punto';if(g.estado==='entregado')return r?.estado==='en_curso'?'terminar':'';if(['cancelado','devuelto'].includes(g.estado))return'';
- if(!r&&S.ped?.puedeConfirmar&&!sinPagar())return S.ped.lineas.length?'confirmar':'';if(!r&&(!pend||sinPagar()))return'';if(!r)return pend.fechaRecogida>fecha(0)?NORMAL?'':'adelantar':'ruta';if(r.estado==='planificada')return!r.revisadaPor?'revisar':g.estado==='en_preparacion'&&!S.rec?'cargar':'salir';
+ if(g.estado==='en_preparacion'&&S.ped?.puedeConfirmar&&S.ped.lineas.length&&!sinPagar())return'confirmar';if(!r&&(!pend||sinPagar()))return'';if(!r)return pend.fechaRecogida>fecha(0)?NORMAL?'':'adelantar':'ruta';if(r.estado==='planificada')return!r.revisadaPor?'revisar':g.estado==='en_preparacion'&&!S.rec?'cargar':'salir';
  if(g.estado!=='en_reparto')return'cargar';return g.tipoEntrega==='domicilio'?'entregar':'dejar'}
 function pinta(){const {seg:g,r,pend}=S,f=$('#ficha'),t=toca(),rep=r&&'rep:'+r.idRepartidor,id=r?.id??'{ruta}',pid=S.id??'{paquete}';const codigo=$('#cod')?.value||'',dni=$('#dni')?.value||'12345678Z';
  const F=[
