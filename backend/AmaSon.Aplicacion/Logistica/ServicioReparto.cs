@@ -74,7 +74,7 @@ public sealed class ServicioReparto(AmasonContext bd, ServicioMapa mapa, Almacen
             .FirstOrDefaultAsync(ct);
 
         var avisos = await bd.Alerta.AsNoTracking()
-            .Where(a => a.IdUsuario == yo && !a.Leida && a.Tipo == "pedido_cancelado")
+            .Where(a => a.IdUsuario == yo && !a.Leida && (a.Tipo == "pedido_cancelado" || a.ClaveTexto == ServicioRepartidores.ClaveAviso))
             .OrderByDescending(a => a.Fecha)
             .Select(a => new AvisoReparto(a.IdAlerta, a.ClaveTexto, a.Parametros, a.Mensaje,
                 a.IdPaqueteNavigation != null ? a.IdPaqueteNavigation.NumeroSeguimiento : null, a.Fecha))
@@ -105,9 +105,9 @@ public sealed class ServicioReparto(AmasonContext bd, ServicioMapa mapa, Almacen
     }
 
     /// <summary>Sale la ruta: los paquetes ya cargados (escaneados) pasan a "en reparto".</summary>
-    public async Task<ResultadoInicio> EmpezarAsync(int idRuta, int yo, CancellationToken ct = default)
+    public async Task<ResultadoInicio> EmpezarAsync(int idRuta, int yo, CancellationToken ct = default, bool oficina = false)
     {
-        var ruta = await MiRutaAsync(idRuta, yo, ct);
+        var ruta = await MiRutaAsync(idRuta, yo, ct, oficina);
         if (ruta.Estado != "planificada") throw new ExcepcionNegocio(409, "Esta ruta ya ha salido o está terminada.");
         if (ruta.RevisadaPor is null) throw new ExcepcionNegocio(409, "Logística todavía no ha revisado esta ruta. Espera a que la revise.");
 
@@ -128,7 +128,7 @@ public sealed class ServicioReparto(AmasonContext bd, ServicioMapa mapa, Almacen
     /// al cargarlo sale del almacén; con la ruta en marcha pasa a reparto; si va a un punto, queda en el punto.
     /// La entrega en un domicilio no se hace con el escaneo: necesita el código, el DNI y la firma.
     /// </summary>
-    public async Task<ResultadoEscaneo> EscanearAsync(PeticionEscaneo p, int yo, CancellationToken ct = default)
+    public async Task<ResultadoEscaneo> EscanearAsync(PeticionEscaneo p, int yo, CancellationToken ct = default, bool oficina = false)
     {
         var codigo = p.Codigo?.Trim() ?? "";
         if (codigo.Length is 0 or > 64) throw new ExcepcionNegocio(400, "Escanea el código QR o escribe el número de seguimiento.");
@@ -142,10 +142,10 @@ public sealed class ServicioReparto(AmasonContext bd, ServicioMapa mapa, Almacen
                 .Where(d => d.IdPaquete == paquete.IdPaquete && d.Estado == "pendiente" && d.IdRuta != null)
                 .Select(d => (int?)d.IdDevolucion).FirstOrDefaultAsync(ct) is { } idDevolucion)
         {
-            await RecogerAsync(idDevolucion, yo, ct);
+            await RecogerAsync(idDevolucion, yo, ct, oficina);
             return new ResultadoEscaneo(paquete.IdPaquete, paquete.NumeroSeguimiento, "pendiente", "recogida");
         }
-        if (paquete.IdRutaNavigation is not { } ruta || ruta.IdRepartidor != yo || ruta.Fecha > hoy)
+        if (paquete.IdRutaNavigation is not { } ruta || (!oficina && ruta.IdRepartidor != yo) || ruta.Fecha > hoy)
             throw new ExcepcionNegocio(409, $"El paquete {paquete.NumeroSeguimiento} no está en tu ruta de hoy.");
         if (paquete.Estado == "cancelado")
             throw new ExcepcionNegocio(409, $"El paquete {paquete.NumeroSeguimiento} está CANCELADO. No lo entregues: devuélvelo al almacén.");
@@ -170,9 +170,9 @@ public sealed class ServicioReparto(AmasonContext bd, ServicioMapa mapa, Almacen
     }
 
     /// <summary>Entrega en el domicilio: el código de 4 cifras del destinatario, el DNI de quien lo recoge y su firma.</summary>
-    public async Task EntregarAsync(int idPaquete, PeticionEntrega p, int yo, CancellationToken ct = default)
+    public async Task EntregarAsync(int idPaquete, PeticionEntrega p, int yo, CancellationToken ct = default, bool oficina = false)
     {
-        var paquete = await MiPaqueteEnCursoAsync(idPaquete, yo, ct);
+        var paquete = await MiPaqueteEnCursoAsync(idPaquete, yo, ct, oficina);
         if (paquete.Estado == "cancelado")
             throw new ExcepcionNegocio(409, "Este paquete está CANCELADO. No lo entregues: devuélvelo al almacén.");
         if (paquete.Estado != "en_reparto" || paquete.TipoEntrega != "domicilio")
@@ -200,9 +200,9 @@ public sealed class ServicioReparto(AmasonContext bd, ServicioMapa mapa, Almacen
     }
 
     /// <summary>No se ha podido entregar (ausente, dirección mal...): avisa a logística. El paquete sigue en la ruta.</summary>
-    public async Task<ResultadoIncidencia> IncidenciaAsync(int idPaquete, PeticionIncidencia p, int yo, CancellationToken ct = default)
+    public async Task<ResultadoIncidencia> IncidenciaAsync(int idPaquete, PeticionIncidencia p, int yo, CancellationToken ct = default, bool oficina = false)
     {
-        var paquete = await MiPaqueteEnCursoAsync(idPaquete, yo, ct);
+        var paquete = await MiPaqueteEnCursoAsync(idPaquete, yo, ct, oficina);
         if (p.Tipo is null || !TiposIncidencia.Contains(p.Tipo)) throw new ExcepcionNegocio(400, "Elige qué ha pasado.");
         var descripcion = Validaciones.Limpio(p.Descripcion);
         if (descripcion?.Length > 255) throw new ExcepcionNegocio(400, "La descripción puede tener como mucho 255 caracteres.");
@@ -262,12 +262,12 @@ public sealed class ServicioReparto(AmasonContext bd, ServicioMapa mapa, Almacen
     }
 
     /// <summary>Recoge una devolución de su ruta en marcha. Llega al almacén al terminar la ruta.</summary>
-    public async Task RecogerAsync(int idDevolucion, int yo, CancellationToken ct = default)
+    public async Task RecogerAsync(int idDevolucion, int yo, CancellationToken ct = default, bool oficina = false)
     {
         var hoy = Hoy;
         var d = await bd.Devolucion.Include(x => x.IdRutaNavigation).FirstOrDefaultAsync(x => x.IdDevolucion == idDevolucion, ct)
                 ?? throw new ExcepcionNegocio(404, "No existe esa devolución.");
-        if (d.IdRutaNavigation is not { } ruta || ruta.IdRepartidor != yo || ruta.Fecha > hoy)
+        if (d.IdRutaNavigation is not { } ruta || (!oficina && ruta.IdRepartidor != yo) || ruta.Fecha > hoy)
             throw new ExcepcionNegocio(409, "Esa devolución no está en tu ruta de hoy.");
         if (ruta.Estado != "en_curso") throw new ExcepcionNegocio(409, "Empieza la ruta antes de recoger.");
         if (d.Estado != "pendiente") throw new ExcepcionNegocio(409, "Esa devolución ya está recogida.");
@@ -279,9 +279,9 @@ public sealed class ServicioReparto(AmasonContext bd, ServicioMapa mapa, Almacen
     /// Vuelve al almacén: la ruta termina, el vehículo queda libre (con los km de la ruta) y lo recogido se da por recibido.
     /// Lo que no se ha entregado se queda en la ruta para que logística lo reparta otro día.
     /// </summary>
-    public async Task<ResultadoFin> TerminarAsync(int idRuta, int yo, CancellationToken ct = default)
+    public async Task<ResultadoFin> TerminarAsync(int idRuta, int yo, CancellationToken ct = default, bool oficina = false)
     {
-        var ruta = await MiRutaAsync(idRuta, yo, ct);
+        var ruta = await MiRutaAsync(idRuta, yo, ct, oficina);
         if (ruta.Estado != "en_curso") throw new ExcepcionNegocio(409, "Esta ruta no está en marcha.");
         // Antes de tocar nada: lo que no se ha hecho sale ahora de la ruta
         var foto = historico.Configurado ? await FotoAsync(ruta, ct) : null;
@@ -300,8 +300,8 @@ public sealed class ServicioReparto(AmasonContext bd, ServicioMapa mapa, Almacen
             await EventoAsync(d.IdPaquete, "devuelto", yo, idRuta, "sistema", ct);
         var sinEntregar = await bd.Paquete.AsNoTracking().Where(p => p.IdRuta == idRuta && p.Estado == "en_reparto")
             .OrderBy(p => p.OrdenRuta).Select(p => p.NumeroSeguimiento).ToListAsync(ct);
-        // Lo que no se ha podido recoger vuelve a quedar sin ruta para pasar otro día
-        await bd.Paquete.Where(p => p.IdRuta == idRuta && p.Estado == "en_preparacion" && p.OrdenRecogida != null).ExecuteUpdateAsync(p => p
+        // Lo que no se ha podido recoger, o no llegó a cargarse, vuelve a quedar sin ruta para llevarlo otro día
+        await bd.Paquete.Where(p => p.IdRuta == idRuta && p.Estado == "en_preparacion").ExecuteUpdateAsync(p => p
             .SetProperty(x => x.IdRuta, (int?)null).SetProperty(x => x.OrdenRuta, (short?)null).SetProperty(x => x.OrdenRecogida, (short?)null)
             .SetProperty(x => x.HoraEstimada, (TimeOnly?)null), ct);
         if (transaccion is not null) await transaccion.CommitAsync(ct);
@@ -340,20 +340,21 @@ public sealed class ServicioReparto(AmasonContext bd, ServicioMapa mapa, Almacen
 
     private static DateOnly Hoy => DateOnly.FromDateTime(DateTime.Now);
 
-    private async Task<Ruta> MiRutaAsync(int idRuta, int yo, CancellationToken ct)
+    /// <param name="oficina">Quien lo hace es logística desde su aplicación: vale cualquier ruta, y en el historial queda que ha sido esa persona.</param>
+    private async Task<Ruta> MiRutaAsync(int idRuta, int yo, CancellationToken ct, bool oficina)
     {
-        var ruta = await bd.Ruta.FirstOrDefaultAsync(r => r.IdRuta == idRuta && r.IdRepartidor == yo, ct)
+        var ruta = await bd.Ruta.FirstOrDefaultAsync(r => r.IdRuta == idRuta && (oficina || r.IdRepartidor == yo), ct)
                    ?? throw new ExcepcionNegocio(404, "Esa ruta no es tuya.");
         if (ruta.Fecha > Hoy) throw new ExcepcionNegocio(409, "Esa ruta es de otro día.");
         return ruta;
     }
 
-    private async Task<Paquete> MiPaqueteEnCursoAsync(int idPaquete, int yo, CancellationToken ct)
+    private async Task<Paquete> MiPaqueteEnCursoAsync(int idPaquete, int yo, CancellationToken ct, bool oficina)
     {
         var hoy = Hoy;
         var paquete = await bd.Paquete.AsNoTracking().Include(p => p.IdRutaNavigation).FirstOrDefaultAsync(p => p.IdPaquete == idPaquete, ct)
                       ?? throw new ExcepcionNegocio(404, "No existe ese paquete.");
-        if (paquete.IdRutaNavigation is not { } ruta || ruta.IdRepartidor != yo || ruta.Fecha > hoy)
+        if (paquete.IdRutaNavigation is not { } ruta || (!oficina && ruta.IdRepartidor != yo) || ruta.Fecha > hoy)
             throw new ExcepcionNegocio(409, "Ese paquete no está en tu ruta de hoy.");
         if (ruta.Estado != "en_curso") throw new ExcepcionNegocio(409, "Empieza la ruta antes de entregar.");
         return paquete;

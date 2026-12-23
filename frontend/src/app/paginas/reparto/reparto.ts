@@ -33,8 +33,8 @@ const TIPOS_INCIDENCIA = ['ausente', 'direccion_incorrecta', 'rechazado', 'danad
   template: `
     @for (a of avisos(); track a.id) {
       <section class="cancelado" role="alert" [attr.aria-labelledby]="'aviso-' + a.id">
-        <h2 [id]="'aviso-' + a.id">{{ 'reparto.cancelado.titulo' | t }}</h2>
-        <p>{{ 'reparto.cancelado' | t: { numero: a.numero ?? '' } }}</p>
+        <h2 [id]="'aviso-' + a.id">{{ (a.claveTexto === 'alerta.logistica.mensaje' ? 'reparto.aviso.titulo' : 'reparto.cancelado.titulo') | t }}</h2>
+        <p>{{ a.claveTexto === 'alerta.logistica.mensaje' ? a.mensaje : ('reparto.cancelado' | t: { numero: a.numero ?? '' }) }}</p>
         <button type="button" class="boton boton--oscuro" (click)="leerAviso(a.id)">{{ 'reparto.cancelado.entendido' | t }}</button>
       </section>
     }

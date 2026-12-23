@@ -16,3 +16,31 @@ describe('Mapa', () => {
     f.destroy();
   });
 });
+
+describe('Mapa: tocar una furgoneta', () => {
+  it('elige su ruta y deja abierto el globo con el teléfono', () => {
+    const f = TestBed.createComponent(Mapa);
+    document.body.append(f.nativeElement);
+    f.componentRef.setInput('marcadores', [{
+      id: 'r1', lat: 40.4, lng: -3.7, titulo: 'Pedro', tipo: 'furgoneta', grupo: 1,
+      ficha: { titulo: 'Pedro', lineas: ['Ruta 1'], enlace: { texto: 'Llamar al 600', url: 'tel:600' } },
+    }]);
+    f.componentRef.setInput('foco', null);
+    const elegidas: (string | number)[] = [];
+    f.componentInstance.elegir.subscribe((id) => {
+      elegidas.push(id);
+      f.componentRef.setInput('foco', 1);
+    });
+    f.detectChanges();
+    TestBed.tick();
+    const nodo: HTMLElement = f.nativeElement;
+    nodo.querySelector<HTMLElement>('.leaflet-marker-icon')!.click();
+    f.detectChanges();
+    TestBed.tick();
+    expect(elegidas).toEqual(['r1']);
+    const enlace = nodo.querySelector<HTMLAnchorElement>('.ficha a')!;
+    expect(enlace.getAttribute('href')).toBe('tel:600');
+    expect(enlace.target).toBe('');
+    f.destroy();
+  });
+});

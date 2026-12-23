@@ -94,6 +94,7 @@ export class Mapa implements OnDestroy {
   private directo = L.layerGroup();
   private versionDibujada?: number;
   private globo?: L.Popup;
+  private grupoDelGlobo?: string | number;
   private moviles = new Map<Marcador['id'], { origen: Marcador['origenGps']; marca: L.Marker }>();
   private fotograma = 0;
   private observador?: ResizeObserver;
@@ -126,7 +127,7 @@ export class Mapa implements OnDestroy {
       if (this.foco() !== this.focoAnterior) {
         this.focoAnterior = this.foco();
         this.encuadrado = false;
-        this.globo?.remove();
+        if (this.grupoDelGlobo === undefined || this.grupoDelGlobo !== this.foco()) this.globo?.remove();   // el de la furgoneta que se acaba de tocar se queda
       }
       this.dibujar();
     });
@@ -184,7 +185,10 @@ export class Mapa implements OnDestroy {
         icon: icono({ tipo, color: m.color ?? VERDE, rumbo: m.rumbo, alerta: m.alerta, etiqueta: m.etiqueta, bajada }),
         title: m.titulo, alt: m.titulo, keyboard: true, opacity: apagada ? 0.35 : 1,
         zIndexOffset: MEDIDAS[tipo].capa + (foco !== null && m.grupo === foco ? 100 : 0),
-      }).on('click', () => (m.ficha ? this.abrirFicha(m) : this.elegir.emit(m.id)));
+      }).on('click', () => {
+        if (m.ficha) this.abrirFicha(m);
+        if (!m.ficha || m.tipo === 'furgoneta') this.elegir.emit(m.id);
+      });
       if (!m.ficha) marca.bindTooltip(Object.assign(document.createElement('span'), { textContent: m.titulo }));   // un texto suelto, Leaflet lo toma por HTML
       if (m.origenGps) {
         this.moviles.set(m.id, { origen: m.origenGps, marca });
@@ -259,7 +263,7 @@ export class Mapa implements OnDestroy {
     if (ficha.enlace) {
       const a = crear('a', 'boton', ficha.enlace.texto) as HTMLAnchorElement;
       a.href = ficha.enlace.url;
-      a.target = '_blank';
+      if (!ficha.enlace.url.startsWith('tel:')) a.target = '_blank';
       a.rel = 'noopener';
       acciones.append(a);
     }
@@ -271,6 +275,7 @@ export class Mapa implements OnDestroy {
 
     // Suelto en el mapa, no atado a la marca: así no se cierra cada vez que se refrescan las posiciones
     this.globo?.remove();
+    this.grupoDelGlobo = m.grupo;
     this.globo = L.popup({ offset: [0, 8 - MEDIDAS[m.tipo ?? 'normal'].alto], closeButton: false, minWidth: 220, maxWidth: 280,
       autoPanPaddingTopLeft: [52, 12], autoPanPaddingBottomRight: [12, 12] })   // a la izquierda están los botones de acercar
       .setLatLng([m.lat, m.lng]).setContent(caja).openOn(this.mapa!);

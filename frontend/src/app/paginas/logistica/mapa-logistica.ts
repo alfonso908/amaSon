@@ -1,13 +1,14 @@
 import { HttpClient } from '@angular/common/http';
-import { DecimalPipe } from '@angular/common';
+import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom, Subscription } from 'rxjs';
 import { mensajeDeError } from '../../core/errores';
 import { EstadoSimulador, MapaLogistica as DatosMapa, ParadaMapa, RutaMapa } from '../../core/modelos';
-import { SesionServicio } from '../../core/sesion';
+import { INICIO, SesionServicio } from '../../core/sesion';
 import { Aviso } from '../../ui/aviso';
 import { Confirmacion } from '../../ui/confirmacion';
+import { ContactoRepartidor } from '../../ui/contacto-repartidor';
 import { EstadoVista } from '../../ui/estado-vista';
 import { EtiquetaEstado } from '../../ui/etiqueta-estado';
 import { Ficha, Linea, Mapa, Marcador } from '../../ui/mapa';
@@ -40,7 +41,7 @@ interface RutaVista extends RutaMapa {
 @Component({
   selector: 'app-mapa-logistica',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, DecimalPipe, Aviso, EstadoVista, EtiquetaEstado, Mapa, T],
+  imports: [FormsModule, DecimalPipe, NgTemplateOutlet, Aviso, ContactoRepartidor, EstadoVista, EtiquetaEstado, Mapa, T],
   template: `
     @if (!soloMapa()) {
     <div class="cabecera">
@@ -57,6 +58,9 @@ interface RutaVista extends RutaMapa {
     </div>
     }
 
+    <!-- En la aplicación de logística va al final: allí se trabaja con furgonetas de verdad -->
+    @if (!logistica) { <ng-container [ngTemplateOutlet]="panelSimulador" /> }
+    <ng-template #panelSimulador>
     @if (!soloMapa() && simulador(); as s) {
       <details class="plegable simulador-plegable" [open]="s.activo">
       <summary>{{ 'mapa_logistica.simulador' | t }}: {{ (s.activo ? 'mapa_logistica.simulador.en_marcha' : 'mapa_logistica.simulador.parado') | t }}</summary>
@@ -75,6 +79,7 @@ interface RutaVista extends RutaMapa {
       </section>
       </details>
     }
+    </ng-template>
 
     @if (errorAccion()) {
       <app-aviso tipo="error">{{ errorAccion() }}</app-aviso>
@@ -126,6 +131,7 @@ interface RutaVista extends RutaMapa {
                 </header>
                 <p class="pequeno secundario">{{ 'mapa_logistica.ruta' | t: { id: r.id } }}. {{ r.matricula }}, {{ r.tipoVehiculo }}</p>
                 @if (r.atrasada) { <p class="pequeno atrasada">{{ 'mapa_logistica.atrasada' | t: { fecha: dia(r.fecha) } }}</p> }
+                @if (r.estado !== 'finalizada') { <app-contacto-repartidor [idRepartidor]="r.idRepartidor" [nombre]="r.repartidor" [telefono]="r.telefono" /> }
                 @if (r.total) {
                   <div class="progreso">
                     <progress [max]="r.total" [value]="r.hechos" [attr.aria-label]="'mapa_logistica.progreso' | t: { hechos: r.hechos, total: r.total }"></progress>
@@ -170,7 +176,7 @@ interface RutaVista extends RutaMapa {
 
                 @if (puedeEditar() && esHoy()) {
                   <div class="ruta__acciones">
-                    @if (r.estado === 'planificada') {
+                    @if (r.estado === 'planificada' && !logistica) {
                       <button type="button" class="boton boton--oscuro" [disabled]="ocupado()" (click)="iniciar(r)">{{ 'mapa_logistica.iniciar' | t }}</button>
                     }
                     @if (r.estado === 'en_curso' && !r.atrasada && simulador()?.activo && r.ultima?.simulada !== false) {
@@ -208,6 +214,7 @@ interface RutaVista extends RutaMapa {
         }
       }
     </app-estado-vista>
+    @if (logistica) { <ng-container [ngTemplateOutlet]="panelSimulador" /> }
   `,
   styles: `
     :host { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
@@ -297,6 +304,8 @@ export class MapaLogistica {
     return r.estado === 'en_curso' ? r.paradas.find((p) => p.estado === 'en_reparto') ?? null : null;
   }
 
+  /** En la aplicación de logística: las rutas se sacan solo desde Rutas. */
+  protected readonly logistica = !!inject(INICIO, { optional: true });
   protected readonly esHoy = computed(() => this.fecha() === hoy());
   protected readonly puedeEditar = computed(() => this.sesion.tienePermiso('rutas', 'editar'));
 
@@ -369,6 +378,12 @@ export class MapaLogistica {
         id: `r${r.id}`, lat: r.ultima!.latitud, lng: r.ultima!.longitud, tipo: 'furgoneta', origenGps: r.ultima!.simulada ? 'simulado' : 'real', color: r.color, grupo: r.id,
         rumbo: rumboDe(r.recorrido), alerta: r.desviada, etiqueta: `${r.repartidor.split(' ')[0]} · ${r.matricula}`,
         titulo: t(r.desviada ? 'mapa_logistica.marcador.fuera' : 'mapa_logistica.marcador', { id: r.id, matricula: r.matricula, repartidor: r.repartidor }),
+        ficha: {
+          titulo: r.repartidor,
+          lineas: [t('mapa_logistica.marcador', { id: r.id, matricula: r.matricula, repartidor: r.repartidor }), t('mapa_logistica.progreso', { hechos: r.hechos, total: r.total }),
+            r.telefono ? t('mapa_logistica.ficha.telefono', { telefono: r.telefono }) : t('contacto_reparto.sin_telefono')],
+          enlace: r.telefono ? { texto: t('contacto_reparto.llamar', { telefono: r.telefono }), url: `tel:${r.telefono.replaceAll(' ', '')}` } : undefined,
+        },
       });
     return m;
   });
@@ -498,7 +513,7 @@ export class MapaLogistica {
       mensaje: t('mapa_logistica.iniciar.mensaje', { matricula: r.matricula, repartidor: r.repartidor }),
       confirmar: t('mapa_logistica.iniciar'),
     });
-    if (si) await this.accion(() => firstValueFrom(this.http.post<void>(`/api/logistica/rutas/${r.id}/iniciar`, null)));
+    if (si) await this.accion(() => firstValueFrom(this.http.post<void>(`/api/logistica/rutas/${r.id}/salir`, null)));
   }
 
   protected async accionSimulador(r: RutaMapa, accion: 'desvio' | 'reiniciar'): Promise<void> {

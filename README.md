@@ -325,6 +325,11 @@ Todos tienen la contraseña **`Amason2026!`** (solo para desarrollo). Se entra c
 | GET | `/api/reclamaciones/clientes?buscar=`, `/api/reclamaciones/clientes/{id}/referencias`, `/api/reclamaciones/departamentos` | Permiso `reclamaciones` (editar) |
 | GET | `/api/logistica/mapa?fecha=` | Permiso `rutas` (leer): rutas del día (hoy, también las atrasadas), entregas hechas, puntos de recogida y almacén |
 | POST | `/api/logistica/rutas/{id}/iniciar` | Permiso `rutas` (editar) |
+| GET | `/api/logistica/envios`, `/api/logistica/envios/{numero}` | Permiso `paquetes` (leer): los envíos por fase y lo que toca hacer con cada uno |
+| POST, PUT | `/api/logistica/envios/{id}/confirmar`, `.../recogida`, `.../cancelar` | Permiso `paquetes` (editar; cancelar: total) |
+| POST | `/api/logistica/envios/{id}/escanear`, `.../entregar`, `.../incidencia`, `/api/logistica/rutas`, `/api/logistica/rutas/{id}/cargar`, `.../salir`, `.../terminar` | Permiso `rutas` (editar) |
+| GET, POST, PUT | `/api/logistica/repartidores`, `.../{id}`, `.../{id}/activo`, `.../{id}/avisos` | Permiso `repartidores` (altas y bajas: total) |
+| GET, POST, PUT, PATCH, DELETE | `/api/admin/marketplace` y lo que cuelga de ella | Permisos `empresas`, `productos` y `pedidos` ([docs/api-marketplace.md](docs/api-marketplace.md)) |
 | GET | `/api/logistica/planificacion?fecha=` | Permiso `rutas` (leer): rutas, sin ruta, repartidores y vehículos |
 | POST | `/api/logistica/rutas/proponer?fecha=&criterio=optimizar\|equilibrar`, `/api/logistica/rutas/{id}/revisar`, `.../optimizar`, `.../paradas`, `.../paradas/quitar`, `.../paradas/mover` | Permiso `rutas` (editar) |
 | PUT, DELETE | `/api/logistica/rutas/{id}` | Permiso `rutas` (cambiar: editar; borrar: total), solo rutas planificadas |
@@ -406,17 +411,17 @@ La API guarda dos muestras por segundo con el simulador de fondo habilitado. El 
 
 Los datos de prueba tienen las rutas del 11/12/2026: para verlas moverse otro día, cambia la fecha de la ruta 1 a hoy.
 
-## Simular envíos con la API
+## Aplicación de logística
 
-`iniciar-simulacion.bat` (doble clic) abre una web para que un cliente contrate un envío y una consola para llevarlo hasta la entrega, con un botón por cada función de la API. Necesita el MySQL de docker en marcha y las dependencias de la web instaladas.
+Logística tiene su propia aplicación, con su entrada y su menú: pedidos y envíos, rutas, mapa, devoluciones, repartidores, furgonetas y puntos de recogida. Se entra una vez y se lleva un envío de principio a fin sin cambiar de cuenta. Comparte la API y la base de datos con la web, así que los pedidos aparecen al momento.
 
-1. El cliente entra en `http://localhost:4300/enviar` (o con la IP de este PC desde otro equipo de la red), contrata el envío y lo paga con la tarjeta de prueba.
-2. En `http://localhost:5071` se escribe el número de seguimiento que le ha salido al cliente. Vale en cuanto lo contrata. En verde sale la función que toca, y debajo lo que se manda a la API y lo que contesta. La consola solo se abre desde este PC.
-3. Para entregarlo hace falta el código de 4 cifras, que ve el cliente en su seguimiento con la sesión abierta.
+`iniciar-logistica.bat` (doble clic) la abre en `http://localhost:4400`, y con la IP de este PC desde la red. Si la API no está en marcha en el puerto 5065, la arranca. **Trabaja con los datos de verdad.** Hacen falta los permisos `rutas` y `paquetes`; con `repartidores`, `vehiculos` y `puntos` salen también esas altas.
 
-Usa una copia de la base local, `amason_simulacion`, que se hace la primera vez. No lee los datos `BD_` del `.env` ni manda correos. `iniciar-simulacion.bat --limpiar` borra la copia y la vuelve a hacer. La consola cambia dos cosas sin pasar por la API: adelanta a hoy una recogida y deja libres a los repartidores que ya han terminado, para no esperar al día siguiente.
+Para publicarla: `npx ng build logistica` deja los ficheros en `frontend/dist/logistica`.
 
-Para mover los pedidos de la web normal, `iniciar-consola.bat` abre la misma consola en `http://localhost:5072`, unida a la API del puerto 5065 y a su base de datos. **Cambia los datos de verdad.** Pide entrar con una cuenta de rutas y pedidos y, al repartir, con la del repartidor de la ruta; no guarda las contraseñas. No tiene los dos cambios de fecha: cada repartidor hace una ruta al día.
+### Practicar sin tocar los datos
+
+`iniciar-simulacion.bat` abre la aplicación de logística (`http://localhost:4301`, por ejemplo con `elena`) y una web para clientes (`http://localhost:4300/enviar`) sobre una copia de la base local, `amason_simulacion`, que se hace la primera vez. Necesita el MySQL de docker en marcha y las dependencias de la web instaladas. No lee los datos `BD_` del `.env` ni manda correos. `iniciar-simulacion.bat --limpiar` borra la copia y la vuelve a hacer.
 
 ## Recibos a las empresas
 

@@ -21,7 +21,7 @@ public sealed record RutaMapa(
     int Id, string Estado, string Repartidor, string Matricula, string TipoVehiculo, TimeOnly? HoraInicio, TimeOnly? HoraFin,
     double? DistanciaKm, double[][] RecorridoPrevisto, List<PosicionMapa> Recorrido, PosicionMapa? Ultima,
     double? DesvioKm, bool Desviada, List<ParadaMapa> Paradas,
-    DateOnly Fecha = default, bool Atrasada = false);
+    DateOnly Fecha = default, bool Atrasada = false, int IdRepartidor = 0, string? Telefono = null);
 
 public sealed record VehiculoMapa(int Id, string Matricula, string Tipo, string Estado, decimal CapacidadKg);
 
@@ -74,6 +74,7 @@ public sealed class ServicioMapa(AmasonContext bd, ServicioPosiciones posiciones
                 r.IdRuta, r.Fecha, r.Estado, r.HoraInicio, r.HoraFin, r.DistanciaKm, r.RecorridoPrevisto,
                 QuedanDevoluciones = r.Devolucion.Any(d => d.Estado == "pendiente" || d.Estado == "recogida"),
                 Repartidor = r.IdRepartidorNavigation.IdUsuarioNavigation.Nombre + " " + (r.IdRepartidorNavigation.IdUsuarioNavigation.Apellidos ?? ""),
+                r.IdRepartidor, r.IdRepartidorNavigation.IdUsuarioNavigation.Telefono,
                 r.IdVehiculoNavigation.Matricula, TipoVehiculo = r.IdVehiculoNavigation.Tipo,
                 Posiciones = r.PosicionVehiculo.OrderBy(p => p.FechaHora).ThenBy(p => p.IdPosicion)
                     .Select(p => new PosicionMapa(p.Latitud, p.Longitud, p.FechaHora, p.Simulada)).ToList(),
@@ -109,7 +110,7 @@ public sealed class ServicioMapa(AmasonContext bd, ServicioPosiciones posiciones
                         $"{p.DireccionDestino}, {p.CpDestino}", p.HoraEstimada, parada?.Item1, parada?.Item2, p.Punto, entrega);
                 })],
                 r.Fecha, r.Fecha < hoy && r.Estado != "finalizada" && (r.Estado == "en_curso" || r.QuedanDevoluciones
-                    || r.Paquetes.Any(p => p.Estado is "en_preparacion" or "enviado" or "en_reparto")));
+                    || r.Paquetes.Any(p => p.Estado is "en_preparacion" or "enviado" or "en_reparto")), r.IdRepartidor, r.Telefono);
         }).ToList();
         // Todas salen del almacén: es el primer punto del recorrido
         var almacen = lista.Select(r => r.RecorridoPrevisto.FirstOrDefault()).FirstOrDefault(p => p is not null);

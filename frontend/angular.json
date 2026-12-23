@@ -32,7 +32,11 @@
             "browser": "src/main.ts",
             "tsConfig": "tsconfig.app.json",
             "inlineStyleLanguage": "scss",
-            "allowedCommonJsDependencies": ["jsqr", "leaflet", "qrcode"],
+            "allowedCommonJsDependencies": [
+              "jsqr",
+              "leaflet",
+              "qrcode"
+            ],
             "assets": [
               {
                 "glob": "**/*",
@@ -91,6 +95,81 @@
           "options": {
             "runner": "karma"
           }
+        }
+      }
+    },
+    "logistica": {
+      "projectType": "application",
+      "root": "src/logistica",
+      "sourceRoot": "src/logistica",
+      "prefix": "app",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "browser": "src/logistica/main.ts",
+            "tsConfig": "tsconfig.app.json",
+            "inlineStyleLanguage": "scss",
+            "allowedCommonJsDependencies": [
+              "jsqr",
+              "leaflet",
+              "qrcode"
+            ],
+            "assets": [
+              {
+                "glob": "**/*",
+                "input": "public"
+              }
+            ],
+            "styles": [
+              "node_modules/@fontsource/red-hat-display/400.css",
+              "node_modules/@fontsource/red-hat-display/500.css",
+              "node_modules/@fontsource/red-hat-display/700.css",
+              "node_modules/leaflet/dist/leaflet.css",
+              "src/styles.scss"
+            ],
+            "index": "src/logistica/index.html",
+            "outputPath": "dist/logistica"
+          },
+          "configurations": {
+            "production": {
+              "budgets": [
+                {
+                  "type": "initial",
+                  "maximumWarning": "800kB",
+                  "maximumError": "1.5MB"
+                },
+                {
+                  "type": "anyComponentStyle",
+                  "maximumWarning": "8kB",
+                  "maximumError": "12kB"
+                }
+              ],
+              "outputHashing": "all"
+            },
+            "development": {
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true
+            }
+          },
+          "defaultConfiguration": "production"
+        },
+        "serve": {
+          "builder": "@angular/build:dev-server",
+          "options": {
+            "proxyConfig": "proxy.conf.json",
+            "port": 4400
+          },
+          "configurations": {
+            "production": {
+              "buildTarget": "logistica:build:production"
+            },
+            "development": {
+              "buildTarget": "logistica:build:development"
+            }
+          },
+          "defaultConfiguration": "development"
         }
       }
     }

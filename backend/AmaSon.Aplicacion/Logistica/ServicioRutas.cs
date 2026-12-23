@@ -31,7 +31,7 @@ public sealed record ParadaPlan(
 public sealed record RutaPlan(
     int Id, string Estado, int IdRepartidor, string Repartidor, int IdVehiculo, string Matricula, decimal CapacidadKg,
     decimal CargaKg, double? DistanciaKm, string? RevisadaPor, List<ParadaPlan> Paradas, double[][] Recorrido,
-    int? Minutos = null, TimeOnly? HoraVuelta = null);
+    int? Minutos = null, TimeOnly? HoraVuelta = null, DateOnly Fecha = default);
 
 /// <param name="Origen">Dónde hay que recogerlo antes. Null si sale del almacén de amaSón.</param>
 /// <param name="FechaRecogida">Con su franja, si el cliente ha contratado la recogida para un día.</param>
@@ -69,6 +69,8 @@ public sealed record ResultadoOrden(double KmAntes, double KmDespues);
 
 public sealed record PeticionCambioRuta(int IdRepartidor, int IdVehiculo);
 public sealed record PeticionParada(string Tipo, int Id);
+/// <summary>Una ruta hecha a mano: quién la hace, con qué vehículo y sus primeros paquetes.</summary>
+public sealed record PeticionRutaNueva(DateOnly? Fecha, int IdRepartidor, int IdVehiculo, List<int>? Paquetes);
 public sealed record PeticionMoverParada(string Tipo, int Id, int IdRutaDestino);
 public sealed record PeticionTaller(string? Motivo);
 public sealed record PeticionSalidaTaller(int? Kilometros);
@@ -92,7 +94,8 @@ public sealed class ServicioRutas(AmasonContext bd, GeocodificadorNominatim geo,
 {
     private static readonly string[] Disponibilidades = ["disponible", "baja", "vacaciones"];
 
-    public async Task<Planificacion> PlanificacionAsync(DateOnly fecha, CancellationToken ct = default)
+    /// <param name="atrasadas">Hoy, añade las rutas de días anteriores que nadie ha terminado.</param>
+    public async Task<Planificacion> PlanificacionAsync(DateOnly fecha, CancellationToken ct = default, bool atrasadas = false)
     {
         var central = await AlmacenAsync(ct);
         var parametros = await ParametrosAsync(CriterioReparto.Optimizar, ct);
@@ -105,7 +108,7 @@ public sealed class ServicioRutas(AmasonContext bd, GeocodificadorNominatim geo,
             .Include(r => r.Paquete).ThenInclude(p => p.IdEmpresaNavigation)
             .Include(r => r.Devolucion).ThenInclude(d => d.IdPaqueteNavigation).ThenInclude(p => p.IdEmpresaNavigation)
             .Include(r => r.Devolucion).ThenInclude(d => d.IdPuntoNavigation)
-            .Where(r => r.Fecha == fecha).OrderBy(r => r.IdRuta).ToListAsync(ct);
+            .Where(r => r.Fecha == fecha || (atrasadas && fecha == Hoy && r.Fecha < fecha && r.Estado != "finalizada")).OrderBy(r => r.IdRuta).ToListAsync(ct);
 
         var lista = rutas.Select(r =>
         {
@@ -121,7 +124,7 @@ public sealed class ServicioRutas(AmasonContext bd, GeocodificadorNominatim geo,
                 r.Paquete.Sum(p => p.PesoKg) + r.Devolucion.Sum(d => d.IdPaqueteNavigation.PesoKg), (double?)r.DistanciaKm,
                 r.RevisadaPorNavigation is { } rev ? Nombre(rev.IdUsuarioNavigation) : null, paradas,
                 rec?.Puntos.Select(x => new[] { x.Lat, x.Lng }).ToArray() ?? [],
-                minutos, minutos is { } m ? (r.HoraInicio ?? inicio).AddMinutes(m) : null);
+                minutos, minutos is { } m ? (r.HoraInicio ?? inicio).AddMinutes(m) : null, r.Fecha);
         }).ToList();
         lista = [.. await Task.WhenAll(lista.Select(async r => r with { Recorrido = await calles.PorCallesAsync(r.Recorrido, ct) }))];
 
@@ -159,9 +162,9 @@ public sealed class ServicioRutas(AmasonContext bd, GeocodificadorNominatim geo,
             central is null ? null : [(double)central.Latitud!.Value, (double)central.Longitud!.Value],
             lista, sinRuta,
             repartidores.Select(e => new RepartidorPlan(e.IdUsuario, $"{e.Nombre} {e.Apellidos}".Trim(), e.Disponibilidad, e.Ausente,
-                rutas.FirstOrDefault(r => r.IdRepartidor == e.IdUsuario)?.IdRuta)).ToList(),
+                rutas.FirstOrDefault(r => r.IdRepartidor == e.IdUsuario && r.Estado != "finalizada")?.IdRuta)).ToList(),
             vehiculos.Select(v => new VehiculoPlan(v.IdVehiculo, v.Matricula, v.Tipo, v.Estado, v.CapacidadKg, v.Kilometros,
-                rutas.FirstOrDefault(r => r.IdVehiculo == v.IdVehiculo)?.IdRuta, v.Taller)).ToList(),
+                rutas.FirstOrDefault(r => r.IdVehiculo == v.IdVehiculo && r.Estado != "finalizada")?.IdRuta, v.Taller)).ToList(),
             inicio, parametros.JornadaMinutos);
     }
 
@@ -509,6 +512,26 @@ public sealed class ServicioRutas(AmasonContext bd, GeocodificadorNominatim geo,
             || p.IdRuta == null && (p.Estado == "enviado" || p.Estado == "en_reparto" || (p.Estado == "en_preparacion"
             && (p.FechaRecogida == null || p.FechaRecogida <= fecha) && (p.IdPedido == null || p.IdPedidoNavigation!.Estado == "en_curso"))));
 
+    /// <summary>Crea una ruta con el repartidor y el vehículo que elija logística. O entran todos los paquetes, o no se crea.</summary>
+    public async Task<int> CrearAsync(PeticionRutaNueva p, CancellationToken ct = default)
+    {
+        var fecha = p.Fecha ?? Hoy;
+        if (fecha < Hoy) throw new ExcepcionNegocio(400, "No se puede crear una ruta de un día que ya ha pasado.");
+        if (p.Paquetes is not { Count: > 0 }) throw new ExcepcionNegocio(400, "Elige al menos un paquete.");
+        var central = await AlmacenAsync(ct) ?? throw new ExcepcionNegocio(409, "No hay un almacén activo con su posición en el mapa.");
+        if (!await RepartidoresLibres(fecha).AnyAsync(e => e.IdUsuario == p.IdRepartidor, ct))
+            throw new ExcepcionNegocio(409, "Ese repartidor no está disponible ese día o ya tiene otra ruta.");
+        if (!await VehiculosLibres(fecha).AnyAsync(v => v.IdVehiculo == p.IdVehiculo, ct))
+            throw new ExcepcionNegocio(409, "Ese vehículo no está disponible ese día o ya tiene otra ruta.");
+        await using var transaccion = bd.Database.CurrentTransaction is null ? await bd.Database.BeginTransactionAsync(ct) : null;
+        var ruta = new Ruta { IdAlmacen = central.IdAlmacen, IdRepartidor = p.IdRepartidor, IdVehiculo = p.IdVehiculo, Fecha = fecha, Estado = "planificada" };
+        bd.Ruta.Add(ruta);
+        await bd.SaveChangesAsync(ct);
+        foreach (var id in p.Paquetes.Distinct()) await AnadirParadaAsync(ruta.IdRuta, new PeticionParada(TipoParada.Paquete, id), ct);
+        if (transaccion is not null) await transaccion.CommitAsync(ct);
+        return ruta.IdRuta;
+    }
+
     /// <summary>De un día anterior y con algo por entregar o recoger.</summary>
     private IQueryable<Ruta> RutasAtrasadas() => bd.Ruta.Where(r => r.Fecha < Hoy && r.Estado != "finalizada"
         && (r.Paquete.Any(p => p.Estado == "en_preparacion" || p.Estado == "enviado" || p.Estado == "en_reparto")
@@ -521,16 +544,17 @@ public sealed class ServicioRutas(AmasonContext bd, GeocodificadorNominatim geo,
     /// <summary>La franja que eligió el cliente, si se recoge en su casa.</summary>
     private static string? FranjaDe(Devolucion d) => d.IdPunto is null ? d.IdPaqueteNavigation.FranjaRecogida : null;
 
+    /// <summary>Quien ya ha terminado su ruta de ese día puede hacer otra.</summary>
     private IQueryable<Empleado> RepartidoresLibres(DateOnly fecha) => bd.Empleado.Where(e =>
         e.Disponibilidad == "disponible" && e.IdUsuarioNavigation.Activo != false
         && !e.AusenciaEmpleadoIdUsuarioNavigation.Any(a => a.FechaInicio <= fecha && (a.FechaFin == null || a.FechaFin >= fecha))
-        && !e.RutaIdRepartidorNavigation.Any(r => r.Fecha == fecha));
+        && !e.RutaIdRepartidorNavigation.Any(r => r.Fecha == fecha && r.Estado != "finalizada"));
 
     /// <summary>Hoy, solo los que están en el almacén; otro día, también los que hoy están en ruta.</summary>
     private IQueryable<Vehiculo> VehiculosLibres(DateOnly fecha)
     {
         var hoy = fecha == Hoy;
-        return bd.Vehiculo.Where(v => (v.Estado == "disponible" || (!hoy && v.Estado == "en_ruta")) && !v.Ruta.Any(r => r.Fecha == fecha));
+        return bd.Vehiculo.Where(v => (v.Estado == "disponible" || (!hoy && v.Estado == "en_ruta")) && !v.Ruta.Any(r => r.Fecha == fecha && r.Estado != "finalizada"));
     }
 
     private Task<Almacen?> AlmacenAsync(CancellationToken ct) => bd.Almacen.AsNoTracking()

@@ -155,6 +155,8 @@ export interface RutaMapa {
   fecha: string;
   /** De un día anterior y con algo por hacer todavía. */
   atrasada: boolean;
+  idRepartidor: number;
+  telefono: string | null;
 }
 
 export interface PuntoMapa {

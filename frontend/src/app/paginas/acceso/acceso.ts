@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { SesionServicio } from '../../core/sesion';
+import { INICIO, SesionServicio } from '../../core/sesion';
 import { mensajeDeError } from '../../core/errores';
 import { Campo } from '../../ui/campo';
 import { irAlPrimerError } from '../../ui/error-campo';
@@ -18,8 +18,8 @@ import { T } from '../../core/textos';
   imports: [ReactiveFormsModule, RouterLink, Campo, Aviso, T],
   template: `
     <section class="contenedor caja">
-      <h1>{{ 'acceso.titulo' | t }}</h1>
-      <p class="secundario">{{ 'acceso.entrada' | t }}</p>
+      <h1>{{ (logistica ? 'logistica_app.acceso' : 'acceso.titulo') | t }}</h1>
+      <p class="secundario">{{ (logistica ? 'logistica_app.acceso.entrada' : 'acceso.entrada') | t }}</p>
 
       @if (error()) {
         <app-aviso tipo="error">{{ error() }}</app-aviso>
@@ -38,10 +38,12 @@ import { T } from '../../core/textos';
         </button>
       </form>
 
+      @if (!logistica) {
       <div class="enlaces">
         <a routerLink="/recuperar">{{ 'acceso.olvidada' | t }}</a>
         <p>{{ 'acceso.sin_cuenta' | t }} <a routerLink="/registro">{{ 'acceso.crear_cuenta' | t }}</a></p>
       </div>
+      }
     </section>
   `,
   styles: `
@@ -56,6 +58,8 @@ export class Acceso {
   /** Desde ?volver=, a dónde ir tras entrar. */
   readonly volver = input<string>();
 
+  /** En la aplicación de logística: ahí no se registran clientes ni se recupera la contraseña, la cambia administración. */
+  protected readonly logistica = !!inject(INICIO, { optional: true });
   private readonly sesion = inject(SesionServicio);
   private readonly router = inject(Router);
   protected readonly form = inject(NonNullableFormBuilder).group({

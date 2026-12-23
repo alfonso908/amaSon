@@ -33,8 +33,8 @@ public sealed class LogisticaController(ServicioMapa mapa, ServicioSimulador sim
     /// <summary>Rutas de un día, lo que queda sin ruta, repartidores y vehículos.</summary>
     [HttpGet("planificacion")]
     [Permiso("rutas", NivelPermiso.Leer)]
-    public Task<Planificacion> Planificacion([FromQuery] DateOnly? fecha, CancellationToken ct) =>
-        rutas.PlanificacionAsync(fecha ?? DateOnly.FromDateTime(DateTime.Now), ct);
+    public Task<Planificacion> Planificacion([FromQuery] DateOnly? fecha, [FromQuery] bool atrasadas, CancellationToken ct) =>
+        rutas.PlanificacionAsync(fecha ?? DateOnly.FromDateTime(DateTime.Now), ct, atrasadas);
 
     /// <summary>Cómo quedaron las rutas terminadas. Con un número de seguimiento, aquellas en las que estuvo ese paquete.</summary>
     [HttpGet("rutas/terminadas")]

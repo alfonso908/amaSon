@@ -491,3 +491,14 @@ Decisiones tomadas durante el desarrollo y datos que faltan en la base de datos.
 - **Lo que se deja así.** El aviso de cuenta bloqueada y el de correo ya registrado sí dicen que la cuenta existe: sin ellos el usuario no sabría qué le pasa.
 - **Pendiente (defensa en profundidad, bajo riesgo).** Sin HSTS ni redirección a HTTPS (lo pone el proxy de delante); las páginas de la web tienen que llevar sus propias cabeceras de seguridad en el servidor que las publique (las de `CabecerasSeguridad` son de la API); la respuesta de REDSYS no vuelve a comparar el importe con el pedido (la firma del comercio ya cubre el importe enviado).
 - **Compras sin confirmar.** Una compra de la tienda no entra en ninguna ruta hasta que se confirma: antes se podía repartir sin confirmar y sin pagar. Los paquetes sin pedido (los de empresas colaboradoras) entran como siempre, y lo que ya estaba en una ruta no cambia.
+
+## Logística independiente y API del marketplace (23/12)
+
+- **Aplicación propia.** Otra entrada del mismo proyecto Angular (`frontend/src/logistica`), con su acceso y su menú. Comparte API, base de datos y componentes con la web: no se ha tocado el esquema. Las pantallas de logística siguen también en la oficina.
+- **Una sola sesión.** Logística confirma, asigna, carga, saca, entrega y termina sin entrar como repartidor. Para entregar se piden igual el código, el DNI y la firma, y en el historial queda la persona que lo hizo.
+- **Confirmar pedidos** desde logística va con el permiso de paquetes; cancelar, con el nivel total. Una compra con tarjeta sin pagar no se confirma desde aquí.
+- **Repartidores.** Logística los da de alta con el permiso de repartidores (total). Solo ese rol: no puede tocar a otros trabajadores. El teléfono es obligatorio y sale en el mapa.
+- **Avisos al repartidor.** Son alertas de tipo `cambio_datos` con la clave `alerta.logistica.mensaje`, porque la tabla no tiene un tipo propio. Salen en la pantalla de reparto de la web, no en la app móvil.
+- **Más de una ruta al día.** Quien termina una ruta puede hacer otra el mismo día, y su furgoneta también.
+- **Lo que no se cargó** vuelve a quedar sin ruta al terminarla; antes se quedaba enganchado a una ruta cerrada.
+- **Marketplace.** `/api/admin/marketplace` hace en nombre de cada empresa lo mismo que ella con su cuenta, con las mismas reglas. Se entra con usuario y contraseña: las claves propias necesitarían una tabla nueva.
