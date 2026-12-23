@@ -31,6 +31,9 @@ public sealed class VendedorController(ServicioVendedores vendedores, ServicioPr
     [HttpGet("productos")]
     public Task<List<ProductoVendedor>> Productos(CancellationToken ct) => productos.ListarAsync(Yo, ct);
 
+    [HttpGet("productos/{id:int}")]
+    public Task<ProductoVendedor> Producto(int id, CancellationToken ct) => productos.UnoAsync(Yo, id, ct);
+
     [HttpPost("productos")]
     [Accion("publicar_producto", "producto")]
     public async Task<IActionResult> Crear(DatosProductoVendedor d, CancellationToken ct) =>
@@ -41,6 +44,15 @@ public sealed class VendedorController(ServicioVendedores vendedores, ServicioPr
     public async Task<IActionResult> Modificar(int id, DatosProductoVendedor d, CancellationToken ct)
     {
         await productos.ModificarAsync(Yo, id, d, ct);
+        return NoContent();
+    }
+
+    /// <summary>Solo lo que cambia: el precio, el stock…</summary>
+    [HttpPatch("productos/{id:int}")]
+    [Accion("modificar_producto", "producto")]
+    public async Task<IActionResult> Cambiar(int id, DatosProductoVendedor d, CancellationToken ct)
+    {
+        await productos.CambiarAsync(Yo, id, d, ct);
         return NoContent();
     }
 

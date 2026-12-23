@@ -54,6 +54,7 @@ public static class DependenciasAplicacion
         servicios.AddScoped<Tienda.ServicioPedidos>();
         servicios.AddScoped<Tienda.ServicioEnvios>();
         servicios.AddScoped<Marketplace.ServicioVendedores>();
+        servicios.AddScoped<Marketplace.ServicioMarketplace>();
         servicios.AddScoped<Tienda.ServicioAvisos>();
         servicios.AddScoped<Marketplace.ServicioProductosVendedor>();
         servicios.AddScoped<Comun.BuzonEmpresa>();

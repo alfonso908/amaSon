@@ -33,7 +33,8 @@ public sealed record LineaPedidoVendedor(
 
 /// <summary>
 /// Panel de la empresa vendedora: sus productos, sus fotos y los pedidos que los llevan. Todo parte de la empresa de quien
-/// tiene la sesión: nunca ve ni cambia lo de otra.
+/// tiene la sesión: nunca ve ni cambia lo de otra. amaSón puede hacer lo mismo en nombre de cualquiera: entonces se indica el vendedor,
+/// y solo lo hace MarketplaceAdminController, que exige el permiso.
 /// </summary>
 public sealed class ServicioProductosVendedor(AmasonContext bd, AlmacenAdjuntos almacen)
 {
@@ -43,17 +44,19 @@ public sealed class ServicioProductosVendedor(AmasonContext bd, AlmacenAdjuntos 
     private static readonly string[] ExtensionesFoto = [".jpg", ".jpeg", ".png", ".webp"];
     private static readonly decimal[] Ivas = [21, 10, 4, 0];
 
-    public async Task<List<ProductoVendedor>> ListarAsync(int yo, CancellationToken ct = default)
+    public async Task<List<ProductoVendedor>> ListarAsync(int yo, CancellationToken ct = default, int? vendedor = null)
     {
-        var empresa = await EmpresaAsync(yo, ct);
+        var empresa = await EmpresaAsync(yo, vendedor, ct);
         var productos = await bd.Producto.AsNoTracking().Include(p => p.ImagenProducto)
             .Where(p => p.IdEmpresa == empresa && p.Precio != null).OrderBy(p => p.Nombre).ToListAsync(ct);
         return productos.Select(Vista).ToList();
     }
 
-    public async Task<int> CrearAsync(int yo, DatosProductoVendedor d, CancellationToken ct = default)
+    public async Task<ProductoVendedor> UnoAsync(int yo, int id, CancellationToken ct = default, int? vendedor = null) => Vista(await MioAsync(yo, vendedor, id, ct));
+
+    public async Task<int> CrearAsync(int yo, DatosProductoVendedor d, CancellationToken ct = default, int? vendedor = null)
     {
-        var p = new Producto { IdEmpresa = await EmpresaAsync(yo, ct), Stock = 0, Activo = true };
+        var p = new Producto { IdEmpresa = await EmpresaAsync(yo, vendedor, ct), Stock = 0, Activo = true };
         var stock = await AplicarAsync(p, d, ct);
         await using var transaccion = bd.Database.CurrentTransaction is null ? await bd.Database.BeginTransactionAsync(ct) : null;
         bd.Producto.Add(p);
@@ -63,9 +66,18 @@ public sealed class ServicioProductosVendedor(AmasonContext bd, AlmacenAdjuntos 
         return p.IdProducto;
     }
 
-    public async Task ModificarAsync(int yo, int id, DatosProductoVendedor d, CancellationToken ct = default)
+    /// <summary>Cambia solo lo que venga (el precio, el stock…); lo que falta se queda como está.</summary>
+    public async Task CambiarAsync(int yo, int id, DatosProductoVendedor d, CancellationToken ct = default, int? vendedor = null)
     {
-        var p = await MioAsync(yo, id, ct);
+        var p = await UnoAsync(yo, id, ct, vendedor);
+        await ModificarAsync(yo, id, new DatosProductoVendedor(d.Sku ?? p.Sku, d.Nombre ?? p.Nombre, d.Descripcion ?? p.Descripcion, d.IdCategoria ?? p.IdCategoria,
+            d.Precio ?? p.Precio, d.IvaPorcentaje ?? p.IvaPorcentaje, d.Stock ?? p.Stock, d.Stock is null ? p.Stock : d.StockVisto, d.PesoKg ?? p.PesoKg,
+            d.OrigenEnvio ?? p.OrigenEnvio, d.AltoCm ?? p.AltoCm, d.AnchoCm ?? p.AnchoCm, d.LargoCm ?? p.LargoCm), ct, vendedor);
+    }
+
+    public async Task ModificarAsync(int yo, int id, DatosProductoVendedor d, CancellationToken ct = default, int? vendedor = null)
+    {
+        var p = await MioAsync(yo, vendedor, id, ct);
         var stock = await AplicarAsync(p, d, ct);
         var ahora = p.Stock ?? 0;
         var diferencia = stock - (d.StockVisto ?? ahora);
@@ -73,22 +85,22 @@ public sealed class ServicioProductosVendedor(AmasonContext bd, AlmacenAdjuntos 
             throw new ExcepcionNegocio(409, $"Mientras editabas se han vendido unidades: ahora quedan {ahora}. Revisa el stock.");
         await using var transaccion = bd.Database.CurrentTransaction is null ? await bd.Database.BeginTransactionAsync(ct) : null;
         await bd.SaveChangesAsync(ct);
-        await MoverStockAsync(id, diferencia, "Cambio del vendedor", yo, ct);
+        await MoverStockAsync(id, diferencia, vendedor is null ? "Cambio del vendedor" : "Cambio de amaSón", yo, ct);
         if (transaccion is not null) await transaccion.CommitAsync(ct);
     }
 
     /// <summary>Retirarlo lo quita de la tienda (los pedidos ya hechos siguen); se puede volver a publicar.</summary>
-    public async Task ActivarAsync(int yo, int id, bool activo, CancellationToken ct = default)
+    public async Task ActivarAsync(int yo, int id, bool activo, CancellationToken ct = default, int? vendedor = null)
     {
-        var p = await MioAsync(yo, id, ct);
+        var p = await MioAsync(yo, vendedor, id, ct);
         p.Activo = activo;
         await bd.SaveChangesAsync(ct);
     }
 
     /// <param name="vista">delante, detras, arriba o abajo: sustituye a la que hubiera de ese lado. Sin vista es una foto más.</param>
-    public async Task<FotoVendedor> SubirFotoAsync(int yo, int id, string nombre, long tamano, Stream contenido, CancellationToken ct = default, string? vista = null)
+    public async Task<FotoVendedor> SubirFotoAsync(int yo, int id, string nombre, long tamano, Stream contenido, CancellationToken ct = default, string? vista = null, int? vendedor = null)
     {
-        var p = await MioAsync(yo, id, ct);
+        var p = await MioAsync(yo, vendedor, id, ct);
         var lado = vista is null ? -1 : Array.IndexOf(FotosProducto.Vistas, vista);
         if (vista is not null && lado < 0) throw new ExcepcionNegocio(400, "La foto tiene que ser de delante, detrás, arriba o abajo.");
         var anterior = lado < 0 ? null : p.ImagenProducto.FirstOrDefault(i => i.Orden == lado + 1);
@@ -136,9 +148,9 @@ public sealed class ServicioProductosVendedor(AmasonContext bd, AlmacenAdjuntos 
         }
     }
 
-    public async Task BorrarFotoAsync(int yo, int id, int idFoto, CancellationToken ct = default)
+    public async Task BorrarFotoAsync(int yo, int id, int idFoto, CancellationToken ct = default, int? vendedor = null)
     {
-        var p = await MioAsync(yo, id, ct);
+        var p = await MioAsync(yo, vendedor, id, ct);
         var foto = p.ImagenProducto.FirstOrDefault(i => i.IdImagenProducto == idFoto) ?? throw new ExcepcionNegocio(404, "Esa foto no existe.");
         if (p.ImagenUrl == foto.Url) p.ImagenUrl = p.ImagenProducto.Where(i => i != foto).OrderBy(i => i.Orden).Select(i => i.Url).FirstOrDefault();
         bd.ImagenProducto.Remove(foto);
@@ -160,9 +172,9 @@ public sealed class ServicioProductosVendedor(AmasonContext bd, AlmacenAdjuntos 
     /// Lo que se ha vendido de sus productos, con el estado de su envío. No lleva los datos del comprador: la etiqueta basta
     /// para preparar lo que sale de su almacén.
     /// </summary>
-    public async Task<List<LineaPedidoVendedor>> PedidosAsync(int yo, CancellationToken ct = default)
+    public async Task<List<LineaPedidoVendedor>> PedidosAsync(int yo, CancellationToken ct = default, int? vendedor = null)
     {
-        var empresa = await EmpresaAsync(yo, ct);
+        var empresa = await EmpresaAsync(yo, vendedor, ct);
         // shortcut: los 300 últimos; cuando un vendedor tenga más, paginar
         var lineas = await bd.LineaPedido.AsNoTracking().Where(l => l.IdProductoNavigation.IdEmpresa == empresa)
             .OrderByDescending(l => l.IdPedidoNavigation.Fecha).ThenBy(l => l.IdProducto).Take(300)
@@ -187,7 +199,7 @@ public sealed class ServicioProductosVendedor(AmasonContext bd, AlmacenAdjuntos 
     /// </summary>
     public async Task<Novedades> NovedadesAsync(int yo, DateTime? desde, CancellationToken ct = default)
     {
-        var empresa = await EmpresaAsync(yo, ct);
+        var empresa = await EmpresaAsync(yo, null, ct);
         var d = Novedades.Desde(desde);
         var pedidos = await bd.LineaPedido.AsNoTracking()
             .Where(l => l.IdProductoNavigation.IdEmpresa == empresa && l.IdPedidoNavigation.Fecha > d)
@@ -206,15 +218,18 @@ public sealed class ServicioProductosVendedor(AmasonContext bd, AlmacenAdjuntos 
     }
 
     /// <summary>La empresa de quien tiene la sesión, si está aprobada para vender y activa.</summary>
-    private async Task<int> EmpresaAsync(int yo, CancellationToken ct) =>
-        await bd.Empresa.Where(e => e.IdClienteNavigation!.IdUsuario == yo && e.IdClienteNavigation.Activo != false && e.Activa != false
+    /// <param name="vendedor">Lo que pide amaSón: la de ese vendedor, aunque esté de baja (para poder retirar sus productos).</param>
+    private async Task<int> EmpresaAsync(int yo, int? vendedor, CancellationToken ct) => vendedor is { } v
+        ? await bd.Empresa.Where(e => e.IdCliente == v && e.IdClienteNavigation!.Vendedor!.Estado == "aprobada").Select(e => (int?)e.IdEmpresa).FirstOrDefaultAsync(ct)
+          ?? throw new ExcepcionNegocio(404, "No existe esa empresa vendedora o no está aprobada.")
+        : await bd.Empresa.Where(e => e.IdClienteNavigation!.IdUsuario == yo && e.IdClienteNavigation.Activo != false && e.Activa != false
                                     && e.IdClienteNavigation.Vendedor!.Estado == "aprobada")
             .Select(e => (int?)e.IdEmpresa).FirstOrDefaultAsync(ct)
         ?? throw new ExcepcionNegocio(403, "Tu empresa no está aprobada para vender en amaSón.");
 
-    private async Task<Producto> MioAsync(int yo, int id, CancellationToken ct)
+    private async Task<Producto> MioAsync(int yo, int? vendedor, int id, CancellationToken ct)
     {
-        var empresa = await EmpresaAsync(yo, ct);
+        var empresa = await EmpresaAsync(yo, vendedor, ct);
         return await bd.Producto.Include(p => p.ImagenProducto)
                    .FirstOrDefaultAsync(p => p.IdProducto == id && p.IdEmpresa == empresa && p.Precio != null, ct)
                ?? throw new ExcepcionNegocio(404, "No se ha encontrado ese producto.");

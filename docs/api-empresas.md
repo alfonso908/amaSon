@@ -12,7 +12,9 @@ Las empresas que venden en amaSón, y las que usan su logística, pueden conecta
 |-----|------|
 | Ver sus productos | `GET /api/vendedor/productos` |
 | Dar de alta un producto | `POST /api/vendedor/productos` |
-| Cambiar precio, stock o datos | `PUT /api/vendedor/productos/{id}` |
+| Ver un producto | `GET /api/vendedor/productos/{id}` |
+| Cambiar solo algunos datos (el precio, el stock…) | `PATCH /api/vendedor/productos/{id}` |
+| Cambiar todos los datos | `PUT /api/vendedor/productos/{id}` |
 | Activar o retirar un producto | `PUT /api/vendedor/productos/{id}/activo` |
 | Subir o quitar fotos (.jpg) | `POST /api/vendedor/productos/{id}/fotos`, `DELETE /api/vendedor/productos/{id}/fotos/{idFoto}` |
 | Ver todas sus ventas | `GET /api/vendedor/pedidos` |
